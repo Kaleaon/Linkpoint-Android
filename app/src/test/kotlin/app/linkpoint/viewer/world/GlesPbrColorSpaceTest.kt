@@ -9,8 +9,11 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesPbrColorSpace
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 
@@ -224,5 +227,79 @@ class GlesPbrColorSpaceTest {
         val fullbrightPlainNonPbr = drawItem(isPbr = false, fullbright = true)
         assertEquals(GlesShaderProgramId.PRIM_UNLIT, GlesDrawListPlanner.resolveProgramId(fullbrightPlainNonPbr))
         assertEquals("gles_prim_unlit", GlesDrawListPlanner.resolveShaderPathLabel(fullbrightPlainNonPbr))
+    }
+
+    @Test
+    fun es3LitShadersKeepLinearHdrOffscreenAndToneMapBeforeLinearToSrgbOnDirectPath() {
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            assertFalse(
+                "${id.name} ES3 PBR branch must not call linearToSrgb before fog/tone-map",
+                es3Fs.contains("lit = linearToSrgb(litLin);"),
+            )
+            assertTrue(
+                "${id.name} ES3 non-PBR branch must decode sRGB texture and color to linear",
+                es3Fs.contains("base.rgb = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);"),
+            )
+            assertTrue(
+                "${id.name} ES3 must apply acesFilm in linear space before linearToSrgb on direct path",
+                es3Fs.contains("if (uToneMapEnabled > 0.5) outCol = linearToSrgb(acesFilm(outCol));"),
+            )
+            val fogMixIdx = es3Fs.indexOf("vec3 outCol = mix(lit, fogTint")
+            val toneMapIdx = es3Fs.indexOf("linearToSrgb(acesFilm(outCol))")
+            assertTrue("${id.name} ES3 must mix linear fog before direct tone-map + sRGB encode", fogMixIdx in 1 until toneMapIdx)
+
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertFalse("${id.name} ES2 must remain display-sRGB without linearToSrgb", es2Fs.contains("linearToSrgb("))
+            assertTrue("${id.name} ES2 must preserve direct acesFilm tail", es2Fs.contains("if (uToneMapEnabled > 0.5) outCol = acesFilm(outCol);"))
+        }
+    }
+
+    @Test
+    fun es3SceneShadersDecodeSrgbInputsAndGateLinearOutputWhileEs2StaysDisplaySrgb() {
+        val unlitEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = true).fragmentSource
+        assertTrue(unlitEs3.contains("vec3 baseLin = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);"))
+        assertTrue(unlitEs3.contains("if (uToneMapEnabled > 0.5) col = linearToSrgb(acesFilm(col));"))
+        val unlitEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = false).fragmentSource
+        assertFalse(unlitEs2.contains("srgbToLinear("))
+        assertFalse(unlitEs2.contains("linearToSrgb("))
+
+        val terrainEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true).fragmentSource
+        assertTrue(terrainEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(terrainEs3.contains("vec3 albedoLin = srgbToLinear(albedo);"))
+        assertTrue(terrainEs3.contains("if (uLinearOutput < 0.5) finalCol = linearToSrgb(acesFilm(finalCol));"))
+
+        val waterEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = true).fragmentSource
+        assertTrue(waterEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(waterEs3.contains("vec3 fogLin = srgbToLinear(uFogColor);"))
+        assertTrue(waterEs3.contains("if (uLinearOutput < 0.5) waterCol = linearToSrgb(acesFilm(waterCol));"))
+
+        val particleEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PARTICLE, useEs3 = true).fragmentSource
+        assertTrue(particleEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(particleEs3.contains("if (uLinearOutput > 0.5) outCol.rgb = srgbToLinear(tex.rgb) * srgbToLinear(vColor.rgb);"))
+
+        val skyEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = true).fragmentSource
+        assertTrue(skyEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(skyEs3.contains("srgbToLinear(uCloudTint.rgb)"))
+
+        val precipEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = true).fragmentSource
+        assertTrue(precipEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(precipEs3.contains("srgbToLinear(uTint)"))
+
+        val godRaysEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.GOD_RAYS, useEs3 = true).fragmentSource
+        assertTrue(godRaysEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(godRaysEs3.contains("srgbToLinear(uRayColor)"))
+
+        for (id in listOf(
+            GlesShaderProgramId.SKY,
+            GlesShaderProgramId.TERRAIN,
+            GlesShaderProgramId.WATER,
+            GlesShaderProgramId.PARTICLE,
+            GlesShaderProgramId.WEATHER_PRECIP,
+            GlesShaderProgramId.GOD_RAYS,
+        )) {
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertFalse("${id.name} ES2 must not declare uLinearOutput", es2Fs.contains("uLinearOutput"))
+        }
     }
 }

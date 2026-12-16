@@ -19,6 +19,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherEngine
@@ -3122,8 +3123,15 @@ class GlesWorldRenderer(
             val renderW = if (usingOffscreen) sceneW else viewportWidth
             val renderH = if (usingOffscreen) sceneH else viewportHeight
             val usePostComposite = usingOffscreen && wantOffscreenPost
+            val sceneColorSpace = GlesPostBloomPass.resolveSceneColorSpace(usePostComposite)
+            val activeClearRgb =
+                resolveGlesClearColor(
+                    lookSnap.studioBackdrop,
+                    lighting.sky,
+                    linearOutput = sceneColorSpace.linearOutput,
+                )
 
-            GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
+            GLES20.glClearColor(activeClearRgb[0], activeClearRgb[1], activeClearRgb[2], 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -3234,6 +3242,7 @@ class GlesWorldRenderer(
             )
         }
 
+        val linearSceneOutput = !directToneMap
         val shaderTimeSeconds = wrapGlesShaderTime(elapsedSeconds)
 
         // 1. Sky dome + night sky aurora (rotation-only view matrix)
@@ -3262,7 +3271,14 @@ class GlesWorldRenderer(
 
         // 2. Terrain heightmap
         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
-            env.drawTerrain(lib[GlesShaderProgramId.TERRAIN], viewProjMat, lighting, viewCamPos, aurora)
+            env.drawTerrain(
+                lib[GlesShaderProgramId.TERRAIN],
+                viewProjMat,
+                lighting,
+                viewCamPos,
+                aurora,
+                linearOutput = linearSceneOutput,
+            )
         }
 
         // 3. Opaque prims, meshes, sculpts, avatars, attachments
@@ -3282,6 +3298,7 @@ class GlesWorldRenderer(
                 lighting,
                 viewCamPos,
                 waterPrimRenderer.activePrims,
+                linearOutput = linearSceneOutput,
             )
             waterPrimRenderer.collectWallDrawItems(tex.whiteTextureId, viewCamPos, scratchWaterWallItems)
             if (scratchWaterWallItems.isNotEmpty()) {
@@ -3345,6 +3362,7 @@ class GlesWorldRenderer(
                 uy = uy,
                 uz = uz,
                 maxSpritesTotal = effectsBudget.maxParticles,
+                linearOutput = linearSceneOutput,
             )
         }
 
@@ -3369,6 +3387,7 @@ class GlesWorldRenderer(
                 cameraPos = viewCamPos,
                 timeSeconds = shaderTimeSeconds,
                 maxDropCount = effectsBudget.maxWeatherDrops,
+                linearOutput = linearSceneOutput,
             )
         }
 
@@ -3383,7 +3402,13 @@ class GlesWorldRenderer(
             ) &&
             aurora.godRaysStrength > 0.004f
         ) {
-            post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)
+            post?.drawGodRays(
+                lib[GlesShaderProgramId.GOD_RAYS],
+                aurora,
+                shaderTimeSeconds,
+                vpAspect,
+                linearOutput = linearSceneOutput,
+            )
         }
     }
 
@@ -4585,14 +4610,28 @@ internal fun resolveEffectiveGlesRenderFilter(
     baseFilter
 }
 
-/** Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode]. */
+/**
+ * Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode].
+ * When [linearOutput] is true (ES 3.0 linear HDR offscreen `sceneFbo`), decodes the sRGB clear
+ * color to linear so `POST_BLOOM` encodes it to display sRGB once during final composite.
+ */
 internal fun resolveGlesClearColor(
     backdrop: StudioBackdropMode,
     skyRgb: FloatArray,
-): FloatArray = if (backdrop.overridesWorldSky) {
-    floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
-} else {
-    skyRgb
+    linearOutput: Boolean = false,
+): FloatArray {
+    val srgb =
+        if (backdrop.overridesWorldSky) {
+            floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
+        } else {
+            skyRgb
+        }
+    if (!linearOutput) return srgb
+    return floatArrayOf(
+        DynamicSH.srgbToLinear(srgb[0].toDouble().coerceAtLeast(0.0)).toFloat(),
+        DynamicSH.srgbToLinear(srgb[1].toDouble().coerceAtLeast(0.0)).toFloat(),
+        DynamicSH.srgbToLinear(srgb[2].toDouble().coerceAtLeast(0.0)).toFloat(),
+    )
 }
 
 /** Pure-Kotlin helper brightening sun directional light during storm lightning flashes. */

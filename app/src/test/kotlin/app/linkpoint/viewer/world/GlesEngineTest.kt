@@ -764,11 +764,15 @@ class GlesEngineTest {
             )
             assertTrue(
                 "${program.name} ES3 PBR branch must compose pbrLin, fullbright albedoLin, emissive, and glow in linear space",
-                "vec3 litLin = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));" in es3Fs,
+                "lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));" in es3Fs,
+            )
+            assertFalse(
+                "${program.name} ES3 PBR branch must not apply linearToSrgb before fog/tone-map",
+                "lit = linearToSrgb(litLin);" in es3Fs,
             )
             assertTrue(
-                "${program.name} ES3 PBR branch must apply linearToSrgb once to litLin",
-                "lit = linearToSrgb(litLin);" in es3Fs,
+                "${program.name} ES3 must apply acesFilm in linear space before linearToSrgb on direct path",
+                "if (uToneMapEnabled > 0.5) outCol = linearToSrgb(acesFilm(outCol));" in es3Fs,
             )
             assertFalse(
                 "${program.name} ES3 PBR branch must not use legacy pow(1.0 / 2.2) before emissive",
@@ -780,12 +784,13 @@ class GlesEngineTest {
             assertFalse("${program.name} ES2 must not add linearToSrgb", "linearToSrgb" in es2Fs)
         }
 
-        // primUnlitShader stays in display space on both ES 3.0 and ES 2.0.
-        for (useEs3 in listOf(true, false)) {
-            val unlitFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = useEs3).fragmentSource
-            assertFalse("PRIM_UNLIT (useEs3=$useEs3) must not add srgbToLinear", "srgbToLinear" in unlitFs)
-            assertFalse("PRIM_UNLIT (useEs3=$useEs3) must not add linearToSrgb", "linearToSrgb" in unlitFs)
-        }
+        // primUnlitShader operates in linear HDR on ES 3.0 and stays in display space on ES 2.0.
+        val unlitEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = true).fragmentSource
+        assertTrue("PRIM_UNLIT ES3 must decode sRGB inputs via srgbToLinear", "srgbToLinear" in unlitEs3)
+        assertTrue("PRIM_UNLIT ES3 must encode direct output via linearToSrgb", "linearToSrgb(acesFilm(col))" in unlitEs3)
+        val unlitEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = false).fragmentSource
+        assertFalse("PRIM_UNLIT ES2 must not add srgbToLinear", "srgbToLinear" in unlitEs2)
+        assertFalse("PRIM_UNLIT ES2 must not add linearToSrgb", "linearToSrgb" in unlitEs2)
     }
 
     @Test
@@ -1167,7 +1172,8 @@ class GlesEngineTest {
         assertTrue(
             "GlesWorldRenderer must pass bounded shaderTimeSeconds to sky, water, weather, and god rays",
             rendererSrc.contains("timeSeconds = shaderTimeSeconds") &&
-                rendererSrc.contains("post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)"),
+                rendererSrc.contains("post?.drawGodRays(") &&
+                "shaderTimeSeconds,\n                vpAspect," in rendererSrc,
         )
     }
 
