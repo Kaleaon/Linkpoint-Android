@@ -521,7 +521,7 @@ class TerrainRenderer(
             requestMaterial = { id -> val _ = materialFetcher?.request(id) },
             peekMaterial = { id -> materialFetcher?.peek(id) },
             resolveBaseColorTexture = { id ->
-                textures.get(id, colorSpace = TERRAIN_DETAIL_COLOR_SPACE)?.let { it.texture to it.isPreviewMip }
+                textures.get(id, colorSpace = TERRAIN_DETAIL_COLOR_SPACE, allowCompactRgb565 = false)?.let { it.texture to it.isPreviewMip }
             },
             resolveNormalSlice = { id -> sliceCache.requestOrGet(id, textureFetcher) },
             resolveMrSlice = { id -> sliceCache.requestOrGet(id, textureFetcher) },
