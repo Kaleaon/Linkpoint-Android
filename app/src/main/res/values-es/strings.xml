@@ -194,14 +194,20 @@
     <string name="group_land_teleport_failed">No se pudo teletransportar a esta parcela.</string>
     <string name="group_land_tier_panel_title">Terreno y contribución de nivel</string>
     <string name="group_land_your_contribution_label">Tu contribución (m²)</string>
+    <string name="group_member_action_send_im">Enviar MI</string>
+    <string name="group_member_action_view_profile">Ver perfil</string>
     <string name="group_member_actions_cd">Acciones del miembro</string>
     <plurals name="group_member_count">
         <item quantity="one">Miembro de %1$d</item>
         <item quantity="many">Miembros de %1$d</item>
         <item quantity="other">Miembros de %1$d</item>
     </plurals>
+    <string name="group_member_friend_request_failed">No se pudo enviar la solicitud de amistad.</string>
+    <string name="group_member_friend_request_sent">Solicitud de amistad enviada a %1$s.</string>
     <string name="group_member_owner_badge">Propietario</string>
     <string name="group_member_status_unknown">Sin conexión</string>
+    <string name="group_member_teleport_offer_failed">No se pudo enviar la oferta de teletransporte.</string>
+    <string name="group_member_teleport_offer_sent">Oferta de teletransporte enviada a %1$s.</string>
     <string name="group_members_empty">Ningún miembro coincide con su filtro.</string>
     <string name="group_members_load_more">Cargar más miembros (%1$d de %2$d)</string>
     <string name="group_members_loading">Carga de la lista de miembros…</string>
