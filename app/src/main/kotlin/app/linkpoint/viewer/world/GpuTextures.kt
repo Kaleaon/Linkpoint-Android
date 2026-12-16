@@ -67,6 +67,9 @@ class GpuTextures(
     /** Hardware support flags probed once at startup via `Texture.isTextureFormatSupported`. */
     val supportsSrgb8A8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_A8)
     val supportsRgb565: Boolean = probeFormatSupport(engine, Texture.InternalFormat.RGB565)
+    val supportsSrgb8A8Mipmaps: Boolean = probeFormatMipmappable(engine, Texture.InternalFormat.SRGB8_A8)
+    val supportsRgb565Mipmaps: Boolean = probeFormatMipmappable(engine, Texture.InternalFormat.RGB565)
+    val supportsRgba8Mipmaps: Boolean = probeFormatMipmappable(engine, Texture.InternalFormat.RGBA8)
     private val supportsSrgbAstc4x4: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
     private val supportsSrgbEtc2Rgba8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_EAC_SRGBA8)
     private val supportsSrgbEtc2Rgb8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_SRGB8)
@@ -96,6 +99,13 @@ class GpuTextures(
      * never encounters a destroyed texture handle.
      */
     var onBeforeDestroyTexture: ((textureId: UUID, oldTexture: Texture, replacement: Texture?) -> Unit)? = null
+
+    private fun isUncompressedFormatMipmappable(format: Texture.InternalFormat): Boolean = when (format) {
+        Texture.InternalFormat.SRGB8_A8 -> supportsSrgb8A8Mipmaps
+        Texture.InternalFormat.RGB565 -> supportsRgb565Mipmaps
+        Texture.InternalFormat.RGBA8 -> supportsRgba8Mipmaps
+        else -> false
+    }
 
     private fun isCompressedSrgbSupported(format: TexturePixelFormat): Boolean = when (format) {
         TexturePixelFormat.ASTC_4X4 -> supportsSrgbAstc4x4
@@ -471,13 +481,7 @@ class GpuTextures(
                 }
                 tex
             } else {
-                val levels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
-                val usage =
-                    if (levels > 1) {
-                        Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE
-                    } else {
-                        Texture.Usage.DEFAULT
-                    }
+                val requestedLevels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
                 val useRgb565 = shouldUseCompactRgb565(
                     data = d,
                     colorSpace = colorSpace,
@@ -490,21 +494,26 @@ class GpuTextures(
                     useCompactRgb565 = useRgb565,
                     supportsSrgb8A8 = supportsSrgb8A8,
                 )
+                val mipPlan = resolveUncompressedMipPlan(
+                    requestedLevels = requestedLevels,
+                    formatMipmappable = isUncompressedFormatMipmappable(internalFormat),
+                )
                 val tex =
                     Texture
                         .Builder()
                         .width(d.width)
                         .height(d.height)
-                        .levels(levels)
+                        .levels(mipPlan.levels)
                         .sampler(Texture.Sampler.SAMPLER_2D)
                         .format(internalFormat)
-                        .usage(usage)
+                        .usage(Texture.Usage.DEFAULT or mipPlan.usage)
                         .build(engine)
                 // Upload level 0 top-row-first (TextureOps stores rows bottom-up for legacy GL, while
                 // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
                 // Borrow a direct staging slab from textureStagingPool and return it strictly inside
                 // Filament's PixelBufferDescriptor completion callback once the render thread finishes reading.
-                // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance);
+                // Generate mipmaps on the GPU only when Texture.isTextureFormatMipmappable confirms
+                // hardware blit/filter support (required on Vulkan to avoid black uninitialized mips);
                 // when internalFormat is SRGB8_A8, hardware mipmap generation filters in linear space.
                 val descriptor = if (useRgb565) {
                     createTopDownRgb565PixelBufferDescriptor(d, uploadStagingPool)
@@ -517,7 +526,7 @@ class GpuTextures(
                     uploadStagingPool.release(descriptor.storage as? ByteBuffer)
                     throw err
                 }
-                if (levels > 1) tex.generateMipmaps(engine)
+                if (mipPlan.generateGpuMipmaps) tex.generateMipmaps(engine)
                 tex
             }
         if (!d.isPreviewMip) {
@@ -547,6 +556,46 @@ class GpuTextures(
 
         /** Safe runtime Filament format support query (returns false on JVM tests without native engine). */
         internal fun probeFormatSupport(engine: Engine, format: Texture.InternalFormat): Boolean = runCatching { Texture.isTextureFormatSupported(engine, format) }.getOrDefault(false)
+
+        /**
+         * Safe runtime Filament mipmappability query (returns false on JVM tests without native engine).
+         * On Vulkan, `Texture.generateMipmaps(engine)` requires `BLIT_SRC | BLIT_DST | SAMPLED_IMAGE_FILTER_LINEAR`
+         * format support, which `isTextureFormatSupported` alone does not guarantee.
+         */
+        internal fun probeFormatMipmappable(engine: Engine, format: Texture.InternalFormat): Boolean = runCatching { Texture.isTextureFormatMipmappable(engine, format) }.getOrDefault(false)
+
+        /** Resolved mip level count, immutable `Texture.Usage` mask, and GPU mipmap-generation flag. */
+        internal data class UncompressedMipPlan(
+            val levels: Int,
+            val usage: Int,
+            val generateGpuMipmaps: Boolean,
+        )
+
+        /**
+         * Resolve the safe mipmap allocation and usage plan for an uncompressed 2D texture.
+         *
+         * When [requestedLevels] > 1 and [formatMipmappable] is true, allocates the full mip chain
+         * with `Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE` and schedules GPU mipmap
+         * generation. When the GPU/Vulkan driver reports the format as non-mipmappable, clamps
+         * `levels` to `1` and omits `GEN_MIPMAPPABLE` / `generateMipmaps` so `LINEAR_MIPMAP_LINEAR`
+         * samplers always read the uploaded level-0 image instead of uninitialized black mip levels.
+         */
+        internal fun resolveUncompressedMipPlan(
+            requestedLevels: Int,
+            formatMipmappable: Boolean,
+        ): UncompressedMipPlan = if (requestedLevels > 1 && formatMipmappable) {
+            UncompressedMipPlan(
+                levels = requestedLevels,
+                usage = Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE,
+                generateGpuMipmaps = true,
+            )
+        } else {
+            UncompressedMipPlan(
+                levels = 1,
+                usage = Texture.Usage.DEFAULT,
+                generateGpuMipmaps = false,
+            )
+        }
 
         /**
          * Whether an uncompressed texture is eligible for adaptive 16-bit `RGB565` compaction

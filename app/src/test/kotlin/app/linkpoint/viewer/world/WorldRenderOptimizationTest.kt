@@ -1685,11 +1685,11 @@ class WorldRenderOptimizationTest {
             "WorldRenderer must apply sRGB gamut mapping from ColorGradingOutputProfile regardless of grade.active",
             rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
         )
-
         assertTrue(
-            "WorldRenderer must sync planarMirrorPass exposure and invalidate cached mirror targets when exposure changes",
+            "WorldRenderer must sync planarMirrorPass exposure, invalidate cached mirror targets when exposure changes, and keep localProbeCapturePass at fixed baseline exposure",
             "planarMirrorPass.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)" in rendererSrc &&
-                "planarMirrorTargetValid = false" in rendererSrc,
+                "planarMirrorTargetValid = false" in rendererSrc &&
+                "localProbeCapturePass.setExposure(" !in rendererSrc,
         )
 
         val refractionSrc = readWorldSource("RefractionPass.kt")
@@ -1700,22 +1700,33 @@ class WorldRenderOptimizationTest {
 
         val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
         assertTrue(
-            "PlanarMirrorPass must initialize camera.setExposure with FilamentRenderPolicy 1.0 baseline constants and expose setExposure",
+            "PlanarMirrorPass must initialize camera.setExposure with FilamentRenderPolicy 1.0 baseline constants, expose setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
             "camera.setExposure(" in planarMirrorSrc &&
                 "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
-                "fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float)" in planarMirrorSrc,
+                "fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float)" in planarMirrorSrc &&
+                "fun setExposure(plan: FilamentCameraExposurePlan)" in planarMirrorSrc &&
+                "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in planarMirrorSrc &&
+                "PlanarMirrorMath.buildObliqueProjectionMatrix(" in planarMirrorSrc &&
+                "camera.setCustomProjection(" in planarMirrorSrc &&
+                "camera.setProjection(" in planarMirrorSrc &&
+                "view.isPostProcessingEnabled = false" in planarMirrorSrc &&
+                "view.isShadowingEnabled = false" in planarMirrorSrc &&
+                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in planarMirrorSrc,
         )
 
         val localProbeSrc = readWorldSource("LocalProbeCapturePass.kt")
         assertTrue(
-            "LocalProbeCapturePass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants",
+            "LocalProbeCapturePass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants and keep post-processing, shadows, and MIRROR_LAYER off",
             "camera.setExposure(" in localProbeSrc &&
                 "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in localProbeSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in localProbeSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in localProbeSrc &&
-                "fun setExposure(" !in localProbeSrc,
+                "fun setExposure(" !in localProbeSrc &&
+                "view.isPostProcessingEnabled = false" in localProbeSrc &&
+                "view.isShadowingEnabled = false" in localProbeSrc &&
+                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in localProbeSrc,
         )
     }
 
