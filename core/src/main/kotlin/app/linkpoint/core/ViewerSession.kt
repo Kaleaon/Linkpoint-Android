@@ -110,6 +110,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
@@ -352,7 +353,7 @@ class ViewerSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
-    private val watchdogIntervalMs: Long = 5_000,
+    private val watchdogIntervalMs: Long = BackgroundPowerProfile.FOREGROUND_WATCHDOG_INTERVAL_MS,
     /**
      * Object-media auto-play settings (design §6, Phase 5): the viewer's
      * ParcelMediaAutoPlayEnable / MediaTentativeAutoPlay, both default 1 in
@@ -371,12 +372,12 @@ class ViewerSession(
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
     private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
-    private val pingIntervalMs: Long = 5_000L,
+    private val pingIntervalMs: Long = DEFAULT_PING_INTERVAL_MS,
     private val pingTimeoutMs: Long = 5_000L,
     private val maxMissedPings: Int = 3,
     private val backgroundPauseDelayMs: Long = 10_000L,
     private val foregroundIdleUpdateIntervalMs: Long = AGENT_UPDATE_IDLE_MS,
-    private val backgroundIdleUpdateIntervalMs: Long = 2_000L,
+    private val backgroundIdleUpdateIntervalMs: Long = BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
     private val agentUpdateIdleIntervalMs: Long = foregroundIdleUpdateIntervalMs,
     private val agentUpdatePausedIntervalMs: Long = backgroundIdleUpdateIntervalMs,
     private val appearanceBakeDebounceMs: Long = AppearanceBakeCoordinator.DEFAULT_DEBOUNCE_MS,
@@ -419,15 +420,19 @@ class ViewerSession(
     private val effectiveMaxRetainedConferenceChatSessions: Int = maxRetainedConferenceChatSessions.coerceAtLeast(1)
     private val effectiveMaxTotalGroupAndConferenceChatEntries: Int = maxTotalGroupAndConferenceChatEntries.coerceAtLeast(1)
     private val chatBudgetLock = Any()
-    private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
-        scope = circuitScope,
-        remote = InetSocketAddress(endpointPolicy.resolveAndValidate(host).first(), port),
-        monotonicClock = monotonicClock,
-        pingIntervalMs = pingIntervalMs,
-        pingTimeoutMs = pingTimeoutMs,
-        maxMissedPings = maxMissedPings,
-        endpointPolicy = endpointPolicy,
-    )
+    private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = (
+        circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
+            scope = circuitScope,
+            remote = InetSocketAddress(endpointPolicy.resolveAndValidate(host).first(), port),
+            monotonicClock = monotonicClock,
+            pingIntervalMs = pingIntervalMs,
+            pingTimeoutMs = pingTimeoutMs,
+            maxMissedPings = maxMissedPings,
+            endpointPolicy = endpointPolicy,
+        )
+        ).also { created ->
+        activeCircuitPingSilenceMs()?.let(created::setPingSilenceMs)
+    }
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     private val pauseSerial = java.util.concurrent.atomic.AtomicInteger(0)
@@ -447,6 +452,11 @@ class ViewerSession(
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val watchdogWake = Channel<Unit>(Channel.CONFLATED)
+    private val _watchdogWakeCount = MutableStateFlow(0L)
+    internal val watchdogWakeCount: StateFlow<Long> = _watchdogWakeCount
+    private val _agentUpdateLoopWakeCount = MutableStateFlow(0L)
+    internal val agentUpdateLoopWakeCount: StateFlow<Long> = _agentUpdateLoopWakeCount
 
     @Volatile private var currentSeedCapability: String = ""
 
@@ -27571,6 +27581,7 @@ class ViewerSession(
         }
         resetAgentPauseState(rescheduleIfBackgrounded = false)
         while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
+        while (watchdogWake.tryReceive().isSuccess) { /* drain stale wakes */ }
         loginTimestampSecBacking = null
         lastSimTelemetryEmitAtMs = 0L
         _simTelemetry.value = SimTelemetry()
@@ -28368,11 +28379,11 @@ class ViewerSession(
         return floatArrayOf(x, y, z)
     }
 
-    /** Transmit the active camera pose, draw distance, and movement flags to root and active child circuits. */
-    private fun sendAgentUpdate() {
+    /** Transmit the active camera pose, draw distance, and movement flags to root and (when foreground) active child circuits. */
+    private fun sendAgentUpdate(includeChildrenWhenPaused: Boolean = false) {
         val snapshot = currentAgentCameraSnapshot()
         circuit?.send(buildAgentUpdate(snapshot, effectiveControlFlags()))
-        if (children.isNotEmpty()) {
+        if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
             val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
             for (child in children.values) {
                 child.circuit.send(childUpdate)
@@ -28616,7 +28627,8 @@ class ViewerSession(
         private const val STAND_UP_LATCH_MS = 600L
         private const val SIT_ON_GROUND_LATCH_MS = 600L
         private const val AGENT_UPDATE_ACTIVE_MS = 100L
-        private const val AGENT_UPDATE_IDLE_MS = 1_000L
+        private const val AGENT_UPDATE_IDLE_MS = BackgroundPowerProfile.FOREGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS
+        private const val DEFAULT_PING_INTERVAL_MS = 5_000L
         private const val PASSIVE_CONTROL_FLAGS_MASK =
             AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
         private const val MAX_CAP_REFRESHES = 4
@@ -28667,9 +28679,30 @@ class ViewerSession(
         private const val MAP_ITEM_REFRESH_COOLDOWN_MS = 15_000L
     }
 
+    private fun activeCircuitPingSilenceMs(profile: BackgroundPowerProfile = _powerProfile.value): Long? = if (profile.isBackgroundPaused && pingIntervalMs == DEFAULT_PING_INTERVAL_MS) {
+        profile.circuitPingSilenceMs
+    } else {
+        null
+    }
+
+    private fun applyCircuitPingSilenceToAllCircuits(profile: BackgroundPowerProfile) {
+        val silenceMs = activeCircuitPingSilenceMs(profile)
+        circuit?.setPingSilenceMs(silenceMs)
+        for (child in children.values) {
+            child.circuit.setPingSilenceMs(silenceMs)
+        }
+    }
+
     private fun updateAgentPaused(paused: Boolean) {
+        val wasPaused = _agentPaused.value
         _agentPaused.value = paused
-        _powerProfile.value = BackgroundPowerProfile.forPausedState(paused)
+        val profile = BackgroundPowerProfile.forPausedState(paused)
+        _powerProfile.value = profile
+        applyCircuitPingSilenceToAllCircuits(profile)
+        if (wasPaused && !paused) {
+            val _ = agentUpdateWake.trySend(Unit)
+            val _ = watchdogWake.trySend(Unit)
+        }
     }
 
     private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
@@ -28762,7 +28795,7 @@ class ViewerSession(
                 val serial = pauseSerial.incrementAndGet()
                 circuit?.send(Messages.agentPause(agentId, sessionId, serial))
                 sendActiveThrottleToAllCircuits()
-                sendAgentUpdate()
+                sendAgentUpdate(includeChildrenWhenPaused = true)
             }
         }
     }
@@ -28810,7 +28843,31 @@ class ViewerSession(
         syncPresenceInactivityMonitor(resetActivityClock = true)
     }
 
-    internal fun idleAgentUpdateIntervalMs(): Long = if (_agentPaused.value) agentUpdatePausedIntervalMs else agentUpdateIdleIntervalMs
+    internal fun idleAgentUpdateIntervalMs(): Long {
+        val profile = _powerProfile.value
+        return if (profile.isBackgroundPaused) {
+            if (agentUpdatePausedIntervalMs != BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS) {
+                agentUpdatePausedIntervalMs
+            } else {
+                profile.idleAgentUpdateIntervalMs
+            }
+        } else {
+            if (agentUpdateIdleIntervalMs != BackgroundPowerProfile.FOREGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS) {
+                agentUpdateIdleIntervalMs
+            } else {
+                profile.idleAgentUpdateIntervalMs
+            }
+        }
+    }
+
+    internal fun activeWatchdogIntervalMs(): Long {
+        val profile = _powerProfile.value
+        return if (watchdogIntervalMs != BackgroundPowerProfile.FOREGROUND_WATCHDOG_INTERVAL_MS) {
+            watchdogIntervalMs
+        } else {
+            profile.watchdogIntervalMs
+        }
+    }
 
     internal fun agentUpdateDelayMs(): Long {
         val now = monotonicClock()
@@ -28837,6 +28894,7 @@ class ViewerSession(
                 sendAgentUpdate()
             }
             val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
+            _agentUpdateLoopWakeCount.update { it + 1L }
             if (woken) {
                 delay(AGENT_UPDATE_ACTIVE_MS)
             }
@@ -28845,9 +28903,13 @@ class ViewerSession(
 
     private suspend fun watchdog() {
         while (currentCoroutineContext().isActive) {
-            val timedOutCircuit = withTimeoutOrNull(watchdogIntervalMs) {
-                circuitTimeoutSignal.receive()
+            val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
+                select<Circuit?> {
+                    circuitTimeoutSignal.onReceive { it }
+                    watchdogWake.onReceive { null }
+                }
             }
+            _watchdogWakeCount.update { it + 1L }
             if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
                 val _ = errorRecoveryManager?.logTelemetry(
                     "session",
