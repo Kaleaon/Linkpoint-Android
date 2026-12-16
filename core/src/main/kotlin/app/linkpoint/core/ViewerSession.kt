@@ -14531,10 +14531,8 @@ class ViewerSession(
         } else {
             existingList + newWorn
         }
-        _wornWearables.value = updated
-        resetAppearanceEditingDirty()
-        transmitWornWearables(updated)
         val updatedSlotLayers = updated[slot].orEmpty()
+        val orderedSlotTargetIds = updatedSlotLayers.map { it.itemId }
         val slotOrderDescriptions = if (slot.allowsMultipleLayers) {
             updatedSlotLayers.mapIndexedNotNull { idx, worn ->
                 app.linkpoint.core.model.WearableLayerOrderCodec.format(slot, idx)?.let { desc -> worn.itemId to desc }
@@ -14542,12 +14540,36 @@ class ViewerSession(
         } else {
             emptyMap()
         }
-        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-            val _ = cofCoordinator.syncAddItems(
-                itemsToLink = listOf(resolved),
-                replacedItemIds = replacedIds,
-                wearableOrderDescriptions = slotOrderDescriptions,
-            )
+        val mutationToken = if (slot.allowsMultipleLayers && updatedSlotLayers.isNotEmpty()) Any() else null
+        if (mutationToken != null) {
+            val _ = pendingLayerOrderMutations.add(mutationToken)
+        }
+        var handedOffToCofSync = false
+        try {
+            _wornWearables.value = updated
+            resetAppearanceEditingDirty()
+            transmitWornWearables(updated)
+            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                try {
+                    val added = cofCoordinator.syncAddItems(
+                        itemsToLink = listOf(resolved),
+                        replacedItemIds = replacedIds,
+                        wearableOrderDescriptions = slotOrderDescriptions,
+                    )
+                    if (added && slot.allowsMultipleLayers && orderedSlotTargetIds.isNotEmpty()) {
+                        val _ = cofCoordinator.syncWearableLayerOrder(slot, orderedSlotTargetIds)
+                    }
+                } finally {
+                    if (mutationToken != null) {
+                        val _ = pendingLayerOrderMutations.remove(mutationToken)
+                    }
+                }
+            }
+            handedOffToCofSync = true
+        } finally {
+            if (mutationToken != null && !handedOffToCofSync) {
+                val _ = pendingLayerOrderMutations.remove(mutationToken)
+            }
         }
         system("Wearing ${resolved.name} (${slot.label})")
         return OutfitActionResult.Success(itemCount = 1, detail = "Wearing ${resolved.name} (${slot.label})")
@@ -14651,17 +14673,35 @@ class ViewerSession(
             } else {
                 updated[slot] = remaining
             }
-            _wornWearables.value = updated
-            transmitWornWearables(updated)
             val cofId = currentOutfitFolderId()
             val targetIds = setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
             val remainingTargetIds = remaining.map { it.itemId }
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                if (cofId != null) {
-                    val removed = cofCoordinator.removeLinksMatching(cofId, targetIds)
-                    if (removed && slot.allowsMultipleLayers && remainingTargetIds.isNotEmpty()) {
-                        val _ = cofCoordinator.syncWearableLayerOrder(slot, remainingTargetIds)
+            val mutationToken = if (cofId != null && slot.allowsMultipleLayers && remainingTargetIds.isNotEmpty()) Any() else null
+            if (mutationToken != null) {
+                val _ = pendingLayerOrderMutations.add(mutationToken)
+            }
+            var handedOffToCofSync = false
+            try {
+                _wornWearables.value = updated
+                transmitWornWearables(updated)
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    try {
+                        if (cofId != null) {
+                            val removed = cofCoordinator.removeLinksMatching(cofId, targetIds)
+                            if (removed && slot.allowsMultipleLayers && remainingTargetIds.isNotEmpty()) {
+                                val _ = cofCoordinator.syncWearableLayerOrder(slot, remainingTargetIds)
+                            }
+                        }
+                    } finally {
+                        if (mutationToken != null) {
+                            val _ = pendingLayerOrderMutations.remove(mutationToken)
+                        }
                     }
+                }
+                handedOffToCofSync = true
+            } finally {
+                if (mutationToken != null && !handedOffToCofSync) {
+                    val _ = pendingLayerOrderMutations.remove(mutationToken)
                 }
             }
             val displayName = targetWearable.name.ifBlank { slot.label }
@@ -14687,27 +14727,45 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error(msg))
                     return OutfitActionResult.BlockedByRlva(msg)
                 }
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val removed = cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id))
-                    if (removed && slot.allowsMultipleLayers) {
-                        val latestInv = _inventory.value
-                        val remainingSlotLinks = latestInv.items[cofId].orEmpty()
-                            .filter { entry ->
-                                entry.assetType == AT_LINK &&
-                                    entry.assetId != null &&
-                                    resolveWearableSlot(entry, latestInv) == slot
+                val mutationToken = if (slot.allowsMultipleLayers) Any() else null
+                if (mutationToken != null) {
+                    val _ = pendingLayerOrderMutations.add(mutationToken)
+                }
+                var handedOffToCofSync = false
+                try {
+                    appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                        try {
+                            val removed = cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id))
+                            if (removed && slot.allowsMultipleLayers) {
+                                val latestInv = _inventory.value
+                                val remainingSlotLinks = latestInv.items[cofId].orEmpty()
+                                    .filter { entry ->
+                                        entry.assetType == AT_LINK &&
+                                            entry.assetId != null &&
+                                            resolveWearableSlot(entry, latestInv) == slot
+                                    }
+                                val orderedRemainingTargets = app.linkpoint.core.model.WearableLayerOrderCodec
+                                    .sortBySlotOrder(
+                                        entries = remainingSlotLinks,
+                                        slotOf = { slot },
+                                        descriptionOf = { it.description },
+                                    )
+                                    .mapNotNull { it.assetId }
+                                    .distinct()
+                                if (orderedRemainingTargets.isNotEmpty()) {
+                                    val _ = cofCoordinator.syncWearableLayerOrder(slot, orderedRemainingTargets)
+                                }
                             }
-                        val orderedRemainingTargets = app.linkpoint.core.model.WearableLayerOrderCodec
-                            .sortBySlotOrder(
-                                entries = remainingSlotLinks,
-                                slotOf = { slot },
-                                descriptionOf = { it.description },
-                            )
-                            .mapNotNull { it.assetId }
-                            .distinct()
-                        if (orderedRemainingTargets.isNotEmpty()) {
-                            val _ = cofCoordinator.syncWearableLayerOrder(slot, orderedRemainingTargets)
+                        } finally {
+                            if (mutationToken != null) {
+                                val _ = pendingLayerOrderMutations.remove(mutationToken)
+                            }
                         }
+                    }
+                    handedOffToCofSync = true
+                } finally {
+                    if (mutationToken != null && !handedOffToCofSync) {
+                        val _ = pendingLayerOrderMutations.remove(mutationToken)
                     }
                 }
                 return OutfitActionResult.Success(itemCount = 1, detail = "Took off ${slot.label}")
