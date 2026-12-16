@@ -242,6 +242,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Detiene animaciones, revoca permisos de scripts y libera controles</string>
     <string name="world_avatar_health_stop_revoke_title">Detener animaciones y revocar permisos</string>
     <string name="world_avatar_health_title">Salud del avatar</string>
+    <string name="world_build_axis_decrease_cd">Disminuir %1$s en %2$s</string>
+    <string name="world_build_axis_increase_cd">Aumentar %1$s en %2$s</string>
+    <string name="world_build_axis_step_group_cd">Tamaño del paso</string>
+    <string name="world_build_redo_applied">Se rehizo la edición del objeto</string>
     <string name="world_build_studio_add_item">Añadir elemento</string>
     <string name="world_build_studio_add_item_empty">No hay elementos de inventario cargados coinciden. Carpetas abiertas en Inventario para cargar elementos.</string>
     <string name="world_build_studio_add_item_search">Artículos de inventario cargados de filtro</string>
@@ -420,6 +424,7 @@
     <string name="world_build_studio_tab_texture">Textura</string>
     <string name="world_build_studio_texture_uuid">Textura UUID</string>
     <string name="world_build_studio_update_name_description">Nombre de actualización &amp;gt; Descripción</string>
+    <string name="world_build_undo_applied">Se deshizo la última edición del objeto</string>
     <string name="world_cam_pitch_down_cd">Cámara de Pitch hacia abajo</string>
     <string name="world_cam_pitch_up_cd">Cámara Pitch arriba</string>
     <string name="world_cam_reset_pill_cd">%1$s, devolver cámara detrás del avatar</string>

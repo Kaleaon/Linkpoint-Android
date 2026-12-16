@@ -232,6 +232,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">停止动画、撤销脚本权限并释放控制</string>
     <string name="world_avatar_health_stop_revoke_title">停止动画并撤销权限</string>
     <string name="world_avatar_health_title">化身状态</string>
+    <string name="world_build_axis_decrease_cd">将 %1$s 减少 %2$s</string>
+    <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
+    <string name="world_build_axis_step_group_cd">步长</string>
+    <string name="world_build_redo_applied">已重做物体编辑</string>
     <string name="world_build_studio_add_item">添加项目</string>
     <string name="world_build_studio_add_item_empty">无法匹配已装入的库存项目。 在库存中打开文件夹来装入项目 。</string>
     <string name="world_build_studio_add_item_search">过滤已装入的库存项目</string>
@@ -408,6 +412,7 @@
     <string name="world_build_studio_tab_texture">纹理</string>
     <string name="world_build_studio_texture_uuid">纹理 UUID</string>
     <string name="world_build_studio_update_name_description">更新名称描述( D)</string>
+    <string name="world_build_undo_applied">已撤销上一次物体编辑</string>
     <string name="world_cam_pitch_down_cd">把相机放下来</string>
     <string name="world_cam_pitch_up_cd">把相机打开</string>
     <string name="world_cam_reset_pill_cd">%1$s，将镜头恢复至化身背后</string>

@@ -261,6 +261,7 @@
     <string name="service_title_disconnecting">%1$s · Отключение</string>
     <string name="service_title_reconnecting">%1$s · Переподключение</string>
     <string name="service_title_reconnecting_grid">%1$s · Переподключение (%2$s)</string>
+    <string name="shell_apply_action">Применить</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Получение %1$d имени объекта…</item>
         <item quantity="few">Получение %1$d имён объектов…</item>
@@ -321,6 +322,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Проверено: %1$s   ·   Исправно: %2$s   ·   Отмечено: %3$s</string>
     <string name="shell_bug_report_viewer">Вьювер: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Что вы делали? (необязательно)</string>
+    <string name="shell_cancel_action">Отмена</string>
     <string name="shell_classic_app_file_view_world_help">Файл  Вид  Мир  Справка</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -550,6 +552,7 @@
     <string name="shell_notification_center_this_link_will_open_in">Эта ссылка откроется в браузере устройства вне Linkpoint. Проверьте домен перед переходом.</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
+    <string name="shell_redo_action">Повторить</string>
     <string name="shell_root_47_ok">47-ОК</string>
     <string name="shell_root_account_menu">Меню аккаунта (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Внешняя ссылка запросила телепортацию в этот регион и координаты. Подтвердите, чтобы телепортироваться сейчас.</string>
@@ -602,6 +605,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
     <string name="shell_root_voice_status_cd">Управление голосом</string>
+    <string name="shell_slider_decrease_cd">Уменьшить %1$s</string>
+    <string name="shell_slider_increase_cd">Увеличить %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">Значение</string>
+    <string name="shell_slider_numeric_dialog_range">Допустимый диапазон: от %1$s до %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">Задать %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">Введите корректное число</string>
+    <string name="shell_slider_numeric_error_range">Значение должно быть от %1$s до %2$s</string>
+    <string name="shell_slider_reset_default_action">Сбросить %1$s по умолчанию</string>
+    <string name="shell_slider_value_pill_cd">Изменить значение %1$s, сейчас %2$s</string>
     <string name="shell_slurl_webview_back_cd">Вернуться на предыдущую страницу</string>
     <string name="shell_slurl_webview_default_cd">Встроенная веб-страница грида</string>
     <string name="shell_slurl_webview_loading">Загрузка страницы…</string>

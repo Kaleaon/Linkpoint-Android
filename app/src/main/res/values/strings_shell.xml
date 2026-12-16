@@ -252,6 +252,7 @@
     <string name="service_title_disconnecting">%1$s · Disconnecting</string>
     <string name="service_title_reconnecting">%1$s · Reconnecting</string>
     <string name="service_title_reconnecting_grid">%1$s · Reconnecting (%2$s)</string>
+    <string name="shell_apply_action">Apply</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Resolving %1$d object name…</item>
         <item quantity="other">Resolving %1$d object names…</item>
@@ -308,6 +309,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total Scanned: %1$s   ·   Healthy: %2$s   ·   Flagged: %3$s</string>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
+    <string name="shell_cancel_action">Cancel</string>
     <string name="shell_classic_app_file_view_world_help">File  View  World  Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -536,6 +538,7 @@
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
+    <string name="shell_redo_action">Redo</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
@@ -586,6 +589,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
+    <string name="shell_slider_decrease_cd">Decrease %1$s</string>
+    <string name="shell_slider_increase_cd">Increase %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">Value</string>
+    <string name="shell_slider_numeric_dialog_range">Valid range: %1$s to %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">Set %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">Enter a valid number</string>
+    <string name="shell_slider_numeric_error_range">Value must be between %1$s and %2$s</string>
+    <string name="shell_slider_reset_default_action">Reset %1$s to default</string>
+    <string name="shell_slider_value_pill_cd">Edit %1$s value, currently %2$s</string>
     <string name="shell_slurl_webview_back_cd">Go back to previous page</string>
     <string name="shell_slurl_webview_default_cd">Embedded grid web page</string>
     <string name="shell_slurl_webview_loading">Loading page…</string>

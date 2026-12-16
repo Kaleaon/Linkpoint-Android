@@ -232,6 +232,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">アニメーションを停止し、スクリプト権限を取り消して操作を解放します</string>
     <string name="world_avatar_health_stop_revoke_title">アニメーション停止と権限取り消し</string>
     <string name="world_avatar_health_title">アバター状態</string>
+    <string name="world_build_axis_decrease_cd">%1$sを%2$s減らす</string>
+    <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
+    <string name="world_build_axis_step_group_cd">ステップ幅</string>
+    <string name="world_build_redo_applied">オブジェクト編集をやり直しました</string>
     <string name="world_build_studio_add_item">アイテムを追加</string>
     <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
     <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
@@ -408,6 +412,7 @@
     <string name="world_build_studio_tab_texture">コンテンツ</string>
     <string name="world_build_studio_texture_uuid">テクスチャ UUID</string>
     <string name="world_build_studio_update_name_description">更新名と説明</string>
+    <string name="world_build_undo_applied">直前のオブジェクト編集を取り消しました</string>
     <string name="world_cam_pitch_down_cd">ピッチカメラダウン</string>
     <string name="world_cam_pitch_up_cd">ピッチカメラアップ</string>
     <string name="world_cam_reset_pill_cd">%1$s、カメラをアバターの後ろに戻す</string>
