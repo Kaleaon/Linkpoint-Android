@@ -465,6 +465,24 @@
     <string name="world_map_teleport_to_region_or_slurl">Téléport vers la région ou SLurl</string>
     <string name="world_movement_hide_cd">Cacher le tampon de mouvement</string>
     <string name="world_movement_reveal_cd">Afficher le tampon de mouvement</string>
+    <string name="world_outfit_lookbook_add">Ajouter</string>
+    <string name="world_outfit_lookbook_close_cd">Fermer le catalogue des tenues</string>
+    <string name="world_outfit_lookbook_empty_all">Aucune tenue enregistrée pour le moment.</string>
+    <string name="world_outfit_lookbook_empty_pinned">Aucune tenue épinglée pour le moment. Touchez l\'épingle sur une carte pour l\'épingler.</string>
+    <string name="world_outfit_lookbook_filter_all">Toutes (%1$d)</string>
+    <string name="world_outfit_lookbook_filter_pinned">Épinglées (%1$d)</string>
+    <plurals name="world_outfit_lookbook_item_count">
+        <item quantity="one">%1$d objet</item>
+        <item quantity="many">%1$d objets</item>
+        <item quantity="other">%1$d objets</item>
+    </plurals>
+    <string name="world_outfit_lookbook_pin_action">Épingler la tenue</string>
+    <string name="world_outfit_lookbook_refresh_thumb_action">Mettre à jour la miniature</string>
+    <string name="world_outfit_lookbook_search_cd">Rechercher des tenues</string>
+    <string name="world_outfit_lookbook_thumb_unavailable">Aucune capture de la vue disponible pour créer une miniature.</string>
+    <string name="world_outfit_lookbook_thumb_updated">Miniature mise à jour pour "%1$s"</string>
+    <string name="world_outfit_lookbook_unpin_action">Désépingler la tenue</string>
+    <string name="world_outfit_lookbook_wear">Porter</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphère et Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Météo dynamique Aurora</string>
     <string name="world_phototools_bloom_strength">Résistance à la floraison</string>

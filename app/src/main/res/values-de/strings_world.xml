@@ -456,6 +456,23 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleportieren Sie in die Region oder SLurl</string>
     <string name="world_movement_hide_cd">Versteckte Bewegungspille</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
+    <string name="world_outfit_lookbook_add">Hinzufügen</string>
+    <string name="world_outfit_lookbook_close_cd">Outfit-Lookbook schließen</string>
+    <string name="world_outfit_lookbook_empty_all">Noch keine gespeicherten Outfits.</string>
+    <string name="world_outfit_lookbook_empty_pinned">Noch keine angehefteten Outfits. Tippe auf das Stecknadel-Symbol einer Karte, um sie anzuheften.</string>
+    <string name="world_outfit_lookbook_filter_all">Alle (%1$d)</string>
+    <string name="world_outfit_lookbook_filter_pinned">Angeheftet (%1$d)</string>
+    <plurals name="world_outfit_lookbook_item_count">
+        <item quantity="one">%1$d Objekt</item>
+        <item quantity="other">%1$d Objekte</item>
+    </plurals>
+    <string name="world_outfit_lookbook_pin_action">Outfit anheften</string>
+    <string name="world_outfit_lookbook_refresh_thumb_action">Vorschaubild aktualisieren</string>
+    <string name="world_outfit_lookbook_search_cd">Outfits durchsuchen</string>
+    <string name="world_outfit_lookbook_thumb_unavailable">Kein Ansichtsfenster-Schnappschuss für ein Vorschaubild verfügbar.</string>
+    <string name="world_outfit_lookbook_thumb_updated">Vorschaubild für "%1$s" aktualisiert</string>
+    <string name="world_outfit_lookbook_unpin_action">Outfit lösen</string>
+    <string name="world_outfit_lookbook_wear">Anziehen</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphäre und Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamisches Wetter</string>
     <string name="world_phototools_bloom_strength">Bloom-Stärke</string>

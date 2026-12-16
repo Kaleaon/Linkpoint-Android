@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
@@ -276,6 +277,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
     POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
@@ -2248,6 +2250,7 @@ fun WorldScreen(
                             ActiveWorldTool.EEP_EDITOR,
                             ActiveWorldTool.POSER,
                             ActiveWorldTool.BODY_SHAPE,
+                            ActiveWorldTool.OUTFITS,
                             ActiveWorldTool.AO,
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
@@ -4510,6 +4513,18 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.OUTFITS -> OutfitLookbookSheet(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                onCaptureViewportBitmap = {
+                                                    surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.BUILD_STUDIO -> {
                                                 val targetHit = buildStudioTarget?.first
                                                 val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
@@ -4799,6 +4814,18 @@ fun WorldScreen(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     ) {
+                                                        WorldToolGridChip(
+                                                            label = stringResource(R.string.settings_outfits_appearance_outfits),
+                                                            icon = Icons.Filled.Checkroom,
+                                                            selected = activeTool == ActiveWorldTool.OUTFITS,
+                                                            onClick = {
+                                                                selectedPick = null
+                                                                activeTool = ActiveWorldTool.OUTFITS
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("world_outfits_chip"),
+                                                        )
                                                         WorldToolGridChip(
                                                             label = stringResource(R.string.world_tools_quick_routines),
                                                             icon = Icons.Filled.AutoAwesome,

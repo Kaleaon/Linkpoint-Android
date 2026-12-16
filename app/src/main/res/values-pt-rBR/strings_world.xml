@@ -465,6 +465,24 @@
     <string name="world_map_teleport_to_region_or_slurl">Teletransporte para a região ou SLurl</string>
     <string name="world_movement_hide_cd">Esconda a almofada de movimento.</string>
     <string name="world_movement_reveal_cd">Mostre o bloco de movimento.</string>
+    <string name="world_outfit_lookbook_add">Adicionar</string>
+    <string name="world_outfit_lookbook_close_cd">Fechar catálogo de roupas</string>
+    <string name="world_outfit_lookbook_empty_all">Nenhuma roupa salva ainda.</string>
+    <string name="world_outfit_lookbook_empty_pinned">Nenhuma roupa fixada ainda. Toque no ícone de alfinete em um cartão para fixá-la.</string>
+    <string name="world_outfit_lookbook_filter_all">Todas (%1$d)</string>
+    <string name="world_outfit_lookbook_filter_pinned">Fixadas (%1$d)</string>
+    <plurals name="world_outfit_lookbook_item_count">
+        <item quantity="one">%1$d peça</item>
+        <item quantity="many">%1$d peças</item>
+        <item quantity="other">%1$d peças</item>
+    </plurals>
+    <string name="world_outfit_lookbook_pin_action">Fixar roupa</string>
+    <string name="world_outfit_lookbook_refresh_thumb_action">Atualizar miniatura</string>
+    <string name="world_outfit_lookbook_search_cd">Pesquisar roupas</string>
+    <string name="world_outfit_lookbook_thumb_unavailable">Nenhuma captura da cena disponível para gerar miniatura.</string>
+    <string name="world_outfit_lookbook_thumb_updated">Miniatura atualizada para "%1$s"</string>
+    <string name="world_outfit_lookbook_unpin_action">Desafixar roupa</string>
+    <string name="world_outfit_lookbook_wear">Vestir</string>
     <string name="world_phototools_atmosphere_aurora">Ambiente e Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tempo Dinâmico Aurora</string>
     <string name="world_phototools_bloom_strength">Força Bloom.</string>

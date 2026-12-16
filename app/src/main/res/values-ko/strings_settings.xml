@@ -98,6 +98,14 @@
     <string name="filament_api_opengl_es_subtitle">Filament가 OpenGL ES 3.0+ 백엔드를 사용하도록 강제합니다</string>
     <string name="filament_api_section_title">Filament 그래픽 API</string>
     <string name="filament_api_vulkan_subtitle">Vulkan 백엔드를 명시적으로 사용하며 초기화 실패 시 자동으로 OpenGL ES로 폴백합니다</string>
+    <string name="outfits_open_docked_switcher">3D 전환기</string>
+    <string name="outfits_open_docked_switcher_cd">3D 뷰포트 위에 도킹된 의상 룩북 열기</string>
+    <string name="outfits_save_thumbnail_preview_cd">의상 썸네일 미리보기</string>
+    <string name="outfits_save_thumbnail_toggle">뷰포트 썸네일 저장</string>
+    <string name="outfits_save_thumbnail_unavailable">사용 가능한 뷰포트 스냅샷이 없습니다</string>
+    <string name="outfits_view_mode_grid">격자</string>
+    <string name="outfits_view_mode_list">목록</string>
+    <string name="outfits_view_mode_toggle_cd">의상 격자 또는 목록 보기 전환</string>
     <string name="render_engine_filament_subtitle">물리 기반 PBR 머티리얼, 하늘 IBL, 캐스케이드 태양 그림자, 블룸</string>
     <string name="render_engine_gles_subtitle">Lumiya 스타일의 경량 GLES 3.0(ES 2.0 폴백) 셰이더 및 드로우 리스트 엔진</string>
     <string name="settings_abandon_land_confirm">토지 포기</string>
