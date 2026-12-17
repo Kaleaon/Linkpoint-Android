@@ -1580,6 +1580,15 @@ fun WorldChatBar(
 
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
+    val autoReplace = rememberChatAutoReplaceController(
+        host = host,
+        text = text,
+        onTextChange = {
+            text = it
+            commandError = null
+        },
+        isLocalChat = true,
+    )
 
     fun sendCurrentMessage(overrideText: String = text) {
         if (dictationState is DictationState.Listening) {
@@ -1587,16 +1596,17 @@ fun WorldChatBar(
         }
         if (connState != ConnectionState.CONNECTED) return
         host.session.setLocalChatTyping(false)
+        val expandedText = autoReplace.expandForSend(overrideText)
         val payloadText = if (
             replyTranslateEnabled &&
             overrideText == text &&
-            !isViewerChatBarCommandInput(overrideText, chatBarCommandLineEnabled) &&
+            !isViewerChatBarCommandInput(expandedText, chatBarCommandLineEnabled) &&
             !outgoingPreview.isExcluded &&
             !outgoingPreview.translatedText.isNullOrBlank()
         ) {
             outgoingPreview.translatedText
         } else {
-            overrideText
+            expandedText
         }
         when (val result = dispatchChatOrSlashCommand(host, payloadText, range, scope)) {
             SlashCommandDispatchResult.Ignored -> {
@@ -1612,6 +1622,7 @@ fun WorldChatBar(
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
                 text = ""
+                autoReplace.resetTransientState()
                 focusManager.clearFocus()
                 onMessageSent()
             }
@@ -1622,6 +1633,7 @@ fun WorldChatBar(
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
                 text = ""
+                autoReplace.resetTransientState()
                 focusManager.clearFocus()
                 onMessageSent()
             }
@@ -1631,6 +1643,7 @@ fun WorldChatBar(
                 commandError = result.message
                 if (result.clearInput) {
                     text = ""
+                    autoReplace.resetTransientState()
                     focusManager.clearFocus()
                     onMessageSent()
                 }
@@ -1843,6 +1856,11 @@ fun WorldChatBar(
                 )
             }
         }
+
+        ChatAutoReplaceUndoBanner(
+            edit = autoReplace.pendingUndo,
+            onUndo = autoReplace.onUndo,
+        )
 
         if (replyTranslateEnabled) {
             OutgoingTranslationPreviewStrip(
@@ -2086,13 +2104,12 @@ fun WorldChatBar(
                             )
                         }
                         BasicTextField(
-                            value = text,
+                            value = autoReplace.fieldValue,
                             onValueChange = {
                                 if (dictationState is DictationState.Listening) {
                                     dictationController.cancel()
                                 }
-                                text = it
-                                commandError = null
+                                autoReplace.onFieldValueChange(it)
                             },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),

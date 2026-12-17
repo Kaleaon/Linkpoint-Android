@@ -10,6 +10,10 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.chat.AutoReplaceImportResult
+import app.linkpoint.core.chat.AutoReplaceList
+import app.linkpoint.core.chat.AutoReplaceLlsdCodec
+import app.linkpoint.core.chat.DefaultAutoReplaceLists
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -370,6 +374,30 @@ class Prefs(
     var chatBarCommandLineEnabled: Boolean
         get() = sp.getBoolean("chat_bar_command_line_enabled", true)
         set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
+    var chatAutoReplaceEnabled: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, v) }
+    var chatAutoReplaceListsXml: String?
+        get() = sp.getString(KEY_CHAT_AUTO_REPLACE_LISTS_XML, null)
+        set(v) = sp.edit {
+            if (v == null) {
+                remove(KEY_CHAT_AUTO_REPLACE_LISTS_XML)
+            } else {
+                putString(KEY_CHAT_AUTO_REPLACE_LISTS_XML, v)
+            }
+        }
+
+    fun loadChatAutoReplaceLists(): List<AutoReplaceList> {
+        val raw = chatAutoReplaceListsXml ?: return DefaultAutoReplaceLists.defaults()
+        return when (val parsed = AutoReplaceLlsdCodec.importFromXml(raw)) {
+            is AutoReplaceImportResult.Success -> parsed.lists
+            is AutoReplaceImportResult.Failure -> DefaultAutoReplaceLists.defaults()
+        }
+    }
+
+    fun saveChatAutoReplaceLists(lists: List<AutoReplaceList>) {
+        chatAutoReplaceListsXml = AutoReplaceLlsdCodec.exportToXml(lists)
+    }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
@@ -620,6 +648,8 @@ class Prefs(
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
+        const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
+        const val KEY_CHAT_AUTO_REPLACE_LISTS_XML = "chat_auto_replace_lists_xml"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX = "account_maturity_rating_v2_"

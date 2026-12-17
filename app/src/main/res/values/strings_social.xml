@@ -258,6 +258,8 @@
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
     <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
     <string name="social_chat_accept">Accept</string>
+    <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
+    <string name="social_chat_auto_replace_undo">Undo</string>
     <string name="social_chat_auto_translate_cd">Auto-translate incoming messages</string>
     <string name="social_chat_auto_translate_chip">Auto-translate</string>
     <string name="social_chat_auto_translate_pair">Auto-translate: %1$s -&gt; %2$s</string>
