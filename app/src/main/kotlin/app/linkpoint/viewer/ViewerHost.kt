@@ -933,6 +933,8 @@ class ViewerHost(
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
     private var chatTranslationControllerRef: ChatTranslationController? = null
+    private var chatLogStoreRef: ChatLogStore? = null
+    private var outfitLookbookStoreRef: OutfitLookbookStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1008,6 +1010,39 @@ class ViewerHost(
                 bytesUsedProvider = { chatTranslationControllerRef?.cachedStorageBytes() ?: 0L },
                 reclaimer = { bytesToFree ->
                     chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE,
+                purgePriority = 2,
+                bytesUsedProvider = { MobileMaterialCompiler.cacheSizeBytes(app) },
+                reclaimer = { bytesToFree ->
+                    MobileMaterialCompiler.reclaimCacheBytes(app, bytesToFree)
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK,
+                purgePriority = 3,
+                bytesUsedProvider = { outfitLookbookStoreRef?.totalBytesOnDisk() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    outfitLookbookStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 4,
+                bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
+                reclaimer = { bytesToFree ->
+                    bugReporter.reclaimBytes(bytesToFree)
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+                purgePriority = 5,
+                bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    chatLogStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
             ),
         ),
@@ -1806,7 +1841,11 @@ class ViewerHost(
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
-    )
+        maxGlobalLogBytes = prefs.deviceTierDefaults.chatLogGlobalMaxBytes,
+    ).also {
+        chatLogStoreRef = it
+        MobileMaterialCompiler.updateMaxCacheBytes(prefs.deviceTierDefaults.filamatCacheMaxBytes)
+    }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
     )
@@ -1818,7 +1857,9 @@ class ViewerHost(
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
-    )
+        maxTotalBytes = prefs.deviceTierDefaults.outfitLookbookMaxBytes,
+        maxFilesPerAccount = prefs.deviceTierDefaults.outfitLookbookMaxFilesPerAccount,
+    ).also { outfitLookbookStoreRef = it }
     val appSearchIndexManager = AppSearchIndexManager(app)
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
@@ -8987,7 +9028,16 @@ class ViewerHost(
         _deviceHardwareProfile.value = profile
         _deviceTier.value = newTier
         webViewStorage.updateMaxProfiles(nextDefaults.maxWebViewProfiles)
-        chatLogStore.updateMaxLogBytes(nextDefaults.chatLogMaxBytes)
+        chatLogStore.updateMaxLogBytes(
+            newMaxLogBytes = nextDefaults.chatLogMaxBytes,
+            newMaxGlobalLogBytes = nextDefaults.chatLogGlobalMaxBytes,
+        )
+        outfitLookbookStore.updateLimits(
+            maxTotalBytes = nextDefaults.outfitLookbookMaxBytes,
+            maxFilesPerAccount = nextDefaults.outfitLookbookMaxFilesPerAccount,
+        )
+        bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
+        MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         session.applyDeviceTier(newTier)
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 

@@ -14,6 +14,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.diagnostics.BugBreadcrumb
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
@@ -79,8 +80,13 @@ class AutoBugReporter(
     private val appKey: String = BuildConfig.BUG_REPORT_KEY,
     private val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
+    maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
 ) {
+    @Volatile
+    private var effectiveMaxReportsDirBytes: Long = maxReportsDirBytes.coerceAtLeast(0L)
+
+    internal val maxReportsDirBytes: Long get() = effectiveMaxReportsDirBytes
+
     constructor(
         context: Context,
         prefs: Prefs,
@@ -93,6 +99,7 @@ class AutoBugReporter(
         downloadsExporter = null,
         appKey = BuildConfig.BUG_REPORT_KEY,
         reportUploader = null,
+        maxReportsDirBytes = prefs.deviceTierDefaults.bugReportsMaxBytes,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -1998,8 +2005,163 @@ class AutoBugReporter(
         }
     }
 
+    /** Updates the bug reports directory byte cap in place and enforces it if lowered. */
+    fun updateMaxReportsDirBytes(newMaxBytes: Long) {
+        val clamped = newMaxBytes.coerceAtLeast(0L)
+        val shouldEnforce = synchronized(storeLock) {
+            val previous = effectiveMaxReportsDirBytes
+            effectiveMaxReportsDirBytes = clamped
+            clamped < previous
+        }
+        if (shouldEnforce) {
+            ensureLoadedFromDisk()
+            synchronized(storeLock) {
+                enforceReportsDirByteCapLocked(forceSync = false)
+            }
+        }
+    }
+
+    /** Total bytes currently stored on disk under [reportsDir]. */
+    fun totalReportsDirBytes(): Long {
+        if (!reportsDir.isDirectory) return 0L
+        return reportsDir.listFiles()?.sumOf { if (it.isFile) it.length().coerceAtLeast(0L) else 0L } ?: 0L
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes from [reportsDir] during low-disk sweeps.
+     * Deletes only orphaned `.snapshot.jpg` files, reviewed/sent/dismissed non-crash reports, and
+     * `.snapshot.jpg` attachments while preserving unacknowledged crash reports, `.pre_ui_crash`,
+     * and at least one latest report.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L || !reportsDir.isDirectory) return PurgeResult()
+        ensureLoadedFromDisk()
+        return synchronized(storeLock) {
+            val current = _reports.value.toMutableList()
+            current.sortByDescending { it.timestampMs }
+
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            var changed = false
+
+            // 1. Reclaim orphaned .snapshot.jpg files not referenced by any tracked report.
+            val referencedNames = HashSet<String>(current.size * 2)
+            for (report in current) {
+                referencedNames += "${report.id}.json"
+                referencedNames += "${report.id}.snapshot.jpg"
+                report.snapshotFileName?.let { referencedNames += it }
+            }
+            for (file in reportsDir.listFiles().orEmpty()) {
+                if (bytesFreed >= bytesToFree) break
+                if (!file.isFile || file.name == PRE_UI_CRASH_MARKER_NAME) continue
+                if (file.name.endsWith(".snapshot.jpg") && file.name !in referencedNames) {
+                    val len = file.length().coerceAtLeast(0L)
+                    if (runCatching { file.delete() }.getOrDefault(false)) {
+                        filesRemoved++
+                        bytesFreed += len
+                    }
+                }
+            }
+
+            // 2. Evict oldest reviewed, sent, or dismissed non-crash reports while preserving at least
+            //    the latest report (index 0) and all unacknowledged crash reports.
+            while (bytesFreed < bytesToFree && current.size > 1) {
+                var victimIdx = -1
+                for (i in current.lastIndex downTo 1) {
+                    val candidate = current[i]
+                    if (isReclaimableNonCrashReport(candidate)) {
+                        victimIdx = i
+                        break
+                    }
+                }
+                if (victimIdx < 0) break
+                val removed = current.removeAt(victimIdx)
+                val deleted = deleteReportFilesCountingLocked(removed)
+                filesRemoved += deleted.filesRemoved
+                bytesFreed += deleted.bytesFreed
+                changed = true
+            }
+
+            // 3. Drop oldest .snapshot.jpg attachments while keeping report JSON metadata intact.
+            while (bytesFreed < bytesToFree) {
+                val snapIdx = current.indexOfLast { r ->
+                    r.snapshotFileName != null || File(reportsDir, "${r.id}.snapshot.jpg").isFile
+                }
+                if (snapIdx < 0) break
+                val target = current[snapIdx]
+                val snapDeleted = deleteSnapshotFilesCountingLocked(target)
+                val updated = target.copy(
+                    snapshotFileName = null,
+                    snapshotWidthPx = 0,
+                    snapshotHeightPx = 0,
+                    snapshotMimeType = null,
+                )
+                current[snapIdx] = updated
+                writeReportFile(updated, forceSync = false)
+                filesRemoved += snapDeleted.filesRemoved
+                bytesFreed += snapDeleted.bytesFreed
+                changed = true
+            }
+
+            if (changed) {
+                _reports.value = current
+                val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
+                _pendingCrashPrompt.value = pending
+                prefs.setUnacknowledgedCrashId(pending?.id)
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+    }
+
+    private fun isReclaimableNonCrashReport(report: BugReport): Boolean = !isCrashSeverity(report.severity) &&
+        (report.reviewed || report.status == BugReportStatus.SENT || report.status == BugReportStatus.DISMISSED)
+
+    private fun deleteSnapshotFilesCountingLocked(report: BugReport): PurgeResult {
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        val seenPaths = HashSet<String>(2)
+        val candidates = buildList {
+            add(File(reportsDir, "${report.id}.snapshot.jpg"))
+            report.snapshotFileName?.let { safeName ->
+                val snapFile = File(reportsDir, safeName)
+                if (snapFile.parentFile?.absolutePath == reportsDir.absolutePath) {
+                    add(snapFile)
+                }
+            }
+        }
+        for (file in candidates) {
+            if (!seenPaths.add(file.absolutePath)) continue
+            if (!file.isFile || file.name == PRE_UI_CRASH_MARKER_NAME) continue
+            val len = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                filesRemoved++
+                bytesFreed += len
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun deleteReportFilesCountingLocked(report: BugReport): PurgeResult {
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        val jsonFile = File(reportsDir, "${report.id}.json")
+        if (jsonFile.isFile) {
+            val len = jsonFile.length().coerceAtLeast(0L)
+            if (runCatching { jsonFile.delete() }.getOrDefault(false)) {
+                filesRemoved++
+                bytesFreed += len
+            }
+        }
+        val snapDeleted = deleteSnapshotFilesCountingLocked(report)
+        return PurgeResult(
+            filesRemoved = filesRemoved + snapDeleted.filesRemoved,
+            bytesFreed = bytesFreed + snapDeleted.bytesFreed,
+        )
+    }
+
     private fun enforceReportsDirByteCapLocked(forceSync: Boolean) {
-        if (maxReportsDirBytes <= 0L || !reportsDir.isDirectory) return
+        val capBytes = effectiveMaxReportsDirBytes
+        if (capBytes <= 0L || !reportsDir.isDirectory) return
         val current = _reports.value.toMutableList()
         current.sortByDescending { it.timestampMs }
 
@@ -2019,12 +2181,12 @@ class AutoBugReporter(
         fun totalDirBytes(): Long = reportsDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
 
         var totalBytes = totalDirBytes()
-        if (totalBytes <= maxReportsDirBytes) return
+        if (totalBytes <= capBytes) return
 
         var changed = false
 
         // 1. Evict oldest non-unacknowledged-crash reports first.
-        while (totalBytes > maxReportsDirBytes) {
+        while (totalBytes > capBytes) {
             val victimIdx = current.indexOfLast { !isUnacknowledgedCrash(it) }
             if (victimIdx < 0) break
             val removed = current.removeAt(victimIdx)
@@ -2034,7 +2196,7 @@ class AutoBugReporter(
         }
 
         // 2. Drop oldest .snapshot.jpg attachments before deleting unacknowledged crash metadata.
-        while (totalBytes > maxReportsDirBytes) {
+        while (totalBytes > capBytes) {
             val snapIdx = current.indexOfLast { r ->
                 r.snapshotFileName != null || File(reportsDir, "${r.id}.snapshot.jpg").isFile
             }
@@ -2060,7 +2222,7 @@ class AutoBugReporter(
         }
 
         // 3. Last resort: if still over cap after all snapshots are gone, evict oldest crash reports.
-        while (totalBytes > maxReportsDirBytes && current.size > 1) {
+        while (totalBytes > capBytes && current.size > 1) {
             val removed = current.removeAt(current.lastIndex)
             deleteReportFilesLocked(removed)
             changed = true

@@ -1891,6 +1891,10 @@ class AssetCacheManager(
         const val GRIDS_DIR_NAME: String = "grids"
         const val CONTRIBUTOR_WEBVIEW_PROFILES: String = "webview_profiles"
         const val CONTRIBUTOR_TRANSLATION_MODELS: String = "translation_models"
+        const val CONTRIBUTOR_FILAMAT_CACHE: String = "filamat_cache"
+        const val CONTRIBUTOR_OUTFIT_LOOKBOOK: String = "outfit_lookbook"
+        const val CONTRIBUTOR_BUG_REPORTS: String = "bug_reports"
+        const val CONTRIBUTOR_CHAT_LOGS: String = "chat_logs"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

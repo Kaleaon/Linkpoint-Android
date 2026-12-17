@@ -249,4 +249,78 @@ class OutfitLookbookStoreTest {
         val _ = prefs.removeCustomGrid(customGrid.key)
         assertTrue(store.loadOutfitMetadata(customScope).isEmpty())
     }
+
+    @Test
+    fun perAccountFileCapAndGlobalByteCapEvictOldestUnpinnedThumbnailsFirst() {
+        val cappedRoot = tempFolder.newFolder("outfit_lookbook_capped")
+        val cappedStore = OutfitLookbookStore(
+            rootDir = cappedRoot,
+            prefs = prefs,
+            maxTotalBytes = 512L,
+            maxFilesPerAccount = 2,
+        )
+        val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Cap Tester")
+        val pinnedOld = UUID.randomUUID()
+        val unpinnedOld = UUID.randomUUID()
+        val unpinnedNew = UUID.randomUUID()
+        val payload = ByteArray(128) { 0x2A }
+
+        val _ = cappedStore.setPinned(scope, pinnedOld, pinned = true)
+        assertTrue(cappedStore.saveThumbnailBytes(scope, pinnedOld, payload))
+        val _ = cappedStore.thumbnailFile(scope, pinnedOld).setLastModified(1_000L)
+
+        assertTrue(cappedStore.saveThumbnailBytes(scope, unpinnedOld, payload))
+        val _ = cappedStore.thumbnailFile(scope, unpinnedOld).setLastModified(2_000L)
+
+        // Third thumbnail exceeds per-account cap of 2; unpinnedOld must be evicted while pinnedOld survives.
+        assertTrue(cappedStore.saveThumbnailBytes(scope, unpinnedNew, payload))
+
+        assertTrue("Pinned favorite thumbnail must survive per-account cap eviction", cappedStore.hasThumbnail(scope, pinnedOld))
+        assertFalse("Oldest unpinned thumbnail must be evicted when over per-account file cap", cappedStore.hasThumbnail(scope, unpinnedOld))
+        assertTrue("Newly saved thumbnail must be retained", cappedStore.hasThumbnail(scope, unpinnedNew))
+        assertEquals(256L, cappedStore.totalBytesOnDisk())
+    }
+
+    @Test
+    fun updateLimitsAndReclaimBytesPreservePinnedFavoritesLongest() {
+        val reclaimRoot = tempFolder.newFolder("outfit_lookbook_reclaim")
+        val reclaimStore = OutfitLookbookStore(
+            rootDir = reclaimRoot,
+            prefs = prefs,
+            maxTotalBytes = 4_096L,
+            maxFilesPerAccount = 16,
+        )
+        val scopeA = prefs.canonicalAccountScope(Grid.AGNI.key, "Reclaim Alice")
+        val scopeB = prefs.canonicalAccountScope(Grid.AGNI.key, "Reclaim Bob")
+        val pinnedA = UUID.randomUUID()
+        val unpinnedA = UUID.randomUUID()
+        val unpinnedB = UUID.randomUUID()
+        val payload = ByteArray(300) { 0x11 }
+
+        val _ = reclaimStore.setPinned(scopeA, pinnedA, pinned = true)
+        assertTrue(reclaimStore.saveThumbnailBytes(scopeA, pinnedA, payload))
+        val _ = reclaimStore.thumbnailFile(scopeA, pinnedA).setLastModified(1_000L)
+
+        assertTrue(reclaimStore.saveThumbnailBytes(scopeA, unpinnedA, payload))
+        val _ = reclaimStore.thumbnailFile(scopeA, unpinnedA).setLastModified(2_000L)
+
+        assertTrue(reclaimStore.saveThumbnailBytes(scopeB, unpinnedB, payload))
+        val _ = reclaimStore.thumbnailFile(scopeB, unpinnedB).setLastModified(3_000L)
+
+        assertEquals(900L, reclaimStore.totalBytesOnDisk())
+
+        // Reclaim 300 bytes -> must delete oldest unpinned (unpinnedA) and preserve pinnedA & unpinnedB.
+        val reclaimed = reclaimStore.reclaimBytes(300L)
+        assertEquals(1, reclaimed.filesRemoved)
+        assertEquals(300L, reclaimed.bytesFreed)
+        assertTrue(reclaimStore.hasThumbnail(scopeA, pinnedA))
+        assertFalse(reclaimStore.hasThumbnail(scopeA, unpinnedA))
+        assertTrue(reclaimStore.hasThumbnail(scopeB, unpinnedB))
+
+        // Downgrading limits to 350 bytes must evict unpinnedB and keep pinnedA.
+        reclaimStore.updateLimits(maxTotalBytes = 350L, maxFilesPerAccount = 4)
+        assertEquals(300L, reclaimStore.totalBytesOnDisk())
+        assertTrue(reclaimStore.hasThumbnail(scopeA, pinnedA))
+        assertFalse(reclaimStore.hasThumbnail(scopeB, unpinnedB))
+    }
 }

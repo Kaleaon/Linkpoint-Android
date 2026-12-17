@@ -106,6 +106,11 @@ data class DeviceTierDefaults(
     val videoMinFreeDiskMb: Int = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
     val maxMediaTextureDimension: Int = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
     val mediaFrameQueueMaxBytes: Long = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
+    val bugReportsMaxBytes: Long = DEFAULT_BUG_REPORTS_MAX_BYTES,
+    val filamatCacheMaxBytes: Long = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
+    val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
+    val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+    val chatLogGlobalMaxBytes: Long = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -148,6 +153,16 @@ data class DeviceTierDefaults(
         const val DEFAULT_WORLD_MAP_RENDER_HALF_SPAN = 12
         const val CONSTRAINED_CHAT_LOG_MAX_BYTES: Long = 1L * 1024L * 1024L
         const val DEFAULT_CHAT_LOG_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_BUG_REPORTS_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_BUG_REPORTS_MAX_BYTES: Long = 20L * 1024L * 1024L
+        const val CONSTRAINED_FILAMAT_CACHE_MAX_BYTES: Long = 6L * 1024L * 1024L
+        const val DEFAULT_FILAMAT_CACHE_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT: Int = 64
+        const val DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT: Int = 128
         const val CONSTRAINED_MAX_CHAT_ENTRIES: Int = 300
         const val DEFAULT_MAX_CHAT_ENTRIES: Int = 1_000
         const val CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 150
@@ -259,6 +274,11 @@ data class DeviceTierDefaults(
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
             maxMediaTextureDimension = CONSTRAINED_MAX_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = CONSTRAINED_MEDIA_FRAME_QUEUE_MAX_BYTES,
+            bugReportsMaxBytes = CONSTRAINED_BUG_REPORTS_MAX_BYTES,
+            filamatCacheMaxBytes = CONSTRAINED_FILAMAT_CACHE_MAX_BYTES,
+            outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
+            outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+            chatLogGlobalMaxBytes = CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -318,6 +338,11 @@ data class DeviceTierDefaults(
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
             maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
+            bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
+            filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
+            outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
+            outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+            chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -377,6 +402,11 @@ data class DeviceTierDefaults(
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
             maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES,
+            bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
+            filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
+            outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
+            outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+            chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
