@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1508,6 +1509,155 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun multiLayerDiscardPreservesDirtySiblingVisualParamsAndSkipsMissingDrafts() {
+        val shirtLayerA = UUID.fromString("22222222-3333-4444-5555-666666666641")
+        val shirtLayerB = UUID.fromString("22222222-3333-4444-5555-666666666642")
+        val missingDraftLayer = UUID.fromString("22222222-3333-4444-5555-666666666643")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, name = "Base Tee")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+            .withSliderNormalized(bottomSpec, 0.40f)
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, name = "Over Shirt")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+            .withSliderNormalized(bottomSpec, 0.40f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+        val initialBaseline = requireNotNull(state.baselineParams)
+        val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
+        val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]
+
+        // Edit Sleeve Length on layer A and Bottom Length on layer B.
+        val editedA = baseShirtA.withSliderNormalized(sleeveSpec, 0.90f)
+        val paramsAfterA = VisualParams.writeSlider(state.params, sleeveSpec, 0.90f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
+        val editedSleeveByte = state.params[sleeveSpec.paramIndex]
+
+        val editedB = baseShirtB.withSliderNormalized(bottomSpec, 0.10f)
+        val paramsAfterB = VisualParams.writeSlider(state.params, bottomSpec, 0.10f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
+        val editedBottomByte = state.params[bottomSpec.paramIndex]
+        assertNotEquals(baselineSleeveByte, editedSleeveByte)
+        assertNotEquals(baselineBottomByte, editedBottomByte)
+
+        // Include a dirty sibling key that has no draftWearables entry; discard must skip it safely.
+        state = state.copy(dirtySlots = state.dirtySlots + (WearableType.SHIRT to missingDraftLayer))
+
+        // Discard layer B: layer B's parameter reverts to its saved/baseline value, while layer A's preview value survives.
+        val afterDiscardB = state.onWearableDiscarded(WearableType.SHIRT, shirtLayerB)
+        assertFalse(afterDiscardB.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+        assertTrue(afterDiscardB.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertEquals(
+            "Discarding layer B must keep dirty sibling layer A's visual param in params",
+            editedSleeveByte,
+            afterDiscardB.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "Discarding layer B must restore layer B's visual param to its saved value",
+            baselineBottomByte,
+            afterDiscardB.params[bottomSpec.paramIndex],
+        )
+    }
+
+    @Test
+    fun multiLayerSaveKeepsBaselineFreeOfDirtySiblingVisualParams() {
+        val shirtLayerA = UUID.fromString("22222222-3333-4444-5555-666666666651")
+        val shirtLayerB = UUID.fromString("22222222-3333-4444-5555-666666666652")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, name = "Base Tee")
+            .withSliderNormalized(sleeveSpec, 0.30f)
+            .withSliderNormalized(bottomSpec, 0.45f)
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, name = "Over Shirt")
+            .withSliderNormalized(sleeveSpec, 0.30f)
+            .withSliderNormalized(bottomSpec, 0.45f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+        val initialBaseline = requireNotNull(state.baselineParams)
+        val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
+        val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]
+
+        // Edit Sleeve Length on layer A and Bottom Length on layer B.
+        val editedA = baseShirtA.withSliderNormalized(sleeveSpec, 0.85f)
+        val paramsAfterA = VisualParams.writeSlider(state.params, sleeveSpec, 0.85f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
+        val editedSleeveByte = state.params[sleeveSpec.paramIndex]
+
+        val editedB = baseShirtB.withSliderNormalized(bottomSpec, 0.05f)
+        val paramsAfterB = VisualParams.writeSlider(state.params, bottomSpec, 0.05f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
+        val editedBottomByte = state.params[bottomSpec.paramIndex]
+        assertNotEquals(baselineSleeveByte, editedSleeveByte)
+        assertNotEquals(baselineBottomByte, editedBottomByte)
+
+        // Save layer A while layer B is still dirty: baseline gets layer A's saved value, NOT layer B's unsaved edit.
+        val afterSaveA = state.onWearableSaved(WearableType.SHIRT, editedA, itemId = shirtLayerA)
+        val afterSaveABaseline = requireNotNull(afterSaveA.baselineParams)
+        assertFalse(afterSaveA.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertTrue(afterSaveA.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+        assertEquals(
+            "Saving layer A must record layer A's saved visual param in baselineParams",
+            editedSleeveByte,
+            afterSaveABaseline[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "Saving layer A must not copy dirty sibling layer B's unsaved visual param into baselineParams",
+            baselineBottomByte,
+            afterSaveABaseline[bottomSpec.paramIndex],
+        )
+
+        // Saving layer A with null savedWearable while layer B is still dirty must preserve currentBaseline cleanly.
+        val afterNullSaveA = state.onWearableSaved(WearableType.SHIRT, savedWearable = null, itemId = shirtLayerA)
+        val afterNullSaveABaseline = requireNotNull(afterNullSaveA.baselineParams)
+        assertEquals(
+            "Null savedWearable with dirty sibling must keep baseline Sleeve Length clean",
+            baselineSleeveByte,
+            afterNullSaveABaseline[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "Null savedWearable with dirty sibling must keep baseline Bottom Length clean",
+            baselineBottomByte,
+            afterNullSaveABaseline[bottomSpec.paramIndex],
+        )
+
+        // Discarding layer B after saving layer A restores layer B to baseline while keeping layer A's saved value.
+        val afterDiscardB = afterSaveA.onWearableDiscarded(WearableType.SHIRT, shirtLayerB)
+        assertFalse(afterDiscardB.hasAnyDirty)
+        assertEquals(baselineBottomByte, afterDiscardB.params[bottomSpec.paramIndex])
+    }
+
+    @Test
+    fun singleLayerSaveWithNullWearableStillCopiesLiveSlotBytesIntoBaseline() {
+        val skinItemId = UUID.fromString("22222222-3333-4444-5555-666666666661")
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, name = "Base Skin")
+            .withSliderNormalized(skinSpec, 0.25f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.80f)
+        val editedParams = VisualParams.writeSlider(state.params, skinSpec, 0.80f)
+        state = state.onWearableEdited(WearableType.SKIN, editedSkin, editedParams, skinItemId)
+        val editedSkinByte = state.params[skinSpec.paramIndex]
+
+        val afterNullSave = state.onWearableSaved(WearableType.SKIN, savedWearable = null, itemId = skinItemId)
+        assertFalse(afterNullSave.hasAnyDirty)
+        assertEquals(
+            "Single-layer save with null savedWearable must still copy live slot bytes into baselineParams",
+            editedSkinByte,
+            requireNotNull(afterNullSave.baselineParams)[skinSpec.paramIndex],
+        )
+    }
+
+    @Test
     fun resetNeutralPreservesCleanHydratedNonShapeBytesAndHandlesShortParams() {
         val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555571")
         val skinParamIdx = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }.paramIndex
@@ -1707,5 +1857,87 @@ class BodyShapeStudioTest {
         )
         assertEquals(VisualParams.STANDARD_PARAM_COUNT, restoredFromShort.params.size)
         assertEquals("Short previousParams must not wipe concurrent Skin byte", concurrentSkinByte, restoredFromShort.params[skinSpec.paramIndex])
+    }
+
+    @Test
+    fun appearanceDraftControllerCanUndoTracksActiveDragAndUndoDuringDrag() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555574")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val initialParams = VisualParams.defaultParams()
+        val initialHeightByte = initialParams[VisualParams.IDX_HEIGHT]
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+        assertFalse(controller.canUndo.value)
+        assertFalse(controller.canRedo.value)
+        assertEquals(controller.state.value.canUndo, controller.canUndo.value)
+        assertEquals(controller.state.value.canRedo, controller.canRedo.value)
+
+        // First drag tick must enable canUndo immediately and stay in sync with state.canUndo.
+        val dragged = controller.onSliderChanged(heightSpec, 0.85f)
+        assertTrue("canUndo flow must turn true during an active first drag", controller.canUndo.value)
+        assertEquals(dragged.canUndo, controller.canUndo.value)
+        assertFalse(controller.canRedo.value)
+        assertEquals(dragged.canRedo, controller.canRedo.value)
+        assertTrue("Active drag should not push to undoStack before release", dragged.undoStack.isEmpty())
+
+        // Calling undo() during an active drag restores pre-drag params and updates both flows.
+        val undone = controller.undo()
+        assertNotNull("undo() must succeed during an active drag", undone)
+        assertEquals(initialHeightByte, undone!!.params[VisualParams.IDX_HEIGHT])
+        assertFalse(controller.canUndo.value)
+        assertEquals(undone.canUndo, controller.canUndo.value)
+        assertTrue(controller.canRedo.value)
+        assertEquals(undone.canRedo, controller.canRedo.value)
+
+        // Redoing re-applies the undone drag value and updates flows accordingly.
+        val redone = controller.redo()
+        assertNotNull(redone)
+        assertEquals(dragged.params[VisualParams.IDX_HEIGHT], redone!!.params[VisualParams.IDX_HEIGHT])
+        assertTrue(controller.canUndo.value)
+        assertEquals(redone.canUndo, controller.canUndo.value)
+        assertFalse(controller.canRedo.value)
+        assertEquals(redone.canRedo, controller.canRedo.value)
+    }
+
+    @Test
+    fun appearanceDraftControllerCanUndoClearsOnNoOpDragAndStaysFalseWhenUnhydrated() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555575")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val initialParams = VisualParams.defaultParams()
+        val startNormalized = VisualParams.readSlider(initialParams, heightSpec)
+
+        // Unhydrated controller must keep canUndo/canRedo false even when a slider drag sets dragStartSnapshot.
+        val unhydratedController = AppearanceDraftController(setSessionEditingDirty = {})
+        val unhydratedDragged = unhydratedController.onSliderChanged(heightSpec, 0.9f)
+        assertNotNull(unhydratedDragged.dragStartSnapshot)
+        assertFalse("Unhydrated state must keep canUndo false during drag", unhydratedController.canUndo.value)
+        assertEquals(unhydratedDragged.canUndo, unhydratedController.canUndo.value)
+        assertFalse(unhydratedController.canRedo.value)
+        assertEquals(unhydratedDragged.canRedo, unhydratedController.canRedo.value)
+
+        // Hydrated no-op drag: drag away, return to starting value, then release -> canUndo returns to false.
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+        val _ = controller.onSliderChanged(heightSpec, 0.9f)
+        assertTrue(controller.canUndo.value)
+        assertEquals(controller.state.value.canUndo, controller.canUndo.value)
+
+        val _ = controller.onSliderChanged(heightSpec, startNormalized)
+        assertTrue("canUndo remains true while dragStartSnapshot is active", controller.canUndo.value)
+
+        controller.onSliderDragFinished()
+        assertNull(controller.state.value.dragStartSnapshot)
+        assertTrue("No-op drag must not push an undo step", controller.state.value.undoStack.isEmpty())
+        assertFalse("canUndo must return to false after a no-op drag finishes", controller.canUndo.value)
+        assertEquals(controller.state.value.canUndo, controller.canUndo.value)
+        assertFalse(controller.canRedo.value)
+        assertEquals(controller.state.value.canRedo, controller.canRedo.value)
     }
 }
