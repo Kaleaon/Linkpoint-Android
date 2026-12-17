@@ -30,6 +30,7 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.PersistedHudEntry
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
@@ -2128,6 +2129,44 @@ class Prefs(
                 putFloat("hud_padding_bottom", normalized.bottomPadding)
             }
         }
+
+    /**
+     * Saved per-HUD scale, pan offset, and manual-hide overrides per avatar UUID, scoped per grid.
+     * Encoded as a versioned LRU-bounded JSON payload via [MultiHudStateCodec].
+     */
+    fun loadMultiHudState(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ): List<PersistedHudEntry> {
+        val scope = resolveGridScope(gridScope)
+        val key = multiHudStateKey(avatarId, scope)
+        return MultiHudStateCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveMultiHudState(
+        avatarId: UUID,
+        entries: List<PersistedHudEntry>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = multiHudStateKey(avatarId, scope)
+        sp.edit {
+            putString(key, MultiHudStateCodec.encode(entries))
+        }
+    }
+
+    fun clearMultiHudState(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = multiHudStateKey(avatarId, scope)
+        sp.edit {
+            remove(key)
+        }
+    }
+
+    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "multi_hud_state_${resolvedGridScope}_$avatarId"
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
