@@ -1,6 +1,7 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Duration
 
@@ -431,6 +432,11 @@ android {
         }
     }
 
+    val appTestMaxParallelForks =
+        providers
+            .gradleProperty("linkpoint.appTestMaxParallelForks")
+            .map { it.trim().toInt().coerceAtLeast(1) }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
@@ -438,7 +444,17 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = "2g"
-            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+            val configuredMaxForks = appTestMaxParallelForks.orNull
+            if (configuredMaxForks != null) {
+                test.maxParallelForks = configuredMaxForks
+            } else {
+                test.doFirst(
+                    org.gradle.api.Action<Task> {
+                        (this as Test).maxParallelForks =
+                            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+                    },
+                )
+            }
             test.timeout.set(Duration.ofMinutes(5))
             prepareRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
@@ -1067,6 +1083,88 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     }
 }
 
+abstract class CompilerVersionValueSource
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.provider.ValueSource<String, CompilerVersionValueSource.Parameters> {
+    interface Parameters : org.gradle.api.provider.ValueSourceParameters {
+        val executable: org.gradle.api.provider.Property<String>
+    }
+
+    override fun obtain(): String {
+        val executable = parameters.executable.orNull?.trim().orEmpty()
+        if (executable.isEmpty()) return "unknown"
+        val stdout = ByteArrayOutputStream()
+        val stderr = ByteArrayOutputStream()
+        return try {
+            execOperations.exec {
+                commandLine(executable, "--version")
+                isIgnoreExitValue = true
+                standardOutput = stdout
+                errorOutput = stderr
+            }
+            val output = stdout.toString(Charsets.UTF_8).ifBlank { stderr.toString(Charsets.UTF_8) }
+            output
+                .lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.isNotEmpty() }
+                ?: "unknown"
+        } catch (_: Exception) {
+            "unavailable"
+        }
+    }
+}
+
+interface CompileOpenJpegObjectParams : org.gradle.workers.WorkParameters {
+    val cCompiler: org.gradle.api.provider.Property<String>
+    val openjpegDir: org.gradle.api.file.DirectoryProperty
+    val sourceFile: org.gradle.api.file.RegularFileProperty
+    val objectFile: org.gradle.api.file.RegularFileProperty
+}
+
+abstract class CompileOpenJpegObjectWorkAction
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.workers.WorkAction<CompileOpenJpegObjectParams> {
+    override fun execute() {
+        val cc = parameters.cCompiler.get()
+        val opjDir = parameters.openjpegDir.get().asFile
+        val cFile = parameters.sourceFile.get().asFile
+        val objFile = parameters.objectFile.get().asFile
+        objFile.delete()
+        val cResult =
+            try {
+                execOperations.exec {
+                    commandLine(
+                        cc,
+                        "-O2",
+                        "-DOPJ_STATIC",
+                        "-I${opjDir.absolutePath}",
+                        "-c",
+                        cFile.absolutePath,
+                        "-o",
+                        objFile.absolutePath,
+                    )
+                    isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw org.gradle.api.GradleException(
+                    "C compiler '$cc' was not found on PATH or could not be executed. " +
+                        "Install a host C compiler (cc) or set the CC environment variable.",
+                    e,
+                )
+            }
+        if (cResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "Failed to compile OpenJPEG source '${cFile.name}' with '$cc' (exit code ${cResult.exitValue}).",
+            )
+        }
+    }
+}
+
+@org.gradle.api.tasks.CacheableTask
 abstract class TestNativeTexcompTask
 @javax.inject.Inject
 constructor(
@@ -1087,8 +1185,20 @@ constructor(
     @get:org.gradle.api.tasks.Input
     abstract val compilerExecutable: org.gradle.api.provider.Property<String>
 
-    @get:org.gradle.api.tasks.OutputDirectory
+    @get:org.gradle.api.tasks.Input
+    abstract val compilerVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsArch: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Internal
     abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val resultFile: org.gradle.api.file.RegularFileProperty
 
     @org.gradle.api.tasks.TaskAction
     fun runNativeTests() {
@@ -1097,10 +1207,12 @@ constructor(
         val testSource = testSourceFile.get().asFile
         val compiler = compilerExecutable.get()
         val outDir = outputDir.get().asFile
+        val marker = resultFile.get().asFile
+        marker.delete()
         outDir.mkdirs()
 
         val binaryName =
-            if (System.getProperty("os.name").lowercase().contains("win")) {
+            if (hostOsName.get().lowercase().contains("win")) {
                 "linkpoint_texcomp_test.exe"
             } else {
                 "linkpoint_texcomp_test"
@@ -1148,13 +1260,21 @@ constructor(
                 "linkpoint_texcomp_test failed (exit code ${testResult.exitValue}).",
             )
         }
+
+        marker.parentFile?.mkdirs()
+        marker.writeText(
+            "PASSED\nos=${hostOsName.get()}\narch=${hostOsArch.get()}\ncompiler=${compilerVersion.get()}\n",
+            Charsets.UTF_8,
+        )
     }
 }
 
+@org.gradle.api.tasks.CacheableTask
 abstract class TestNativeJ2kTask
 @javax.inject.Inject
 constructor(
     private val execOperations: org.gradle.process.ExecOperations,
+    private val workerExecutor: org.gradle.workers.WorkerExecutor,
 ) : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
@@ -1180,10 +1300,25 @@ constructor(
     abstract val cCompilerExecutable: org.gradle.api.provider.Property<String>
 
     @get:org.gradle.api.tasks.Input
+    abstract val cCompilerVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
     abstract val cxxCompilerExecutable: org.gradle.api.provider.Property<String>
 
-    @get:org.gradle.api.tasks.OutputDirectory
+    @get:org.gradle.api.tasks.Input
+    abstract val cxxCompilerVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsArch: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Internal
     abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val resultFile: org.gradle.api.file.RegularFileProperty
 
     @org.gradle.api.tasks.TaskAction
     fun runNativeTests() {
@@ -1195,10 +1330,12 @@ constructor(
         val cc = cCompilerExecutable.get()
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
+        val marker = resultFile.get().asFile
+        marker.delete()
         val objDir = outDir.resolve("obj")
         objDir.mkdirs()
 
-        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_test.exe" else "linkpoint_j2k_test")
         binary.delete()
 
@@ -1228,40 +1365,20 @@ constructor(
                 "thread.c",
             )
 
+        val workQueue = workerExecutor.noIsolation()
         val objectFiles = mutableListOf<String>()
         for (cName in openjpegSources) {
             val cFile = opjDir.resolve(cName)
             val objFile = objDir.resolve("${cName.removeSuffix(".c")}.o")
-            objFile.delete()
-            val cResult =
-                try {
-                    execOperations.exec {
-                        commandLine(
-                            cc,
-                            "-O2",
-                            "-DOPJ_STATIC",
-                            "-I${opjDir.absolutePath}",
-                            "-c",
-                            cFile.absolutePath,
-                            "-o",
-                            objFile.absolutePath,
-                        )
-                        isIgnoreExitValue = true
-                    }
-                } catch (e: Exception) {
-                    throw org.gradle.api.GradleException(
-                        "C compiler '$cc' was not found on PATH or could not be executed. " +
-                            "Install a host C compiler (cc) or set the CC environment variable.",
-                        e,
-                    )
-                }
-            if (cResult.exitValue != 0) {
-                throw org.gradle.api.GradleException(
-                    "Failed to compile OpenJPEG source '$cName' with '$cc' (exit code ${cResult.exitValue}).",
-                )
-            }
             objectFiles += objFile.absolutePath
+            workQueue.submit(CompileOpenJpegObjectWorkAction::class.java) {
+                cCompiler.set(cc)
+                openjpegDir.set(opjDir)
+                sourceFile.set(cFile)
+                objectFile.set(objFile)
+            }
         }
+        workQueue.await()
 
         val linkCmd =
             mutableListOf(
@@ -1312,6 +1429,13 @@ constructor(
                 "linkpoint_j2k_test failed (exit code ${testResult.exitValue}).",
             )
         }
+
+        marker.parentFile?.mkdirs()
+        marker.writeText(
+            "PASSED\nos=${hostOsName.get()}\narch=${hostOsArch.get()}\n" +
+                "cc=${cCompilerVersion.get()}\ncxx=${cxxCompilerVersion.get()}\n",
+            Charsets.UTF_8,
+        )
     }
 }
 
@@ -1355,6 +1479,27 @@ val verifyDesignTokensParity =
         null
     }
 
+val hostOsNameProvider = providers.systemProperty("os.name").orElse("unknown")
+val hostOsArchProvider = providers.systemProperty("os.arch").orElse("unknown")
+val hostCCompilerProvider =
+    providers
+        .environmentVariable("CC")
+        .map { it.trim().ifEmpty { "cc" } }
+        .orElse("cc")
+val hostCxxCompilerProvider =
+    providers
+        .environmentVariable("CXX")
+        .map { it.trim().ifEmpty { "c++" } }
+        .orElse("c++")
+val hostCCompilerVersionProvider =
+    providers.of(CompilerVersionValueSource::class) {
+        parameters.executable.set(hostCCompilerProvider)
+    }
+val hostCxxCompilerVersionProvider =
+    providers.of(CompilerVersionValueSource::class) {
+        parameters.executable.set(hostCxxCompilerProvider)
+    }
+
 val testNativeTexcomp =
     if (hasNativeTexcompTestSource) {
         tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
@@ -1363,13 +1508,12 @@ val testNativeTexcomp =
             headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
             sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
             testSourceFile.set(nativeTexcompTestSource)
-            compilerExecutable.set(
-                providers
-                    .environmentVariable("CXX")
-                    .map { it.trim().ifEmpty { "c++" } }
-                    .orElse("c++"),
-            )
+            compilerExecutable.set(hostCxxCompilerProvider)
+            compilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
             outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
+            resultFile.set(layout.buildDirectory.file("native-tests/texcomp/test-passed.txt"))
         }
     } else {
         null
@@ -1385,19 +1529,14 @@ val testNativeJ2k =
             testSourceFile.set(nativeJ2kTestSource)
             openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
             corpusDir.set(nativeJ2kCorpusDir)
-            cCompilerExecutable.set(
-                providers
-                    .environmentVariable("CC")
-                    .map { it.trim().ifEmpty { "cc" } }
-                    .orElse("cc"),
-            )
-            cxxCompilerExecutable.set(
-                providers
-                    .environmentVariable("CXX")
-                    .map { it.trim().ifEmpty { "c++" } }
-                    .orElse("c++"),
-            )
+            cCompilerExecutable.set(hostCCompilerProvider)
+            cCompilerVersion.set(hostCCompilerVersionProvider)
+            cxxCompilerExecutable.set(hostCxxCompilerProvider)
+            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
             outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
+            resultFile.set(layout.buildDirectory.file("native-tests/j2k/test-passed.txt"))
         }
     } else {
         null
@@ -1418,6 +1557,9 @@ if (hasAppBenchmarkTestSources) {
         maxHeapSize = "2g"
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
+        val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
+        testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
+        classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
         prepareRobolectricDependencies?.let { robolectricTask ->
             dependsOn(robolectricTask)
             jvmArgumentProviders.add(
@@ -1432,14 +1574,6 @@ if (hasAppBenchmarkTestSources) {
             showExceptions = true
             showCauses = true
             showStackTraces = true
-        }
-    }
-
-    afterEvaluate {
-        val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
-        tasks.named<Test>("benchmarkTest").configure {
-            testClassesDirs = debugUnitTestTask.testClassesDirs
-            classpath = debugUnitTestTask.classpath
         }
     }
 }
