@@ -2072,11 +2072,15 @@ internal class GlesHudPass(
         Matrix.orthoM(orthoProj, 0, -aspect, aspect, -1f, 1f, -10f, 10f)
     }
 
+    @Volatile
+    var pbrMaterialsEnabled: Boolean = true
+
     private fun resolvePbr(
         obj: SimObject,
         faceIndex: Int,
         requestFetch: Boolean,
     ): ResolvedPbr? {
+        if (!pbrMaterialsEnabled) return null
         resolvePbrCallCount++
         val matId = obj.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val matOverride = session.scene.overridesFor(obj.localId)?.get(faceIndex)

@@ -2147,6 +2147,15 @@ class ViewerSession(
         _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
     }
 
+    private fun invalidateTaskInventoryCache(taskId: UUID) {
+        if (taskInventoriesBacking.remove(taskId) != null) {
+            _taskInventories.value = taskInventoriesBacking.toMap()
+        }
+        if (taskInventoryStatesBacking.remove(taskId) != null) {
+            _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
+        }
+    }
+
     private fun clearTaskInventoryCaches() {
         clearTaskInventoryXfers()
         taskInventoriesBacking.clear()
@@ -2358,12 +2367,17 @@ class ViewerSession(
     private val roleRosterFlushLock = Any()
     private val roleRosterPublishLock = Any()
     private var roleRosterFlushJob: Job? = null
+    private sealed interface UdpLinkReply {
+        data class Approved(val itemId: UUID?) : UdpLinkReply
+        data object Rejected : UdpLinkReply
+    }
+
     private data class PendingLinkRequest(
         val callbackId: Long,
         val transactionId: UUID,
         val folderId: UUID,
         val targetId: UUID,
-        val deferred: CompletableDeferred<UUID?>,
+        val deferred: CompletableDeferred<UdpLinkReply>,
     )
     private val pendingLinkRequests = java.util.concurrent.ConcurrentHashMap<Long, PendingLinkRequest>()
     private val inventoryLinkCallbackId = java.util.concurrent.atomic.AtomicInteger(1)
@@ -7535,12 +7549,18 @@ class ViewerSession(
         }
     }
 
-    private fun launchServerDmHistoryHydration(caps: Map<String, String>) {
+    internal fun configureConnectedForServerDmTest(agentId: UUID, mutedIds: Set<UUID> = emptySet()) {
+        agentIdBacking = agentId
+        _state.value = ConnectionState.CONNECTED
+        _mutedIds.value = mutedIds
+    }
+
+    internal fun launchServerDmHistoryHydration(caps: Map<String, String>) {
         if (!_serverDmSyncEnabled.value) return
         val conversationsUrl = caps[Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS]?.takeIf { it.isNotBlank() } ?: return
         val historyUrl = caps[Caps.CAP_PERSISTENT_CHAT_HISTORY]?.takeIf { it.isNotBlank() } ?: return
         if (!serverDmFetched.compareAndSet(false, true)) return
-        val me = agentId
+        val me = agentIdBacking ?: return
         if (me == Messages.NULL_UUID) return
 
         val job = scope.launch(Dispatchers.IO) {
@@ -7556,7 +7576,7 @@ class ViewerSession(
         }
     }
 
-    private suspend fun fetchInitialServerDmHistory(
+    internal suspend fun fetchInitialServerDmHistory(
         conversationsUrl: String,
         historyUrl: String,
         me: UUID,
@@ -7568,27 +7588,47 @@ class ViewerSession(
             endpointPolicy = endpointPolicy,
             maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
         ) ?: return
-        if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
+        if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentIdBacking != me) return
 
         val ordered = summaries
+            .asSequence()
+            .filterNot { isMuted(it.residentId, "", MuteFlags.TEXT_CHAT) }
             .sortedByDescending { it.lastMsgKey }
             .take(MAX_INITIAL_SERVER_DM_THREADS)
+            .toList()
+        if (ordered.isEmpty()) return
 
-        for (summary in ordered) {
-            if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
-            if (isMuted(summary.residentId, "", MuteFlags.TEXT_CHAT)) continue
-            val page = ServerDmHistoryClient.fetchHistoryPage(
-                http = http,
-                historyUrl = historyUrl,
-                agentId = me,
-                residentId = summary.residentId,
-                beforeMsgId = null,
-                limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
-                endpointPolicy = endpointPolicy,
-                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
-            ) ?: continue
-            if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
-            applyServerDmHistoryPage(me, page)
+        val semaphore = Semaphore(SERVER_DM_FETCH_CONCURRENCY)
+        val fetchedPages = coroutineScope {
+            ordered.map { summary ->
+                async {
+                    semaphore.withPermit {
+                        if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentIdBacking != me) {
+                            return@withPermit null
+                        }
+                        try {
+                            ServerDmHistoryClient.fetchHistoryPage(
+                                http = http,
+                                historyUrl = historyUrl,
+                                agentId = me,
+                                residentId = summary.residentId,
+                                beforeMsgId = null,
+                                limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+                                endpointPolicy = endpointPolicy,
+                                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentIdBacking != me) return
+        if (fetchedPages.isNotEmpty()) {
+            applyServerDmHistoryPages(me, fetchedPages)
         }
     }
 
@@ -7647,53 +7687,81 @@ class ViewerSession(
     }
 
     private fun applyServerDmHistoryPage(me: UUID, page: ServerDmHistoryPage) {
-        val peerId = page.residentId
-        if (page.terminal || page.nextCursor == null) {
-            val _ = serverDmCursors.remove(peerId)
-            val _ = serverDmTerminalPeers.add(peerId)
-            _serverDmHasMore.update { it + (peerId to false) }
-        } else {
-            serverDmCursors[peerId] = page.nextCursor
-            _serverDmHasMore.update { it + (peerId to true) }
-        }
+        applyServerDmHistoryPages(me, listOf(page))
+    }
 
-        val filteredRows = page.messages.filter { row ->
-            row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)
+    private fun applyServerDmHistoryPages(me: UUID, pages: List<ServerDmHistoryPage>) {
+        if (pages.isEmpty()) return
+
+        val hasMoreUpdates = LinkedHashMap<UUID, Boolean>(pages.size)
+        val filteredByPeer = LinkedHashMap<UUID, MutableList<ServerDmMessage>>(pages.size)
+        for (page in pages) {
+            val peerId = page.residentId
+            if (page.terminal || page.nextCursor == null) {
+                val _ = serverDmCursors.remove(peerId)
+                val _ = serverDmTerminalPeers.add(peerId)
+                hasMoreUpdates[peerId] = false
+            } else {
+                serverDmCursors[peerId] = page.nextCursor
+                hasMoreUpdates[peerId] = true
+            }
+            val peerRows = filteredByPeer.getOrPut(peerId) { ArrayList(page.messages.size) }
+            for (row in page.messages) {
+                if (row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)) {
+                    val _ = peerRows.add(row)
+                }
+            }
         }
-        var peerMerged: List<ServerDmMessage> = emptyList()
+        _serverDmHasMore.update { it + hasMoreUpdates }
+
+        var mergedByPeer: Map<UUID, List<ServerDmMessage>> = emptyMap()
         _serverDmHistory.update { current ->
-            val existing = current[peerId].orEmpty()
-            val byMsgId = LinkedHashMap<String, ServerDmMessage>(existing.size + filteredRows.size)
-            for (m in existing) byMsgId[m.msgId] = m
-            for (m in filteredRows) byMsgId[m.msgId] = m
-            peerMerged = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
-            current + (peerId to peerMerged)
+            val updated = LinkedHashMap<UUID, List<ServerDmMessage>>(current.size + filteredByPeer.size)
+            updated.putAll(current)
+            val batchMerged = LinkedHashMap<UUID, List<ServerDmMessage>>(filteredByPeer.size)
+            for ((peerId, filteredRows) in filteredByPeer) {
+                val existing = updated[peerId].orEmpty()
+                val byMsgId = LinkedHashMap<String, ServerDmMessage>(existing.size + filteredRows.size)
+                for (m in existing) byMsgId[m.msgId] = m
+                for (m in filteredRows) byMsgId[m.msgId] = m
+                val peerMerged = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
+                updated[peerId] = peerMerged
+                batchMerged[peerId] = peerMerged
+            }
+            mergedByPeer = batchMerged
+            updated
         }
 
         // Also update in-memory historical chat directly so pure :core sessions (and sessions with
         // local chat logs disabled) immediately see merged server DM history without duplicates.
-        if (peerMerged.isNotEmpty()) {
-            val imSession = Messages.imSessionId(me, peerId)
-            val peerName = names[peerId]?.takeIf { it.isNotBlank() }
-                ?: _friends.value.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
-                ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
-            val incomingEntries = peerMerged.map { msg ->
-                val outgoing = msg.fromId == me
-                ChatEntry(
-                    id = serverDmDeterministicId(msg.msgId),
-                    kind = ChatKind.IM,
-                    fromId = peerId,
-                    fromName = msg.fromName.ifBlank { peerName ?: "Resident" },
-                    text = msg.message,
-                    chatType = 1,
-                    sessionId = imSession,
-                    outgoing = outgoing,
-                    timestampMs = msg.timestampMs,
-                    peerName = peerName,
-                    isHistorical = true,
-                    serverMessageId = msg.msgId,
-                )
+        val friendsSnapshot = _friends.value
+        val incomingEntries = buildList {
+            for ((peerId, peerMerged) in mergedByPeer) {
+                if (peerMerged.isEmpty()) continue
+                val imSession = Messages.imSessionId(me, peerId)
+                val peerName = names[peerId]?.takeIf { it.isNotBlank() }
+                    ?: friendsSnapshot.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
+                    ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
+                for (msg in peerMerged) {
+                    val outgoing = msg.fromId == me
+                    this += ChatEntry(
+                        id = serverDmDeterministicId(msg.msgId),
+                        kind = ChatKind.IM,
+                        fromId = peerId,
+                        fromName = msg.fromName.ifBlank { peerName ?: "Resident" },
+                        text = msg.message,
+                        chatType = 1,
+                        sessionId = imSession,
+                        outgoing = outgoing,
+                        timestampMs = msg.timestampMs,
+                        peerName = peerName,
+                        isHistorical = true,
+                        serverMessageId = msg.msgId,
+                    )
+                }
             }
+        }
+        if (incomingEntries.isNotEmpty()) {
             _chat.update { current ->
                 val existingHistorical = current.filter { it.isHistorical }
                 val live = current.filterNot { it.isHistorical }
@@ -10664,7 +10732,7 @@ class ViewerSession(
             val activeCircuit = requireActiveCircuit()
             val callbackId = nextInventoryLinkCallbackId()
             val transactionId = UUID.randomUUID()
-            val deferred = CompletableDeferred<UUID?>()
+            val deferred = CompletableDeferred<UdpLinkReply>()
             val request = PendingLinkRequest(
                 callbackId = callbackId,
                 transactionId = transactionId,
@@ -10690,9 +10758,18 @@ class ViewerSession(
                         transactionId = transactionId,
                     ),
                 )
-                withTimeoutOrNull(udpLinkReplyTimeoutMs) { deferred.await() }
-                    ?.takeIf { it != Messages.NULL_UUID && it != targetId }
-                    ?.toString()
+                when (val reply = withTimeoutOrNull(udpLinkReplyTimeoutMs) { deferred.await() }) {
+                    is UdpLinkReply.Approved ->
+                        reply.itemId
+                            ?.takeIf { it != Messages.NULL_UUID && it != targetId }
+                            ?.toString()
+
+                    UdpLinkReply.Rejected -> throw java.io.IOException(
+                        "Simulator rejected inventory link for $targetId",
+                    )
+
+                    null -> null
+                }
             } finally {
                 pendingLinkRequests.remove(callbackId, request)
             }
@@ -10713,7 +10790,7 @@ class ViewerSession(
             if (!m.simApproved && m.transactionId != Messages.NULL_UUID) {
                 for (req in pendingLinkRequests.values.toList()) {
                     if (req.transactionId == m.transactionId && pendingLinkRequests.remove(req.callbackId, req)) {
-                        req.deferred.complete(null)
+                        req.deferred.complete(UdpLinkReply.Rejected)
                     }
                 }
             }
@@ -10735,12 +10812,14 @@ class ViewerSession(
                 null
             }
             if (matched != null && pendingLinkRequests.remove(matched.callbackId, matched)) {
-                val resolvedId = if (m.simApproved && item.id != Messages.NULL_UUID && item.id != matched.targetId) {
-                    item.id
+                val reply = if (!m.simApproved) {
+                    UdpLinkReply.Rejected
                 } else {
-                    null
+                    UdpLinkReply.Approved(
+                        item.id.takeIf { it != Messages.NULL_UUID && it != matched.targetId },
+                    )
                 }
-                matched.deferred.complete(resolvedId)
+                matched.deferred.complete(reply)
             }
         }
     }
@@ -12064,6 +12143,7 @@ class ViewerSession(
             var failed = 0
             val failedIds = LinkedHashSet<UUID>()
             val errors = ArrayList<String>()
+            val outfitFailures = ArrayList<OutfitActionResult>()
             var done = 0
 
             for (item in uniqueItems) {
@@ -12085,7 +12165,8 @@ class ViewerSession(
                 } else {
                     failed++
                     failedIds.add(item.id)
-                    errors.add(result.toString())
+                    outfitFailures.add(result)
+                    errors.add(result.toUserMessage())
                 }
                 done++
                 onProgress(done, total)
@@ -12099,6 +12180,7 @@ class ViewerSession(
                 failed = failed,
                 failedIds = failedIds,
                 errors = errors,
+                outfitFailures = outfitFailures,
             )
         }
     }
@@ -12121,6 +12203,7 @@ class ViewerSession(
             var failed = 0
             val failedIds = LinkedHashSet<UUID>()
             val errors = ArrayList<String>()
+            val outfitFailures = ArrayList<OutfitActionResult>()
             var done = 0
 
             for (item in uniqueItems) {
@@ -12136,7 +12219,8 @@ class ViewerSession(
                 } else {
                     failed++
                     failedIds.add(item.id)
-                    errors.add(result.toString())
+                    outfitFailures.add(result)
+                    errors.add(result.toUserMessage())
                 }
                 done++
                 onProgress(done, total)
@@ -12150,6 +12234,7 @@ class ViewerSession(
                 failed = failed,
                 failedIds = failedIds,
                 errors = errors,
+                outfitFailures = outfitFailures,
             )
         }
     }
@@ -13206,10 +13291,10 @@ class ViewerSession(
         val resolvedAttachments = ArrayList<ResolvedAttachmentCandidate>()
         val batchIdsByPoint = HashMap<Int, MutableSet<UUID>>()
         for ((folderPath, rawItem) in attachmentCandidates) {
-            if (!attachmentRlvaGate.canAttachSharedItem(folderPath, replaceExisting = eff.replaceExisting).isAllowed) continue
             val item = resolveLinkedItem(rawItem, inv)
             val targetId = inv.linkTargetId(item)
             val itemIds = setOf(targetId, rawItem.id, item.id)
+            if (!attachmentRlvaGate.canAttachSharedItem(folderPath, itemIds, replaceExisting = eff.replaceExisting).isAllowed) continue
             val resolvedKnownPt = attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
             if (resolvedKnownPt != null) {
                 batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
@@ -13289,6 +13374,7 @@ class ViewerSession(
             val _ = replacedItemIds.removeAll(single.itemIds)
             itemsToLink += single.item
         } else if (unknownPointAttachments.size > 1) {
+            val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
             val batchPendingIds = LinkedHashSet<UUID>()
             val rezItems = unknownPointAttachments.map { pending ->
                 batchPendingIds += pending.itemIds
@@ -13297,7 +13383,7 @@ class ViewerSession(
                 Messages.AttachmentRezItem(
                     itemId = pending.targetId,
                     ownerId = pending.item.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                    attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                    attachmentPt = wireAttachmentPt,
                     itemFlags = pending.item.flags.toLong(),
                     groupMask = pending.item.groupMask,
                     everyoneMask = pending.item.everyoneMask,
@@ -15698,6 +15784,9 @@ class ViewerSession(
             )
         }
         val repo = inventoryRepository()
+        val beforeIds = _inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+        val confirmedIds = HashSet<UUID>()
+        val unconfirmedUdpLinks = ArrayList<AisLinkRequest>()
         var confirmedCount = 0
         var unconfirmedCount = 0
         var failedCount = 0
@@ -15745,7 +15834,11 @@ class ViewerSession(
             for (index in 0 until createdCount) {
                 val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
                 if (rawId.isEmpty()) {
-                    chunkNull++
+                    if (batchResult.usedAis) {
+                        chunkNull++
+                    } else {
+                        unconfirmedUdpLinks += chunk[index]
+                    }
                     continue
                 }
                 val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
@@ -15754,6 +15847,7 @@ class ViewerSession(
                     parsed != folderId &&
                     !rawId.equals(chunk[index].targetId, ignoreCase = true)
                 if (isValid) {
+                    confirmedIds += parsed
                     chunkConfirmed++
                 } else if (batchResult.usedAis) {
                     chunkInvalid++
@@ -15761,17 +15855,13 @@ class ViewerSession(
                         firstError = IllegalStateException("Inventory service returned invalid outfit link UUID: '$rawId'")
                     }
                 } else {
-                    chunkNull++
+                    unconfirmedUdpLinks += chunk[index]
                 }
             }
 
             if (createdCount > 0) {
                 if (!batchResult.usedAis) {
                     confirmedCount += chunkConfirmed
-                    if (chunkNull > 0) {
-                        unconfirmedCount += chunkNull
-                        needsFolderRefresh = true
-                    }
                     failedCount += chunkInvalid
                 } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
                     // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
@@ -15806,6 +15896,67 @@ class ViewerSession(
                     failedCount += remainingCount
                     needsFolderRefresh = true
                     if (firstError == null) firstError = cause
+                }
+            }
+        }
+
+        if (unconfirmedUdpLinks.isNotEmpty()) {
+            var refreshError: Throwable? = null
+            val refreshed = try {
+                fetchInventoryFolder(folderId, force = true)
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                refreshError = t
+                false
+            }
+            if (!refreshed) {
+                failedCount += unconfirmedUdpLinks.size
+                needsFolderRefresh = true
+                if (firstError == null) {
+                    firstError = java.io.IOException(
+                        "Failed to verify ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s) via folder refresh.",
+                        refreshError,
+                    )
+                }
+            } else {
+                val refreshedItems = _inventory.value.items[folderId].orEmpty()
+                val matchedIds = HashSet<UUID>()
+                var missingCount = 0
+                for (req in unconfirmedUdpLinks) {
+                    val targetUuid = runCatching { UUID.fromString(req.targetId) }.getOrNull()
+                    val candidates = if (targetUuid != null) {
+                        refreshedItems.filter { candidate ->
+                            candidate.id != Messages.NULL_UUID &&
+                                candidate.id != targetUuid &&
+                                candidate.id != folderId &&
+                                candidate.id !in beforeIds &&
+                                candidate.id !in confirmedIds &&
+                                candidate.id !in matchedIds &&
+                                candidate.assetType == req.assetType &&
+                                candidate.assetId == targetUuid
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val matched = candidates.firstOrNull { it.name.equals(req.name, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (matched != null) {
+                        matchedIds += matched.id
+                        confirmedCount++
+                    } else {
+                        missingCount++
+                    }
+                }
+                if (missingCount > 0) {
+                    failedCount += missingCount
+                    needsFolderRefresh = true
+                    if (firstError == null) {
+                        firstError = java.io.IOException(
+                            "Server did not confirm $missingCount of ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s).",
+                        )
+                    }
                 }
             }
         }
@@ -16974,17 +17125,23 @@ class ViewerSession(
             candidateAttachmentItems += item
         }
 
-        val attachDecision = if (candidateAttachmentItems.isNotEmpty()) {
-            attachmentRlvaGate.canAttach(attachmentPt = 0, add = true)
-        } else {
-            AttachmentRlvaGate.Decision.Allowed
-        }
-        val attachmentsBlockedByRlva = attachDecision is AttachmentRlvaGate.Decision.Blocked
-        val validatedAttachmentItems = if (attachmentsBlockedByRlva) {
-            rlvaBlockedCount += candidateAttachmentItems.size
-            emptyList()
-        } else {
-            candidateAttachmentItems
+        val validatedAttachmentItems = mutableListOf<InventoryItem>()
+        var attachmentsBlockedByRlva = false
+        for (item in candidateAttachmentItems) {
+            val resolved = inv.resolveItem(item)
+            val targetId = inv.linkTargetId(resolved)
+            val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
+                itemId = item.id,
+                targetId = targetId,
+                attachmentPt = 0,
+                add = true,
+            )
+            if (attachDecision.isAllowed) {
+                validatedAttachmentItems += item
+            } else {
+                attachmentsBlockedByRlva = true
+                rlvaBlockedCount++
+            }
         }
 
         val validatedGestureItems = mutableListOf<InventoryItem>()
@@ -19447,7 +19604,7 @@ class ViewerSession(
 
     /**
      * Post an outgoing group notice (`ImDialog.GROUP_NOTICE`, dialog = 32) with [subject], [body],
-     * and an optional inventory item [attachment] encoded via [Messages.encodeGroupNoticeBucket].
+     * and an optional inventory item [attachment] encoded via [Messages.encodeOutboundGroupNoticeBucket].
      */
     fun sendGroupNotice(
         groupId: UUID,
@@ -19459,13 +19616,21 @@ class ViewerSession(
         val cleanSubject = subject.trim()
         val cleanBody = body.trim()
         require(cleanSubject.isNotEmpty()) { "Notice subject must not be empty" }
+        val bucket =
+            if (attachment != null) {
+                require(!attachment.isLink) { "Inventory links cannot be attached to a group notice" }
+                require(attachment.canOwnerCopy && attachment.canOwnerTransfer) {
+                    "Group notice attachments must have Copy and Transfer permissions"
+                }
+                val resolvedOwnerId = if (attachment.ownerId != Messages.NULL_UUID) attachment.ownerId else agentId
+                Messages.encodeOutboundGroupNoticeBucket(
+                    itemId = attachment.id,
+                    ownerId = resolvedOwnerId,
+                )
+            } else {
+                Messages.encodeOutboundGroupNoticeBucket()
+            }
         val payload = "$cleanSubject|$cleanBody"
-        val bucket = Messages.encodeGroupNoticeBucket(
-            groupId = groupId,
-            hasAttachment = attachment != null,
-            assetType = attachment?.assetType ?: 0,
-            itemName = attachment?.name.orEmpty(),
-        )
         circuit!!.send(
             Messages.instantMessage(
                 agentId = agentId,
@@ -19794,10 +19959,11 @@ class ViewerSession(
         }
         val basePt = attachmentPt and 0x7F
         val targetId = inv.linkTargetId(resolved)
-        val attachDecision = attachmentRlvaGate.canAttach(
+        val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
+            itemId = item.id,
+            targetId = targetId,
             attachmentPt = basePt,
             add = add,
-            excludeItemIds = setOf(targetId, item.id),
         )
         if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
@@ -20289,10 +20455,11 @@ class ViewerSession(
         val basePt = attachmentPt and 0x7F
         val worldObj = target.obj
         val targetLocalId = target.localId
-        val attachDecision = attachmentRlvaGate.canAttach(
+        val attachDecision = attachmentRlvaGate.canAttachWorldObject(
+            localId = targetLocalId,
+            worldObj = worldObj,
             attachmentPt = basePt,
             add = add,
-            excludeItemIds = setOfNotNull(worldObj?.attachItemId, worldObj?.fullId),
         )
         if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
@@ -20809,7 +20976,6 @@ class ViewerSession(
         var unsyncedWearablesSkipped = false
         var limitNotified = false
         var rlvaBlocked = false
-        val attachmentsAllowed = attachmentRlvaGate.canAttach(attachmentPt = 0, add = true).isAllowed
         val wearablesSynced = wearablesSyncedFromServer
         val wearableCandidates = mutableListOf<Pair<WearableType, InventoryItem>>()
         val nonWearableItems = mutableListOf<InventoryItem>()
@@ -20914,7 +21080,14 @@ class ViewerSession(
                         }
                     }
                     val item = resolveLinkedItem(rawItem, inv)
-                    if (attachmentsAllowed) {
+                    val targetId = inv.linkTargetId(item)
+                    if (attachmentRlvaGate.canAttachInventoryItem(
+                            itemId = rawItem.id,
+                            targetId = targetId,
+                            attachmentPt = 0,
+                            add = true,
+                        ).isAllowed
+                    ) {
                         attachments += item
                     } else {
                         rlvaBlocked = true
@@ -21002,6 +21175,7 @@ class ViewerSession(
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
         circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
         markInventoryFolderStale(folderId)
     }
 
@@ -24808,8 +24982,13 @@ class ViewerSession(
             }
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
-            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                val _ = cofCoordinator.ensureCofLoaded(cofId)
+            val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                cofCoordinator.ensureCofLoaded(cofId)
+            }
+            if (!cofLoaded) {
+                val msg = "Could not load Current Outfit Folder before saving outfit."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
             }
         }
 
@@ -24991,8 +25170,13 @@ class ViewerSession(
         }
         try {
             if (cofId != null) {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.ensureCofLoaded(cofId)
+                val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    cofCoordinator.ensureCofLoaded(cofId)
+                }
+                if (!cofLoaded) {
+                    val msg = "Could not load Current Outfit Folder before updating outfit."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
                 }
             }
             if (targetFolderId !in _inventory.value.loaded) {
@@ -31915,7 +32099,11 @@ class ViewerSession(
         ejectGroupWaits.clear()
         groupAdmin.clear()
         groupLandAccounting.clear()
-        pendingLinkRequests.values.forEach { it.deferred.complete(null) }
+        pendingLinkRequests.values.forEach {
+            it.deferred.completeExceptionally(
+                java.io.IOException("Session disconnected while awaiting inventory link reply"),
+            )
+        }
         pendingLinkRequests.clear()
         activeSearchQueryId = null
         clearMuteXfers()
@@ -32795,6 +32983,9 @@ class ViewerSession(
 
         /** Maximum recent one-to-one DM threads hydrated automatically on connect from SL 26.5 server history. */
         internal const val MAX_INITIAL_SERVER_DM_THREADS = 20
+
+        /** Maximum concurrent `PersistentChatHistoryRequest` HTTP POSTs during initial server DM hydration. */
+        internal const val SERVER_DM_FETCH_CONCURRENCY = 4
 
         /** Maximum concurrent `ViewerAsset` gesture HTTP fetches during batch activation / login refresh. */
         internal const val GESTURE_FETCH_CONCURRENCY = 6

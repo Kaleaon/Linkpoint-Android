@@ -4,7 +4,8 @@
 // Draw the createWaterPlane quad (z = 0 in the mesh) with an identity transform; the vertex stage
 // moves it to uWaterHeight. Wave tables come from WATER_WAVES: uFrequency, uPhase and uAmplitude
 // are the four entries packed in a float4, uDirection01 / uDirection23 hold the (x, y) pairs of
-// waves 0,1 and 2,3. Camera position and time are material parameters, as in the old shader.
+// waves 0,1 and 2,3. Time is a material parameter; camera position comes from Filament's per-view
+// getWorldCameraPosition() so secondary views (mirrors, probes, stereo, panoramas) shade accurately.
 material {
     name : water,
     shadingModel : unlit,
@@ -30,7 +31,6 @@ material {
         { type : float,  name : uCloudShadow },
         { type : float,  name : uSunUp },
         { type : float,  name : uSunMoonGlow },
-        { type : float3, name : uCameraPos },
         { type : float3, name : uFogColor },
         { type : float,  name : uFogDensity },
         { type : float,  name : uFresnelScale },
@@ -171,7 +171,7 @@ fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 vWorld = variable_world.xyz;
-        vec3 toCamera = materialParams.uCameraPos - vWorld;
+        vec3 toCamera = getWorldCameraPosition() - vWorld;
         float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
 

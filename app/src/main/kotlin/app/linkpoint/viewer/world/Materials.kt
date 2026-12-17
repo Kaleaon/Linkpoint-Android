@@ -822,7 +822,7 @@ internal object TextureRebindLogic {
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
-        if (isLitMaterial && (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap")) {
+        if (useFlagParam == "uUseTexture" || (isLitMaterial && useFlagParam == "uUseEmissiveMap")) {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
         }
         return null
@@ -1070,20 +1070,27 @@ internal class MaterialVariantWarmupCoordinator {
 
         /**
          * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
-         * skinning support, fog participation, and active [ssrEnabled] setting.
+         * skinning support, fog participation, and active [ssrEnabled] / [vsmEnabled] settings.
          */
-        fun variantMaskFor(name: String, ssrEnabled: Boolean = false): Int {
+        fun variantMaskFor(
+            name: String,
+            ssrEnabled: Boolean = false,
+            vsmEnabled: Boolean = false,
+        ): Int {
             val ssrBit = if (ssrEnabled) Material.UserVariantFilterBit.SSR else 0
+            val vsmBit = if (vsmEnabled) Material.UserVariantFilterBit.VSM else 0
             return when (name) {
                 "prim_lit",
                 "prim_lit_mask",
                 "prim_lit_blend",
+                -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
+
                 "prim_lit_blend_2pass",
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit
 
                 "terrain",
                 "prim_mirror",
-                -> SCENE_VARIANT_MASK or ssrBit
+                -> SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "prim",
                 "prim_mask",
@@ -1096,11 +1103,11 @@ internal class MaterialVariantWarmupCoordinator {
                 "stars",
                 "aurora_sky",
                 "god_rays",
-                "water",
                 "underwater",
                 "probe_ggx_prefilter",
                 -> UNLIT_BASE_VARIANT_MASK
 
+                "water",
                 "weather_precip",
                 "beacon",
                 "particle",
@@ -1108,7 +1115,7 @@ internal class MaterialVariantWarmupCoordinator {
                 "flat",
                 -> UNLIT_FOG_VARIANT_MASK
 
-                else -> SCENE_VARIANT_MASK or ssrBit
+                else -> SCENE_VARIANT_MASK or ssrBit or vsmBit
             }
         }
     }
@@ -1261,6 +1268,7 @@ class Materials(
     fun warmCoreVariants(
         handler: Handler? = null,
         ssrEnabled: Boolean = false,
+        vsmEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Int {
         if (destroyed) return 0
@@ -1281,7 +1289,7 @@ class Materials(
         }
         var scheduled = 0
         for ((name, material) in coreTargets) {
-            if (scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)) {
+            if (scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)) {
                 scheduled++
             }
         }
@@ -1296,6 +1304,7 @@ class Materials(
         name: String,
         handler: Handler? = null,
         ssrEnabled: Boolean = false,
+        vsmEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Boolean {
         if (destroyed) return false
@@ -1307,7 +1316,7 @@ class Materials(
             "probe_ggx_prefilter" -> probeGgxPrefilter
             else -> null
         } ?: return false
-        return scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)
+        return scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)
     }
 
     /** Cancel any pending background variant warmup callbacks (safe to call repeatedly). */
@@ -1319,11 +1328,16 @@ class Materials(
         name: String,
         material: Material,
         ssrEnabled: Boolean,
+        vsmEnabled: Boolean = false,
         handler: Handler?,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
     ): Boolean {
         if (destroyed) return false
-        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = ssrEnabled)
+        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(
+            name = name,
+            ssrEnabled = ssrEnabled,
+            vsmEnabled = vsmEnabled,
+        )
         return warmupCoordinator.schedule(
             name = name,
             variantMask = variantMask,
@@ -1822,9 +1836,11 @@ class Materials(
         khr: TextureTransform? = null,
         masked: Boolean = false,
         cutoff: Float = 0.5f,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
         allowTwoPassBlend: Boolean = true,
     ): MaterialInstance {
         val validTex = validBindableTexture(texture)
+        val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val k = khr ?: TextureTransform()
         val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend
         val key = UnlitMaterialKey.of(
@@ -1840,6 +1856,7 @@ class Materials(
             khrBase = k,
             masked = masked,
             cutoff = cutoff,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
         )
         return instances.getOrPut(key) {
             val baseMaterial = when {
@@ -1859,7 +1876,13 @@ class Materials(
                 )
                 mi.setParameter("uGlow", app.glow)
                 mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
-                mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
+                mi.setParameter(
+                    "uUseTexture",
+                    TextureRebindLogic.resolveLitColorUseFlag(
+                        hasTexture = validTex != null,
+                        requiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    ),
+                )
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
                 mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
