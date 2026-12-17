@@ -35,6 +35,7 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
@@ -175,6 +176,7 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
@@ -849,6 +851,9 @@ class ViewerHost(
 
     private var streamingCacheRef: StreamingCacheController? = null
     private var soundControllerRef: SoundController? = null
+
+    @Volatile
+    private var assetBlacklistStoreRef: AssetBlacklistStore? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
@@ -1297,6 +1302,7 @@ class ViewerHost(
         maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
+        blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1582,6 +1588,9 @@ class ViewerHost(
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
+    val serverDmHistorySyncEnabled = MutableStateFlow(prefs.serverDmHistorySyncEnabled).also {
+        session.setServerDmSyncEnabled(it.value)
+    }
     val chatTranslationTargetLanguage = MutableStateFlow(prefs.chatTranslationTargetLanguage)
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
@@ -1628,6 +1637,7 @@ class ViewerHost(
     private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
+    private var serverDmHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -1760,7 +1770,7 @@ class ViewerHost(
      */
     val assetBlacklistStore = AssetBlacklistStore(
         initialPermanent = prefs.loadAssetBlacklist(activeAccountKey(), legacyActiveAccountKey()),
-    )
+    ).also { assetBlacklistStoreRef = it }
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
@@ -2459,7 +2469,10 @@ class ViewerHost(
     /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
     val showRenderStats = MutableStateFlow(prefs.showRenderStats)
 
-    /** Hide own avatar & worn body attachments automatically when camera is in Mouselook. */
+    /** Controls self avatar & attachment visibility while camera is in Mouselook. */
+    val mouselookSelfVisibility = MutableStateFlow(prefs.mouselookSelfVisibility)
+
+    /** Backward-compatible boolean flow; prefer [mouselookSelfVisibility]. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
 
     /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
@@ -2507,7 +2520,9 @@ class ViewerHost(
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
 
     /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
-    val renderDebugFilter = MutableStateFlow(RenderDebugFilter(hideSelfInMouselook = prefs.hideSelfInMouselook))
+    val renderDebugFilter = MutableStateFlow(
+        RenderDebugFilter(mouselookSelfVisibility = prefs.mouselookSelfVisibility),
+    )
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
@@ -2678,6 +2693,15 @@ class ViewerHost(
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Event reminder SLURL targeting a different grid than the active grid, awaiting explicit user confirmation. */
+    data class CrossGridReminderTeleportPrompt(
+        val slurl: String,
+        val reminderGridScope: String,
+        val activeGridScope: String,
+    )
+
+    val pendingCrossGridReminderTeleport = MutableStateFlow<CrossGridReminderTeleportPrompt?>(null)
+
     /** SLurl destination queued from chat or social cards to prefill and view on the World Map tab. */
     val pendingMapDestination = MutableStateFlow<SlurlDestination?>(null)
 
@@ -2750,14 +2774,16 @@ class ViewerHost(
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
-    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines())
+    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
         BuiltInRoutines.ALL + customRoutinesState.value,
     )
     val allRoutines: StateFlow<List<QuickRoutine>> = allRoutinesState.asStateFlow()
     internal val automationRulesState = MutableStateFlow(
-        prefs.loadAutomationRules() ?: DefaultAutomationRules.STARTER_RULES,
+        (prefs.loadAutomationRules(prefs.activeGridCacheKey) ?: DefaultAutomationRules.STARTER_RULES).map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = prefs.activeGridCacheKey) else rule
+        },
     )
     val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
     internal val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
@@ -3095,7 +3121,8 @@ class ViewerHost(
                 session.parcel,
                 displayPowerMonitor.telemetry,
                 appInForeground,
-            ) { region, parcel, telemetry, inForeground ->
+                activeGridCacheKey,
+            ) { region, parcel, telemetry, inForeground, gridScope ->
                 AutomationContextSnapshot(
                     regionName = region?.name,
                     regionHandle = region?.handle,
@@ -3104,6 +3131,7 @@ class ViewerHost(
                     batterySaverActive = telemetry.powerState.osPowerSaveMode || telemetry.powerState.appBatterySaver,
                     thermalThrottlingActive = telemetry.powerState.isThermalProtectionActive,
                     appInForeground = inForeground,
+                    gridScope = gridScope,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
@@ -3224,28 +3252,51 @@ class ViewerHost(
                     flushPendingInboundActionsOnConnect()
                     val _ = flushOutboundChatQueueOnConnect()
                     chatHydrationJob?.cancel()
-                    if (chatLogsEnabled.value && selfId != null) {
+                    serverDmHydrationJob?.cancel()
+                    session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
+                    if ((chatLogsEnabled.value || serverDmHistorySyncEnabled.value) && selfId != null) {
                         chatHydrationJob = scope.launch(Dispatchers.IO) {
-                            chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
-                            val recent = chatLogStore.loadRecentByChannel(accountKey)
-                            if (recent.isEmpty()) return@launch
-                            val hydrated = ChatHistoryHydrator.hydrate(
-                                recordsByChannel = recent,
-                                selfId = selfId,
-                                knownNames = session.knownNames.value,
-                                friends = session.friends.value,
-                            )
-                            if (session.state.value != ConnectionState.CONNECTED ||
-                                session.selfId != selfId ||
-                                activeAccountKey() != accountKey
-                            ) {
-                                return@launch
+                            val recent = if (chatLogsEnabled.value) {
+                                chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
+                                chatLogStore.loadRecentByChannel(accountKey)
+                            } else {
+                                emptyMap()
                             }
-                            if (hydrated.chatEntries.isNotEmpty()) {
-                                session.hydrateChatHistory(hydrated.chatEntries)
+                            fun applyMergedHistory(serverDms: Map<UUID, List<app.linkpoint.core.net.ServerDmMessage>>) {
+                                if (session.state.value != ConnectionState.CONNECTED ||
+                                    session.selfId != selfId ||
+                                    activeAccountKey() != accountKey
+                                ) {
+                                    return
+                                }
+                                val activeServerDms = if (serverDmHistorySyncEnabled.value) serverDms else emptyMap()
+                                if (recent.isEmpty() && activeServerDms.isEmpty()) return
+                                val liveSnapshot = session.chat.value.filterNot { it.isHistorical }
+                                val hydrated = ChatHistoryHydrator.hydrate(
+                                    recordsByChannel = recent,
+                                    selfId = selfId,
+                                    knownNames = session.knownNames.value,
+                                    friends = session.friends.value,
+                                    serverDmByPeer = activeServerDms,
+                                    liveEntries = liveSnapshot,
+                                )
+                                if (hydrated.chatEntries.isNotEmpty()) {
+                                    session.hydrateChatHistory(hydrated.chatEntries)
+                                }
+                                if (hydrated.groupEntries.isNotEmpty()) {
+                                    session.hydrateGroupChatHistory(hydrated.groupEntries)
+                                }
                             }
-                            if (hydrated.groupEntries.isNotEmpty()) {
-                                session.hydrateGroupChatHistory(hydrated.groupEntries)
+                            applyMergedHistory(session.serverDmHistory.value)
+                            if (serverDmHistorySyncEnabled.value) {
+                                serverDmHydrationJob?.cancel()
+                                serverDmHydrationJob = scope.launch(Dispatchers.IO) {
+                                    session.serverDmHistory.collect { serverDms ->
+                                        if (serverDms.isNotEmpty()) {
+                                            applyMergedHistory(serverDms)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -3257,6 +3308,8 @@ class ViewerHost(
                     }
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
+                    serverDmHydrationJob?.cancel()
+                    serverDmHydrationJob = null
                     session.clearHistoricalChat()
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
@@ -3301,6 +3354,7 @@ class ViewerHost(
                     localHoverHeight.value = 0f
                     appearanceDraft.reset(selfId = null, appearance = null)
                     pendingTeleportPrompt.value = null
+                    pendingCrossGridReminderTeleport.value = null
                     pendingMapDestination.value = null
                     pendingChatCommandPrompt.value = null
                     groupInspectorJob?.cancel()
@@ -4610,6 +4664,22 @@ class ViewerHost(
         }
     }
 
+    internal fun reloadAutomationPrefs(
+        gridScope: String,
+        cancelPendingTriggers: Boolean = false,
+    ) {
+        val canonicalScope = prefs.resolveGridScope(gridScope)
+        if (cancelPendingTriggers) {
+            automationRuleEngine.onGridSwitched()
+        }
+        val reloadedRoutines = prefs.loadCustomRoutines(canonicalScope)
+        customRoutinesState.value = reloadedRoutines
+        allRoutinesState.value = BuiltInRoutines.ALL + reloadedRoutines
+        val reloadedRules = (prefs.loadAutomationRules(canonicalScope) ?: DefaultAutomationRules.STARTER_RULES)
+            .map { rule -> if (rule.gridScope.isBlank()) rule.copy(gridScope = canonicalScope) else rule }
+        automationRulesState.value = reloadedRules
+    }
+
     private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
@@ -4623,6 +4693,7 @@ class ViewerHost(
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
+        reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
 
     private fun clearAccountScopedState() {
@@ -5351,6 +5422,7 @@ class ViewerHost(
         groupNoticeTarget.value = null
         peopleHubTab.value = null
         pendingTeleportPrompt.value = null
+        pendingCrossGridReminderTeleport.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
         pendingEepEditorSettingsItem.value = null
@@ -5724,6 +5796,37 @@ class ViewerHost(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /**
+     * Routes a teleport SLURL originating from a scheduled event reminder. If [reminderGridScope]
+     * is non-blank and does not match the active grid scope, queues an explicit cross-grid
+     * confirmation prompt instead of routing onto the wrong grid.
+     */
+    fun handleReminderSlurl(rawUri: String, reminderGridScope: String): Boolean {
+        val trimmedUri = rawUri.trim()
+        if (trimmedUri.isEmpty()) return false
+        val normalizedReminderScope = reminderGridScope.trim().takeIf { it.isNotEmpty() }?.let(prefs::resolveGridScope).orEmpty()
+        val currentScope = prefs.resolveGridScope(activeGridCacheKey.value)
+        if (normalizedReminderScope.isNotEmpty() && !normalizedReminderScope.equals(currentScope, ignoreCase = true)) {
+            pendingCrossGridReminderTeleport.value = CrossGridReminderTeleportPrompt(
+                slurl = trimmedUri,
+                reminderGridScope = normalizedReminderScope,
+                activeGridScope = currentScope,
+            )
+            return true
+        }
+        return handleExternalSlurl(trimmedUri)
+    }
+
+    fun confirmCrossGridReminderTeleport() {
+        val prompt = pendingCrossGridReminderTeleport.value ?: return
+        pendingCrossGridReminderTeleport.value = null
+        val _ = handleExternalSlurl(prompt.slurl)
+    }
+
+    fun dismissCrossGridReminderTeleport() {
+        pendingCrossGridReminderTeleport.value = null
+    }
 
     private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
         when (upload) {
@@ -7894,26 +7997,54 @@ class ViewerHost(
         if (cleanKey.isEmpty()) return
         val removed = customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val wasSelectedGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey
         val currentRetained = retainedGrid
+        val retainedMatchesKey = currentRetained != null &&
+            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey
         val retainedMatchesDeleted = currentRetained != null && (
-            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey ||
+            retainedMatchesKey ||
                 GridCacheKey.fromGrid(currentRetained) == removedCacheKey
             )
-        val wasActiveGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+        val wasActiveGrid = wasSelectedGrid ||
             activeGridCacheKey.value == removedCacheKey ||
             prefs.activeGridCacheKey == removedCacheKey ||
             retainedMatchesDeleted
-        if (retainedMatchesDeleted) {
+        val updated = prefs.removeCustomGrid(key)
+        val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
+        if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
         }
-        val updated = prefs.removeCustomGrid(key)
+        if (!removedCacheKeyInUse) {
+            val _ = EventReminderScheduler.cancelRemindersForGrid(
+                context = app,
+                gridScope = removedCacheKey,
+                additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+            )
+        } else {
+            val aliasScopes = buildSet {
+                if (cleanKey != removedCacheKey) add(cleanKey)
+                val keyScope = GridCacheKey.fromIdentity(cleanKey)
+                if (keyScope != removedCacheKey) add(keyScope)
+            }
+            if (aliasScopes.isNotEmpty()) {
+                val _ = EventReminderScheduler.cancelRemindersForGrid(
+                    context = app,
+                    gridScope = aliasScopes.first(),
+                    additionalScopes = aliasScopes.drop(1).toSet(),
+                )
+            }
+        }
         customGrids.value = updated
         savedAccounts.value = prefs.loadSavedAccounts()
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
-        if (wasActiveGrid) {
+        if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
             reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
+        }
+        if (removedCacheKeyInUse) {
+            return
         }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
@@ -8038,10 +8169,17 @@ class ViewerHost(
         bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
     }
 
+    fun setMouselookSelfVisibility(mode: MouselookSelfVisibility) {
+        prefs.mouselookSelfVisibility = mode
+        mouselookSelfVisibility.value = mode
+        hideSelfInMouselook.value = mode != MouselookSelfVisibility.SHOW_ALL
+        renderDebugFilter.value = renderDebugFilter.value.copy(mouselookSelfVisibility = mode)
+    }
+
     fun setHideSelfInMouselook(enabled: Boolean) {
-        prefs.hideSelfInMouselook = enabled
-        hideSelfInMouselook.value = enabled
-        renderDebugFilter.value = renderDebugFilter.value.copy(hideSelfInMouselook = enabled)
+        setMouselookSelfVisibility(
+            if (enabled) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL,
+        )
     }
 
     /**
@@ -8398,7 +8536,7 @@ class ViewerHost(
             fovDegrees = 60f,
             drawDistanceMeters = drawDistanceMeters.value,
             waterHeight = region?.waterHeight ?: 20f,
-            filter = RenderDebugFilter(hideSelfInMouselook = hideSelfInMouselook.value),
+            filter = RenderDebugFilter(mouselookSelfVisibility = mouselookSelfVisibility.value),
             drawnCount = 0,
             inSightTotalCount = diagObjects.size,
             regionObjectCount = allObjects.size,
@@ -8819,6 +8957,16 @@ class ViewerHost(
         chatLogsEnabled.value = enabled
     }
 
+    fun setServerDmHistorySyncEnabled(enabled: Boolean) {
+        prefs.serverDmHistorySyncEnabled = enabled
+        serverDmHistorySyncEnabled.value = enabled
+        session.setServerDmSyncEnabled(enabled)
+        if (!enabled) {
+            serverDmHydrationJob?.cancel()
+            serverDmHydrationJob = null
+        }
+    }
+
     // ---- On-Device ML Kit Chat Translation -----------------------------------------------------
 
     fun setChatTranslationTargetLanguage(languageCode: String) {
@@ -8991,6 +9139,8 @@ class ViewerHost(
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
         chatHydrationJob?.cancel()
         chatHydrationJob = null
+        serverDmHydrationJob?.cancel()
+        serverDmHydrationJob = null
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
     }

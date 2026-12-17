@@ -6,6 +6,7 @@ import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -54,6 +55,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -65,6 +67,7 @@ import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -649,6 +652,26 @@ class ViewerSession(
 
     /** Dedupe keys for offline IMs seen via HTTP and/or UDP RetrieveInstantMessages. */
     private val seenOfflineImKeys = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Server-side 1-to-1 DM history (SL 26.5) is fetched once per login when enabled. */
+    private val serverDmFetched = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val _serverDmSyncEnabled = MutableStateFlow(true)
+    val serverDmSyncEnabled: StateFlow<Boolean> = _serverDmSyncEnabled.asStateFlow()
+
+    private val _serverDmHistory = MutableStateFlow<Map<UUID, List<ServerDmMessage>>>(emptyMap())
+    val serverDmHistory: StateFlow<Map<UUID, List<ServerDmMessage>>> = _serverDmHistory.asStateFlow()
+
+    private val serverDmCursors = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+    private val serverDmTerminalPeers = java.util.Collections.synchronizedSet(HashSet<UUID>())
+    private val _serverDmHasMore = MutableStateFlow<Map<UUID, Boolean>>(emptyMap())
+    val serverDmHasMore: StateFlow<Map<UUID, Boolean>> = _serverDmHasMore.asStateFlow()
+
+    private val _serverDmLoadingPeers = MutableStateFlow<Set<UUID>>(emptySet())
+    val serverDmLoadingPeers: StateFlow<Set<UUID>> = _serverDmLoadingPeers.asStateFlow()
+
+    private val serverDmJobLock = Any()
+    private var serverDmHistoryJob: Job? = null
+    private val serverDmPageJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
 
     /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
     private enum class TeleportProtocolStage {
@@ -3138,6 +3161,7 @@ class ViewerSession(
         val obj = scene.findByFullId(fullId) ?: return
         val autoPlay = parcelMediaAutoPlayEnabled()
         val tentative = tentativeAutoPlay()
+        val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
         entries.forEachIndexed { faceIndex, entry ->
             val key = fullId to faceIndex
             if (entry == null) {
@@ -3146,8 +3170,22 @@ class ViewerSession(
             }
             val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
             mediaImpls.compute(key) { _, previous ->
-                val base = previous ?: ObjectMediaPlayback.newImpl(fullId, faceIndex, mediaTextureId, entry)
-                ObjectMediaPlayback.onEntryArrived(base, entry, wasLoaded = previous != null, updateFromSelf = false, autoPlay, tentative)
+                val base = previous ?: ObjectMediaPlayback.newImpl(
+                    objectId = fullId,
+                    faceIndex = faceIndex,
+                    mediaTextureId = mediaTextureId,
+                    entry = entry,
+                    maxTextureDimension = maxMediaDim,
+                )
+                ObjectMediaPlayback.onEntryArrived(
+                    state = base,
+                    entry = entry,
+                    wasLoaded = previous != null,
+                    updateFromSelf = false,
+                    parcelMediaAutoPlayEnabled = autoPlay,
+                    tentativeAutoPlay = tentative,
+                    maxTextureDimension = maxMediaDim,
+                )
             }
         }
         pruneMediaImpls()
@@ -3345,6 +3383,8 @@ class ViewerSession(
         mediaFrameQueue.clear()
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
+        serverDmFetched.set(false)
+        cancelAndClearServerDmHistory()
         inventoryCallbackSeq.set(1L)
         pendingCreations.forEach { it.deferred?.cancel() }
         pendingCreations.clear()
@@ -4965,6 +5005,9 @@ class ViewerSession(
                             )
                         }
                         launch { fetchOfflineMsgs(caps) }
+                        if (_serverDmSyncEnabled.value) {
+                            launchServerDmHistoryHydration(caps)
+                        }
                         launch(Dispatchers.IO) {
                             try {
                                 favoritesFolderId()?.let { ensureInventoryFolderLoaded(it) }
@@ -5708,6 +5751,8 @@ class ViewerSession(
                     userLocation = userLocation,
                     userLookAt = userLookAt,
                     otherCleanTime = otherCleanTime,
+                    parcelId = (d["ParcelID"] as? UUID)
+                        ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                 )
                 _parcel.value = info
                 _parcelPropertiesRevision.update { it + 1L }
@@ -7065,6 +7110,227 @@ class ViewerSession(
     private fun requestOfflineMsgsUdpFallback() {
         if (!offlineMsgsFetched.compareAndSet(false, true)) return
         circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+    }
+
+    /**
+     * Enables or disables Second Life 26.5 server-side one-to-one direct message history sync
+     * independently of local `ChatLogStore` logging.
+     */
+    fun setServerDmSyncEnabled(enabled: Boolean) {
+        val previous = _serverDmSyncEnabled.value
+        _serverDmSyncEnabled.value = enabled
+        if (!enabled) {
+            serverDmFetched.set(false)
+            cancelAndClearServerDmHistory()
+            _chat.update { current ->
+                current.filterNot { it.isHistorical && it.serverMessageId != null }
+            }
+        } else if (!previous && _state.value == ConnectionState.CONNECTED) {
+            val caps = gridCapabilityProfile.value.capabilities
+            if (caps.isNotEmpty()) {
+                launchServerDmHistoryHydration(caps)
+            }
+        }
+    }
+
+    private fun launchServerDmHistoryHydration(caps: Map<String, String>) {
+        if (!_serverDmSyncEnabled.value) return
+        val conversationsUrl = caps[Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS]?.takeIf { it.isNotBlank() } ?: return
+        val historyUrl = caps[Caps.CAP_PERSISTENT_CHAT_HISTORY]?.takeIf { it.isNotBlank() } ?: return
+        if (!serverDmFetched.compareAndSet(false, true)) return
+        val me = agentId
+        if (me == Messages.NULL_UUID) return
+
+        val job = scope.launch(Dispatchers.IO) {
+            fetchInitialServerDmHistory(
+                conversationsUrl = conversationsUrl,
+                historyUrl = historyUrl,
+                me = me,
+            )
+        }
+        synchronized(serverDmJobLock) {
+            serverDmHistoryJob?.cancel()
+            serverDmHistoryJob = job
+        }
+    }
+
+    private suspend fun fetchInitialServerDmHistory(
+        conversationsUrl: String,
+        historyUrl: String,
+        me: UUID,
+    ) {
+        val summaries = ServerDmHistoryClient.fetchConversationSummaries(
+            http = http,
+            conversationsUrl = conversationsUrl,
+            agentId = me,
+            endpointPolicy = endpointPolicy,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        ) ?: return
+        if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
+
+        val ordered = summaries
+            .sortedByDescending { it.lastMsgKey }
+            .take(MAX_INITIAL_SERVER_DM_THREADS)
+
+        for (summary in ordered) {
+            if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
+            if (isMuted(summary.residentId, "", MuteFlags.TEXT_CHAT)) continue
+            val page = ServerDmHistoryClient.fetchHistoryPage(
+                http = http,
+                historyUrl = historyUrl,
+                agentId = me,
+                residentId = summary.residentId,
+                beforeMsgId = null,
+                limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+                endpointPolicy = endpointPolicy,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            ) ?: continue
+            if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentId != me) return
+            applyServerDmHistoryPage(me, page)
+        }
+    }
+
+    /**
+     * Ensures at least the initial server DM history page has been fetched for [residentId] when
+     * the resident opens a direct message thread.
+     */
+    fun ensureServerDmThreadLoaded(residentId: UUID) {
+        if (!_serverDmSyncEnabled.value) return
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (_serverDmHistory.value.containsKey(residentId) || residentId in serverDmTerminalPeers) return
+        requestServerDmPage(residentId = residentId, beforeMsgId = null)
+    }
+
+    /**
+     * Fetches the next older page of server DM history for [residentId] using the stored cursor.
+     * No-ops cleanly if server sync is disabled, capability is unavailable, or history is exhausted.
+     */
+    fun requestOlderServerDmPage(residentId: UUID) {
+        if (!_serverDmSyncEnabled.value) return
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (residentId in serverDmTerminalPeers) return
+        val cursor = serverDmCursors[residentId]
+        requestServerDmPage(residentId = residentId, beforeMsgId = cursor)
+    }
+
+    private fun requestServerDmPage(residentId: UUID, beforeMsgId: String?) {
+        val me = agentId
+        if (me == Messages.NULL_UUID || residentId == Messages.NULL_UUID || residentId == me) return
+        if (isMuted(residentId, "", MuteFlags.TEXT_CHAT)) return
+        val historyUrl = gridCapabilityProfile.value.capability(Caps.CAP_PERSISTENT_CHAT_HISTORY) ?: return
+        if (serverDmPageJobs[residentId]?.isActive == true) return
+
+        _serverDmLoadingPeers.update { it + residentId }
+        val job = scope.launch(Dispatchers.IO) {
+            try {
+                val page = ServerDmHistoryClient.fetchHistoryPage(
+                    http = http,
+                    historyUrl = historyUrl,
+                    agentId = me,
+                    residentId = residentId,
+                    beforeMsgId = beforeMsgId,
+                    limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+                    endpointPolicy = endpointPolicy,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+                if (page != null && _serverDmSyncEnabled.value && _state.value == ConnectionState.CONNECTED && agentId == me) {
+                    applyServerDmHistoryPage(me, page)
+                }
+            } finally {
+                _serverDmLoadingPeers.update { it - residentId }
+                val _ = serverDmPageJobs.remove(residentId)
+            }
+        }
+        serverDmPageJobs[residentId] = job
+    }
+
+    private fun applyServerDmHistoryPage(me: UUID, page: ServerDmHistoryPage) {
+        val peerId = page.residentId
+        if (page.terminal || page.nextCursor == null) {
+            val _ = serverDmCursors.remove(peerId)
+            val _ = serverDmTerminalPeers.add(peerId)
+            _serverDmHasMore.update { it + (peerId to false) }
+        } else {
+            serverDmCursors[peerId] = page.nextCursor
+            _serverDmHasMore.update { it + (peerId to true) }
+        }
+
+        val filteredRows = page.messages.filter { row ->
+            row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)
+        }
+        var peerMerged: List<ServerDmMessage> = emptyList()
+        _serverDmHistory.update { current ->
+            val existing = current[peerId].orEmpty()
+            val byMsgId = LinkedHashMap<String, ServerDmMessage>(existing.size + filteredRows.size)
+            for (m in existing) byMsgId[m.msgId] = m
+            for (m in filteredRows) byMsgId[m.msgId] = m
+            peerMerged = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
+            current + (peerId to peerMerged)
+        }
+
+        // Also update in-memory historical chat directly so pure :core sessions (and sessions with
+        // local chat logs disabled) immediately see merged server DM history without duplicates.
+        if (peerMerged.isNotEmpty()) {
+            val imSession = Messages.imSessionId(me, peerId)
+            val peerName = names[peerId]?.takeIf { it.isNotBlank() }
+                ?: _friends.value.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
+                ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
+            val incomingEntries = peerMerged.map { msg ->
+                val outgoing = msg.fromId == me
+                ChatEntry(
+                    id = serverDmDeterministicId(msg.msgId),
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = msg.fromName.ifBlank { peerName ?: "Resident" },
+                    text = msg.message,
+                    chatType = 1,
+                    sessionId = imSession,
+                    outgoing = outgoing,
+                    timestampMs = msg.timestampMs,
+                    peerName = peerName,
+                    isHistorical = true,
+                    serverMessageId = msg.msgId,
+                )
+            }
+            _chat.update { current ->
+                val existingHistorical = current.filter { it.isHistorical }
+                val live = current.filterNot { it.isHistorical }
+                val mergedHistorical = ChatHistoryDeduplicator.mergeImSources(
+                    primary = incomingEntries,
+                    secondary = existingHistorical,
+                )
+                val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+                    historical = mergedHistorical,
+                    live = live,
+                )
+                (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
+            }
+        }
+    }
+
+    private fun serverDmDeterministicId(msgId: String): Long {
+        var hash = -3750763034362895579L
+        val key = "server_dm|$msgId"
+        for (ch in key) {
+            hash = hash xor ch.code.toLong()
+            hash *= 1099511628211L
+        }
+        val positive = (hash and Long.MAX_VALUE).let { if (it == 0L) 1L else it }
+        return -positive
+    }
+
+    private fun cancelAndClearServerDmHistory() {
+        synchronized(serverDmJobLock) {
+            serverDmHistoryJob?.cancel()
+            serverDmHistoryJob = null
+        }
+        serverDmPageJobs.values.forEach { it.cancel() }
+        serverDmPageJobs.clear()
+        serverDmCursors.clear()
+        serverDmTerminalPeers.clear()
+        _serverDmHistory.value = emptyMap()
+        _serverDmHasMore.value = emptyMap()
+        _serverDmLoadingPeers.value = emptySet()
     }
 
     private fun onInstantMessage(m: Incoming.InstantMessage) {
@@ -11748,8 +12014,9 @@ class ViewerSession(
      * Save plain UTF-8 text into an agent inventory notecard (`AT_NOTECARD = 7`) via Second Life's
      * standard two-step `UpdateNotecardAgentInventory` capability. Returns the newly minted asset ID.
      *
-     * Preserves any existing `LLEmbeddedItems` block by reusing [embeddedItemsBlock] when supplied
-     * or loading the existing raw asset from [assetDiskCache] / `ViewerAsset` when
+     * Preserves any existing `LLEmbeddedItems` block by reusing [embeddedItemsBlock] when supplied,
+     * serializing [embeddedItems] after enforcing Second Life copy-and-transfer eligibility, or
+     * loading the existing raw asset from [assetDiskCache] / `ViewerAsset` when
      * [preserveExistingEmbeddedItems] is true. Fails closed with [java.io.IOException] if an
      * existing asset cannot be loaded so embedded inventory items are never silently stripped.
      */
@@ -11758,12 +12025,16 @@ class ViewerSession(
         plainText: String,
         embeddedItemsBlock: ByteArray? = null,
         preserveExistingEmbeddedItems: Boolean = true,
+        embeddedItems: List<InventoryItem>? = null,
     ): UUID? {
         requireConnected()
         val resolved = requireEditableInventoryItem(item, "notecard")
+        val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
         val resolvedEmbeddedItemsBlock = when {
+            serializedAttachments != null -> serializedAttachments
+
             embeddedItemsBlock != null -> embeddedItemsBlock
 
             !preserveExistingEmbeddedItems -> null
@@ -11836,16 +12107,21 @@ class ViewerSession(
 
     /**
      * Create a new notecard in [folderId] via `CreateInventoryItem` (`assetType = 7`, `invType = 7`),
-     * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText].
+     * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText]
+     * and any embedded items ([embeddedItemsBlock] or [embeddedItems]).
      */
     suspend fun createNotecardAsync(
         folderId: UUID,
         name: String,
         bodyText: String = "",
         description: String = "",
+        embeddedItemsBlock: ByteArray? = null,
+        embeddedItems: List<InventoryItem>? = null,
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
+        val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
+        val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
         val cleanDesc = description.trim().take(127)
         val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
@@ -11926,13 +12202,30 @@ class ViewerSession(
                 "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
             )
         recordLocalInventoryIds(finalItem.id)
-        if (bodyText.isNotEmpty()) {
-            val newAsset = saveNotecardText(finalItem, bodyText, preserveExistingEmbeddedItems = false)
+        if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
+            val newAsset = saveNotecardText(
+                item = finalItem,
+                plainText = bodyText,
+                embeddedItemsBlock = resolvedEmbeddedBlock,
+                preserveExistingEmbeddedItems = false,
+            )
             if (newAsset != null) {
                 return finalItem.copy(assetId = newAsset)
             }
         }
         return finalItem
+    }
+
+    private fun serializeValidatedNotecardAttachments(items: List<InventoryItem>): ByteArray {
+        val invState = _inventory.value
+        val embedded = items.mapIndexed { index, candidate ->
+            val error = NotecardParser.embedEligibilityError(invState, candidate)
+            if (error != null) {
+                throw IllegalArgumentException(error)
+            }
+            NotecardParser.fromInventoryItem(candidate, extCharIndex = index)
+        }
+        return NotecardParser.serializeEmbeddedItems(embedded)
     }
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
@@ -22770,6 +23063,282 @@ class ViewerSession(
     }
 
     /**
+     * Fetches Land Impact and component weights (Download, Physics, Server) for one or more
+     * in-world objects via the optional `GetObjectCost` capability. Caches parsed [ObjectCostData]
+     * on each matching [SimObject] in [scene]. Returns an empty map gracefully when disconnected,
+     * when the capability is absent, or when the request fails.
+     */
+    suspend fun requestObjectCosts(objectIds: List<UUID>): Map<UUID, ObjectCostData> {
+        val ids = objectIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
+            ?: return emptyMap()
+        val payload = Llsd.toXml(mapOf("object_ids" to ids)).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        if (resp.status !in 200..299 || resp.body.isEmpty()) return emptyMap()
+        val root = runCatching { Llsd.parseXml(resp.body) }.getOrNull() ?: return emptyMap()
+        val parsedAll = ObjectCostData.parseAllFromLlsdResponse(root).toMutableMap()
+        if (parsedAll.isEmpty() && ids.size == 1) {
+            ObjectCostData.parseFromLlsdResponse(root, ids.first())?.let { parsedAll[ids.first()] = it }
+        }
+        for ((id, cost) in parsedAll) {
+            scene.findByFullId(id)?.let { existing ->
+                scene.updateObjectLocal(existing.localId) { it.copy(costData = cost) }
+            }
+        }
+        return parsedAll
+    }
+
+    /**
+     * Convenience wrapper around [requestObjectCosts] for a single in-world object.
+     * Returns [CapabilityResourceResult.CapabilityUnavailable] when `GetObjectCost` is not exposed
+     * by the current simulator.
+     */
+    suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> {
+        val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
+            ?: return CapabilityResourceResult.CapabilityUnavailable
+        val payload = Llsd.toXml(mapOf("object_ids" to listOf(objectId))).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return CapabilityResourceResult.Error(e.message ?: "Request failed")
+        }
+        if (resp.status !in 200..299) {
+            return CapabilityResourceResult.Error("HTTP ${resp.status}")
+        }
+        if (resp.body.isEmpty()) {
+            return CapabilityResourceResult.Error("Empty response")
+        }
+        val parsed = runCatching {
+            ObjectCostData.parseFromLlsdResponse(Llsd.parseXml(resp.body), objectId)
+        }.getOrNull() ?: return CapabilityResourceResult.Error("Unrecognized object cost response")
+        scene.findByFullId(objectId)?.let { existing ->
+            scene.updateObjectLocal(existing.localId) { it.copy(costData = parsed) }
+        }
+        return CapabilityResourceResult.Available(parsed)
+    }
+
+    /**
+     * Convenience wrapper returning the parsed [ObjectCostData] or `null` on missing capability or error.
+     */
+    suspend fun requestObjectCost(objectId: UUID): ObjectCostData? = (requestObjectCostResult(objectId) as? CapabilityResourceResult.Available)?.data
+
+    /**
+     * Fetches worn attachment script memory (KB) and script URL counts via the optional
+     * `AttachmentResources` capability.
+     */
+    suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> {
+        val capUrl = _capabilities.value["AttachmentResources"]?.takeIf { it.isNotBlank() }
+            ?: return CapabilityResourceResult.CapabilityUnavailable
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.get(
+                url = capUrl,
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return CapabilityResourceResult.Error(e.message ?: "Request failed")
+        }
+        if (resp.status !in 200..299) {
+            return CapabilityResourceResult.Error("HTTP ${resp.status}")
+        }
+        if (resp.body.isEmpty()) {
+            return CapabilityResourceResult.Error("Empty response")
+        }
+        val parsed = runCatching {
+            AttachmentResourcesReport.parseFromLlsdResponse(Llsd.parseXml(resp.body))
+        }.getOrNull() ?: return CapabilityResourceResult.Error("Unrecognized attachment resources response")
+        return CapabilityResourceResult.Available(parsed)
+    }
+
+    /**
+     * Resolves a global parcel UUID for [parcel] using `parcel.parcelId` when available,
+     * or by querying `RemoteParcelRequest` with the current region ID and agent position.
+     */
+    suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = _parcel.value): UUID? {
+        val direct = parcel?.parcelId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        if (direct != null) return direct
+        val remoteCapUrl = _capabilities.value["RemoteParcelRequest"]?.takeIf { it.isNotBlank() }
+            ?: return null
+        val regionId = _region.value?.regionId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            ?: return null
+        val pos = _agentPosition.value ?: Vec3.ZERO
+        val payload = Llsd.toXml(
+            mapOf(
+                "location" to listOf(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()),
+                "region_id" to regionId,
+            ),
+        ).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(remoteCapUrl, allowUnresolvedHost = true)
+            http.post(
+                url = remoteCapUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (resp.status !in 200..299 || resp.body.isEmpty()) return null
+        val map = runCatching { Llsd.parseXml(resp.body).asLlsdMap() }.getOrNull() ?: return null
+        val resolved = when (val raw = map["parcel_id"]) {
+            is UUID -> raw
+            is String -> runCatching { UUID.fromString(raw.trim()) }.getOrNull()
+            else -> null
+        }?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        if (resolved != null) {
+            _parcel.value?.let { current ->
+                if (current.localId == parcel?.localId && current.parcelId == null) {
+                    _parcel.value = current.copy(parcelId = resolved)
+                }
+            }
+        }
+        return resolved
+    }
+
+    /**
+     * Executes the two-step `LandResources` capability flow for [parcelId]:
+     * 1. POST `{"parcel_id": parcelId}` to `LandResources` to obtain `ScriptResourceSummary`
+     *    and `ScriptResourceDetails` URLs.
+     * 2. GET both returned URLs (validating each against [endpointPolicy] with 15-second timeouts
+     *    and [Caps.MAX_CAPABILITY_RESPONSE_BYTES]) and merge into a [LandResourcesReport].
+     */
+    suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport> {
+        val capUrl = _capabilities.value["LandResources"]?.takeIf { it.isNotBlank() }
+            ?: return CapabilityResourceResult.CapabilityUnavailable
+        val step1Payload = Llsd.toXml(mapOf("parcel_id" to parcelId)).toByteArray(Charsets.UTF_8)
+        val step1Resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.post(
+                url = capUrl,
+                body = step1Payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return CapabilityResourceResult.Error(e.message ?: "Request failed")
+        }
+        if (step1Resp.status !in 200..299) {
+            return CapabilityResourceResult.Error("HTTP ${step1Resp.status}")
+        }
+        if (step1Resp.body.isEmpty()) {
+            return CapabilityResourceResult.Error("Empty response")
+        }
+        val endpoints = runCatching {
+            LandResourcesEndpoints.parseFromLlsdResponse(Llsd.parseXml(step1Resp.body))
+        }.getOrNull() ?: return CapabilityResourceResult.Error("Missing ScriptResourceSummary/Details URLs")
+
+        var summaryRoot: Any? = null
+        var detailsRoot: Any? = null
+        var lastError: String? = null
+
+        endpoints.summaryUrl?.let { url ->
+            val r = try {
+                val _ = endpointPolicy.validateUrl(url, allowUnresolvedHost = true)
+                http.get(
+                    url = url,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e.message ?: "Summary fetch failed"
+                null
+            }
+            if (r != null) {
+                if (r.status in 200..299 && r.body.isNotEmpty()) {
+                    summaryRoot = runCatching { Llsd.parseXml(r.body) }.getOrNull()
+                } else {
+                    lastError = "HTTP ${r.status}"
+                }
+            }
+        }
+
+        endpoints.detailsUrl?.let { url ->
+            val r = try {
+                val _ = endpointPolicy.validateUrl(url, allowUnresolvedHost = true)
+                http.get(
+                    url = url,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e.message ?: "Details fetch failed"
+                null
+            }
+            if (r != null) {
+                if (r.status in 200..299 && r.body.isNotEmpty()) {
+                    detailsRoot = runCatching { Llsd.parseXml(r.body) }.getOrNull()
+                } else {
+                    lastError = "HTTP ${r.status}"
+                }
+            }
+        }
+
+        if (summaryRoot == null && detailsRoot == null) {
+            return CapabilityResourceResult.Error(lastError ?: "Failed to load parcel script resources")
+        }
+
+        return CapabilityResourceResult.Available(
+            LandResourcesReport.parseSummaryAndDetails(summaryRoot, detailsRoot),
+        )
+    }
+
+    /**
+     * Convenience helper that resolves the current parcel's UUID and fetches its [LandResourcesReport].
+     */
+    suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport> {
+        if (_capabilities.value["LandResources"].isNullOrBlank()) {
+            return CapabilityResourceResult.CapabilityUnavailable
+        }
+        val parcelId = resolveParcelIdForLandResources(_parcel.value)
+            ?: return CapabilityResourceResult.Error("Parcel ID unavailable")
+        return requestLandResources(parcelId)
+    }
+
+    /**
      * Updates an object's physics shape type and extra physics properties via `ObjectFlagUpdate`
      * (`Low 94`) with an `ExtraPhysics` block while preserving the object's existing
      * `Physical`, `Temporary`, `Phantom`, and `Shadows` flags.
@@ -29897,6 +30466,8 @@ class ViewerSession(
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
+        serverDmFetched.set(false)
+        cancelAndClearServerDmHistory()
         clearLandmarkAssetCache()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
@@ -30769,6 +31340,9 @@ class ViewerSession(
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6
 
+        /** Maximum recent one-to-one DM threads hydrated automatically on connect from SL 26.5 server history. */
+        internal const val MAX_INITIAL_SERVER_DM_THREADS = 20
+
         /** Maximum concurrent `ViewerAsset` gesture HTTP fetches during batch activation / login refresh. */
         internal const val GESTURE_FETCH_CONCURRENCY = 6
 
@@ -31375,13 +31949,18 @@ class ViewerSession(
     /**
      * Prepends hydrated historical local/IM entries before any live session entries without
      * advancing live IDs, incrementing unread counts, or emitting live notifications.
-     * Repeated calls replace previously hydrated entries idempotently.
+     * Repeated calls replace previously hydrated entries idempotently and deduplicate historical
+     * IMs against any live or `ReadOfflineMsgs` entries already present.
      */
     fun hydrateChatHistory(entries: List<ChatEntry>) {
         val historical = entries.filter { it.isHistorical && it.id < 0L }
         _chat.update { current ->
             val live = current.filterNot { it.isHistorical }
-            (historical + live).takeLast(effectiveMaxChatEntries)
+            val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+                historical = historical,
+                live = live,
+            )
+            (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
         }
     }
 
@@ -31423,8 +32002,9 @@ class ViewerSession(
         }
     }
 
-    /** Removes all hydrated historical chat and group chat entries while preserving live messages. */
+    /** Removes all hydrated historical chat, server DM history, and group chat entries while preserving live messages. */
     fun clearHistoricalChat() {
+        cancelAndClearServerDmHistory()
         _chat.update { current -> current.filterNot { it.isHistorical } }
         _groupChat.update { current ->
             val next = LinkedHashMap<UUID, List<GroupChatEntry>>()
@@ -31621,25 +32201,40 @@ class ViewerSession(
                 var evictedSingle: ChatEntry? = null
                 var evictedMany: List<ChatEntry>? = null
                 _chat.update { cur ->
+                    val dupIdx = if (!e.isHistorical && e.kind == ChatKind.IM) {
+                        cur.indexOfFirst { existing ->
+                            existing.isHistorical && ChatHistoryDeduplicator.isDuplicateIm(existing, e)
+                        }
+                    } else {
+                        -1
+                    }
+                    val base = if (dupIdx >= 0) {
+                        ArrayList<ChatEntry>(cur.size - 1).apply {
+                            val _ = addAll(cur.subList(0, dupIdx))
+                            val _ = addAll(cur.subList(dupIdx + 1, cur.size))
+                        }
+                    } else {
+                        cur
+                    }
                     val maxEntries = effectiveMaxChatEntries
-                    if (cur.size >= maxEntries) {
-                        val dropCount = (cur.size + 1) - maxEntries
+                    if (base.size >= maxEntries) {
+                        val dropCount = (base.size + 1) - maxEntries
                         if (dropCount == 1) {
-                            evictedSingle = cur[0]
+                            evictedSingle = base[0]
                             evictedMany = null
                         } else {
                             evictedSingle = null
-                            evictedMany = cur.subList(0, dropCount)
+                            evictedMany = base.subList(0, dropCount)
                         }
                         val next = ArrayList<ChatEntry>(maxEntries)
-                        val _ = next.addAll(cur.subList(dropCount, cur.size))
+                        val _ = next.addAll(base.subList(dropCount, base.size))
                         val _ = next.add(e)
                         next
                     } else {
                         evictedSingle = null
                         evictedMany = null
-                        val next = ArrayList<ChatEntry>(cur.size + 1)
-                        val _ = next.addAll(cur)
+                        val next = ArrayList<ChatEntry>(base.size + 1)
+                        val _ = next.addAll(base)
                         val _ = next.add(e)
                         next
                     }

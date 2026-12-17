@@ -8,12 +8,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.CalendarContract
 import android.provider.Settings
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.mcp.AutomationRule
+import app.linkpoint.core.mcp.AutomationStepBuilders
+import app.linkpoint.core.mcp.AutomationTriggerType
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.tools.SlurlDestination
@@ -22,6 +30,9 @@ import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
+import app.linkpoint.viewer.data.SettingsBackupCodec
+import app.linkpoint.viewer.data.SettingsBackupParseResult
+import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
 import org.json.JSONArray
@@ -470,6 +481,423 @@ class EventCalendarAndReminderTest {
         assertTrue(router.route(slurl))
         assertEquals("Music Island", disconnectedDest?.region)
         assertEquals(140, disconnectedDest?.y)
+    }
+
+    @Test
+    fun groupNoticesWithSameIdOnDifferentGridsStoreSeparateRemindersAndAlarms() {
+        val nowMs = 1_800_000_000_000L
+        val sharedNoticeId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+        val notice = GroupNotice(
+            id = sharedNoticeId,
+            groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            groupName = "Shared Group",
+            senderName = "Host Resident",
+            subject = "Party 2027-04-10 20:00 UTC",
+            body = "Join at secondlife://Welcome/128/128/25",
+            timestampMs = nowMs,
+        )
+
+        val agniDraft = EventCalendarIntents.fromGroupNotice(
+            notice = notice,
+            defaultZone = ZoneOffset.UTC,
+            now = Instant.ofEpochMilli(nowMs),
+            gridScope = "agni",
+        )
+        val osgridDraft = EventCalendarIntents.fromGroupNotice(
+            notice = notice,
+            defaultZone = ZoneOffset.UTC,
+            now = Instant.ofEpochMilli(nowMs),
+            gridScope = "osgrid",
+        )
+
+        assertEquals("notice_agni_$sharedNoticeId", agniDraft.id)
+        assertEquals("notice_osgrid_$sharedNoticeId", osgridDraft.id)
+        assertEquals("agni", agniDraft.gridScope)
+        assertEquals("osgrid", osgridDraft.gridScope)
+
+        val agniReminder = ScheduledEventReminder.fromDraft(agniDraft, ReminderLeadTime.MINUTES_15, nowMs = nowMs)
+        val osgridReminder = ScheduledEventReminder.fromDraft(osgridDraft, ReminderLeadTime.MINUTES_30, nowMs = nowMs)
+        val _ = EventReminderScheduler.scheduleReminder(app, agniReminder, nowMs = nowMs)
+        val _ = EventReminderScheduler.scheduleReminder(app, osgridReminder, nowMs = nowMs)
+
+        assertEquals(2, EventReminderStore.loadAll(app).size)
+        assertEquals(listOf(agniDraft.id), EventReminderStore.observe(app, gridScope = "agni", nowMs = nowMs).value.map { it.id })
+        assertEquals(listOf(osgridDraft.id), EventReminderStore.observe(app, gridScope = "osgrid", nowMs = nowMs).value.map { it.id })
+
+        val shadowAlarm = shadowOf(app.getSystemService(AlarmManager::class.java))
+        assertEquals(2, shadowAlarm.scheduledAlarms.size)
+    }
+
+    @Test
+    fun legacyV1RemindersMigrateToActiveGridOnFirstScopedReadAndStayIsolated() {
+        val nowMs = System.currentTimeMillis()
+        val legacyReminder = ScheduledEventReminder(
+            id = "notice_legacy",
+            title = "Legacy Meetup",
+            regionName = "Ahern",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Ahern/128/128/25",
+            startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 105L * 60_000L,
+            gridScope = "",
+        )
+        val _ = EventReminderStore.upsert(app, legacyReminder)
+
+        val agniFlow = EventReminderStore.observe(app, gridScope = "agni", nowMs = nowMs)
+        assertEquals(listOf("notice_legacy"), agniFlow.value.map { it.id })
+        assertEquals("agni", agniFlow.value.single().gridScope)
+
+        val osgridFlow = EventReminderStore.observe(app, gridScope = "osgrid", nowMs = nowMs)
+        assertTrue("Migrated legacy reminder must not leak to osgrid", osgridFlow.value.isEmpty())
+    }
+
+    @Test
+    fun cancelRemindersForGridCancelsAlarmsNotificationsAndStoreEntriesOnlyForDeletedGrid() {
+        val shadowApp = shadowOf(app)
+        shadowApp.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nowMs = System.currentTimeMillis()
+
+        val customReminder = ScheduledEventReminder(
+            id = "event_customgrid_10",
+            title = "Custom Grid Show",
+            regionName = "Welcome",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Welcome/128/128/25",
+            startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 105L * 60_000L,
+            gridScope = "customgrid",
+        )
+        val agniReminder = ScheduledEventReminder(
+            id = "event_agni_10",
+            title = "Agni Show",
+            regionName = "Welcome",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Welcome/128/128/25",
+            startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 105L * 60_000L,
+            gridScope = "agni",
+        )
+        val _ = EventReminderScheduler.scheduleReminder(app, customReminder, nowMs = nowMs)
+        val _ = EventReminderScheduler.scheduleReminder(app, agniReminder, nowMs = nowMs)
+        val storedCustom = requireNotNull(EventReminderStore.findById(app, customReminder.id))
+        val storedAgni = requireNotNull(EventReminderStore.findById(app, agniReminder.id))
+        val _ = EventReminderNotification.post(app, storedCustom)
+        val _ = EventReminderNotification.post(app, storedAgni)
+
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = shadowOf(nm)
+        assertEquals(2, shadowNm.allNotifications.size)
+
+        val canceledCount = EventReminderScheduler.cancelRemindersForGrid(app, "customgrid")
+        assertEquals(1, canceledCount)
+        assertEquals(listOf(agniReminder.id), EventReminderStore.loadAll(app).map { it.id })
+        assertTrue(EventReminderStore.observe(app, gridScope = "customgrid", nowMs = nowMs).value.isEmpty())
+        assertEquals(1, shadowNm.allNotifications.size)
+
+        // Boot rescheduling still reschedules upcoming alarms across all remaining grids.
+        val rescheduled = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs)
+        assertEquals(1, rescheduled)
+    }
+
+    @Test
+    fun notificationTeleportIntentCarriesGridScopeAndHostGuardsCrossGridTeleports() {
+        val nowMs = System.currentTimeMillis()
+        val osgridReminder = ScheduledEventReminder(
+            id = "event_osgrid_42",
+            title = "OSgrid Dance",
+            regionName = "Welcome",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Welcome/128/128/25",
+            startTimeUtcMs = nowMs + 60L * 60_000L,
+            endTimeUtcMs = nowMs + 120L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 45L * 60_000L,
+            gridScope = "osgrid",
+        )
+        val pi = EventReminderNotification.buildTeleportNowPendingIntent(app, osgridReminder)
+        val intent = shadowOf(pi).savedIntent
+        assertEquals("osgrid", intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE))
+
+        // Active grid on host defaults to agni; attempting to route an osgrid reminder SLURL must
+        // open the cross-grid confirmation prompt instead of setting pendingTeleportPrompt directly.
+        val host = app.host
+        host.activeGridCacheKey.value = "agni"
+        host.pendingCrossGridReminderTeleport.value = null
+        host.pendingTeleportPrompt.value = null
+
+        assertTrue(host.handleReminderSlurl(osgridReminder.slurl, osgridReminder.gridScope))
+        assertNotNull(host.pendingCrossGridReminderTeleport.value)
+        assertEquals("osgrid", host.pendingCrossGridReminderTeleport.value?.reminderGridScope)
+        assertNull(host.pendingTeleportPrompt.value)
+
+        // Dismissing clears the prompt without teleporting.
+        host.dismissCrossGridReminderTeleport()
+        assertNull(host.pendingCrossGridReminderTeleport.value)
+    }
+
+    @Test
+    fun deleteCustomGridCancelsAlarmsNotificationsRemindersAndAutomationDataWhilePreservingOtherGrids() {
+        val shadowApp = shadowOf(app)
+        shadowApp.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = app.host
+        val customGrid = Grid(
+            key = "custom-delete-e2e",
+            label = "Delete E2E Grid",
+            loginUrl = "http://delete-e2e.example:8002/",
+        )
+        val _ = host.prefs.addCustomGrid(customGrid)
+        host.customGrids.value = host.prefs.loadCustomGrids()
+        val customScope = GridCacheKey.fromGrid(customGrid)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+
+        val nowMs = System.currentTimeMillis()
+        val customReminder = ScheduledEventReminder(
+            id = "event_${customScope}_1",
+            title = "Custom Event",
+            regionName = "Welcome",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Welcome/128/128/25",
+            startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 105L * 60_000L,
+            gridScope = customScope,
+        )
+        val agniReminder = ScheduledEventReminder(
+            id = "event_${agniScope}_1",
+            title = "Agni Event",
+            regionName = "Ahern",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Ahern/128/128/25",
+            startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 105L * 60_000L,
+            gridScope = agniScope,
+        )
+        val _ = EventReminderScheduler.scheduleReminder(app, customReminder, nowMs = nowMs)
+        val _ = EventReminderScheduler.scheduleReminder(app, agniReminder, nowMs = nowMs)
+        val storedCustom = requireNotNull(EventReminderStore.findById(app, customReminder.id))
+        val storedAgni = requireNotNull(EventReminderStore.findById(app, agniReminder.id))
+        val _ = EventReminderNotification.post(app, storedCustom)
+        val _ = EventReminderNotification.post(app, storedAgni)
+
+        val customRoutine = QuickRoutine(
+            id = "routine_custom",
+            name = "Custom Routine",
+            summary = "AO",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = listOf(AutomationStepBuilders.aoSetStep("Walk")),
+            isBuiltIn = false,
+        )
+        val customRule = AutomationRule(
+            id = "rule_custom",
+            name = "Custom Rule",
+            routineId = customRoutine.id,
+            triggerType = AutomationTriggerType.REGION_ENTER,
+            matchValue = "Welcome",
+            enabled = true,
+            gridScope = customScope,
+        )
+        host.prefs.saveCustomRoutines(listOf(customRoutine), customScope)
+        host.prefs.saveAutomationRules(listOf(customRule), customScope)
+
+        val agniRoutine = customRoutine.copy(id = "routine_agni", name = "Agni Routine")
+        host.prefs.saveCustomRoutines(listOf(agniRoutine), agniScope)
+
+        host.deleteCustomGrid(customGrid.key)
+
+        assertEquals(listOf(agniReminder.id), EventReminderStore.loadAll(app).map { it.id })
+        assertTrue(host.prefs.loadCustomRoutines(customScope).isEmpty())
+        assertNull(host.prefs.loadAutomationRules(customScope))
+        assertEquals(listOf(agniRoutine), host.prefs.loadCustomRoutines(agniScope))
+        val shadowNm = shadowOf(app.getSystemService(NotificationManager::class.java))
+        assertEquals(1, shadowNm.allNotifications.size)
+    }
+
+    @Test
+    fun backupRestoreReloadsGridScopedAutomationIntoLiveViewerHostState() {
+        val host = app.host
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        host.prefs.activeGridCacheKey = agniScope
+        val routine = QuickRoutine(
+            id = "backup_routine",
+            name = "Backup Routine",
+            summary = "EEP",
+            icon = QuickRoutineIcon.DARK_MODE,
+            steps = listOf(AutomationStepBuilders.eepEnvironmentStep(preset = "Midnight")),
+            isBuiltIn = false,
+        )
+        val rule = AutomationRule(
+            id = "backup_rule",
+            name = "Backup Rule",
+            routineId = routine.id,
+            triggerType = AutomationTriggerType.REGION_ENTER,
+            matchValue = "Club",
+            enabled = true,
+            gridScope = agniScope,
+        )
+        host.prefs.saveCustomRoutines(listOf(routine), agniScope)
+        host.prefs.saveAutomationRules(listOf(rule), agniScope)
+
+        val backupJson = host.exportSettingsBackupJson(setOf(SettingsCategory.SOCIAL_AO))
+        val parsed = SettingsBackupCodec.decode(backupJson) as SettingsBackupParseResult.Success
+
+        // Clear persisted + live state, then import the backup and verify live ViewerHost state reloads.
+        val _ = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        assertTrue(host.customRoutines.value.isEmpty())
+
+        val _ = host.importSettingsBackup(parsed.document, setOf(SettingsCategory.SOCIAL_AO))
+
+        assertEquals(listOf(routine), host.customRoutines.value)
+        assertEquals(listOf(rule), host.automationRules.value)
+    }
+
+    @Test
+    fun manifestDisablesEventReminderBootReceiverByDefault() {
+        val bootComponent = ComponentName(app, EventReminderBootReceiver::class.java)
+        val receiverInfo = app.packageManager.getReceiverInfo(
+            bootComponent,
+            PackageManager.MATCH_DISABLED_COMPONENTS,
+        )
+        assertFalse(
+            "EventReminderBootReceiver must be disabled by default in AndroidManifest.xml",
+            receiverInfo.enabled,
+        )
+        assertTrue(receiverInfo.exported)
+    }
+
+    @Test
+    fun schedulerDynamicallyTogglesBootReceiverOnScheduleSnoozeCancelFireAndPrune() {
+        val bootComponent = ComponentName(app, EventReminderBootReceiver::class.java)
+        val pm = app.packageManager
+        val nowMs = System.currentTimeMillis()
+        val futureStartMs = nowMs + 2L * 60L * 60_000L
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Live Jazz",
+            startAt = Instant.ofEpochMilli(futureStartMs),
+            durationMinutes = 60L,
+            where = "secondlife://Jazz%20Plaza/128/128/25",
+            details = "Bring friends",
+            id = "event_toggle_1",
+        )
+        val reminder = ScheduledEventReminder.fromDraft(draft, ReminderLeadTime.MINUTES_15, nowMs = nowMs)
+
+        // Scheduling a future reminder enables EventReminderBootReceiver.
+        val _ = EventReminderScheduler.scheduleReminder(app, reminder, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Snoozing keeps EventReminderBootReceiver enabled.
+        val snoozed = EventReminderScheduler.snoozeReminder(app, reminder.id, snoozeMinutes = 10, nowMs = nowMs)
+        assertNotNull(snoozed)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Canceling the last future reminder disables EventReminderBootReceiver.
+        EventReminderScheduler.cancelReminder(app, reminder.id, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Firing the last reminder when no future triggers remain disables EventReminderBootReceiver.
+        val _ = EventReminderScheduler.scheduleReminder(app, reminder, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+        val dueReminder = reminder.copy(triggerAtUtcMs = nowMs - 1_000L)
+        val _ = EventReminderStore.upsert(app, dueReminder)
+        val fireIntent = Intent(app, EventReminderReceiver::class.java).apply {
+            action = EventReminderReceiver.ACTION_FIRE_REMINDER
+            putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, dueReminder.id)
+        }
+        EventReminderReceiver().onReceive(app, fireIntent)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Boot rescheduling with only expired reminders leaves EventReminderBootReceiver disabled.
+        val _ = EventReminderScheduler.scheduleReminder(app, reminder, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+        val expiredOnly = reminder.copy(
+            startTimeUtcMs = nowMs - 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs - 60L * 60_000L,
+            triggerAtUtcMs = nowMs - 2L * 60L * 60_000L - 15L * 60_000L,
+        )
+        val _ = EventReminderStore.upsert(app, expiredOnly)
+        val rescheduled = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs)
+        assertEquals(0, rescheduled)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+    }
+
+    @Test
+    fun storeLoadReconcilesBootReceiverOnceForPreExistingPersistedReminders() {
+        val bootComponent = ComponentName(app, EventReminderBootReceiver::class.java)
+        val pm = app.packageManager
+        pm.setComponentEnabledSetting(
+            bootComponent,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+
+        val nowMs = System.currentTimeMillis()
+        val persistedFuture = ScheduledEventReminder(
+            id = "upgrade_future_1",
+            title = "Post-Upgrade Gala",
+            regionName = "Upgrade Bay",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Upgrade%20Bay/128/128/25",
+            startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 60L * 60_000L,
+        )
+        // Simulate reminders already present on disk prior to app upgrade without calling scheduleReminder.
+        val _ = EventReminderStore.upsert(app, persistedFuture)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        val loaded = EventReminderStore.loadAll(app)
+        assertEquals(1, loaded.size)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
     }
 
     @Test

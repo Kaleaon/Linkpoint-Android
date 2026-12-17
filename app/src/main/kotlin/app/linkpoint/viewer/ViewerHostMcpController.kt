@@ -270,7 +270,9 @@ internal class ViewerHostMcpController(
     }
 
     fun saveAutomationRule(rule: AutomationRule) {
-        val sanitized = rule.sanitized()
+        val activeScope = host.prefs.activeGridCacheKey
+        val scopedRule = if (rule.gridScope.isBlank()) rule.copy(gridScope = activeScope) else rule
+        val sanitized = scopedRule.sanitized()
         if (sanitized.routineId.isEmpty()) return
         val current = host.automationRulesState.value
         val existingIdx = current.indexOfFirst { it.id == sanitized.id }
@@ -280,7 +282,7 @@ internal class ViewerHostMcpController(
             current + sanitized
         }
         host.automationRulesState.value = updated
-        host.prefs.saveAutomationRules(updated)
+        host.prefs.saveAutomationRules(updated, activeScope)
         if (!sanitized.enabled) {
             host.automationRuleEngine.cancelRule(sanitized.id)
         }
