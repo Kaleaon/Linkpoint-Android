@@ -541,6 +541,7 @@
     <string name="loading_state_default">正在装入…</string>
     <string name="login_auto_reconnecting_cancel">停止重新连接</string>
     <string name="login_auto_reconnecting_title">正在自动连接…</string>
+    <string name="login_disconnect_acknowledge">知道了</string>
     <string name="login_disconnect_chat_clipboard_label">最近会话聊天</string>
     <string name="login_disconnect_chat_copied">消息已复制到剪贴板。</string>
     <string name="login_disconnect_chat_copy_hint">长按任意消息即可复制。</string>
@@ -556,6 +557,7 @@
     <string name="login_disconnect_chat_tab_im">私聊</string>
     <string name="login_disconnect_chat_tab_local">本地</string>
     <string name="login_disconnect_dismiss_cd">解除警报</string>
+    <string name="login_disconnect_kicked_title">你已被断开连接</string>
     <string name="login_disconnect_title">会话断开</string>
     <string name="login_disconnect_view_chat">查看聊天</string>
     <string name="login_reconnect_generic">重新连接</string>

@@ -573,6 +573,7 @@
     <string name="loading_state_default">Caricamento…</string>
     <string name="login_auto_reconnecting_cancel">Interrompi riconnessione</string>
     <string name="login_auto_reconnecting_title">Riconnessione automatica…</string>
+    <string name="login_disconnect_acknowledge">Ho capito</string>
     <string name="login_disconnect_chat_clipboard_label">Chat della sessione recente</string>
     <string name="login_disconnect_chat_copied">Messaggio copiato negli appunti.</string>
     <string name="login_disconnect_chat_copy_hint">Tieni premuto un messaggio per copiarlo.</string>
@@ -588,6 +589,7 @@
     <string name="login_disconnect_chat_tab_im">IM</string>
     <string name="login_disconnect_chat_tab_local">Locale</string>
     <string name="login_disconnect_dismiss_cd">Chiudi avviso</string>
+    <string name="login_disconnect_kicked_title">Sei stato disconnesso</string>
     <string name="login_disconnect_title">Sessione disconnessa</string>
     <string name="login_disconnect_view_chat">Visualizza chat</string>
     <string name="login_reconnect_generic">Riconnetti</string>

@@ -589,6 +589,7 @@
     <string name="loading_state_default">Загрузка…</string>
     <string name="login_auto_reconnecting_cancel">Остановить переподключение</string>
     <string name="login_auto_reconnecting_title">Автоматическое переподключение…</string>
+    <string name="login_disconnect_acknowledge">Понятно</string>
     <string name="login_disconnect_chat_clipboard_label">Чат последнего сеанса</string>
     <string name="login_disconnect_chat_copied">Сообщение скопировано в буфер обмена.</string>
     <string name="login_disconnect_chat_copy_hint">Удерживайте любое сообщение, чтобы скопировать.</string>
@@ -604,6 +605,7 @@
     <string name="login_disconnect_chat_tab_im">Личные</string>
     <string name="login_disconnect_chat_tab_local">Локальный</string>
     <string name="login_disconnect_dismiss_cd">Закрыть предупреждение</string>
+    <string name="login_disconnect_kicked_title">Вы были отключены</string>
     <string name="login_disconnect_title">Сеанс прерван</string>
     <string name="login_disconnect_view_chat">Открыть чат</string>
     <string name="login_reconnect_generic">Переподключиться</string>

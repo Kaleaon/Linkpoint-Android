@@ -541,6 +541,7 @@
     <string name="loading_state_default">불러오는 중…</string>
     <string name="login_auto_reconnecting_cancel">재연결 중지</string>
     <string name="login_auto_reconnecting_title">자동 연결 …</string>
+    <string name="login_disconnect_acknowledge">확인</string>
     <string name="login_disconnect_chat_clipboard_label">최근 세션 채팅</string>
     <string name="login_disconnect_chat_copied">메시지가 클립보드에 복사되었습니다.</string>
     <string name="login_disconnect_chat_copy_hint">메시지를 길게 눌러 복사하세요.</string>
@@ -556,6 +557,7 @@
     <string name="login_disconnect_chat_tab_im">IM</string>
     <string name="login_disconnect_chat_tab_local">로컬</string>
     <string name="login_disconnect_dismiss_cd">알림마당</string>
+    <string name="login_disconnect_kicked_title">연결이 종료되었습니다</string>
     <string name="login_disconnect_title">세션 연결</string>
     <string name="login_disconnect_view_chat">채팅 보기</string>
     <string name="login_reconnect_generic">연결하기</string>

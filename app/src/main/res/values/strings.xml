@@ -557,6 +557,7 @@
     <string name="loading_state_default">Loading…</string>
     <string name="login_auto_reconnecting_cancel">Stop reconnecting</string>
     <string name="login_auto_reconnecting_title">Reconnecting automatically…</string>
+    <string name="login_disconnect_acknowledge">Acknowledge</string>
     <string name="login_disconnect_chat_clipboard_label">Recent session chat</string>
     <string name="login_disconnect_chat_copied">Message copied to clipboard.</string>
     <string name="login_disconnect_chat_copy_hint">Long-press any message to copy.</string>
@@ -572,6 +573,7 @@
     <string name="login_disconnect_chat_tab_im">IM</string>
     <string name="login_disconnect_chat_tab_local">Local</string>
     <string name="login_disconnect_dismiss_cd">Dismiss alert</string>
+    <string name="login_disconnect_kicked_title">You were disconnected</string>
     <string name="login_disconnect_title">Session disconnected</string>
     <string name="login_disconnect_view_chat">View Chat</string>
     <string name="login_reconnect_generic">Reconnect</string>

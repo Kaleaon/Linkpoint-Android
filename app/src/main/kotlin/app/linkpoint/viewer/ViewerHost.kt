@@ -463,6 +463,7 @@ data class DisconnectNotice(
     val reason: String,
     val regionName: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
+    val kicked: Boolean = false,
 ) {
     fun formattedDetail(): String {
         val cleanReason = reason.trim().ifBlank { "The simulator stopped responding" }.trimEnd('.')
@@ -474,6 +475,40 @@ data class DisconnectNotice(
         }
     }
 }
+
+/**
+ * Controls the login disconnect banner may offer. A kick is
+ * acknowledge-only: auto-reconnect is already cancelled and the
+ * session must not be resumed from the banner, so neither
+ * Reconnect, the dismiss X, nor retained chat is offered — the
+ * single Acknowledge control returns to the login form.
+ */
+internal data class DisconnectBannerActions(
+    val showReconnect: Boolean,
+    val showDismiss: Boolean,
+    val showAcknowledge: Boolean,
+    val showViewChat: Boolean,
+)
+
+internal fun disconnectBannerActions(
+    kicked: Boolean,
+    hasRetainedChat: Boolean,
+): DisconnectBannerActions =
+    if (kicked) {
+        DisconnectBannerActions(
+            showReconnect = false,
+            showDismiss = false,
+            showAcknowledge = true,
+            showViewChat = false,
+        )
+    } else {
+        DisconnectBannerActions(
+            showReconnect = true,
+            showDismiss = true,
+            showAcknowledge = false,
+            showViewChat = hasRetainedChat,
+        )
+    }
 
 internal fun hasRetainedLiveChat(
     chat: List<ChatEntry>,
@@ -4075,6 +4110,7 @@ class ViewerHost(
                             lastDisconnectNotice.value = DisconnectNotice(
                                 reason = notice.reason,
                                 regionName = session.region.value?.name ?: lastKnownRegionName,
+                                kicked = notice.kicked,
                             )
                         }
                     }
