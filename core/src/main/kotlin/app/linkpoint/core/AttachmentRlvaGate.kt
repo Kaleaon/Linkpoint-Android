@@ -106,6 +106,81 @@ internal class AttachmentRlvaGate(
     }
 
     /**
+     * Evaluate whether attaching (or replacing when [add] is `false`) an inventory attachment item
+     * identified by [itemId] / [targetId] at [attachmentPt] is permitted by RLVa.
+     *
+     * When the requested [attachmentPt] masks to `0`, resolves any known attachment point from
+     * [WornAttachmentTracker] and live [SceneStore] roots before evaluating `@defaultwear=n`,
+     * per-point `@addattach:<point>=n` / `@attach:<point>=n`, per-point `@detach:<point>=n`,
+     * and displaced-item locks. Excludes the target item's own identity aliases from displaced-item
+     * replace checks.
+     */
+    fun canAttachInventoryItem(
+        itemId: UUID,
+        targetId: UUID,
+        attachmentPt: Int = 0,
+        add: Boolean,
+        excludeItemIds: Set<UUID> = emptySet(),
+        ignoreGlobalRemAttach: Boolean = false,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val seedIds = listOf(targetId, itemId)
+        val itemAliases = collectObjectIdsForItems(seedIds, includeNameFallback = false)
+        val effectiveExclude = if (excludeItemIds.isEmpty()) itemAliases else itemAliases + excludeItemIds
+        val basePt = attachmentPt and ATTACHMENT_POINT_MASK
+        val resolvedPt = if (basePt > 0) {
+            basePt
+        } else {
+            resolveKnownPointIdForItems(seedIds, itemAliases) ?: 0
+        }
+        return canAttach(
+            attachmentPt = resolvedPt,
+            add = add,
+            excludeItemIds = effectiveExclude,
+            ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+        )
+    }
+
+    /**
+     * Evaluate whether attaching (or replacing when [add] is `false`) a rezzed world object
+     * identified by [localId] / [worldObj] at [attachmentPt] is permitted by RLVa.
+     *
+     * When the requested [attachmentPt] masks to `0`, resolves any known attachment point from
+     * [SimObject.attachmentPoint], [WornAttachmentTracker], and live [SceneStore] roots before
+     * evaluating locks. Excludes the object's own identity aliases from displaced-item replace checks.
+     */
+    fun canAttachWorldObject(
+        localId: Long,
+        worldObj: SimObject? = null,
+        attachmentPt: Int = 0,
+        add: Boolean,
+        ignoreGlobalRemAttach: Boolean = false,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val obj = worldObj ?: scene.get(localId)
+        val root = obj?.let { scene.attachmentRoot(it) } ?: obj
+        val objectIds = collectObjectIdsForSceneObject(obj, root)
+        val basePt = attachmentPt and ATTACHMENT_POINT_MASK
+        val resolvedPt = if (basePt > 0) {
+            basePt
+        } else {
+            val selfId = selfIdProvider()
+            root?.attachmentPoint?.takeIf { it > 0 }
+                ?: obj?.attachmentPoint?.takeIf { it > 0 }
+                ?: root?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
+                ?: obj?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
+                ?: resolveKnownPointIdForItems(emptyList(), objectIds)
+                ?: 0
+        }
+        return canAttach(
+            attachmentPt = resolvedPt,
+            add = add,
+            excludeItemIds = objectIds,
+            ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+        )
+    }
+
+    /**
      * Evaluate whether detaching an attachment identified by inventory [itemId] / [targetId] is
      * permitted by global `@remattach=n` (unless [ignoreGlobalRemAttach] is true), per-object
      * `@detach=n` self-locks, and per-point `@remattach:<point>=n` / `@detach:<point>=n` locks.
@@ -200,21 +275,26 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Evaluate whether `#RLV` forced attach of an attachment item in [folderPath] is permitted.
-     * Enforces folder locks, `@addattach` / `@defaultwear`, and item/point locks on replace while
-     * allowing scripted `#RLV` actions under global manual `@remattach=n`.
+     * Evaluate whether `#RLV` forced attach of an attachment item in [folderPath] identified by
+     * [itemIds] is permitted. Resolves any known attachment point internally before enforcing
+     * folder locks, `@addattach` / `@defaultwear`, and item/point locks on replace while allowing
+     * scripted `#RLV` actions under global manual `@remattach=n`.
      */
     fun canAttachSharedItem(
         folderPath: String,
+        itemIds: Collection<UUID>,
         replaceExisting: Boolean,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         if (!rlva.canAttachSharedFolder(folderPath)) {
             return Decision.Blocked("Attaching from #RLV/$folderPath is restricted by RLVa")
         }
+        val objectIds = collectObjectIdsForItems(itemIds, includeNameFallback = false)
+        val resolvedPt = resolveKnownPointIdForItems(itemIds, objectIds) ?: 0
         return canAttach(
-            attachmentPt = 0,
+            attachmentPt = resolvedPt,
             add = !replaceExisting,
+            excludeItemIds = objectIds,
             ignoreGlobalRemAttach = true,
         )
     }
@@ -251,11 +331,18 @@ internal class AttachmentRlvaGate(
         itemId: UUID,
         targetId: UUID,
         includeNameFallback: Boolean = false,
+    ): Set<UUID> = collectObjectIdsForItems(listOf(targetId, itemId), includeNameFallback = includeNameFallback)
+
+    private fun collectObjectIdsForItems(
+        itemIds: Collection<UUID>,
+        includeNameFallback: Boolean = false,
     ): Set<UUID> {
+        val seedIds = LinkedHashSet<UUID>()
+        seedIds.addAll(itemIds)
+        if (seedIds.isEmpty()) return emptySet()
         val out = LinkedHashSet<UUID>()
-        out += itemId
-        out += targetId
-        out.addAll(expandAttachmentItemIds(setOf(itemId, targetId)))
+        out.addAll(seedIds)
+        out.addAll(expandAttachmentItemIds(seedIds))
 
         val selfLocalId = selfIdProvider()?.let { scene.findByFullId(it)?.localId }
         val matchedRoots = LinkedHashSet<Long>()
@@ -269,23 +356,26 @@ internal class AttachmentRlvaGate(
             matchedRoots += root.localId
         }
 
-        scene.findByAttachItemId(targetId, ownerLocalId = selfLocalId)?.let(::addSceneObject)
-        if (itemId != targetId) scene.findByAttachItemId(itemId, ownerLocalId = selfLocalId)?.let(::addSceneObject)
-        scene.findByFullId(targetId)?.let(::addSceneObject)
-        if (itemId != targetId) scene.findByFullId(itemId)?.let(::addSceneObject)
+        for (id in seedIds) {
+            scene.findByAttachItemId(id, ownerLocalId = selfLocalId)?.let(::addSceneObject)
+            scene.findByFullId(id)?.let(::addSceneObject)
+        }
 
         if (selfLocalId != null) {
             val inv = if (includeNameFallback) inventoryProvider() else null
-            val itemName = inv?.findItem(targetId)?.name?.takeIf { it.isNotBlank() }
-                ?: inv?.findItem(itemId)?.name?.takeIf { it.isNotBlank() }
+            val itemName = if (inv != null) {
+                seedIds.firstNotNullOfOrNull { id -> inv.findItem(id)?.name?.takeIf { it.isNotBlank() } }
+            } else {
+                null
+            }
             val attachedObjs = scene.bodyAttachmentsOf(selfLocalId) + scene.wornHudCandidates(selfLocalId).flatMap(scene::members)
             for (obj in attachedObjs) {
                 val fullId = obj.fullId
                 val attachItemId = obj.attachItemId
                 val rootLocalId = (scene.attachmentRoot(obj) ?: obj).localId
                 val idMatches =
-                    (attachItemId != null && (attachItemId == targetId || attachItemId == itemId || attachItemId in out)) ||
-                        (fullId != null && (fullId == targetId || fullId == itemId || fullId in out)) ||
+                    (attachItemId != null && attachItemId in out) ||
+                        (fullId != null && fullId in out) ||
                         rootLocalId in matchedRoots
                 val nameMatches =
                     includeNameFallback &&
@@ -308,6 +398,21 @@ internal class AttachmentRlvaGate(
             }
         }
         return out
+    }
+
+    private fun resolveKnownPointIdForItems(
+        itemIds: Collection<UUID>,
+        objectIds: Set<UUID>,
+    ): Int? {
+        val selfId = selfIdProvider()
+        for (id in itemIds) {
+            wornAttachmentTracker.resolvePointId(id, scene, selfId)?.takeIf { it > 0 }?.let { return it }
+        }
+        for (id in objectIds) {
+            if (id in itemIds) continue
+            wornAttachmentTracker.resolvePointId(id, scene, selfId)?.takeIf { it > 0 }?.let { return it }
+        }
+        return findLiveAttachmentPointId(objectIds)
     }
 
     /** Collect all object identity aliases for a scene object and its attachment linkset. */

@@ -1467,7 +1467,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["refresh-verification"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-build", "app-instrumentation", "import-build-compile"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-release", "app-build", "app-instrumentation", "import-build-compile"],
   "publish.yml" => ["build"]
 }
 
@@ -1757,6 +1757,22 @@ else
       end
       unless dry_run_input["default"] == true
         errors << "ruleset-sync.yml: workflow_dispatch.inputs.dry_run.default must be true (got #{dry_run_input["default"].inspect})"
+      end
+    end
+
+    phase_input = wd_cfg.is_a?(Hash) && wd_cfg["inputs"].is_a?(Hash) ? wd_cfg["inputs"]["phase"] : nil
+    if !phase_input.is_a?(Hash)
+      errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase must be defined"
+    else
+      unless phase_input["type"].to_s == "choice"
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.type must be choice (got #{phase_input["type"].inspect})"
+      end
+      phase_options = phase_input["options"].is_a?(Array) ? phase_input["options"].map(&:to_s) : []
+      unless phase_options.sort == %w[phase1 phase2]
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.options must be [\"phase1\", \"phase2\"] (got #{phase_options.inspect})"
+      end
+      unless phase_input["default"].to_s == "phase2"
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.default must be \"phase2\" (got #{phase_input["default"].inspect})"
       end
     end
 

@@ -44,6 +44,7 @@ class SharedAvatarPoseCoordinator(
         var cachedBomStructuralVersion: Long = Long.MIN_VALUE,
         var cachedArcStructuralVersion: Long = Long.MIN_VALUE,
         var cachedComplexitySettingsVersion: Long = Long.MIN_VALUE,
+        var cachedPoserOverridesVersion: Long = Long.MIN_VALUE,
         var cachedMaterialVersion: Long = Long.MIN_VALUE,
         var cachedReadyAttachmentsVersion: Long = Long.MIN_VALUE,
         var cachedMeshDecodeVersion: Long = Long.MIN_VALUE,
@@ -94,6 +95,9 @@ class SharedAvatarPoseCoordinator(
     private val complexitySettingsCounter = AtomicLong(0L)
     val complexitySettingsVersion: Long get() = complexitySettingsCounter.get()
 
+    private val selfPoserOverridesCounter = AtomicLong(0L)
+    val selfPoserOverridesVersion: Long get() = selfPoserOverridesCounter.get()
+
     private val pendingSkeletonReset = AtomicBoolean(false)
 
     @Volatile private var pendingResetAvatarId: UUID? = null
@@ -119,9 +123,7 @@ class SharedAvatarPoseCoordinator(
         set(value) {
             if (field != value) {
                 field = value
-                for (st in states.values) {
-                    st.overridesDirty = true
-                }
+                selfPoserOverridesCounter.incrementAndGet()
             }
         }
 
@@ -506,6 +508,7 @@ class SharedAvatarPoseCoordinator(
         val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
         val structuralVer = scene.structuralVersion
         val settingsVer = complexitySettingsCounter.get()
+        val poserOverridesVer = if (isSelf) selfPoserOverridesCounter.get() else Long.MIN_VALUE
         val hasPbr = baseColorResolver != null || pbrResolver != null
         val effectiveReadyVer = if (readyAttachmentIds == null) NO_READY_FILTER_VERSION else readyAttachmentsVersion
         val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
@@ -600,6 +603,7 @@ class SharedAvatarPoseCoordinator(
                 cachedBomStructuralVersion = structuralVer,
                 cachedArcStructuralVersion = structuralVer,
                 cachedComplexitySettingsVersion = settingsVer,
+                cachedPoserOverridesVersion = poserOverridesVer,
                 cachedMaterialVersion = effectiveMatVer,
                 cachedReadyAttachmentsVersion = effectiveReadyVer,
                 cachedMeshDecodeVersion = effectiveMeshDecodeVer,
@@ -745,12 +749,16 @@ class SharedAvatarPoseCoordinator(
                 governorTier = governorTier,
             )
 
+            val poserOverridesDirty = isSelf && poserOverridesVer != existing.cachedPoserOverridesVersion
             val shouldRecompute = reenteredFrustum || reenteredSkinRange || unJellyDolled ||
                 motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
-                existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence
+                existing.overridesDirty || poserOverridesDirty || nowNanos - existing.lastSkinNanos >= cadence
 
             if (shouldRecompute) {
                 existing.overridesDirty = false
+                if (isSelf) {
+                    existing.cachedPoserOverridesVersion = poserOverridesVer
+                }
                 val useWorkspaceAnim = animFetcher != null && hasCustomAnims
                 if (useWorkspaceAnim) {
                     AvatarRig.writeProceduralLocalRotationsInto(
