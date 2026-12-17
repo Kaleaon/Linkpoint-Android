@@ -3305,6 +3305,10 @@ data class TeleportHistoryEntry(
     val z: Float,
     val timestampMs: Long,
 ) {
+    /** Region grid coordinates (region index, not metres) from the region handle. */
+    val gridX: Int get() = ((regionHandle ushr 32) / 256).toInt()
+    val gridY: Int get() = ((regionHandle and 0xFFFFFFFFL) / 256).toInt()
+
     val coordinatesLabel: String
         get() = "(${x.toInt()}, ${y.toInt()}, ${z.toInt()})"
 
