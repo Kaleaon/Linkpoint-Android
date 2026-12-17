@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -14,6 +18,8 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
@@ -223,5 +229,381 @@ class GestureEditorComposeRobolectricTest {
             .assertIsDisplayed()
             .performClick()
         assertTrue("Confirming discard should dismiss the editor", dismissed)
+    }
+
+    @Test
+    fun activeGestureLoaderFetchesUncachedMetadataAndOpensEditable() {
+        val itemId = UUID.randomUUID()
+        val assetId = UUID.randomUUID()
+        val fetchedItem = InventoryItem(
+            id = itemId,
+            parentId = UUID.randomUUID(),
+            name = "Active Wave",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "Uncached active gesture",
+            assetId = assetId,
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        var fetchMetadataCalls = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorLoaderDialogContent(
+                    target = GestureEditorTarget.ActiveItem(
+                        itemId = itemId,
+                        displayName = "Active Wave",
+                        assetId = assetId,
+                    ),
+                    inventory = InventoryState(),
+                    activeGestures = listOf(
+                        ActiveGesture(
+                            itemId = itemId,
+                            assetId = assetId,
+                            name = "Active Wave",
+                            trigger = "/wave",
+                            steps = listOf(GestureStep.Chat("Waving!")),
+                            loaded = true,
+                        ),
+                    ),
+                    onFetchInventoryItem = {
+                        fetchMetadataCalls++
+                        fetchedItem
+                    },
+                    onFetchGestureAsset = {
+                        GestureAsset(
+                            trigger = "/wave",
+                            steps = listOf(GestureStep.Chat("Waving!")),
+                        )
+                    },
+                    onDismiss = {},
+                    editorContent = { mode ->
+                        GestureEditorDialogContent(
+                            mode = mode,
+                            inventoryItems = emptyList(),
+                            onPreview = { _, _ -> },
+                            onSave = { _, _, _, _ -> },
+                            onDismiss = {},
+                        )
+                    },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 3_000L) { fetchMetadataCalls == 1 }
+        val _ = composeRule.onNodeWithTag("gesture_editor_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("gesture_editor_readonly_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("gesture_editor_trigger_input")
+            .performScrollTo()
+            .performTextInput("2")
+        val _ = composeRule.onNodeWithTag("gesture_editor_save_button").assertIsEnabled()
+    }
+
+    @Test
+    fun activeGestureLoaderShowsRetryableErrorWhenMetadataFetchFails() {
+        val itemId = UUID.randomUUID()
+        val assetId = UUID.randomUUID()
+        val fetchedItem = InventoryItem(
+            id = itemId,
+            parentId = UUID.randomUUID(),
+            name = "Flaky Wave",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "",
+            assetId = assetId,
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        var attempts = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorLoaderDialogContent(
+                    target = GestureEditorTarget.ActiveItem(
+                        itemId = itemId,
+                        displayName = "Flaky Wave",
+                        assetId = assetId,
+                    ),
+                    inventory = InventoryState(),
+                    activeGestures = emptyList(),
+                    onFetchInventoryItem = {
+                        attempts++
+                        if (attempts == 1) {
+                            throw IllegalStateException("Metadata fetch timed out")
+                        }
+                        fetchedItem
+                    },
+                    onFetchGestureAsset = { GestureAsset(trigger = "/flaky") },
+                    onDismiss = {},
+                    editorContent = { mode ->
+                        GestureEditorDialogContent(
+                            mode = mode,
+                            inventoryItems = emptyList(),
+                            onPreview = { _, _ -> },
+                            onSave = { _, _, _, _ -> },
+                            onDismiss = {},
+                        )
+                    },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 3_000L) { attempts == 1 }
+        val _ = composeRule.onNodeWithTag("gesture_editor_load_error")
+            .assertIsDisplayed()
+            .assertTextContains("Metadata fetch timed out", substring = true)
+        composeRule.onNodeWithTag("gesture_editor_readonly_notice").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_load_retry")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3_000L) { attempts == 2 }
+        val _ = composeRule.onNodeWithTag("gesture_editor_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("gesture_editor_readonly_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun saveAndPreviewErrorsStayPinnedAtTopWhileScrolledUp() {
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Long Gesture",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "Many steps",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val manySteps = (1..12).map { GestureStep.Chat("Line $it") }
+        val initial = GestureAsset(trigger = "/long", steps = manySteps)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Edit(
+                        item = item,
+                        initialAsset = initial,
+                        initiallyActive = false,
+                    ),
+                    inventoryItems = emptyList(),
+                    onPreview = { _, _ -> throw IllegalStateException("Preview playback failed") },
+                    onSave = { _, _, _, _ -> throw IllegalStateException("Upload rejected by simulator") },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Trigger Preview error while scrolled at the top -> banner must be immediately visible without scrolling.
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_error")
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Preview playback failed", substring = true)))
+
+        // Dismiss the pinned banner.
+        val _ = composeRule.onNodeWithText("Dismiss")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gesture_editor_error").assertDoesNotExist()
+
+        // Make an edit at the top and trigger Save error -> banner must stay pinned at the top.
+        composeRule.onNodeWithTag("gesture_editor_description_input")
+            .performTextInput(" updated")
+        val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_error")
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Upload rejected by simulator", substring = true)))
+    }
+
+    @Test
+    fun waitStepValidatesRangeInlineWithoutSilentClamping() {
+        var savedAsset: GestureAsset? = null
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Create(folderId = UUID.randomUUID()),
+                    inventoryItems = emptyList(),
+                    onPreview = { _, _ -> },
+                    onSave = { _, _, asset, _ -> savedAsset = asset },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_add_wait")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        for ((badValue, expectedError) in listOf(
+            "45" to "Duration must be between 0 and 30 seconds.",
+            "-1" to "Duration must be between 0 and 30 seconds.",
+            "abc" to "Enter a valid number between 0 and 30 seconds.",
+        )) {
+            composeRule.onNodeWithTag("gesture_step_wait_seconds_input")
+                .performTextClearance()
+            composeRule.onNodeWithTag("gesture_step_wait_seconds_input")
+                .performTextInput(badValue)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithText(expectedError)
+                .assertIsDisplayed()
+        }
+
+        // Entering a valid duration clears the error and adds the exact step without clamping.
+        composeRule.onNodeWithTag("gesture_step_wait_seconds_input")
+            .performTextClearance()
+        composeRule.onNodeWithTag("gesture_step_wait_seconds_input")
+            .performTextInput("2.5")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) { savedAsset != null }
+        assertEquals(
+            listOf(GestureStep.Wait(waitSeconds = 2.5f, waitForAnimations = false, waitForTime = true)),
+            requireNotNull(savedAsset).steps,
+        )
+    }
+
+    @Test
+    fun emptyAssetPickerShowsInlineReloadAndSearchClearButton() {
+        var animReloads = 0
+        var soundReloads = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Create(folderId = UUID.randomUUID()),
+                    inventoryItems = emptyList(),
+                    animationPickerLoadState = AssetPickerLoadState(),
+                    soundPickerLoadState = AssetPickerLoadState(error = "Sounds folder fetch failed"),
+                    onReloadAnimations = { animReloads++ },
+                    onReloadSounds = { soundReloads++ },
+                    onPreview = { _, _ -> },
+                    onSave = { _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Empty Animation picker offers inline Reload and search Clear button.
+        val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_step_picker_reload")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, animReloads)
+
+        composeRule.onNodeWithTag("gesture_step_picker_search")
+            .performTextInput("wave")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gesture_step_picker_search_clear").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Sound picker with preload error shows error banner with Reload action.
+        val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_step_picker_error")
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Sounds folder fetch failed", substring = true)))
+        val _ = composeRule.onNodeWithText("Reload")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, soundReloads)
+    }
+
+    @Test
+    fun deletingStepShowsUndoBannerAndRestoresAtOriginalIndex() {
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Three Steps",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val initial = GestureAsset(
+            trigger = "/three",
+            steps = listOf(
+                GestureStep.Chat("First"),
+                GestureStep.Chat("Second"),
+                GestureStep.Chat("Third"),
+            ),
+        )
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Edit(
+                        item = item,
+                        initialAsset = initial,
+                        initiallyActive = false,
+                    ),
+                    inventoryItems = emptyList(),
+                    onPreview = { _, _ -> },
+                    onSave = { _, _, _, _ -> },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        // Delete middle step ("Second")
+        val _ = composeRule.onNodeWithTag("gesture_editor_step_delete_1")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_undo_banner")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
+            .performScrollTo()
+            .assertTextContains("Steps (2/64)")
+
+        // Tap Undo -> restores "Second" at index 1
+        val _ = composeRule.onNodeWithText("Undo")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gesture_editor_undo_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
+            .performScrollTo()
+            .assertTextContains("Steps (3/64)")
+        val _ = composeRule.onNodeWithTag("gesture_editor_step_1")
+            .performScrollTo()
+            .assert(hasAnyDescendant(hasText("Second", substring = true)))
+
+        // Delete again and verify Cancel still shows ConfirmDestructiveDialog cleanly.
+        val _ = composeRule.onNodeWithTag("gesture_editor_step_delete_0")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_cancel_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_discard_confirm")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue("Confirming discard should still dismiss when undo banner is active", dismissed)
     }
 }
