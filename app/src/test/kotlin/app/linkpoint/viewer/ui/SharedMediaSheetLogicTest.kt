@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.media3.common.PlaybackException
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
@@ -9,6 +10,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
@@ -394,5 +396,72 @@ class SharedMediaSheetLogicTest {
         assertEquals(expectedUv.z, transformedHit.uv.z, 1e-6f)
         assertEquals(0.75f, transformedHit.uv.x, 1e-6f)
         assertEquals(0.35f, transformedHit.uv.y, 1e-6f)
+    }
+
+    @Test
+    fun recoveryClassifierMapsHttpStatusGroupsTimeoutNetworkAndUnsupportedFormat() {
+        val auth403 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 403)
+        assertEquals(SharedMediaStatusKind.FATAL_CANVAS_RECOVERY, auth403.kind)
+        assertEquals(SharedMediaRecoveryTarget.EXOPLAYER_RECREATE, auth403.recoveryTarget)
+        assertEquals(R.string.world_shared_media_error_video_http_auth, auth403.message.resId)
+        assertEquals(listOf(403), auth403.message.formatArgs)
+        assertTrue(auth403.isFatalCanvas && auth403.isRetryable && auth403.isError)
+
+        val notFound404 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 404)
+        assertEquals(R.string.world_shared_media_error_video_http_not_found, notFound404.message.resId)
+        assertEquals(listOf(404), notFound404.message.formatArgs)
+
+        val server503 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 503)
+        assertEquals(R.string.world_shared_media_error_video_http_server, server503.message.resId)
+        assertEquals(listOf(503), server503.message.formatArgs)
+
+        val other429 = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, 429)
+        assertEquals(R.string.world_shared_media_error_video_http_other, other429.message.resId)
+        assertEquals(listOf(429), other429.message.formatArgs)
+
+        val timeout = SharedMediaRecovery.classifyPlaybackError(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            null,
+        )
+        assertEquals(R.string.world_shared_media_error_video_timeout, timeout.message.resId)
+
+        val network = SharedMediaRecovery.classifyPlaybackError(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            null,
+        )
+        assertEquals(R.string.world_shared_media_error_video_network, network.message.resId)
+
+        val unsupported = SharedMediaRecovery.classifyPlaybackError(
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+            null,
+        )
+        assertEquals(R.string.world_shared_media_error_video_unsupported_format, unsupported.message.resId)
+
+        val generic = SharedMediaRecovery.classifyPlaybackError(PlaybackException.ERROR_CODE_UNSPECIFIED, null)
+        assertEquals(R.string.world_shared_media_error_video_generic, generic.message.resId)
+    }
+
+    @Test
+    fun recoveryStatusKindsExposeExpectedSeverityAndRetrySemantics() {
+        val policy = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce)
+        assertTrue(policy.isError)
+        assertFalse(policy.isRetryable)
+        assertFalse(policy.isFatalCanvas)
+
+        val polite = SharedMediaRecovery.politeInfo(R.string.world_shared_media_status_touched_face, 1)
+        assertFalse(polite.isError)
+        assertFalse(polite.isRetryable)
+        assertFalse(polite.isFatalCanvas)
+
+        val retryableBanner = SharedMediaRecovery.pageLoadError()
+        assertTrue(retryableBanner.isError)
+        assertTrue(retryableBanner.isRetryable)
+        assertFalse(retryableBanner.isFatalCanvas)
+
+        val webCrash = SharedMediaRecovery.webViewCrash()
+        assertTrue(webCrash.isError)
+        assertTrue(webCrash.isRetryable)
+        assertTrue(webCrash.isFatalCanvas)
+        assertEquals(SharedMediaRecoveryTarget.WEBVIEW_REMOUNT, webCrash.recoveryTarget)
     }
 }
