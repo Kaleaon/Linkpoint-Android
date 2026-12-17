@@ -541,6 +541,7 @@
     <string name="loading_state_default">ローディング…</string>
     <string name="login_auto_reconnecting_cancel">再接続を停止する</string>
     <string name="login_auto_reconnecting_title">自動的に再接続…</string>
+    <string name="login_disconnect_acknowledge">了解</string>
     <string name="login_disconnect_chat_clipboard_label">直前のセッションのチャット</string>
     <string name="login_disconnect_chat_copied">メッセージをクリップボードにコピーしました。</string>
     <string name="login_disconnect_chat_copy_hint">メッセージを長押ししてコピーできます。</string>
@@ -556,7 +557,6 @@
     <string name="login_disconnect_chat_tab_im">IM</string>
     <string name="login_disconnect_chat_tab_local">ローカル</string>
     <string name="login_disconnect_dismiss_cd">アラートを解除</string>
-    <string name="login_disconnect_acknowledge">了解</string>
     <string name="login_disconnect_kicked_title">切断されました</string>
     <string name="login_disconnect_title">セッションの切断</string>
     <string name="login_disconnect_view_chat">チャットを見る</string>
