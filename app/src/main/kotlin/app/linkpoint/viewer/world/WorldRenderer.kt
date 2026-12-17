@@ -4296,7 +4296,8 @@ class WorldRenderer(
                 val dy = wt.first.y - camPos[1]
                 val dz = wt.first.z - camPos[2]
                 val prevPoseRev = d.appliedPoseRevision
-                if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
+                val limitD2 = avatarReskinMaxDistanceSq(d.isGpuSkinned, maxSkinD2, maxGpuSkinD2)
+                if (dx * dx + dy * dy + dz * dz <= limitD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
                 }
                 if (d.appliedPoseRevision != prevPoseRev) {
@@ -4476,7 +4477,7 @@ class WorldRenderer(
         val dx = worldPos.x - camPos[0]
         val dy = worldPos.y - camPos[1]
         val dz = worldPos.z - camPos[2]
-        val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+        val limitD2 = avatarReskinMaxDistanceSq(d.isGpuSkinned, maxSkinD2, maxGpuSkinD2)
         if (dx * dx + dy * dy + dz * dz <= limitD2) {
             avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, skin, d.cpuSkinningFaces, d, rm)
         }
@@ -8564,8 +8565,8 @@ class WorldRenderer(
     private companion object {
         const val STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS
         const val DESTROY_FLUSH_TIMEOUT_NS: Long = WORLD_DESTROY_FLUSH_TIMEOUT_NS
-        const val AVATAR_SKIN_DISTANCE = 48f
-        const val AVATAR_GPU_SKIN_DISTANCE = 96f
+        const val AVATAR_SKIN_DISTANCE = WORLD_AVATAR_SKIN_DISTANCE
+        const val AVATAR_GPU_SKIN_DISTANCE = WORLD_AVATAR_GPU_SKIN_DISTANCE
         const val AVATAR_ATTACHMENT_MIN_RADIUS = 0.85f
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
@@ -8625,7 +8626,16 @@ class WorldRenderer(
     }
 }
 
+internal const val WORLD_AVATAR_SKIN_DISTANCE = 48f
+internal const val WORLD_AVATAR_GPU_SKIN_DISTANCE = 96f
+
 internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+
+internal fun avatarReskinMaxDistanceSq(
+    isGpuSkinned: Boolean,
+    maxSkinD2: Float = WORLD_AVATAR_SKIN_DISTANCE * WORLD_AVATAR_SKIN_DISTANCE,
+    maxGpuSkinD2: Float = WORLD_AVATAR_GPU_SKIN_DISTANCE * WORLD_AVATAR_GPU_SKIN_DISTANCE,
+): Float = if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
 
 /**
  * Resolve the effective [ResolvedPbr] passed to Filament's lit material builders for one face.
