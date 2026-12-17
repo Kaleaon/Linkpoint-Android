@@ -1051,6 +1051,9 @@ class ViewerSession(
     private val knownInventoryIds = LinkedHashSet<UUID>()
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
     private val pendingDeclinedOfferObjectIds = LinkedHashMap<UUID, PendingDeclinedOffer>()
+    private val activeOfflineDeclinedOfferLookups = HashSet<UUID>()
+    private val offlineDeclinedOfferResolveJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
+    private val offlineDeclinedOfferResolveSemaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
     private val localInventoryTransactions = LinkedHashSet<UUID>()
 
     private fun touchFolderAccessLocked(folderId: UUID) {
@@ -27842,6 +27845,15 @@ class ViewerSession(
                     updatedFolders = updatedFolders,
                 )
             }
+            val fetchedIds = fetched.asSequence()
+                .map { it.id }
+                .filter { it != Messages.NULL_UUID }
+                .distinct()
+                .toList()
+            if (fetchedIds.isNotEmpty()) {
+                recordKnownInventoryIds(fetchedIds)
+                trashPendingDeclinedOffers(fetchedIds, fromFetchedInventory = true)
+            }
         }
         return fetched
     }
@@ -28973,11 +28985,18 @@ class ViewerSession(
     }
 
     private fun clearOfferProvenance() {
-        synchronized(offerProvenanceLock) {
+        val jobsToCancel = synchronized(offerProvenanceLock) {
             knownInventoryIds.clear()
             incomingOfferObjectIds.clear()
             pendingDeclinedOfferObjectIds.clear()
+            activeOfflineDeclinedOfferLookups.clear()
             localInventoryTransactions.clear()
+            val snapshot = offlineDeclinedOfferResolveJobs.values.toList()
+            offlineDeclinedOfferResolveJobs.clear()
+            snapshot
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
         }
     }
 
@@ -29086,7 +29105,8 @@ class ViewerSession(
     private fun pruneExpiredPendingDeclinedOffersLocked(nowMs: Long) {
         val iter = pendingDeclinedOfferObjectIds.entries.iterator()
         while (iter.hasNext()) {
-            if (iter.next().value.expiresAtMs <= nowMs) {
+            val (id, pending) = iter.next()
+            if (pending.expiresAtMs <= nowMs && id !in activeOfflineDeclinedOfferLookups) {
                 iter.remove()
             }
         }
@@ -29102,8 +29122,9 @@ class ViewerSession(
         pruneExpiredPendingDeclinedOffersLocked(nowMs)
         val _ = pendingDeclinedOfferObjectIds.remove(id)
         while (pendingDeclinedOfferObjectIds.size >= MAX_PENDING_DECLINED_OFFER_IDS) {
-            val oldestKey = pendingDeclinedOfferObjectIds.keys.iterator().next()
-            val _ = pendingDeclinedOfferObjectIds.remove(oldestKey)
+            val evictKey = pendingDeclinedOfferObjectIds.keys.firstOrNull { it !in activeOfflineDeclinedOfferLookups }
+                ?: pendingDeclinedOfferObjectIds.keys.iterator().next()
+            val _ = pendingDeclinedOfferObjectIds.remove(evictKey)
         }
         pendingDeclinedOfferObjectIds[id] = PendingDeclinedOffer(
             assetType = assetType,
@@ -29779,6 +29800,7 @@ class ViewerSession(
         if (existingItem != null && (inv.isLibraryItem(existingItem) || inv.isItemInCurrentOutfit(existingItem))) return
         val isPresentInPersonalInventory = inv.folders.containsKey(oid) || existingItem != null
         val nowMs = clock()
+        var shouldScheduleOfflineLookup = false
         val shouldTrashNow = synchronized(offerProvenanceLock) {
             if (incomingOfferObjectIds.remove(oid)) {
                 val _ = pendingDeclinedOfferObjectIds.remove(oid)
@@ -29798,11 +29820,91 @@ class ViewerSession(
                         nowMs = nowMs,
                     )
                 }
+                if (isOffline && activeOfflineDeclinedOfferLookups.add(oid)) {
+                    shouldScheduleOfflineLookup = true
+                }
                 false
             }
         }
         if (shouldTrashNow) {
             trashVerifiedDeclinedAvatarOffer(assetType, oid)
+        } else if (shouldScheduleOfflineLookup) {
+            scheduleOfflineDeclinedOfferResolution(oid, assetType)
+        }
+    }
+
+    private fun isPendingDeclinedOffer(oid: UUID): Boolean = synchronized(offerProvenanceLock) {
+        oid in pendingDeclinedOfferObjectIds
+    }
+
+    private fun scheduleOfflineDeclinedOfferResolution(oid: UUID, assetType: Int) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            offlineDeclinedOfferResolveSemaphore.withPermit {
+                resolveOfflineDeclinedOffer(oid, assetType)
+            }
+        }
+        val shouldStart = synchronized(offerProvenanceLock) {
+            if (oid in activeOfflineDeclinedOfferLookups) {
+                offlineDeclinedOfferResolveJobs[oid] = job
+                true
+            } else {
+                false
+            }
+        }
+        if (!shouldStart) {
+            job.cancel()
+            return
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(offerProvenanceLock) {
+                if (offlineDeclinedOfferResolveJobs.remove(oid, job)) {
+                    val _ = activeOfflineDeclinedOfferLookups.remove(oid)
+                }
+            }
+        }
+        val _ = job.start()
+    }
+
+    private suspend fun resolveOfflineDeclinedOffer(oid: UUID, assetType: Int) {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+        if (!isPendingDeclinedOffer(oid)) return
+
+        if (assetType != 8) {
+            if (!hasItemFetchCapability()) {
+                awaitCapabilitiesIfPending()
+            }
+            if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+            if (!isPendingDeclinedOffer(oid)) return
+            if (hasItemFetchCapability()) {
+                try {
+                    val _ = fetchInventoryItems(listOf(oid))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort direct item lookup; fall back to destination folders below.
+                }
+            }
+            if (!isPendingDeclinedOffer(oid)) return
+            if (_inventory.value.findItem(oid) != null) {
+                trashPendingDeclinedOffers(listOf(oid), fromFetchedInventory = true)
+                return
+            }
+        }
+
+        val candidateFolders = listOf(
+            defaultFolderForAssetType(assetType),
+            receivedItemsOrObjectsFolderId(),
+        ).filter { it != Messages.NULL_UUID }.distinct()
+        for (folderId in candidateFolders) {
+            if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+            if (!isPendingDeclinedOffer(oid)) return
+            try {
+                fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort background fallback; try next candidate folder without surfacing an error dialog.
+            }
         }
     }
 
