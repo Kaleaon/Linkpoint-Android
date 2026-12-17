@@ -5,6 +5,7 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -349,5 +350,41 @@ class RenderBackendCapabilitiesTest {
         assertTrue(batteryCap.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
         assertFalse(batteryCap.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
         assertFalse(batteryCap.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+    }
+
+    @Test
+    fun graphicsControlCapabilitiesAutoDisablesPbrOnVulkanBelow12AndAllowsToggleOnVulkan12Plus() {
+        val vk112Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            vulkanCapability = VulkanCapabilityInfo(
+                supported = true,
+                major = 1,
+                minor = 1,
+                patch = 2,
+                hardwareLevel = 1,
+                sdkInt = 33,
+            ),
+        )
+        val vk112Cap = resolveGraphicsControlCapabilities(status = vk112Status)
+        assertTrue(vk112Cap.pbrAutoDisabledForVulkan)
+        assertFalse(vk112Cap.pbrMaterialsControlEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2, vk112Cap.pbrMaterialsBadgeKey)
+        assertFalse(vk112Cap.effectivePbrMaterialsChecked(rawEnabled = true))
+        assertEquals(PbrMaterialsSummaryKey.VULKAN_BELOW_1_2, vk112Cap.pbrMaterialsSummaryKey(rawEnabled = true))
+
+        val vk12Status = vk112Status.copy(
+            vulkanCapability = vk112Status.vulkanCapability.copy(major = 1, minor = 2, patch = 0),
+        )
+        val vk12Cap = resolveGraphicsControlCapabilities(status = vk12Status)
+        assertFalse(vk12Cap.pbrAutoDisabledForVulkan)
+        assertTrue(vk12Cap.pbrMaterialsControlEnabled)
+        assertNull(vk12Cap.pbrMaterialsBadgeKey)
+        assertTrue(vk12Cap.effectivePbrMaterialsChecked(rawEnabled = true))
+        assertFalse(vk12Cap.effectivePbrMaterialsChecked(rawEnabled = false))
+        assertEquals(PbrMaterialsSummaryKey.ENABLED, vk12Cap.pbrMaterialsSummaryKey(rawEnabled = true))
+        assertEquals(PbrMaterialsSummaryKey.DISABLED, vk12Cap.pbrMaterialsSummaryKey(rawEnabled = false))
     }
 }

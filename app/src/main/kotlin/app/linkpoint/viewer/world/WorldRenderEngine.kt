@@ -148,6 +148,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var ssaoQuality: SsaoQuality
     var ssrEnabled: Boolean
 
+    /**
+     * Whether glTF 2.0 PBR prim/mesh materials and PBR terrain layers are active.
+     * When false, renderers fall back cleanly to standard non-PBR legacy diffuse rendering.
+     */
+    var pbrMaterialsEnabled: Boolean
+        get() = true
+        set(_) {}
+
     /** Interior bounce-light level 0..2 (core/scene/InteriorLight.kt). */
     var bounceLightLevel: Int
 

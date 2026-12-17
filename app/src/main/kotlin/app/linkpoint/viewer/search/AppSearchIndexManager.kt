@@ -1,0 +1,604 @@
+package app.linkpoint.viewer.search
+
+import android.content.Context
+import android.os.Build
+import androidx.appsearch.app.AppSearchSession
+import androidx.appsearch.app.GenericDocument
+import androidx.appsearch.app.PutDocumentsRequest
+import androidx.appsearch.app.RemoveByDocumentIdRequest
+import androidx.appsearch.app.SearchSpec
+import androidx.appsearch.app.SetSchemaRequest
+import androidx.appsearch.localstorage.LocalStorage
+import androidx.appsearch.platformstorage.PlatformStorage
+import app.linkpoint.viewer.LauncherShortcutActions
+import app.linkpoint.viewer.data.CachedOutfitMetadataCodec
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Pure-Kotlin input descriptor for indexing a landmark or recent teleport destination. */
+data class LandmarkIndexEntry(
+    val id: String,
+    val name: String,
+    val regionName: String,
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val assetId: UUID? = null,
+    val startLocationUri: String = "",
+    val isFavorite: Boolean = true,
+)
+
+/** Pure-Kotlin input descriptor for indexing a friend (never includes chat bodies or secrets). */
+data class FriendIndexEntry(
+    val agentId: UUID,
+    val displayName: String,
+    val online: Boolean,
+)
+
+/** Pure-Kotlin input descriptor for indexing a cached outfit folder. */
+data class OutfitIndexEntry(
+    val folderId: UUID,
+    val name: String,
+    val itemCount: Int? = null,
+    val pinned: Boolean = false,
+)
+
+/** Active AppSearch storage backend chosen for the current Android runtime. */
+enum class AppSearchStorageKind {
+    PLATFORM,
+    LOCAL,
+    UNAVAILABLE,
+}
+
+/** Account-scoped namespace derivation and deterministic document IDs for AppSearch. */
+object AppSearchNamespaces {
+    const val DATABASE_NAME: String = "linkpoint_appsearch_v1"
+    const val SCHEMA_LANDMARK: String = "LinkpointLandmark"
+    const val SCHEMA_FRIEND: String = "LinkpointFriend"
+    const val SCHEMA_OUTFIT: String = "LinkpointOutfit"
+
+    private const val PREFIX_LANDMARK = "landmark_"
+    private const val PREFIX_FRIEND = "friend_"
+    private const val PREFIX_OUTFIT = "outfit_"
+    private val NON_SAFE_CHARS = Regex("[^a-zA-Z0-9._-]")
+
+    fun sanitizeScope(accountScope: String): String {
+        val cleaned = accountScope.trim().replace(NON_SAFE_CHARS, "_")
+        return cleaned.ifEmpty { "default" }
+    }
+
+    fun landmarkNamespace(accountScope: String): String = "$PREFIX_LANDMARK${sanitizeScope(accountScope)}"
+
+    fun friendNamespace(accountScope: String): String = "$PREFIX_FRIEND${sanitizeScope(accountScope)}"
+
+    fun outfitNamespace(accountScope: String): String = "$PREFIX_OUTFIT${sanitizeScope(accountScope)}"
+
+    fun allNamespacesForAccount(accountScope: String): List<String> = listOf(
+        landmarkNamespace(accountScope),
+        friendNamespace(accountScope),
+        outfitNamespace(accountScope),
+    )
+
+    fun landmarkDeepLinkUri(entry: LandmarkIndexEntry): String = if (entry.assetId != null) {
+        "linkpoint://shortcut/${LauncherShortcutActions.ACTION_TELEPORT_LANDMARK}?assetId=${entry.assetId}"
+    } else {
+        "linkpoint://shortcut/${LauncherShortcutActions.ACTION_TELEPORT_LANDMARK}" +
+            "?region=${entry.regionName}&x=${entry.x}&y=${entry.y}&z=${entry.z}"
+    }
+
+    fun friendDeepLinkUri(agentId: UUID): String = "linkpoint://shortcut/${LauncherShortcutActions.ACTION_OPEN_FRIEND_IM}?agentId=$agentId"
+
+    fun outfitDeepLinkUri(folderId: UUID): String = "linkpoint://shortcut/${LauncherShortcutActions.ACTION_EQUIP_OUTFIT}?folderId=$folderId"
+}
+
+/**
+ * Minimal session abstraction over [AppSearchSession] so production uses real AndroidX
+ * [PlatformStorage] (API 31+) / [LocalStorage] (API < 31 or fallback), while unit tests can
+ * also exercise incremental sync, namespace isolation, and privacy purge without native `libicing`.
+ */
+internal interface AppSearchSessionBackend {
+    val storageKind: AppSearchStorageKind
+
+    suspend fun putDocuments(documents: List<Any>)
+
+    suspend fun removeByIds(namespace: String, ids: Set<String>)
+
+    suspend fun removeByNamespaces(namespaces: List<String>)
+
+    suspend fun removeAll()
+
+    suspend fun queryDocumentIds(namespace: String): Set<String>
+
+    suspend fun search(query: String, namespaces: List<String>, limit: Int): List<GenericDocument>
+
+    fun close()
+}
+
+/** Builds the canonical [SetSchemaRequest] registering all Linkpoint AppSearch document classes. */
+internal object AppSearchSchemaConfig {
+    fun buildSetSchemaRequest(displayBySystem: Boolean): SetSchemaRequest {
+        val builder = SetSchemaRequest.Builder()
+            .addDocumentClasses(
+                LandmarkAppSearchDocument::class.java,
+                FriendAppSearchDocument::class.java,
+                OutfitAppSearchDocument::class.java,
+            )
+            .setForceOverride(true)
+        if (displayBySystem) {
+            val _ = builder
+                .setDocumentClassDisplayedBySystem(LandmarkAppSearchDocument::class.java, true)
+                .setDocumentClassDisplayedBySystem(FriendAppSearchDocument::class.java, true)
+                .setDocumentClassDisplayedBySystem(OutfitAppSearchDocument::class.java, true)
+        }
+        return builder.build()
+    }
+}
+
+private suspend fun <T> ListenableFuture<T>.awaitOn(executor: Executor): T = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation {
+        val _ = cancel(false)
+    }
+    addListener(
+        {
+            if (isCancelled) {
+                val _ = cont.cancel()
+                return@addListener
+            }
+            try {
+                cont.resume(get())
+            } catch (e: ExecutionException) {
+                cont.resumeWithException(e.cause ?: e)
+            } catch (t: Throwable) {
+                cont.resumeWithException(t)
+            }
+        },
+        executor,
+    )
+}
+
+private class AndroidAppSearchSessionBackend(
+    private val session: AppSearchSession,
+    override val storageKind: AppSearchStorageKind,
+    private val executor: Executor,
+) : AppSearchSessionBackend {
+    override suspend fun putDocuments(documents: List<Any>) {
+        if (documents.isEmpty()) return
+        val request = PutDocumentsRequest.Builder()
+            .addDocuments(documents)
+            .build()
+        val _ = session.putAsync(request).awaitOn(executor)
+    }
+
+    override suspend fun removeByIds(namespace: String, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val request = RemoveByDocumentIdRequest.Builder(namespace)
+            .addIds(ids)
+            .build()
+        val _ = session.removeAsync(request).awaitOn(executor)
+    }
+
+    override suspend fun removeByNamespaces(namespaces: List<String>) {
+        if (namespaces.isEmpty()) return
+        val spec = SearchSpec.Builder()
+            .addFilterNamespaces(namespaces)
+            .build()
+        session.removeAsync("", spec).awaitOn(executor)
+    }
+
+    override suspend fun removeAll() {
+        val spec = SearchSpec.Builder()
+            .addFilterSchemas(
+                AppSearchNamespaces.SCHEMA_LANDMARK,
+                AppSearchNamespaces.SCHEMA_FRIEND,
+                AppSearchNamespaces.SCHEMA_OUTFIT,
+            )
+            .build()
+        session.removeAsync("", spec).awaitOn(executor)
+    }
+
+    override suspend fun queryDocumentIds(namespace: String): Set<String> {
+        val ids = LinkedHashSet<String>()
+        val spec = SearchSpec.Builder()
+            .addFilterNamespaces(namespace)
+            .setResultCountPerPage(128)
+            .build()
+        val results = session.search("", spec)
+        try {
+            while (true) {
+                val page = results.nextPageAsync.awaitOn(executor)
+                if (page.isEmpty()) break
+                for (result in page) {
+                    ids += result.genericDocument.id
+                }
+            }
+        } finally {
+            results.close()
+        }
+        return ids
+    }
+
+    override suspend fun search(query: String, namespaces: List<String>, limit: Int): List<GenericDocument> {
+        val out = ArrayList<GenericDocument>()
+        val specBuilder = SearchSpec.Builder()
+            .setResultCountPerPage(limit.coerceIn(1, 128))
+        if (namespaces.isNotEmpty()) {
+            val _ = specBuilder.addFilterNamespaces(namespaces)
+        }
+        val results = session.search(query, specBuilder.build())
+        try {
+            while (out.size < limit) {
+                val page = results.nextPageAsync.awaitOn(executor)
+                if (page.isEmpty()) break
+                for (result in page) {
+                    out += result.genericDocument
+                    if (out.size >= limit) break
+                }
+            }
+        } finally {
+            results.close()
+        }
+        return out
+    }
+
+    override fun close() {
+        session.close()
+    }
+}
+
+/**
+ * Coordinates asynchronous, account-scoped Android AppSearch indexing for Linkpoint's landmarks,
+ * friends, and outfits.
+ *
+ * - Uses [PlatformStorage] on Android 12+ (API 31+) with `setDocumentClassDisplayedBySystem(true)`
+ *   so Android system search can surface Linkpoint items.
+ * - Falls back cleanly to [LocalStorage] on API < 31 or when [PlatformStorage] is unavailable.
+ * - All writes, diffs, and purges execute on [ioDispatcher] serialized by a [Mutex] so login and
+ *   UI rendering never block.
+ * - Enforces `MAX_CACHED_OUTFITS = 128` for outfits and never indexes private chat message bodies
+ *   or account credentials.
+ */
+class AppSearchIndexManager internal constructor(
+    private val context: Context?,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
+    private val backendFactory: (suspend () -> AppSearchSessionBackend?)? = null,
+) {
+    constructor(
+        context: Context,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) : this(
+        context = context.applicationContext,
+        ioDispatcher = ioDispatcher,
+        sdkIntProvider = { Build.VERSION.SDK_INT },
+        backendFactory = null,
+    )
+
+    private val mutex = Mutex()
+    private val executor: Executor = ioDispatcher.asExecutor()
+    private var backend: AppSearchSessionBackend? = null
+    private var initialized: Boolean = false
+
+    @Volatile
+    var activeStorageKind: AppSearchStorageKind = AppSearchStorageKind.UNAVAILABLE
+        private set
+
+    /**
+     * Initializes the AppSearch session (idempotent). Returns the active [AppSearchStorageKind],
+     * never throwing on unsupported runtimes or API levels below 31.
+     */
+    suspend fun initialize(): AppSearchStorageKind = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureBackendLocked()?.storageKind ?: AppSearchStorageKind.UNAVAILABLE
+        }
+    }
+
+    suspend fun syncLandmarks(
+        accountScope: String,
+        landmarks: List<LandmarkIndexEntry>,
+    ): Boolean = withContext(ioDispatcher) {
+        if (accountScope.isBlank()) return@withContext false
+        mutex.withLock {
+            val active = ensureBackendLocked() ?: return@withContext false
+            val namespace = AppSearchNamespaces.landmarkNamespace(accountScope)
+            val docs = buildLandmarkDocuments(namespace, landmarks)
+            syncNamespaceLocked(active, namespace, docs) { it.id }
+            true
+        }
+    }
+
+    suspend fun syncFriends(
+        accountScope: String,
+        friends: List<FriendIndexEntry>,
+    ): Boolean = withContext(ioDispatcher) {
+        if (accountScope.isBlank()) return@withContext false
+        mutex.withLock {
+            val active = ensureBackendLocked() ?: return@withContext false
+            val namespace = AppSearchNamespaces.friendNamespace(accountScope)
+            val docs = buildFriendDocuments(namespace, friends)
+            syncNamespaceLocked(active, namespace, docs) { it.id }
+            true
+        }
+    }
+
+    suspend fun syncOutfits(
+        accountScope: String,
+        outfits: List<OutfitIndexEntry>,
+    ): Boolean = withContext(ioDispatcher) {
+        if (accountScope.isBlank()) return@withContext false
+        mutex.withLock {
+            val active = ensureBackendLocked() ?: return@withContext false
+            val namespace = AppSearchNamespaces.outfitNamespace(accountScope)
+            val docs = buildOutfitDocuments(namespace, outfits)
+            syncNamespaceLocked(active, namespace, docs) { it.id }
+            true
+        }
+    }
+
+    /** Purges all indexed landmarks, friends, and outfits for a signed-out or removed account. */
+    suspend fun clearAccount(accountScope: String): Boolean = withContext(ioDispatcher) {
+        if (accountScope.isBlank()) return@withContext false
+        mutex.withLock {
+            val active = ensureBackendLocked() ?: return@withContext false
+            runCatchingNonCancel {
+                active.removeByNamespaces(AppSearchNamespaces.allNamespacesForAccount(accountScope))
+            }
+        }
+    }
+
+    /** Immediately clears all indexed documents across all accounts (privacy setting off). */
+    suspend fun clearAll(): Boolean = withContext(ioDispatcher) {
+        mutex.withLock {
+            val active = ensureBackendLocked() ?: return@withContext false
+            runCatchingNonCancel {
+                active.removeAll()
+            }
+        }
+    }
+
+    /** Queries indexed documents, optionally filtered to a single account scope. */
+    suspend fun search(
+        query: String,
+        accountScope: String? = null,
+        limit: Int = 50,
+    ): List<GenericDocument> = withContext(ioDispatcher) {
+        mutex.withLock {
+            val active = ensureBackendLocked() ?: return@withContext emptyList()
+            val namespaces = accountScope
+                ?.takeIf { it.isNotBlank() }
+                ?.let { AppSearchNamespaces.allNamespacesForAccount(it) }
+                .orEmpty()
+            try {
+                active.search(query, namespaces, limit)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+    }
+
+    suspend fun close() = withContext(ioDispatcher) {
+        mutex.withLock {
+            val current = backend
+            backend = null
+            initialized = false
+            activeStorageKind = AppSearchStorageKind.UNAVAILABLE
+            if (current != null) {
+                val _ = runCatching { current.close() }
+            }
+        }
+    }
+
+    private suspend fun <T : Any> syncNamespaceLocked(
+        active: AppSearchSessionBackend,
+        namespace: String,
+        desiredDocs: List<T>,
+        idOf: (T) -> String,
+    ) {
+        val desiredIds = desiredDocs.mapTo(LinkedHashSet(desiredDocs.size), idOf)
+        val existingIds = try {
+            active.queryDocumentIds(namespace)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            emptySet()
+        }
+        val staleIds = existingIds - desiredIds
+        if (staleIds.isNotEmpty()) {
+            val _ = runCatchingNonCancel { active.removeByIds(namespace, staleIds) }
+        }
+        if (desiredDocs.isNotEmpty()) {
+            val _ = runCatchingNonCancel { active.putDocuments(desiredDocs) }
+        }
+    }
+
+    private suspend fun ensureBackendLocked(): AppSearchSessionBackend? {
+        if (initialized) return backend
+        initialized = true
+        val created = if (backendFactory != null) {
+            try {
+                backendFactory.invoke()
+            } catch (ce: CancellationException) {
+                initialized = false
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            createDefaultBackend()
+        }
+        backend = created
+        activeStorageKind = created?.storageKind ?: AppSearchStorageKind.UNAVAILABLE
+        return created
+    }
+
+    private suspend fun createDefaultBackend(): AppSearchSessionBackend? {
+        val appContext = context ?: return null
+        val sdkInt = sdkIntProvider()
+        if (sdkInt >= Build.VERSION_CODES.S) {
+            val platformSession = openPlatformSession(appContext)
+            if (platformSession != null) {
+                return platformSession
+            }
+        }
+        return openLocalSession(appContext)
+    }
+
+    private suspend fun openPlatformSession(appContext: Context): AppSearchSessionBackend? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        return try {
+            val searchContext = PlatformStorage.SearchContext.Builder(
+                appContext,
+                AppSearchNamespaces.DATABASE_NAME,
+            ).build()
+            val session = PlatformStorage.createSearchSessionAsync(searchContext).awaitOn(executor)
+            val schemaRequest = AppSearchSchemaConfig.buildSetSchemaRequest(displayBySystem = true)
+            val _ = session.setSchemaAsync(schemaRequest).awaitOn(executor)
+            AndroidAppSearchSessionBackend(
+                session = session,
+                storageKind = AppSearchStorageKind.PLATFORM,
+                executor = executor,
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private suspend fun openLocalSession(appContext: Context): AppSearchSessionBackend? = try {
+        val searchContext = LocalStorage.SearchContext.Builder(
+            appContext,
+            AppSearchNamespaces.DATABASE_NAME,
+        ).build()
+        val session = LocalStorage.createSearchSessionAsync(searchContext).awaitOn(executor)
+        val schemaRequest = AppSearchSchemaConfig.buildSetSchemaRequest(displayBySystem = false)
+        val _ = session.setSchemaAsync(schemaRequest).awaitOn(executor)
+        AndroidAppSearchSessionBackend(
+            session = session,
+            storageKind = AppSearchStorageKind.LOCAL,
+            executor = executor,
+        )
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        null
+    }
+
+    private inline fun runCatchingNonCancel(block: () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        false
+    }
+
+    companion object {
+        const val MAX_INDEXED_OUTFITS: Int = CachedOutfitMetadataCodec.MAX_CACHED_OUTFITS
+
+        fun buildLandmarkDocuments(
+            namespace: String,
+            entries: List<LandmarkIndexEntry>,
+        ): List<LandmarkAppSearchDocument> {
+            val seen = HashSet<String>()
+            val out = ArrayList<LandmarkAppSearchDocument>(entries.size)
+            for (entry in entries) {
+                val cleanName = entry.name.trim()
+                val cleanRegion = entry.regionName.trim()
+                val cleanId = entry.id.trim()
+                if (cleanId.isEmpty() || (cleanName.isEmpty() && cleanRegion.isEmpty())) continue
+                if (!seen.add(cleanId)) continue
+                out += LandmarkAppSearchDocument(
+                    namespace,
+                    cleanId,
+                    cleanName.ifEmpty { cleanRegion },
+                    cleanRegion,
+                    entry.x.toLong(),
+                    entry.y.toLong(),
+                    entry.z.toLong(),
+                    entry.assetId?.toString().orEmpty(),
+                    entry.startLocationUri.trim(),
+                    entry.isFavorite,
+                    AppSearchNamespaces.landmarkDeepLinkUri(entry),
+                )
+            }
+            return out
+        }
+
+        fun buildFriendDocuments(
+            namespace: String,
+            entries: List<FriendIndexEntry>,
+        ): List<FriendAppSearchDocument> {
+            val seen = HashSet<UUID>()
+            val out = ArrayList<FriendAppSearchDocument>(entries.size)
+            for (entry in entries) {
+                val cleanName = entry.displayName.trim()
+                if (cleanName.isEmpty()) continue
+                if (!seen.add(entry.agentId)) continue
+                val agentIdStr = entry.agentId.toString()
+                out += FriendAppSearchDocument(
+                    namespace,
+                    agentIdStr,
+                    cleanName,
+                    agentIdStr,
+                    entry.online,
+                    AppSearchNamespaces.friendDeepLinkUri(entry.agentId),
+                )
+            }
+            return out
+        }
+
+        fun buildOutfitDocuments(
+            namespace: String,
+            entries: List<OutfitIndexEntry>,
+        ): List<OutfitAppSearchDocument> {
+            val seen = HashSet<UUID>()
+            val out = ArrayList<OutfitAppSearchDocument>(entries.size.coerceAtMost(MAX_INDEXED_OUTFITS))
+            for (entry in entries) {
+                if (out.size >= MAX_INDEXED_OUTFITS) break
+                val cleanName = entry.name.trim()
+                if (cleanName.isEmpty()) continue
+                if (!seen.add(entry.folderId)) continue
+                val folderIdStr = entry.folderId.toString()
+                out += OutfitAppSearchDocument(
+                    namespace,
+                    folderIdStr,
+                    cleanName,
+                    folderIdStr,
+                    entry.itemCount?.coerceAtLeast(0)?.toLong() ?: -1L,
+                    entry.pinned,
+                    AppSearchNamespaces.outfitDeepLinkUri(entry.folderId),
+                )
+            }
+            return out
+        }
+
+        fun deterministicLandmarkId(
+            assetId: UUID?,
+            name: String,
+            regionName: String,
+            x: Int,
+            y: Int,
+            z: Int,
+        ): String {
+            if (assetId != null) return "lm_asset_$assetId"
+            val normRegion = regionName.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
+            val normName = name.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
+            return "lm_loc_${normRegion}_${x}_${y}_${z}_$normName"
+        }
+    }
+}

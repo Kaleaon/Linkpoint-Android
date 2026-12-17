@@ -361,6 +361,8 @@ class GlesWorldRenderer(
 
     @Volatile override var ssrEnabled: Boolean = false
 
+    @Volatile override var pbrMaterialsEnabled: Boolean = true
+
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
     @Volatile override var stereoPreviewEnabled: Boolean = false
@@ -670,6 +672,7 @@ class GlesWorldRenderer(
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var lastHighlightTransparent = false
     private var lastSecondaryMapsAllowed = true
+    private var lastPbrMaterialsEnabled = true
     private var sunShadowSceneMotionDirty = false
     private val markSunShadowSceneMotionDirty: () -> Unit = { sunShadowSceneMotionDirty = true }
     private var isBuildingDrawItems: Boolean = false
@@ -731,7 +734,7 @@ class GlesWorldRenderer(
             { session.selfId },
             sharedPool,
             textureFetcher,
-            peekMaterial = { id -> materialFetcher?.peek(id) },
+            peekMaterial = { id -> if (pbrMaterialsEnabled) materialFetcher?.peek(id) else null },
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
     private val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
@@ -1248,6 +1251,7 @@ class GlesWorldRenderer(
                 onHudClickActionProvider = { onHudClickAction },
                 materialFetcher = materialFetcher,
             ).also {
+                it.pbrMaterialsEnabled = pbrMaterialsEnabled
                 it.setViewport(viewportWidth, viewportHeight)
             }
         val post = GlesPostBloomPass(isEs3 = glContext.isEs3).also { it.initGpuResources() }
@@ -1617,7 +1621,7 @@ class GlesWorldRenderer(
                 region.gridY,
                 nowNanos,
                 step = terrainStep,
-                resolveMaterialBaseColor = resolveTerrainMaterialBaseColor,
+                resolveMaterialBaseColor = if (pbrMaterialsEnabled) resolveTerrainMaterialBaseColor else null,
             )
         }
 
@@ -2130,6 +2134,7 @@ class GlesWorldRenderer(
     }
 
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
+        if (!pbrMaterialsEnabled) return null
         val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
         matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
         val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
@@ -3225,6 +3230,13 @@ class GlesWorldRenderer(
             lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
             retainedDrawCache.invalidate()
         }
+        val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+        if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
+            lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
+            retainedDrawCache.invalidate()
+            hudPass?.pbrMaterialsEnabled = currentPbrMaterialsEnabled
+            hudPass?.markTexturesDirty()
+        }
         @Suppress("ktlint:standard:multiline-expression-wrapping")
         val buckets = retainedDrawCache.getOrRebuild(
             sceneVersion = session.scene.structuralVersion,
@@ -3930,7 +3942,7 @@ class GlesWorldRenderer(
                 val matId = o.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                 val matOverride = session.scene.overridesFor(o.localId)?.get(buf.faceIndex)
                 val pbr =
-                    if (matId != null || matOverride != null) {
+                    if (pbrMaterialsEnabled && (matId != null || matOverride != null)) {
                         val fetched =
                             if (matId != null) {
                                 materialFetcher?.request(matId)

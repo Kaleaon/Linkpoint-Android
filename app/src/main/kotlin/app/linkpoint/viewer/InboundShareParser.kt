@@ -62,13 +62,36 @@ sealed class PendingInboundUpload {
     ) : PendingInboundUpload()
 }
 
-/** Queued launcher shortcut action deferred until the resident signs in. */
+/** Queued launcher shortcut or AppSearch deep-link action deferred until the resident signs in. */
 sealed class PendingShortcutAction {
     data object TeleportHome : PendingShortcutAction()
 
     data class TeleportLandmark(
         val assetId: UUID,
         val landmarkName: String,
+    ) : PendingShortcutAction()
+
+    data class TeleportLocation(
+        val regionName: String,
+        val x: Int,
+        val y: Int,
+        val z: Int,
+        val landmarkName: String,
+    ) : PendingShortcutAction()
+
+    data class EquipOutfit(
+        val folderId: UUID,
+        val outfitName: String,
+    ) : PendingShortcutAction()
+
+    data class OpenFriendIm(
+        val agentId: UUID,
+        val friendName: String,
+    ) : PendingShortcutAction()
+
+    data class OpenFriendProfile(
+        val agentId: UUID,
+        val friendName: String,
     ) : PendingShortcutAction()
 }
 

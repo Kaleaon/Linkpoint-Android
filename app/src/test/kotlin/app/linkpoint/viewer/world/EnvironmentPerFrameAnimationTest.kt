@@ -224,15 +224,11 @@ class EnvironmentPerFrameAnimationTest {
     }
 
     @Test
-    fun `water driver per-frame tick updates camera, time, refraction on plane crossing, and swaps material immediately`() {
+    fun `water driver per-frame tick updates time, refraction on plane crossing, and swaps material immediately`() {
         val waterState = WaterFrameAnimationState()
         var waterUniformCalls = 0
-        var underwaterCamCalls = 0
         var refractionCalls = 0
         val swaps = ArrayList<Boolean>()
-        var lastCamX = 0f
-        var lastCamY = 0f
-        var lastCamZ = 0f
         var lastTime = 0f
         var lastOffset = 0f
         var lastEta = 0f
@@ -241,19 +237,15 @@ class EnvironmentPerFrameAnimationTest {
 
         // Before first sync: safe no-op.
         waterState.applyFrame(
-            cameraX = 1f,
-            cameraY = 2f,
             cameraZ = 18f,
             timeSeconds = 0.5f,
             waterHeight = 20f,
             wantUnderwater = true,
-            onWaterUniforms = { _, _, _, _ -> waterUniformCalls++ },
-            onUnderwaterCameraPos = { _, _, _ -> underwaterCamCalls++ },
+            onWaterUniforms = { _ -> waterUniformCalls++ },
             onRefractionChanged = { _, _, _, _ -> refractionCalls++ },
             onSwapMaterial = { swaps.add(it) },
         )
         assertEquals(0, waterUniformCalls)
-        assertEquals(0, underwaterCamCalls)
         assertEquals(0, refractionCalls)
         assertTrue(swaps.isEmpty())
 
@@ -269,48 +261,34 @@ class EnvironmentPerFrameAnimationTest {
             underwaterApplied = false,
         )
 
-        // Frame 1: still above water, camera moved -> uCameraPos + uTime update, no refraction change, no swap.
+        // Frame 1: still above water, camera moved -> uTime updates, no refraction change, no swap.
         waterState.applyFrame(
-            cameraX = 128f,
-            cameraY = 130f,
             cameraZ = 22f,
             timeSeconds = 1.016f,
             waterHeight = 20f,
             wantUnderwater = false,
-            onWaterUniforms = { x, y, z, t ->
-                lastCamX = x
-                lastCamY = y
-                lastCamZ = z
+            onWaterUniforms = { t ->
                 lastTime = t
                 waterUniformCalls++
             },
-            onUnderwaterCameraPos = { _, _, _ -> underwaterCamCalls++ },
             onRefractionChanged = { _, _, _, _ -> refractionCalls++ },
             onSwapMaterial = { swaps.add(it) },
         )
         assertEquals(1, waterUniformCalls)
-        assertEquals(1, underwaterCamCalls)
-        assertEquals(128f, lastCamX, 1e-6f)
-        assertEquals(130f, lastCamY, 1e-6f)
-        assertEquals(22f, lastCamZ, 1e-6f)
         assertEquals(1.016f, lastTime, 1e-6f)
         assertEquals("refraction must not rewrite when staying above water", 0, refractionCalls)
         assertTrue("material must not swap when staying above water", swaps.isEmpty())
 
         // Frame 2: dive below waterHeight -> immediate refraction update + underwater material swap.
         waterState.applyFrame(
-            cameraX = 128f,
-            cameraY = 130f,
             cameraZ = 19.5f,
             timeSeconds = 1.032f,
             waterHeight = 20f,
             wantUnderwater = true,
-            onWaterUniforms = { _, _, z, t ->
-                lastCamZ = z
+            onWaterUniforms = { t ->
                 lastTime = t
                 waterUniformCalls++
             },
-            onUnderwaterCameraPos = { _, _, _ -> underwaterCamCalls++ },
             onRefractionChanged = { offset, eta, disp, depth ->
                 lastOffset = offset
                 lastEta = eta
@@ -330,19 +308,16 @@ class EnvironmentPerFrameAnimationTest {
         assertEquals(listOf(true), swaps)
         assertTrue(waterState.underwaterApplied)
 
-        // Frame 3: stay below water -> uCameraPos/uTime advance, no redundant swap or refraction write.
+        // Frame 3: stay below water -> uTime advances, no redundant swap or refraction write.
         waterState.applyFrame(
-            cameraX = 129f,
-            cameraY = 131f,
             cameraZ = 18.0f,
             timeSeconds = 1.048f,
             waterHeight = 20f,
             wantUnderwater = true,
-            onWaterUniforms = { _, _, _, t ->
+            onWaterUniforms = { t ->
                 lastTime = t
                 waterUniformCalls++
             },
-            onUnderwaterCameraPos = { _, _, _ -> underwaterCamCalls++ },
             onRefractionChanged = { _, _, _, _ -> refractionCalls++ },
             onSwapMaterial = { swaps.add(it) },
         )
@@ -353,14 +328,11 @@ class EnvironmentPerFrameAnimationTest {
 
         // Frame 4: surface above waterHeight -> immediate refraction flip + swap back to waterMi.
         waterState.applyFrame(
-            cameraX = 129f,
-            cameraY = 131f,
             cameraZ = 20.5f,
             timeSeconds = 1.064f,
             waterHeight = 20f,
             wantUnderwater = false,
-            onWaterUniforms = { _, _, _, _ -> waterUniformCalls++ },
-            onUnderwaterCameraPos = { _, _, _ -> underwaterCamCalls++ },
+            onWaterUniforms = { _ -> waterUniformCalls++ },
             onRefractionChanged = { offset, eta, disp, depth ->
                 lastOffset = offset
                 lastEta = eta
@@ -450,7 +422,7 @@ class EnvironmentPerFrameAnimationTest {
     }
 
     @Test
-    fun `water prim per-frame tick advances scaled time and camera pos per prim`() {
+    fun `water prim per-frame tick advances scaled time per prim`() {
         val slowPrim = WaterFrameAnimationState().apply {
             recordSync(
                 waterHeight = 30f,
@@ -478,41 +450,29 @@ class EnvironmentPerFrameAnimationTest {
 
         val slowTimes = ArrayList<Float>()
         val fastTimes = ArrayList<Float>()
-        val camXs = ArrayList<Float>()
 
         val frameTimes = floatArrayOf(10.0f, 10.016f, 10.032f)
-        for ((idx, t) in frameTimes.withIndex()) {
-            val camX = 100f + idx * 0.5f
+        for (t in frameTimes) {
             slowPrim.applyFrame(
-                cameraX = camX,
-                cameraY = 120f,
                 cameraZ = 32f,
                 timeSeconds = WaterPrimWind.scaledTime(t, timeScale = 0.5f),
                 waterHeight = 30f,
                 wantUnderwater = false,
-                onWaterUniforms = { x, _, _, scaled ->
-                    camXs.add(x)
-                    slowTimes.add(scaled)
-                },
-                onUnderwaterCameraPos = { _, _, _ -> },
+                onWaterUniforms = { scaled -> slowTimes.add(scaled) },
                 onRefractionChanged = { _, _, _, _ -> },
                 onSwapMaterial = { },
             )
             fastPrim.applyFrame(
-                cameraX = camX,
-                cameraY = 120f,
                 cameraZ = 32f,
                 timeSeconds = WaterPrimWind.scaledTime(t, timeScale = 2.5f),
                 waterHeight = 35f,
                 wantUnderwater = false,
-                onWaterUniforms = { _, _, _, scaled -> fastTimes.add(scaled) },
-                onUnderwaterCameraPos = { _, _, _ -> },
+                onWaterUniforms = { scaled -> fastTimes.add(scaled) },
                 onRefractionChanged = { _, _, _, _ -> },
                 onSwapMaterial = { },
             )
         }
 
-        assertEquals(listOf(100f, 100.5f, 101.0f), camXs)
         assertEquals(3, slowTimes.size)
         assertEquals(3, fastTimes.size)
         for (i in frameTimes.indices) {

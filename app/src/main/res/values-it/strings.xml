@@ -314,6 +314,7 @@
     <string name="group_post_notice_no_items">Apri prima l\'Inventario per caricare gli elementi allegabili.</string>
     <string name="group_post_notice_pick_attachment">Scegli elemento</string>
     <string name="group_post_notice_send">Invia avviso</string>
+    <string name="group_post_notice_send_failed">Impossibile inviare l\'avviso del gruppo.</string>
     <string name="group_post_notice_subject">Oggetto</string>
     <string name="group_post_notice_title">Pubblica avviso di gruppo</string>
     <string name="group_pref_mute_chat">Silenzia chat di gruppo</string>
@@ -408,6 +409,8 @@
     <string name="inbound_share_from_app_label">Condiviso da %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Chiudi azione in coda</string>
     <string name="inbound_share_login_ready_direct_chat">Messaggio condiviso pronto per la chat dopo l\'accesso.</string>
+    <string name="inbound_share_login_ready_friend_im">La chat IM con %1$s si aprirà subito dopo l\'accesso.</string>
+    <string name="inbound_share_login_ready_friend_profile">Il profilo di %1$s si aprirà subito dopo l\'accesso.</string>
     <string name="inbound_share_login_ready_home">Teletrasporto a Casa subito dopo l\'accesso.</string>
     <string name="inbound_share_login_ready_image">Foto condivisa pronta da caricare dopo l\'accesso: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -416,6 +419,7 @@
         <item quantity="other">%1$d foto condivise pronte per il caricamento dopo l\'accesso.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Teletrasporto a %1$s subito dopo l\'accesso.</string>
+    <string name="inbound_share_login_ready_outfit">L\'outfit %1$s verrà indossato subito dopo l\'accesso.</string>
     <string name="inbound_share_login_ready_text">Nota condivisa pronta da caricare dopo l\'accesso.</string>
     <string name="inbound_share_login_ready_text_choose">Testo condiviso pronto per scegliere la destinazione dopo l\'accesso.</string>
     <string name="inbound_share_login_ready_texture_mode">Lo studio di caricamento texture si aprirà dopo l\'accesso.</string>
