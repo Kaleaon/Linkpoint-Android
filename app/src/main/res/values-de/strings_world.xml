@@ -979,6 +979,8 @@
     <string name="world_hud_quick_chip">Schnell</string>
     <string name="world_hud_reattach_unavailable">Erneut anlegen nicht verfügbar (nicht im Inventar)</string>
     <string name="world_hud_recenter_xr_chip">XR zentrieren</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa-Einschränkung aktiv: Getragene HUDs sind ausgeblendet (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa-Einschränkung aktiv: HUD-Interaktion ist gesperrt (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">HUD-Skalierung verkleinern</string>
     <string name="world_hud_scale_increase_cd">HUD-Skalierung vergrößern</string>
     <string name="world_hud_scale_reset_cd">HUD-Skalierung und -Position zurücksetzen</string>
