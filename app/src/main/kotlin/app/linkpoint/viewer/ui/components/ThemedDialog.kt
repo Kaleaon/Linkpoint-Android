@@ -22,14 +22,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -53,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 
 /**
@@ -215,13 +211,6 @@ internal fun modalChromeTokens(
 }
 
 /**
- * Indicates that an enclosing modal host (such as [ThemedModalDialog]) is already emitting
- * [UiInteractionSound.DRAWER_OPEN] / [UiInteractionSound.DRAWER_CLOSE] transition audio, so
- * nested [ThemedToolPanel] close buttons suppress their default [UiInteractionSound.BUTTON_TAP].
- */
-val LocalModalTransitionAudioActive = staticCompositionLocalOf { false }
-
-/**
  * Lightweight audio-aware modal wrapper around [Dialog] for custom modal surfaces and
  * [ThemedToolPanel]-backed dialogs that preserve their own layout geometry, insets, and
  * [DialogProperties].
@@ -243,21 +232,13 @@ fun ThemedModalDialog(
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
     val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
-    val performUiAudio = rememberUiAudioPerformer()
-    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (playTransitionSound && !openCueEmitted) {
-            openCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_OPEN)
-        }
-    }
-    var closeCueEmitted by remember { mutableStateOf(false) }
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+    )
     val handleDismiss: () -> Unit = {
         if (currentCanDismiss) {
-            if (playTransitionSound && !closeCueEmitted) {
-                closeCueEmitted = true
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-            }
+            transitionAudio.emitCloseOnce()
             currentOnDismiss()
         } else {
             currentOnDismissBlocked?.invoke()
@@ -268,7 +249,8 @@ fun ThemedModalDialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
-        CompositionLocalProvider(LocalModalTransitionAudioActive provides playTransitionSound) {
+        SyncDialogWindowSystemBars()
+        ProvideModalTransitionAudioScope(transitionAudio) {
             content(handleDismiss)
         }
     }
@@ -322,21 +304,13 @@ fun ThemedDialog(
     val currentCanDismiss by rememberUpdatedState(canDismiss)
     val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
     val currentDismissOnBackPress by rememberUpdatedState(properties.dismissOnBackPress)
-    val performUiAudio = rememberUiAudioPerformer()
-    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (playTransitionSound && !openCueEmitted) {
-            openCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_OPEN)
-        }
-    }
-    var closeCueEmitted by remember { mutableStateOf(false) }
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+    )
     val handleDismiss: () -> Unit = {
         if (currentCanDismiss) {
-            if (playTransitionSound && !closeCueEmitted) {
-                closeCueEmitted = true
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-            }
+            transitionAudio.emitCloseOnce()
             currentOnDismiss()
         } else {
             currentOnDismissBlocked?.invoke()
@@ -357,7 +331,8 @@ fun ThemedDialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
-        CompositionLocalProvider(LocalModalTransitionAudioActive provides playTransitionSound) {
+        SyncDialogWindowSystemBars()
+        ProvideModalTransitionAudioScope(transitionAudio) {
             NonModalPanelFocusEffect(
                 panelFocusRequester = headerFocusRequester,
                 restoreFocusRequester = restoreFocusRequester,
@@ -467,14 +442,19 @@ fun ThemedDialog(
                 }
             }
 
+            val elevation = chromeElevationFor(
+                shadowPolicy = style.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+            )
             Surface(
                 modifier = decoratedModifier,
                 shape = tokens.dialogShape,
                 color = tokens.surfaceColor,
                 contentColor = tokens.contentColor,
                 border = tokens.border,
-                tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
-                shadowElevation = if (style.elevatedChrome) 12.dp else 4.dp,
+                tonalElevation = elevation.tonal,
+                shadowElevation = elevation.shadow,
             ) {
                 PanelSpineContainer(
                     spine = style.spine,

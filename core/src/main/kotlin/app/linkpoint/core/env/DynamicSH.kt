@@ -128,20 +128,28 @@ object DynamicSH {
         out[8] = 0.546274 * (x * x - y * y)
     }
 
-    // One sample's display-space sky radiance (clipped to [0, 1]). The single implementation
-    // of the sky function: [skyRadiance] computes the elevation weights per direction,
-    // [computeSH] passes the precomputed ones.
-    private fun evalSample(
+    // One sample's display-space sky radiance (clipped to [0, 1]) using precomputed elevation
+    // weights and pre-normalized sun/moon glow directions. The single implementation of the sky
+    // function shared by [skyRadiance], [computeSH], and [DynamicCubemap].
+    internal fun evalSkyRadiancePrecomputed(
         zenith: DoubleArray,
         horizon: DoubleArray,
-        sky: Sky,
-        state: SkyState,
+        sunlightColor: DoubleArray,
+        moonBrightness: Double,
         x: Double,
         y: Double,
         z: Double,
         tSky: Double,
         tGround: Double,
         up: Boolean,
+        sunActive: Boolean,
+        sunDx: Double,
+        sunDy: Double,
+        sunDz: Double,
+        moonActive: Boolean,
+        moonDx: Double,
+        moonDy: Double,
+        moonDz: Double,
         outRgb: DoubleArray,
     ) {
         var r: Double
@@ -159,22 +167,22 @@ object DynamicSH {
             g = horizon[1] + (g1 - horizon[1]) * tGround
             b = horizon[2] + (g2 - horizon[2]) * tGround
         }
-        if (state.sunUp) {
-            val glow = glowFactor(x, y, z, state.sunDirection)
+        if (sunActive) {
+            val glow = glowFactorNormalized(x, y, z, sunDx, sunDy, sunDz)
             if (glow > 0.0) {
                 val s = SUN_GLOW_SCALE * glow
-                r += sky.sunlightColor[0] * s
-                g += sky.sunlightColor[1] * s
-                b += sky.sunlightColor[2] * s
+                r += sunlightColor[0] * s
+                g += sunlightColor[1] * s
+                b += sunlightColor[2] * s
             }
         }
-        if (state.moonUp) {
-            val glow = glowFactor(x, y, z, state.moonDirection)
+        if (moonActive) {
+            val glow = glowFactorNormalized(x, y, z, moonDx, moonDy, moonDz)
             if (glow > 0.0) {
-                val s = SUN_GLOW_SCALE * sky.moonBrightness * glow
-                r += sky.sunlightColor[0] * s
-                g += sky.sunlightColor[1] * s
-                b += sky.sunlightColor[2] * s
+                val s = SUN_GLOW_SCALE * moonBrightness * glow
+                r += sunlightColor[0] * s
+                g += sunlightColor[1] * s
+                b += sunlightColor[2] * s
             }
         }
         outRgb[0] = r.coerceIn(0.0, 1.0)
@@ -182,22 +190,88 @@ object DynamicSH {
         outRgb[2] = b.coerceIn(0.0, 1.0)
     }
 
+    /**
+     * Normalizes [dir] into [out] if [enabled] and its squared length is at least `1e-12`,
+     * returning true when the normalized direction is active for glow evaluation.
+     */
+    internal fun normalizeGlowDirection(enabled: Boolean, dir: DoubleArray, out: DoubleArray): Boolean {
+        if (!enabled) return false
+        val lenSq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]
+        if (lenSq < 1e-12) return false
+        val invLen = 1.0 / sqrt(lenSq)
+        out[0] = dir[0] * invLen
+        out[1] = dir[1] * invLen
+        out[2] = dir[2] * invLen
+        return true
+    }
+
     /** Display-space sky radiance at one direction (clipped to [0, 1]). Never throws. */
     fun skyRadiance(sky: Sky, state: SkyState, x: Double, y: Double, z: Double, outRgb: DoubleArray) {
         val t = kotlin.math.abs(z)
-        evalSample(
-            sky.blueDensity, sky.blueHorizon, sky, state, x, y, z,
-            t.pow(0.6), t.pow(0.7), z >= 0.0, outRgb,
+        var sunActive = false
+        var sunDx = 0.0
+        var sunDy = 0.0
+        var sunDz = 0.0
+        if (state.sunUp) {
+            val d = state.sunDirection
+            val lenSq = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+            if (lenSq >= 1e-12) {
+                val invLen = 1.0 / sqrt(lenSq)
+                sunDx = d[0] * invLen
+                sunDy = d[1] * invLen
+                sunDz = d[2] * invLen
+                sunActive = true
+            }
+        }
+        var moonActive = false
+        var moonDx = 0.0
+        var moonDy = 0.0
+        var moonDz = 0.0
+        if (state.moonUp) {
+            val d = state.moonDirection
+            val lenSq = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+            if (lenSq >= 1e-12) {
+                val invLen = 1.0 / sqrt(lenSq)
+                moonDx = d[0] * invLen
+                moonDy = d[1] * invLen
+                moonDz = d[2] * invLen
+                moonActive = true
+            }
+        }
+        evalSkyRadiancePrecomputed(
+            zenith = sky.blueDensity,
+            horizon = sky.blueHorizon,
+            sunlightColor = sky.sunlightColor,
+            moonBrightness = sky.moonBrightness,
+            x = x,
+            y = y,
+            z = z,
+            tSky = t.pow(0.6),
+            tGround = t.pow(0.7),
+            up = z >= 0.0,
+            sunActive = sunActive,
+            sunDx = sunDx,
+            sunDy = sunDy,
+            sunDz = sunDz,
+            moonActive = moonActive,
+            moonDx = moonDx,
+            moonDy = moonDy,
+            moonDz = moonDz,
+            outRgb = outRgb,
         )
     }
 
-    // Glow falloff for one disc: 1 inside 2deg, 0 outside 8deg, linear between. Returns 0 when
-    // the direction is unusable (zero-length) or outside the disc.
-    private fun glowFactor(x: Double, y: Double, z: Double, dir: DoubleArray): Double {
-        val lenSq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]
-        if (lenSq < 1e-12) return 0.0
-        val len = sqrt(lenSq)
-        val cosang = (x * dir[0] + y * dir[1] + z * dir[2]) / len
+    // Glow falloff for one disc using a pre-normalized direction: 1 inside 2deg, 0 outside 8deg,
+    // linear between.
+    private fun glowFactorNormalized(
+        x: Double,
+        y: Double,
+        z: Double,
+        dx: Double,
+        dy: Double,
+        dz: Double,
+    ): Double {
+        val cosang = x * dx + y * dy + z * dz
         if (cosang <= COS_8_DEG) return 0.0
         val glow = (cosang - COS_8_DEG) / (COS_2_DEG - COS_8_DEG)
         return if (glow > 1.0) 1.0 else glow
@@ -234,6 +308,111 @@ object DynamicSH {
         return sh
     }
 
+    /** Upper radiance clamp when projecting captured HDR local probe texels into 3-band SH. */
+    const val MAX_LOCAL_PROBE_RADIANCE = 64.0
+
+    /**
+     * Projects 6 cubemap faces (`+X, -X, +Y, -Y, +Z, -Z`) of size [faceSize] x [faceSize]
+     * containing linear RGB or RGBA texels ([stride] = 4 for RGBA, 3 for RGB) into Filament's
+     * pre-scaled 3-band diffuse irradiance SH (`FloatArray(27)`).
+     *
+     * Uses exact per-texel differential solid-angle weighting normalized to `4 * PI`, the same
+     * OpenGL/Filament face direction mapping as [DynamicCubemap.faceDirectionInto], clamped-cosine
+     * band convolution (`pi, 2*pi/3, pi/4`), and `PRE_SCALE_A / pi` pre-scaling. Non-finite or
+     * negative radiance channels are clamped to `0.0`, and extreme HDR spikes are clamped to
+     * [MAX_LOCAL_PROBE_RADIANCE] for numerical stability.
+     *
+     * Returns `null` if [faceSize] <= 0, [stride] < 3, or [facesLinear] does not supply 6 faces
+     * with at least `faceSize * faceSize * stride` floats each.
+     */
+    fun projectCubemapMip(
+        faceSize: Int,
+        facesLinear: Array<FloatArray>,
+        stride: Int = 4,
+    ): FloatArray? {
+        if (faceSize <= 0 || stride < 3 || facesLinear.size < DynamicCubemap.FACE_COUNT) return null
+        val requiredLength = faceSize * faceSize * stride
+        for (face in 0 until DynamicCubemap.FACE_COUNT) {
+            if (facesLinear[face].size < requiredLength) return null
+        }
+
+        val acc = Array(9) { DoubleArray(3) }
+        val dir = DoubleArray(3)
+        val yBasis = DoubleArray(9)
+        val invSize = 1.0 / faceSize
+        val texelArea = 4.0 * invSize * invSize
+        var totalSolidAngle = 0.0
+
+        for (face in 0 until DynamicCubemap.FACE_COUNT) {
+            val pixels = facesLinear[face]
+            for (y in 0 until faceSize) {
+                val v = (y + 0.5) * invSize
+                val tc = 2.0 * v - 1.0
+                for (x in 0 until faceSize) {
+                    val u = (x + 0.5) * invSize
+                    val sc = 2.0 * u - 1.0
+                    val distSq = 1.0 + sc * sc + tc * tc
+                    val dOmega = texelArea / (distSq * sqrt(distSq))
+                    totalSolidAngle += dOmega
+
+                    DynamicCubemap.faceDirectionInto(face, u, v, dir)
+                    basis(dir[0], dir[1], dir[2], yBasis)
+
+                    val base = (y * faceSize + x) * stride
+                    val r = sanitizeLocalProbeChannel(pixels[base])
+                    val g = sanitizeLocalProbeChannel(pixels[base + 1])
+                    val b = sanitizeLocalProbeChannel(pixels[base + 2])
+                    for (lm in 0 until 9) {
+                        val w = dOmega * yBasis[lm]
+                        acc[lm][0] += w * r
+                        acc[lm][1] += w * g
+                        acc[lm][2] += w * b
+                    }
+                }
+            }
+        }
+
+        if (totalSolidAngle <= 0.0) return null
+        val norm = (4.0 * PI) / totalSolidAngle
+        val sh = FloatArray(SH_COEFFS)
+        for (lm in 0 until 9) {
+            val scale = norm * BAND_FACTOR[BAND_OF[lm]] * (PRE_SCALE_A[lm] / PI)
+            sh[lm * 3] = (acc[lm][0] * scale).toFloat()
+            sh[lm * 3 + 1] = (acc[lm][1] * scale).toFloat()
+            sh[lm * 3 + 2] = (acc[lm][2] * scale).toFloat()
+        }
+        return sh
+    }
+
+    /**
+     * Convenience overload of [projectCubemapMip] for linear `RGBA8` (`UBYTE`) cubemap mip
+     * readbacks (used when `LocalProbeCapturePass` falls back to `RGBA8` offscreen targets with
+     * post-processing disabled).
+     */
+    fun projectCubemapMipRgba8(
+        faceSize: Int,
+        facesRgbaBytes: Array<ByteArray>,
+    ): FloatArray? {
+        if (faceSize <= 0 || facesRgbaBytes.size < DynamicCubemap.FACE_COUNT) return null
+        val requiredBytes = faceSize * faceSize * 4
+        for (face in 0 until DynamicCubemap.FACE_COUNT) {
+            if (facesRgbaBytes[face].size < requiredBytes) return null
+        }
+        val floatFaces = Array(DynamicCubemap.FACE_COUNT) { face ->
+            val src = facesRgbaBytes[face]
+            FloatArray(requiredBytes) { idx ->
+                (src[idx].toInt() and 0xFF) * (1f / 255f)
+            }
+        }
+        return projectCubemapMip(faceSize = faceSize, facesLinear = floatFaces, stride = 4)
+    }
+
+    private fun sanitizeLocalProbeChannel(value: Float): Double {
+        if (!value.isFinite() || value <= 0f) return 0.0
+        val d = value.toDouble()
+        return if (d > MAX_LOCAL_PROBE_RADIANCE) MAX_LOCAL_PROBE_RADIANCE else d
+    }
+
     /**
      * Derives the pre-scaled irradiance SH for one resolved frame: the sky's gradient +
      * sun/moon glows, projected, convolved and pre-scaled. Directions come from [state];
@@ -245,11 +424,42 @@ object DynamicSH {
         val linG = DoubleArray(SAMPLE_COUNT)
         val linB = DoubleArray(SAMPLE_COUNT)
         val disp = DoubleArray(3)
+        val sunDir = DoubleArray(3)
+        val moonDir = DoubleArray(3)
+        val sunActive = normalizeGlowDirection(state.sunUp, state.sunDirection, sunDir)
+        val sunDx = sunDir[0]
+        val sunDy = sunDir[1]
+        val sunDz = sunDir[2]
+        val moonActive = normalizeGlowDirection(state.moonUp, state.moonDirection, moonDir)
+        val moonDx = moonDir[0]
+        val moonDy = moonDir[1]
+        val moonDz = moonDir[2]
+        val zenith = sky.blueDensity
+        val horizon = sky.blueHorizon
+        val sunlightColor = sky.sunlightColor
+        val moonBrightness = sky.moonBrightness
         for (i in 0 until SAMPLE_COUNT) {
             val d = sampleDirs[i]
-            evalSample(
-                sky.blueDensity, sky.blueHorizon, sky, state, d[0], d[1], d[2],
-                sampleTSky[i], sampleTGround[i], sampleUp[i], disp,
+            evalSkyRadiancePrecomputed(
+                zenith = zenith,
+                horizon = horizon,
+                sunlightColor = sunlightColor,
+                moonBrightness = moonBrightness,
+                x = d[0],
+                y = d[1],
+                z = d[2],
+                tSky = sampleTSky[i],
+                tGround = sampleTGround[i],
+                up = sampleUp[i],
+                sunActive = sunActive,
+                sunDx = sunDx,
+                sunDy = sunDy,
+                sunDz = sunDz,
+                moonActive = moonActive,
+                moonDx = moonDx,
+                moonDy = moonDy,
+                moonDz = moonDz,
+                outRgb = disp,
             )
             // Linearise through the LUT (the 8-bit quantization cmgen's PNG imposed); the LUT
             // index is the rounded 0..255 level.
