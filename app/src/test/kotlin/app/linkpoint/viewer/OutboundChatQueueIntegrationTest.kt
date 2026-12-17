@@ -37,7 +37,7 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost must clear outboundChatQueue silently on logout / transient state reset",
-            hostSrc.contains("quickRoutineRunner.stop(\"Session ended\")\n        outboundChatQueue.clear()"),
+            hostSrc.contains("mcpApprovalNotifications.cancelForSessionReset()\n        outboundChatQueue.clear()"),
         )
         assertTrue(
             "ViewerHost must drain outboundChatQueue and notify failed direct replies on non-reconnecting disconnect",

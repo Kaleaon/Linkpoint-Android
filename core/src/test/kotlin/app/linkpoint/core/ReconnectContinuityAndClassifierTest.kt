@@ -588,7 +588,7 @@ class ReconnectContinuityAndClassifierTest {
         val sim = ReconnectTestSim()
         val seedUrl = "http://127.0.0.1/caps/seed"
         val chatCapUrl = "http://127.0.0.1/caps/chat-session"
-        val groupGate = CompletableDeferred<Unit>()
+        val groupGate = java.util.concurrent.atomic.AtomicReference(CompletableDeferred<Unit>())
         val http = object : Http {
             val requests = CopyOnWriteArrayList<Pair<String, UUID>>()
             val signal = TestSignal()
@@ -617,7 +617,7 @@ class ReconnectContinuityAndClassifierTest {
                     val sid = parsed["session-id"] as? UUID ?: UUID(0, 0)
                     requests += (method to sid)
                     signal.signal()
-                    groupGate.await()
+                    groupGate.get().await()
                     return HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
                 }
                 return HttpResponse(404, ByteArray(0))
@@ -644,7 +644,7 @@ class ReconnectContinuityAndClassifierTest {
             )
 
             // Release HTTP response -> group transitions to ready.
-            val _ = groupGate.complete(Unit)
+            val _ = groupGate.get().complete(Unit)
             val _ = session.readyGroupSessions.awaitState(what = "group session ready") { groupId in it }
             assertTrue(session.isGroupSessionReady(groupId))
 
@@ -653,7 +653,9 @@ class ReconnectContinuityAndClassifierTest {
             assertFalse("Teardown must clear per-group readiness", session.isGroupSessionReady(groupId))
             assertTrue(session.readyGroupSessions.value.isEmpty())
 
-            // Reconnect and verify stale readiness from the prior circuit is not restored.
+            // Reconnect with a fresh gated ChatSessionRequest and verify stale readiness from
+            // the prior circuit is not restored while the replayed request is still in flight.
+            groupGate.set(CompletableDeferred())
             session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
             val _ = session.capabilitiesSettled.awaitState(what = "second capabilities settled") { it }
             assertFalse(session.isGroupSessionReady(groupId))

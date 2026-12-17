@@ -59,8 +59,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -599,7 +597,7 @@ internal fun NotificationsSettingsPanel(
         alreadyRequested = host.hasRequestedNotificationPermission(),
         shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             (ctx as? Activity)?.let {
-                ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
+                it.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
             } == true,
     )
     ThemedToolPanel(
@@ -1152,8 +1150,7 @@ internal fun buildAppNotificationSettingsIntent(packageName: String): Intent = I
 }
 
 private fun isPostNotificationsPermissionGranted(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-    ContextCompat.checkSelfPermission(
-        context,
+    context.checkSelfPermission(
         Manifest.permission.POST_NOTIFICATIONS,
     ) == PackageManager.PERMISSION_GRANTED
 
