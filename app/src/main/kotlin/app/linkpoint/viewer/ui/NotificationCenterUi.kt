@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -766,7 +765,7 @@ fun LoadUrlCautionModal(
                     val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
                     ThemedButton(
                         onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val cm = context.getSystemService(ClipboardManager::class.java)
                             cm?.setPrimaryClip(ClipData.newPlainText("Web Link", validUrl))
                             linkCopied = true
                         },

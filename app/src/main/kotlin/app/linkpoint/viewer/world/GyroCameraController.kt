@@ -39,7 +39,7 @@ class GyroCameraController internal constructor(
         context: Context,
         displayRotationProvider: () -> Int = { resolveActiveDisplayRotation(context) },
     ) : this(
-        sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager,
+        sensorManager = context.getSystemService(SensorManager::class.java),
         displayRotationProvider = displayRotationProvider,
     )
 

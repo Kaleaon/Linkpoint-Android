@@ -1410,7 +1410,7 @@ class AppAudioFocusCoordinator internal constructor(
         appContext: Context,
     ) : FocusBridge {
         private val audioManager: AudioManager? =
-            appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            appContext.getSystemService(AudioManager::class.java)
 
         private val bridgeLock = Any()
         private val voiceRequests = LinkedHashMap<Long, AudioFocusRequest>()

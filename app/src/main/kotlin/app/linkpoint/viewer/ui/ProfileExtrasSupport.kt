@@ -109,7 +109,7 @@ internal fun formatGlobalLocation(simName: String, posGlobalX: Double, posGlobal
 }
 
 internal fun copyTextToClipboard(context: Context, label: String, text: String): Boolean = runCatching {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+    val cm = context.getSystemService(ClipboardManager::class.java) ?: return false
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
     true
 }.getOrDefault(false)

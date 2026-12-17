@@ -54,7 +54,7 @@ class WorldSurfaceView @JvmOverloads constructor(
 ) : SurfaceView(context, attrs, defStyleAttr) {
 
     private val accessibilityManager: AccessibilityManager? =
-        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        context.getSystemService(AccessibilityManager::class.java)
 
     private var pendingTapX: Float = Float.NaN
     private var pendingTapY: Float = Float.NaN
@@ -422,7 +422,7 @@ class WorldSurfaceView @JvmOverloads constructor(
     ) : AccessibilityDelegateCompat() {
 
         private val manager: AccessibilityManager? =
-            host.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            host.context.getSystemService(AccessibilityManager::class.java)
 
         private val screenOffset = IntArray(2)
         private val tempScreenRect = Rect()

@@ -569,7 +569,7 @@ fun SoundScreen(host: ViewerHost) {
                             }
                         },
                         onCopySoundUuid = { soundId ->
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val cm = ctx.getSystemService(ClipboardManager::class.java)
                             cm?.setPrimaryClip(ClipData.newPlainText("Sound UUID", soundId.toString()))
                         },
                     )
