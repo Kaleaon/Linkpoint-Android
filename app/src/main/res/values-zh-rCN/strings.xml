@@ -227,6 +227,8 @@
         <item quantity="other">已暂停 %1$d 分钟</item>
     </plurals>
     <string name="group_mute_status_until_relog">至重新登录</string>
+    <string name="group_notice_attachment_picker_close_cd">关闭附件选择器</string>
+    <string name="group_notice_attachment_picker_title">附加库存物品</string>
     <string name="group_post_notice_attachment_label">清单附件(备选)</string>
     <string name="group_post_notice_attachment_none">无</string>
     <string name="group_post_notice_body">消息</string>
