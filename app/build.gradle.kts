@@ -1,3 +1,5 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
@@ -40,8 +42,7 @@ val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materi
 val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
 val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
-    !isImportBuild &&
-        filamentMaterialsSourceDir.asFile.isDirectory &&
+    filamentMaterialsSourceDir.asFile.isDirectory &&
         compileMaterialsScript.asFile.isFile &&
         matcSha256Manifest.asFile.isFile
 
@@ -382,11 +383,39 @@ android {
         }
     }
 
+    val localDebugKeystore = rootProject.layout.projectDirectory.file("debug.keystore").asFile
+
+    signingConfigs {
+        if (hasDebugSigning) {
+            getByName("debug") {
+                storeFile = debugKeystoreFile
+                storePassword = debugKeystorePassword
+                keyAlias = debugKeyAlias
+                keyPassword = debugKeyPassword
+            }
+        } else if (localDebugKeystore.isFile) {
+            getByName("debug") {
+                storeFile = localDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeystorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
     val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
-    val debugAbiFilters =
+    val explicitDebugAbis =
         if (rawDebugAbis == null) {
-            listOf("arm64-v8a", "x86_64")
+            null
         } else {
             val parsed =
                 rawDebugAbis
@@ -409,25 +438,19 @@ android {
             }
             parsed
         }
-
-    signingConfigs {
-        if (hasDebugSigning) {
-            getByName("debug") {
-                storeFile = debugKeystoreFile
-                storePassword = debugKeystorePassword
-                keyAlias = debugKeyAlias
-                keyPassword = debugKeyPassword
+    val injectedBuildAbi =
+        providers
+            .gradleProperty("android.injected.build.abi")
+            .orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    val debugAbis =
+        explicitDebugAbis
+            ?: if (injectedBuildAbi == null) {
+                listOf("arm64-v8a", "x86_64")
+            } else {
+                emptyList()
             }
-        }
-        if (hasReleaseSigning) {
-            create("release") {
-                storeFile = rootProject.file(releaseKeystorePath!!)
-                storePassword = releaseStorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
-            }
-        }
-    }
 
     buildTypes {
         debug {
@@ -446,11 +469,15 @@ android {
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
-            ndk {
-                // Scope debug native builds via -Plinkpoint.debugAbis (default: arm64-v8a,x86_64)
-                // so local iteration and x86_64 GMD CI runs avoid compiling unused ABIs.
-                //noinspection ChromeOsAbiSupport
-                abiFilters += debugAbiFilters
+            if (debugAbis.isNotEmpty()) {
+                ndk {
+                    // Restrict debug/import native CMake (OpenJPEG, texcomp, voice APM) builds
+                    // to modern 64-bit device & emulator ABIs by default instead of compiling
+                    // all 4 NDK ABIs. Override with -Plinkpoint.debugAbis=<abi1,abi2>; Android
+                    // Studio single-ABI deploys (android.injected.build.abi) pass through untouched.
+                    //noinspection ChromeOsAbiSupport
+                    abiFilters += debugAbis
+                }
             }
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -624,6 +651,17 @@ if (isImportBuild) {
     tasks.matching { it.name.startsWith("lint") }.configureEach {
         enabled = false
     }
+}
+
+abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
+
+val lintAnalysisLimiter =
+    gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
+        maxParallelUsages.set(1)
+    }
+
+tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
+    usesService(lintAnalysisLimiter)
 }
 
 abstract class StampReleaseManifestTask : DefaultTask() {

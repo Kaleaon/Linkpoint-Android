@@ -41,6 +41,7 @@ IMPORT_BUILD_BRANCH = "import-build"
 TESTS_ONLY_BRANCH = "tests-only"
 SYNC_MANIFEST_FILENAME = "SYNC_MANIFEST.json"
 DEFAULT_MAX_IMPORT_FILES = 999
+IMPORT_BUILD_GRADLE_XMX = "2560m"
 EXTERNAL_TESTS_REPO_ENV = "LINKPOINT_TESTS_REPO"
 EXTERNAL_TESTS_TOKEN_ENV = "TESTS_REPO_TOKEN"
 EXTERNAL_TESTS_BRANCH = "main"
@@ -55,6 +56,8 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "gradlew",
     "core/build.gradle.kts",
     "app/build.gradle.kts",
+    "tools/compile_materials.sh",
+    "tools/ci/filament_matc.sha256",
 )
 
 TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
@@ -201,6 +204,50 @@ def _copy_selected_files(source_dir: Path, dest_dir: Path, rel_paths: Sequence[s
             shutil.copy2(src, dst)
 
 
+_GRADLE_JVMARGS_LINE_RE = re.compile(r"^(\s*org\.gradle\.jvmargs\s*=)(.*)$")
+_XMX_FLAG_RE = re.compile(r"-Xmx\d+[kKmMgG]\b")
+
+
+def tune_import_build_gradle_properties_text(content: str) -> str:
+    """Tune `org.gradle.jvmargs` `-Xmx` down to `-Xmx2560m` for `import-build` exports.
+
+    `main` keeps `-Xmx5120m` so CI Android Lint (`lintAnalyzeDebug` /
+    `lintVitalAnalyzeRelease`) has enough heap headroom. Slim `import-build`
+    checkouts skip Android Lint, so lowering the Gradle daemon ceiling to
+    `-Xmx2560m` leaves more memory for Kotlin/CMake in smaller import containers
+    without altering `kotlin.daemon.jvmargs` or any other JVM flags.
+    """
+    tuned_lines: list[str] = []
+    for line in content.splitlines(keepends=True):
+        newline = ""
+        if line.endswith("\r\n"):
+            body, newline = line[:-2], "\r\n"
+        elif line.endswith("\n"):
+            body, newline = line[:-1], "\n"
+        else:
+            body = line
+
+        match = _GRADLE_JVMARGS_LINE_RE.match(body)
+        if match and _XMX_FLAG_RE.search(match.group(2)):
+            tuned_value = _XMX_FLAG_RE.sub(
+                f"-Xmx{IMPORT_BUILD_GRADLE_XMX}", match.group(2), count=1
+            )
+            tuned_lines.append(f"{match.group(1)}{tuned_value}{newline}")
+        else:
+            tuned_lines.append(line)
+    return "".join(tuned_lines)
+
+
+def _tune_import_build_gradle_properties(import_dir: Path) -> None:
+    gradle_props = import_dir / "gradle.properties"
+    if not gradle_props.is_file():
+        return
+    original = gradle_props.read_text(encoding="utf-8")
+    tuned = tune_import_build_gradle_properties_text(original)
+    if tuned != original:
+        gradle_props.write_text(tuned, encoding="utf-8")
+
+
 def _validate_required_import_files(rel_paths: Sequence[str], context: str) -> None:
     present = set(rel_paths)
     missing = [req for req in REQUIRED_IMPORT_BUILD_FILES if req not in present]
@@ -247,6 +294,7 @@ def export_sync_trees(
     tests_dir = resolved_output / TESTS_ONLY_BRANCH
 
     _copy_selected_files(resolved_source, import_dir, import_files)
+    _tune_import_build_gradle_properties(import_dir)
     _copy_selected_files(resolved_source, tests_dir, tests_files)
 
     manifest_payload = {

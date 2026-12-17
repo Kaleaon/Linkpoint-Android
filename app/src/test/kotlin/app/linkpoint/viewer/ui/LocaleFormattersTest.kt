@@ -500,6 +500,136 @@ class LocaleFormattersTest {
     }
 
     @Test
+    fun formatSoundExplorerTimeUsesLocalizedTimeAndPreservesDashPlaceholder() {
+        assertEquals("—", formatSoundExplorerTime(0L))
+        assertEquals("—", formatSoundExplorerTime(-500L))
+
+        val sampleInstant = Instant.parse("2026-06-15T15:04:05Z")
+        val epochMs = sampleInstant.toEpochMilli()
+        val locales = listOf(
+            Locale.forLanguageTag("en-US"),
+            Locale.forLanguageTag("de-DE"),
+            Locale.forLanguageTag("ar"),
+        )
+        for (locale in locales) {
+            val expected = LocaleFormatters.formatLocalizedTime(
+                timestampMs = epochMs,
+                zoneId = ZoneOffset.UTC,
+                locale = locale,
+            )
+            assertEquals(
+                "Sound Explorer timestamp mismatch for $locale",
+                expected,
+                formatSoundExplorerTime(epochMs, zoneId = ZoneOffset.UTC, locale = locale),
+            )
+        }
+
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val usTime = formatSoundExplorerTime(epochMs, zoneId = ZoneOffset.UTC)
+            Locale.setDefault(Locale.GERMANY)
+            val deTime = formatSoundExplorerTime(epochMs, zoneId = ZoneOffset.UTC)
+            assertNotEquals(usTime, deTime)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun formatReceiptTextFormatsCurrencyWithLocaleGroupingAcrossDirections() {
+        val sampleInstant = Instant.parse("2026-06-15T15:04:05Z")
+        val epochMs = sampleInstant.toEpochMilli()
+        val targetId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val locales = listOf(
+            Locale.forLanguageTag("en-US"),
+            Locale.forLanguageTag("de-DE"),
+            Locale.forLanguageTag("ar"),
+        )
+
+        val outgoing = PaymentNotice(
+            id = 101L,
+            direction = PaymentDirection.OUTGOING,
+            targetId = targetId,
+            targetName = "Alice Resident",
+            isResident = true,
+            amount = 12_500,
+            status = PaymentStatus.CONFIRMED,
+            timestampMs = epochMs,
+            balanceAfter = 45_000,
+        )
+        val incoming = outgoing.copy(id = 102L, direction = PaymentDirection.INCOMING, amount = 3_250)
+        val systemPositive = outgoing.copy(id = 103L, direction = PaymentDirection.SYSTEM, amount = 1_500, balanceAfter = null)
+        val systemZero = outgoing.copy(id = 104L, direction = PaymentDirection.SYSTEM, amount = 0, balanceAfter = null)
+
+        for (locale in locales) {
+            val outgoingReceipt = TransactionsLogic.formatReceiptText(outgoing, zoneId = ZoneOffset.UTC, locale = locale)
+            val expectedOutgoingAmount = LocaleFormatters.formatLinden(12_500, template = "-L$ %s", locale = locale)
+            val expectedBalance = LocaleFormatters.formatLinden(45_000, locale = locale)
+            assertTrue(
+                "Expected outgoing amount '$expectedOutgoingAmount' for $locale in:\n$outgoingReceipt",
+                outgoingReceipt.contains("Amount: $expectedOutgoingAmount"),
+            )
+            assertTrue(
+                "Expected balance '$expectedBalance' for $locale in:\n$outgoingReceipt",
+                outgoingReceipt.contains("Balance After: $expectedBalance"),
+            )
+
+            val incomingReceipt = TransactionsLogic.formatReceiptText(incoming, zoneId = ZoneOffset.UTC, locale = locale)
+            val expectedIncomingAmount = LocaleFormatters.formatLinden(3_250, template = "+L$ %s", locale = locale)
+            assertTrue(
+                "Expected incoming amount '$expectedIncomingAmount' for $locale in:\n$incomingReceipt",
+                incomingReceipt.contains("Amount: $expectedIncomingAmount"),
+            )
+
+            val systemPosReceipt = TransactionsLogic.formatReceiptText(systemPositive, zoneId = ZoneOffset.UTC, locale = locale)
+            val expectedSystemPosAmount = LocaleFormatters.formatLinden(1_500, locale = locale)
+            assertTrue(
+                "Expected system amount '$expectedSystemPosAmount' for $locale in:\n$systemPosReceipt",
+                systemPosReceipt.contains("Amount: $expectedSystemPosAmount"),
+            )
+
+            val systemZeroReceipt = TransactionsLogic.formatReceiptText(systemZero, zoneId = ZoneOffset.UTC, locale = locale)
+            assertTrue(
+                "Expected placeholder 'Amount: L$ —' for $locale in:\n$systemZeroReceipt",
+                systemZeroReceipt.contains("Amount: L$ —"),
+            )
+        }
+    }
+
+    @Test
+    fun objectBonusDecimalRoundTripAndFilterWorkAcrossLocales() {
+        val locales = listOf(
+            Locale.forLanguageTag("en-US"),
+            Locale.forLanguageTag("de-DE"),
+            Locale.forLanguageTag("ar"),
+        )
+        val values = listOf(1.0f, 1.5f, 2.25f, 10.0f)
+        for (locale in locales) {
+            for (value in values) {
+                val formatted = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = 2, locale = locale)
+                val filtered = filterObjectBonusInput(formatted, locale = locale)
+                assertEquals("Filter should preserve formatted bonus '$formatted' for $locale", formatted, filtered)
+                val parsed = LocaleFormatters.parseDecimalFloat(filtered, locale = locale)
+                assertNotNull("Expected parsed float for '$filtered' in $locale", parsed)
+                assertEquals(value, parsed!!, 0.001f)
+            }
+        }
+
+        // German comma and Arabic-Indic digits + Arabic decimal separator round-trip cleanly.
+        assertEquals("1,75", filterObjectBonusInput("1,75.", locale = Locale.GERMANY))
+        assertEquals(1.75f, LocaleFormatters.parseDecimalFloat("1,75", locale = Locale.GERMANY)!!, 0.001f)
+
+        val arabicInput = "٢\u066B٥"
+        assertEquals(arabicInput, filterObjectBonusInput("\u200F$arabicInput\u066B", locale = Locale.forLanguageTag("ar")))
+        assertEquals(2.5f, LocaleFormatters.parseDecimalFloat(arabicInput, locale = Locale.forLanguageTag("ar"))!!, 0.001f)
+
+        // Multiple separators are stripped to a single separator; empty/separator-only parses to null.
+        assertEquals("1.25", filterObjectBonusInput("1.2.5", locale = Locale.US))
+        assertNull(LocaleFormatters.parseDecimalFloat(".", locale = Locale.US))
+    }
+
+    @Test
     fun bidiIsolationHelpersWrapRtlTokensAndLeaveLtrUnchanged() {
         val ar = Locale.forLanguageTag("ar")
         val arEg = Locale.forLanguageTag("ar-EG")

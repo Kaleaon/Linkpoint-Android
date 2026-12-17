@@ -939,6 +939,12 @@ class BuildManifestIntegrityTest {
             Regex("""Partial external debug signing configuration""").find(appBuild) != null,
         )
         assertTrue(
+            "app/build.gradle.kts must retain conditional root debug.keystore fallback when external vars are unset",
+            Regex("""file\("debug\.keystore"\)""").find(appBuild) != null &&
+                Regex("""if\s*\(localDebugKeystore\.isFile\)""").find(appBuild) != null &&
+                Regex("""keyAlias\s*=\s*"androiddebugkey"""").find(appBuild) != null,
+        )
+        assertTrue(
             "release buildType must remain strictly bound to release signingConfig only",
             Regex("""if \(hasReleaseSigning\)""").find(appBuild) != null &&
                 Regex("""signingConfig = signingConfigs\.getByName\("release"\)""").find(appBuild) != null &&
@@ -953,6 +959,11 @@ class BuildManifestIntegrityTest {
         assertTrue(
             "app/build.gradle.kts must support linkpoint.debugAbis",
             Regex("""providers\.gradleProperty\("linkpoint\.debugAbis"\)""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must default debug abiFilters to 64-bit device/emulator ABIs",
+            Regex("""listOf\("arm64-v8a",\s*"x86_64"\)""").find(appBuild) != null &&
+                Regex("""abiFilters\s*\+=\s*debugAbis""").find(appBuild) != null,
         )
         assertTrue(
             "release buildType must keep arm64-v8a and armeabi-v7a ABI filters intact",
@@ -976,7 +987,7 @@ class BuildManifestIntegrityTest {
     }
 
     @Test
-    fun daemonHeapsFitWithin5120MbBudgetAndTestForksAreCapped() {
+    fun daemonHeapsSupportCiLintImportBuildTunesGradleHeapAndTestForksAreCapped() {
         val root = repoRoot()
         val gradleProps = Files.readString(File(root, "gradle.properties").toPath())
 
@@ -987,7 +998,7 @@ class BuildManifestIntegrityTest {
                     .firstOrNull { it.trimStart().startsWith("$propertyKey=") }
                     ?: error("$propertyKey missing from gradle.properties")
             val match =
-                Regex("""-Xmx(\d+)([mMgG])""").find(line)
+                Regex("""-Xmx(\d+)([mMgG])\b""").find(line)
                     ?: error("Missing -Xmx flag in $propertyKey: $line")
             val amount = match.groupValues[1].toInt()
             return if (match.groupValues[2].equals("g", ignoreCase = true)) amount * 1024 else amount
@@ -995,10 +1006,22 @@ class BuildManifestIntegrityTest {
 
         val gradleXmxMb = parseXmxMb("org.gradle.jvmargs")
         val kotlinXmxMb = parseXmxMb("kotlin.daemon.jvmargs")
-        val combinedMb = gradleXmxMb + kotlinXmxMb
+        assertEquals(
+            "main gradle.properties must keep org.gradle.jvmargs at -Xmx5120m for CI Android Lint (commit 86662729b)",
+            5120,
+            gradleXmxMb,
+        )
+        assertEquals(
+            "main gradle.properties must preserve kotlin.daemon.jvmargs at -Xmx4g (4096 MB)",
+            4096,
+            kotlinXmxMb,
+        )
+
+        val exportScript = Files.readString(File(root, "tools/ci/export_sync_branches.py").toPath())
         assertTrue(
-            "Combined Gradle ($gradleXmxMb MB) + Kotlin ($kotlinXmxMb MB) daemon heap ($combinedMb MB) must be <= 5120 MB",
-            combinedMb <= 5120,
+            "tools/ci/export_sync_branches.py must tune org.gradle.jvmargs down to -Xmx2560m during import-build export",
+            Regex("""2560m""").find(exportScript) != null &&
+                Regex("""org\.gradle\.jvmargs""").find(exportScript) != null,
         )
 
         for (rel in listOf("app/build.gradle.kts", "core/build.gradle.kts", "mockgrid/build.gradle.kts")) {

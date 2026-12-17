@@ -4,7 +4,7 @@
 
 To keep external importers working cleanly and keep app build work minimal without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches mirrored from `main`:
 
-- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (~850 files, canonical allowlist in `tools/ci/import_build_manifest.py`).
+- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (~895 files, canonical allowlist in `tools/ci/import_build_manifest.py`).
 - **`tests-only`**: all separated test suites, `testFixtures`, `liveTest`, `benchmarkTest`, `mockgrid`, and `test-vectors`, plus a deterministic `SYNC_MANIFEST.json` recording the exact `main` source SHA.
 
 Both branches are explicitly protected from pruning in `.github/workflows/branch-hygiene.yml`, `.github/rulesets/sync-branches-protection.json`, and `tools/ci/prune_merged_branches.py`.
@@ -16,8 +16,8 @@ Point any <1,000-file workspace importer at the **`import-build`** branch of `Ka
 ### What is included vs. excluded
 Selection is defined in one canonical allowlist (`tools/ci/import_build_manifest.py`):
 
-- **Included (`<= 999` files):** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `gradle/`, and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
-- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/`, `docs/`, `materials/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
+- **Included (`<= 999` files):** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
+- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
 
 ### Lean builds (toolsets & checks separated from app build)
 Gradle automatically detects when the workspace is a slim `import-build` checkout (absent `app/src/test/`, `core/src/test/`, and `mockgrid/` directories, or explicit `-Plinkpoint.importBuild=true`) and separates non-build toolsets and checks from building the app:
@@ -25,10 +25,15 @@ Gradle automatically detects when the workspace is a slim `import-build` checkou
 - Skips `:mockgrid`, Spotless/ktlint plugin configuration, and `installGitHooks` task wiring.
 - Skips test-only, Robolectric SDK, `compose-ui-test-manifest`, and instrumentation dependencies, plus Gradle Managed Device (`pixel6Api34Atd`) setup.
 - Skips design-token generator/parity tasks (`generateDesignTokens`, `verifyDesignTokensParity`), host native C++ test tasks, and Android Lint tasks (`lint*`, including `lintVitalRelease`) during APK assembly.
+- Tunes `org.gradle.jvmargs` down to `-Xmx2560m` during `import-build` export in `tools/ci/export_sync_branches.py` (since Android Lint is skipped on `import-build`, while `main` keeps `-Xmx5120m` for CI lint).
+- Restricts debug native CMake builds (OpenJPEG, texcomp, voice APM) to `arm64-v8a` and `x86_64` by default (override with `-Plinkpoint.debugAbis=x86_64` or `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI builds).
 
-Normal build tasks work out of the box on `import-build` with minimal configuration and download overhead:
+Normal build tasks compile Filament `.mat` shaders at build time via `:app:compileFilamentMaterials` and package all 21 `assets/materials/*.filamat` bundles into the APK. Because compiled `.filamat` binaries are never committed to Git, assembling APKs requires the pinned Filament `matc` binary (matching `filament` in `gradle/libs.versions.toml`) to be available via `MATC`, `PATH`, or the cached toolchain installed by `./tools/ci/setup_filament_matc.sh` on Linux:
 
 ```sh
+# Linux: install the verified pinned matc binary once
+./tools/ci/setup_filament_matc.sh
+
 ./gradlew :core:compileKotlin :app:compileDebugKotlin --dependency-verification=strict
 ./gradlew :app:assembleDebug --dependency-verification=strict
 ./gradlew :app:assembleRelease --dependency-verification=strict
@@ -60,7 +65,8 @@ This writes `/tmp/linkpoint-sync/import-build` and `/tmp/linkpoint-sync/tests-on
   - A periodic catch-up schedule (`*/30 * * * *`, every 30 minutes) that is a fast no-op whenever the mirrored trees already match `main`.
   - Manual `workflow_dispatch` with `dry_run` (default `false`) and `verify_build` (default `false`).
 - **Fast, decoupled mirroring:** The `sync-branches` mirror job runs only `tools/ci/export_sync_branches.py` (allowlist export, required-file & 999-file budget enforcement, linear parent commits, and `git push --atomic`), completing in seconds without duplicating the heavy Android SDK / Gradle / check pipeline that `.github/workflows/ci.yml` (`verify / Verify Gate`) already enforces on `main`.
-- **Separate on-demand compile check:** Pass `verify_build=true` on `workflow_dispatch` to run the separate `verify-import-build` job (`:app:assembleDebug :app:assembleRelease --dependency-verification=strict`) against the exported tree without blocking routine mirroring.
+- **Automated CI compile check (`reusable-verify.yml`):** The `import-build-compile` job in `.github/workflows/reusable-verify.yml` (gated by `preflight.outputs.import_build` and enforced by `verify / Verify Gate`) exports the slim `import-build` tree via `tools/ci/export_sync_branches.py --max-import-files 999` and runs `./gradlew :core:compileKotlin :app:compileDebugKotlin --dependency-verification=strict --build-cache --no-daemon --stacktrace` inside the exported directory. It runs automatically on `main` pushes, manual `workflow_dispatch` runs, and pull requests modifying Gradle build files, `tools/ci/import_build_manifest.py`, `tools/ci/export_sync_branches.py`, `.github/workflows/sync-branches.yml`, `.github/actions/setup-android-sdk/`, or shared CI workflows, catching broken `isImportBuild` Gradle guards or missing allowlist entries before merge.
+- **Separate on-demand APK compile check:** Pass `verify_build=true` on `workflow_dispatch` in `sync-branches.yml` to run the separate `verify-import-build` job (provisions `matc` via `./.github/actions/setup-filament-matc`, runs `:app:assembleDebug` and `:app:assembleRelease` with `--dependency-verification=strict`, and verifies both APKs contain all compiled `assets/materials/*.filamat` bundles) against the exported tree without blocking routine mirroring.
 
 ## Using `tests-only` & Optional External Test Repo
 
