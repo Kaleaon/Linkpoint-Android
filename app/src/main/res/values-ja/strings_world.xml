@@ -226,6 +226,31 @@
     <string name="world_always_run_state_locked">RLVaによりロック中</string>
     <string name="world_always_run_state_off">オフ</string>
     <string name="world_always_run_state_on">にほんご</string>
+    <string name="world_animation_explorer_action_blacklist">ブロック</string>
+    <string name="world_animation_explorer_action_blacklisted">ブロック済み</string>
+    <string name="world_animation_explorer_action_preview">プレビュー</string>
+    <string name="world_animation_explorer_action_preview_stop">プレビュー停止</string>
+    <string name="world_animation_explorer_action_stop">停止</string>
+    <string name="world_animation_explorer_action_stop_revoke">停止して取消</string>
+    <string name="world_animation_explorer_close_cd">アニメーションエクスプローラーを閉じる</string>
+    <string name="world_animation_explorer_empty_active">再生中のアニメーションはありません</string>
+    <string name="world_animation_explorer_empty_recent">最近のアニメーション履歴はありません</string>
+    <string name="world_animation_explorer_hide_owned">自分所有を隠す</string>
+    <string name="world_animation_explorer_offline_hint">オフライン — シミュレーターのアニメーション停止・取消には接続が必要です</string>
+    <string name="world_animation_explorer_owned_badge">所有</string>
+    <string name="world_animation_explorer_priority_unknown">優先度 —</string>
+    <string name="world_animation_explorer_priority_value">優先度 %1$d</string>
+    <string name="world_animation_explorer_state_playing">再生中</string>
+    <string name="world_animation_explorer_state_stopped">停止済み</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s をブラックリストに追加しました</string>
+    <string name="world_animation_explorer_status_preview_stopped">ローカルプレビューを停止しました</string>
+    <string name="world_animation_explorer_status_previewing">%1$s をプレビュー中</string>
+    <string name="world_animation_explorer_status_revoked">%1$s を停止して権限を取り消しました</string>
+    <string name="world_animation_explorer_status_stopped">%1$s のアニメーションを1件停止しました</string>
+    <string name="world_animation_explorer_tab_active">再生中 (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">履歴 (%1$d)</string>
+    <string name="world_animation_explorer_title">アニメーションエクスプローラー</string>
+    <string name="world_animation_explorer_unknown_source">不明なソース</string>
     <string name="world_ao_add_animation_chip">アニメーションを追加</string>
     <string name="world_ao_client_enabled_summary">スクリプト HUD なしで立ち・歩き・走り・飛行・浮遊・座りを上書きします</string>
     <string name="world_ao_client_enabled_title">クライアント側 AO を有効化</string>
@@ -351,6 +376,8 @@
     <plurals name="world_avatar_health_animating_objects">
         <item quantity="other">アニメーション実行オブジェクト</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">再生中や最近のアニメーションを確認し、個別に停止やブロックを行います</string>
+    <string name="world_avatar_health_animation_explorer_title">アニメーションエクスプローラー</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">取得済みコントロール</item>
     </plurals>
@@ -1450,6 +1477,7 @@
     <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
     <string name="world_tool_dock_drag_handle_cd">ドックされたツールパネルのサイズを変更</string>
     <string name="world_tool_dock_expand">ツールパネルの拡大</string>
+    <string name="world_tools_animation_explorer">アニメーション一覧</string>
     <string name="world_tools_avatar_health">アバター状態</string>
     <string name="world_tools_category_avatar_appearance">アバターと外観</string>
     <string name="world_tools_category_camera_photo">カメラと写真</string>

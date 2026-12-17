@@ -65,6 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -355,6 +356,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
+    ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
 
@@ -3167,6 +3169,7 @@ fun WorldScreen(
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
+                            ActiveWorldTool.ANIMATION_EXPLORER,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -5132,6 +5135,15 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.ANIMATION_EXPLORER -> AnimationExplorerPanel(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
                                                 host = host,
                                                 cameraRig = renderer.cameraRig,
@@ -5717,6 +5729,7 @@ fun WorldScreen(
                                             },
                                             onClose = { activeTool = ActiveWorldTool.NONE },
                                             embeddedInSheet = true,
+                                            onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
@@ -7894,6 +7907,15 @@ private fun WorldToolsMenuSheetContent(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("world_avatar_health_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_animation_explorer),
+                        icon = Icons.Filled.Animation,
+                        selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
+                        onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_animation_explorer_chip"),
                     )
                     if (developerMode) {
                         WorldToolGridChip(
