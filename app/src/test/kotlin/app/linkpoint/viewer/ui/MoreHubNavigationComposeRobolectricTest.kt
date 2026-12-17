@@ -96,6 +96,7 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_notices",
             "more_item_transactions",
             "more_item_blocked",
+            "more_item_experiences",
             "more_item_calendar",
             "more_item_report_abuse",
             // System and Account

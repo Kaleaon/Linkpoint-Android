@@ -76,6 +76,11 @@ class MoreHubTaxonomyContractTest {
         private val ANDROID_EXTRA_QUICK_TILES: Set<MoreScreen> = setOf(
             MoreScreen.PLACES,
         )
+
+        /** Android-specific sectioned screens supplementing v1 taxonomy destinations. */
+        private val ANDROID_EXTRA_SECTIONED_SCREENS: Map<MoreScreen, MoreSection> = mapOf(
+            MoreScreen.EXPERIENCES to MoreSection.SOCIAL_AND_GRID,
+        )
     }
 
     private fun loadBundledTaxonomyJson(): String {
@@ -174,7 +179,13 @@ class MoreHubTaxonomyContractTest {
             }
         }
 
-        val accountedScreens = seenAndroidScreens + ANDROID_EXTRA_QUICK_TILES
+        for ((screen, expectedSection) in ANDROID_EXTRA_SECTIONED_SCREENS) {
+            if (screen.isQuickTile || screen.section != expectedSection) {
+                violations += "Android extra screen ${screen.name} assigned to section=${screen.section} (isQuickTile=${screen.isQuickTile}), expected $expectedSection"
+            }
+        }
+
+        val accountedScreens = seenAndroidScreens + ANDROID_EXTRA_QUICK_TILES + ANDROID_EXTRA_SECTIONED_SCREENS.keys
         val unaccountedScreens = MoreScreen.entries.toSet() - accountedScreens
         if (unaccountedScreens.isNotEmpty()) {
             violations += "MoreScreen entries not accounted for in taxonomy contract: $unaccountedScreens"
