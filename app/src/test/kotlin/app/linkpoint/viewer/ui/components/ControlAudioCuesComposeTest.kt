@@ -941,7 +941,9 @@ class ControlAudioCuesComposeTest {
                     if (sheetOpen) {
                         ThemedBottomSheet(
                             onDismissRequest = { sheetOpen = false },
+                            paneTitleText = "World Tools",
                             playTransitionSound = false,
+                            delegateHeaderFocus = true,
                         ) {
                             ThemedToolPanel(
                                 title = "World Tools",

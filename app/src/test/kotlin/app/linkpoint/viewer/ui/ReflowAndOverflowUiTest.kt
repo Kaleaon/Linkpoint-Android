@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -219,5 +220,51 @@ class ReflowAndOverflowUiTest {
         val partitioned = partitionImSwitcherIndices(totalCount = 9, activeIndex = 7, maxInline = 6)
         assertEquals(listOf(0, 1, 2, 3, 4, 7), partitioned.inline)
         assertEquals(listOf(5, 6, 8), partitioned.overflow)
+    }
+
+    @Test
+    fun partitionChatLogChannelIndicesKeepsAllAndSelectedChannelInline() {
+        val channels = listOf(
+            ChatLogStore.CHANNEL_ALL to "All",
+            "local" to "Local",
+            "im:1" to "Alice",
+            "im:2" to "Bob",
+            "im:3" to "Carol",
+            "im:4" to "Dave",
+            "im:5" to "Eve",
+            "im:6" to "Frank",
+            "im:7" to "Grace",
+        )
+        val partitioned = partitionChatLogChannelIndices(
+            channels = channels,
+            selectedChannel = "im:6",
+            maxInline = 6,
+        )
+        assertEquals(listOf(0, 1, 2, 3, 4, 7), partitioned.inline)
+        assertEquals(listOf(5, 6, 8), partitioned.overflow)
+    }
+
+    @Test
+    fun partitionChatLogChannelIndicesPreservesBothPinnedChannelsWhenBothAreBeyondCap() {
+        val channels = listOf(
+            "local" to "Local",
+            "im:1" to "Alice",
+            "im:2" to "Bob",
+            "im:3" to "Carol",
+            "im:4" to "Dave",
+            "im:5" to "Eve",
+            "im:6" to "Frank",
+            "im:7" to "Grace",
+            ChatLogStore.CHANNEL_ALL to "All",
+        )
+        val partitioned = partitionChatLogChannelIndices(
+            channels = channels,
+            selectedChannel = "im:7",
+            maxInline = 6,
+        )
+        assertEquals(6, partitioned.inline.size)
+        assertTrue(8 in partitioned.inline)
+        assertTrue(7 in partitioned.inline)
+        assertEquals(listOf(4, 5, 6), partitioned.overflow)
     }
 }

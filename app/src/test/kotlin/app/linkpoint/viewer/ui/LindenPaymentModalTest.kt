@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentValidationResult
+import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -186,5 +188,16 @@ class LindenPaymentModalTest {
             9,
             Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""").findAll(rootShellsSrc).count(),
         )
+    }
+
+    @Test
+    fun paymentModalUsesExplicitDismissalAndAdaptiveCommerceBreakpoints() {
+        val props = CommerceConfirmationDialogDefaults.dialogProperties(canDismiss = true)
+        assertFalse(props.dismissOnClickOutside)
+        assertTrue(props.dismissOnBackPress)
+        assertFalse(props.usePlatformDefaultWidth)
+        assertFalse(props.decorFitsSystemWindows)
+        assertEquals(440.dp, CommerceConfirmationDialogDefaults.adaptiveMaxWidth(700.dp))
+        assertEquals(460.dp, CommerceConfirmationDialogDefaults.adaptiveMaxWidth(900.dp))
     }
 }
