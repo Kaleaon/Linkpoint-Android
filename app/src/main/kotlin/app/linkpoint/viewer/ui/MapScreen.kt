@@ -1288,6 +1288,7 @@ fun MapScreen(host: ViewerHost) {
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     ThemedIconButton(
                         onClick = { showLegendSheet = true },
+                        checked = showLegendSheet,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_legend_button"),

@@ -3133,6 +3133,7 @@ private fun BuildStudioGroupPickerDialog(
                         onClick = {
                             onSelectGroup(group.id, groupUpdatedTemplate.replace("%1\$s", group.name))
                         },
+                        selected = assignedGroupId == group.id,
                         variant = if (assignedGroupId == group.id) {
                             ThemedButtonVariant.PRIMARY
                         } else {

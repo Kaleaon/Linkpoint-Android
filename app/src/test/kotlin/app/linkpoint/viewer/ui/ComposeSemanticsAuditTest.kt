@@ -179,7 +179,11 @@ class ComposeSemanticsAuditTest {
                 if (!isComponentHelper && ".pointerInput(" in line) {
                     val gestureWindow = lines.subList(idx, minOf(lines.size, idx + 8)).joinToString("\n")
                     if (interactiveGestureRegex.containsMatchIn(gestureWindow)) {
-                        val semWindow = lines.subList(maxOf(0, idx - 35), minOf(lines.size, idx + 45)).joinToString("\n")
+                        // Backward window spans a full modifier chain: a canvas
+                        // .semantics(properties = ...) block plus a tap
+                        // .pointerInput block can sit ~75 lines above a second
+                        // drag .pointerInput on the same element (minimap).
+                        val semWindow = lines.subList(maxOf(0, idx - 90), minOf(lines.size, idx + 45)).joinToString("\n")
                         val hasSemantics = "semantics" in semWindow ||
                             "customActions" in semWindow ||
                             "buildRadarCanvasSemantics" in semWindow ||

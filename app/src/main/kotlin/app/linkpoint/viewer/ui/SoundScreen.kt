@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -2127,7 +2128,7 @@ internal fun SoundExplorerSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     expandedEntryId = if (isExpanded) null else entry.id
                                 }
@@ -2208,6 +2209,7 @@ internal fun SoundExplorerSection(
                                             onPlayLocally(entry.soundId)
                                         }
                                     },
+                                    checked = isPreviewing,
                                     variant = if (isPreviewing) {
                                         ThemedButtonVariant.PRIMARY
                                     } else {

@@ -508,6 +508,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showChatRings,
                             onClick = { onToggleChatRings(!state.showChatRings) },
                             modifier = Modifier.testTag("minimap_menu_chat_rings"),
                         )
@@ -519,6 +520,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showWhisperRing,
                             onClick = { onToggleWhisperRing(!state.showWhisperRing) },
                             modifier = Modifier.testTag("minimap_menu_whisper_ring"),
                         )
@@ -530,6 +532,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showChatRing,
                             onClick = { onToggleChatRing(!state.showChatRing) },
                             modifier = Modifier.testTag("minimap_menu_chat_ring"),
                         )
@@ -541,6 +544,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showShoutRing,
                             onClick = { onToggleShoutRing(!state.showShoutRing) },
                             modifier = Modifier.testTag("minimap_menu_shout_ring"),
                         )
@@ -552,6 +556,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.autoCenter,
                             onClick = { onToggleAutoCenter(!state.autoCenter) },
                             modifier = Modifier.testTag("minimap_menu_auto_center"),
                         )
@@ -587,6 +592,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showObjects,
                             onClick = { onToggleShowObjects(!state.showObjects) },
                             modifier = Modifier.testTag("minimap_menu_show_objects"),
                         )
@@ -597,6 +603,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showPropertyLines,
                             onClick = { onToggleShowPropertyLines(!state.showPropertyLines) },
                             modifier = Modifier.testTag("minimap_menu_show_property_lines"),
                         )
@@ -607,6 +614,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showParcelsForSale,
                             onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
                             modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
                         )

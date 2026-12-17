@@ -6129,6 +6129,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                         } else {
                                                             null
                                                         },
+                                                        selected = noticeSortMode == mode,
                                                         onClick = {
                                                             noticeSortMode = mode
                                                             noticeSortMenuExpanded = false
@@ -8090,6 +8091,7 @@ internal fun GroupNoticeCard(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_remind_me_${notice.id}"),
+                        selected = existingNoticeReminder != null,
                         variant = if (existingNoticeReminder != null) {
                             ThemedButtonVariant.PRIMARY
                         } else {

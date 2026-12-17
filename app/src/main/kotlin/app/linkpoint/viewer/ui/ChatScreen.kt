@@ -1762,6 +1762,7 @@ private fun Messages(
                                 } else {
                                     null
                                 },
+                                selected = imAutoTranslate,
                                 onClick = {
                                     showImOverflowMenu = false
                                     host.toggleChatTranslationThreadAuto(imConversationId)
@@ -3074,6 +3075,7 @@ private fun GroupsChat(
                                     } else {
                                         null
                                     },
+                                    selected = showRoster,
                                     onClick = {
                                         showGroupOverflowMenu = false
                                         showRoster = !showRoster
@@ -3151,6 +3153,7 @@ private fun GroupsChat(
                                     } else {
                                         null
                                     },
+                                    selected = groupAutoTranslate,
                                     onClick = {
                                         showGroupOverflowMenu = false
                                         host.toggleChatTranslationThreadAuto(groupConversationId)
@@ -3183,6 +3186,7 @@ private fun GroupsChat(
                                     } else {
                                         null
                                     },
+                                    selected = showNotices,
                                     onClick = {
                                         showGroupOverflowMenu = false
                                         showNotices = !showNotices
