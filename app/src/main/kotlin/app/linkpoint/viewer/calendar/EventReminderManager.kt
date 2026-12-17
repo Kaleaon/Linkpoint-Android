@@ -1,23 +1,28 @@
 package app.linkpoint.viewer.calendar
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import androidx.core.content.ContextCompat
+import android.provider.Settings
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lead-time options offered when scheduling a local event teleport reminder. */
 enum class ReminderLeadTime(val minutes: Int) {
@@ -48,6 +53,7 @@ data class ScheduledEventReminder(
     val rawLocation: String = "",
     val numericId: Int = 0,
     val deliveredAtUtcMs: Long = 0L,
+    val gridScope: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -65,6 +71,9 @@ data class ScheduledEventReminder(
         put("rawLocation", rawLocation)
         put("numericId", numericId)
         put("deliveredAtUtcMs", deliveredAtUtcMs)
+        if (gridScope.isNotBlank()) {
+            put("gridScope", gridScope)
+        }
     }
 
     companion object {
@@ -96,6 +105,7 @@ data class ScheduledEventReminder(
                 rawLocation = obj.optString("rawLocation", ""),
                 numericId = obj.optInt("numericId", 0).coerceAtLeast(0),
                 deliveredAtUtcMs = obj.optLong("deliveredAtUtcMs", 0L).coerceAtLeast(0L),
+                gridScope = obj.optString("gridScope", "").trim(),
             )
         }
 
@@ -120,6 +130,7 @@ data class ScheduledEventReminder(
                 triggerAtUtcMs = triggerAt,
                 description = draft.description,
                 rawLocation = draft.rawLocation,
+                gridScope = draft.gridScope,
             )
         }
     }
@@ -135,22 +146,121 @@ object EventReminderStore {
     internal const val KEY_NEXT_NUMERIC_ID = "next_numeric_id_v1"
 
     private val lock = Any()
+    private val bootReceiverReconciled = AtomicBoolean(false)
     private val _reminders = MutableStateFlow<List<ScheduledEventReminder>>(emptyList())
+    private val scopedFlows = HashMap<String, MutableStateFlow<List<ScheduledEventReminder>>>()
 
-    /** Returns the live [StateFlow] of persisted upcoming reminders, refreshed from disk. */
-    fun observe(
-        context: Context,
-        nowMs: Long = System.currentTimeMillis(),
-    ): StateFlow<List<ScheduledEventReminder>> {
-        val _ = pruneExpired(context, nowMs)
-        return _reminders.asStateFlow()
+    private fun normalizeScope(gridScope: String): String = gridScope.trim().takeIf { it.isNotEmpty() }?.let(GridCacheKey::sanitize) ?: GridCacheKey.DEFAULT
+
+    private fun syncFlowsLocked(all: List<ScheduledEventReminder>) {
+        _reminders.value = all
+        for ((scope, flow) in scopedFlows) {
+            flow.value = all.filter { it.gridScope == scope }
+        }
     }
 
-    /** Loads all persisted reminders sorted by [ScheduledEventReminder.startTimeUtcMs]. */
-    fun loadAll(context: Context): List<ScheduledEventReminder> = synchronized(lock) {
-        val loaded = readFromPrefs(prefs(context))
-        _reminders.value = loaded
-        loaded
+    /**
+     * Reconciles [EventReminderBootReceiver] enabled state once per process so users upgrading
+     * from an earlier version with persisted reminders retain boot rescheduling.
+     */
+    fun reconcileBootReceiverOnce(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (!bootReceiverReconciled.compareAndSet(false, true)) return
+        val loaded = synchronized(lock) {
+            val current = readFromPrefs(prefs(context))
+            syncFlowsLocked(current)
+            current
+        }
+        val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = loaded, nowMs = nowMs)
+    }
+
+    private fun reconcileBootReceiverOnceWithLoaded(
+        context: Context,
+        loaded: List<ScheduledEventReminder>,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (!bootReceiverReconciled.compareAndSet(false, true)) return
+        val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = loaded, nowMs = nowMs)
+    }
+
+    /**
+     * Returns the live [StateFlow] of persisted upcoming reminders, refreshed from disk.
+     * When [gridScope] is provided, migrates any legacy unscoped v1 reminders to [gridScope] on
+     * first read and returns a flow filtered exclusively to that grid scope.
+     */
+    fun observe(
+        context: Context,
+        gridScope: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): StateFlow<List<ScheduledEventReminder>> {
+        if (gridScope == null) {
+            val _ = pruneExpired(context, nowMs)
+            return _reminders.asStateFlow()
+        }
+        val scope = normalizeScope(gridScope)
+        val (active, flow) = synchronized(lock) {
+            val sp = prefs(context)
+            val current = readFromPrefs(sp)
+            var migrated = false
+            val normalized = current.map { item ->
+                if (item.gridScope.isBlank()) {
+                    migrated = true
+                    item.copy(gridScope = scope)
+                } else {
+                    item
+                }
+            }
+            val remaining = normalized.filter { it.endTimeUtcMs > nowMs }
+            if (migrated || remaining.size != current.size) {
+                writeToPrefs(sp, remaining)
+            }
+            val scopedFlow = scopedFlows.getOrPut(scope) {
+                MutableStateFlow(remaining.filter { it.gridScope == scope })
+            }
+            syncFlowsLocked(remaining)
+            remaining to scopedFlow.asStateFlow()
+        }
+        reconcileBootReceiverOnceWithLoaded(context, active, nowMs)
+        return flow
+    }
+
+    /** Loads all persisted reminders across all grids sorted by [ScheduledEventReminder.startTimeUtcMs]. */
+    fun loadAll(context: Context): List<ScheduledEventReminder> {
+        val loaded = synchronized(lock) {
+            val current = readFromPrefs(prefs(context))
+            syncFlowsLocked(current)
+            current
+        }
+        reconcileBootReceiverOnceWithLoaded(context, loaded)
+        return loaded
+    }
+
+    /**
+     * Loads persisted reminders for [gridScope], migrating any legacy unscoped v1 reminders to
+     * [gridScope] on first read.
+     */
+    fun loadForGrid(context: Context, gridScope: String): List<ScheduledEventReminder> {
+        val scope = normalizeScope(gridScope)
+        return synchronized(lock) {
+            val sp = prefs(context)
+            val current = readFromPrefs(sp)
+            var migrated = false
+            val normalized = current.map { item ->
+                if (item.gridScope.isBlank()) {
+                    migrated = true
+                    item.copy(gridScope = scope)
+                } else {
+                    item
+                }
+            }
+            if (migrated) {
+                writeToPrefs(sp, normalized)
+            }
+            syncFlowsLocked(normalized)
+            normalized.filter { it.gridScope == scope }
+        }
     }
 
     fun findById(context: Context, reminderId: String): ScheduledEventReminder? = loadAll(context).firstOrNull { it.id == reminderId }
@@ -161,6 +271,13 @@ object EventReminderStore {
 
     internal fun upsertAndReturn(context: Context, reminder: ScheduledEventReminder): ScheduledEventReminder = synchronized(lock) {
         upsertInternal(prefs(context), reminder).second
+    }
+
+    internal fun upsertWithResult(
+        context: Context,
+        reminder: ScheduledEventReminder,
+    ): Pair<List<ScheduledEventReminder>, ScheduledEventReminder> = synchronized(lock) {
+        upsertInternal(prefs(context), reminder)
     }
 
     fun markDelivered(
@@ -174,7 +291,7 @@ object EventReminderStore {
         val updatedItem = target.copy(deliveredAtUtcMs = deliveredAtUtcMs.coerceAtLeast(1L))
         val updatedList = current.map { if (it.id == reminderId) updatedItem else it }
         writeToPrefs(sp, updatedList)
-        _reminders.value = updatedList
+        syncFlowsLocked(updatedList)
         updatedItem
     }
 
@@ -182,32 +299,63 @@ object EventReminderStore {
         val sp = prefs(context)
         val updated = readFromPrefs(sp).filterNot { it.id == reminderId }
         writeToPrefs(sp, updated)
-        _reminders.value = updated
+        syncFlowsLocked(updated)
         updated
     }
 
     /**
+     * Removes all reminders belonging to any scope in [gridScopes] and returns the removed entries
+     * so callers can cancel their [AlarmManager] intents and active notifications.
+     */
+    fun removeForGrid(
+        context: Context,
+        gridScopes: Set<String>,
+    ): List<ScheduledEventReminder> = synchronized(lock) {
+        val targets = gridScopes.mapNotNull { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) null else normalizeScope(trimmed)
+        }.toSet()
+        if (targets.isEmpty()) return emptyList()
+        val sp = prefs(context)
+        val current = readFromPrefs(sp)
+        val (removed, remaining) = current.partition { item ->
+            item.gridScope.isNotBlank() && normalizeScope(item.gridScope) in targets
+        }
+        if (removed.isNotEmpty()) {
+            writeToPrefs(sp, remaining)
+            syncFlowsLocked(remaining)
+        }
+        removed
+    }
+
+    /**
      * Removes reminders whose events have already ended (`endTimeUtcMs <= nowMs`).
-     * Returns the remaining active reminders.
+     * Returns the remaining active reminders across all grids.
      */
     fun pruneExpired(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
-    ): List<ScheduledEventReminder> = synchronized(lock) {
-        val sp = prefs(context)
-        val current = readFromPrefs(sp)
-        val active = current.filter { it.endTimeUtcMs > nowMs }
-        if (active.size != current.size) {
-            writeToPrefs(sp, active)
+    ): List<ScheduledEventReminder> {
+        val active = synchronized(lock) {
+            val sp = prefs(context)
+            val current = readFromPrefs(sp)
+            val remaining = current.filter { it.endTimeUtcMs > nowMs }
+            if (remaining.size != current.size) {
+                writeToPrefs(sp, remaining)
+            }
+            syncFlowsLocked(remaining)
+            remaining
         }
-        _reminders.value = active
-        active
+        reconcileBootReceiverOnceWithLoaded(context, active, nowMs)
+        return active
     }
 
     internal fun clearAllForTesting(context: Context) {
         synchronized(lock) {
             prefs(context).edit { clear() }
-            _reminders.value = emptyList()
+            syncFlowsLocked(emptyList())
+            scopedFlows.clear()
+            bootReceiverReconciled.set(false)
         }
     }
 
@@ -235,10 +383,15 @@ object EventReminderStore {
                 allocated
             }
         }
-        val persisted = reminder.copy(numericId = assignedNumericId)
-        val updated = (current.filterNot { it.id == reminder.id } + persisted).sortedBy { it.startTimeUtcMs }
+        val normalizedReminder = if (reminder.gridScope.isNotBlank()) {
+            reminder.copy(gridScope = normalizeScope(reminder.gridScope))
+        } else {
+            reminder
+        }
+        val persisted = normalizedReminder.copy(numericId = assignedNumericId)
+        val updated = (current.filterNot { it.id == normalizedReminder.id } + persisted).sortedBy { it.startTimeUtcMs }
         writeToPrefs(sp, updated, nextNumericId = nextId)
-        _reminders.value = updated
+        syncFlowsLocked(updated)
         return updated to persisted
     }
 
@@ -301,9 +454,10 @@ object EventReminderStore {
 /**
  * Schedules, snoozes, cancels, and boot-reschedules local event reminders via [AlarmManager].
  *
- * Uses [AlarmManager.setAndAllowWhileIdle] by default and upgrades to
- * [AlarmManager.setExactAndAllowWhileIdle] only when [AlarmManager.canScheduleExactAlarms]
- * returns `true` (never requiring `USE_EXACT_ALARM`).
+ * Uses [AlarmManager.setExactAndAllowWhileIdle] on Android 10–11 (API 29–30), where no special
+ * permission is required, and on Android 12+ (API 31+) whenever [AlarmManager.canScheduleExactAlarms]
+ * returns `true` (never requiring `USE_EXACT_ALARM`). Falls back to
+ * [AlarmManager.setAndAllowWhileIdle] when exact alarms are unavailable or revoked concurrently.
  */
 object EventReminderScheduler {
     const val SNOOZE_DURATION_MINUTES = 10
@@ -316,10 +470,87 @@ object EventReminderScheduler {
     /** Checks whether Android 13+ `POST_NOTIFICATIONS` permission is granted (always true on API < 33). */
     fun hasNotificationPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(
-            context,
+        return context.checkSelfPermission(
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Checks whether the app can schedule exact alarms across API 29–37.
+     *
+     * Always returns `true` below Android 12 (API 31), where exact alarms require no special
+     * permission, and delegates to [AlarmManager.canScheduleExactAlarms] on API 31+.
+     */
+    fun canScheduleExactAlarms(context: Context): Boolean = canScheduleExactAlarms(context, Build.VERSION.SDK_INT)
+
+    internal fun canScheduleExactAlarms(
+        context: Context,
+        sdkInt: Int,
+    ): Boolean {
+        if (sdkInt < Build.VERSION_CODES.S || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true
+        }
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return false
+        return runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
+    }
+
+    /**
+     * Builds an [Intent] to open Android's Alarms & reminders settings scoped to this app's package
+     * on API 31+, or [Settings.ACTION_APPLICATION_DETAILS_SETTINGS] on API < 31.
+     */
+    fun buildExactAlarmSettingsIntent(context: Context): Intent = buildExactAlarmSettingsIntent(context, Build.VERSION.SDK_INT)
+
+    internal fun buildExactAlarmSettingsIntent(
+        context: Context,
+        sdkInt: Int,
+    ): Intent {
+        val packageUri = Uri.fromParts("package", context.packageName, null)
+        return if (sdkInt >= Build.VERSION_CODES.S && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+        }
+    }
+
+    /**
+     * Opens Android's Alarms & reminders settings for this app, falling back safely to
+     * [Settings.ACTION_APPLICATION_DETAILS_SETTINGS] or a no-op if the device OEM does not resolve
+     * [Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM].
+     *
+     * @return `true` if a settings activity was launched, `false` if no settings screen could be opened.
+     */
+    fun openExactAlarmSettings(context: Context): Boolean = openExactAlarmSettings(context, Build.VERSION.SDK_INT)
+
+    internal fun openExactAlarmSettings(
+        context: Context,
+        sdkInt: Int,
+    ): Boolean {
+        val primary = buildExactAlarmSettingsIntent(context, sdkInt).apply {
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (tryStartResolvedActivity(context, primary)) {
+            return true
+        }
+        if (primary.action != Settings.ACTION_APPLICATION_DETAILS_SETTINGS) {
+            val fallback = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            ).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return tryStartResolvedActivity(context, fallback)
+        }
+        return false
+    }
+
+    private fun tryStartResolvedActivity(context: Context, intent: Intent): Boolean {
+        if (intent.resolveActivity(context.packageManager) == null) {
+            return false
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     /** Deterministic request code for a reminder, preferring its persisted monotonic [ScheduledEventReminder.numericId]. */
@@ -345,6 +576,9 @@ object EventReminderScheduler {
             putExtra(EventReminderReceiver.EXTRA_REGION_NAME, reminder.regionName)
             putExtra(EventReminderReceiver.EXTRA_SLURL, reminder.slurl)
             putExtra(EventReminderReceiver.EXTRA_START_TIME_UTC_MS, reminder.startTimeUtcMs)
+            if (reminder.gridScope.isNotBlank()) {
+                putExtra(EventReminderReceiver.EXTRA_GRID_SCOPE, reminder.gridScope)
+            }
         }
         return PendingIntent.getBroadcast(
             context,
@@ -373,6 +607,37 @@ object EventReminderScheduler {
     }
 
     /**
+     * Synchronizes [EventReminderBootReceiver]'s enabled component state based on whether any
+     * persisted reminder still has a future trigger time (`triggerAtUtcMs > nowMs`).
+     *
+     * Passes [PackageManager.DONT_KILL_APP] so toggling the receiver never terminates an active
+     * viewer process.
+     *
+     * @return `true` if the boot receiver should be enabled, `false` if disabled.
+     */
+    fun syncBootReceiverState(
+        context: Context,
+        reminders: List<ScheduledEventReminder> = EventReminderStore.loadAll(context),
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val hasFutureReminder = reminders.any { it.triggerAtUtcMs > nowMs }
+        val appContext = context.applicationContext ?: context
+        val pm = appContext.packageManager ?: return hasFutureReminder
+        val component = ComponentName(appContext, EventReminderBootReceiver::class.java)
+        val desiredState = if (hasFutureReminder) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+        val _ = runCatching {
+            if (pm.getComponentEnabledSetting(component) != desiredState) {
+                pm.setComponentEnabledSetting(component, desiredState, PackageManager.DONT_KILL_APP)
+            }
+        }
+        return hasFutureReminder
+    }
+
+    /**
      * Persists [reminder] and schedules its [AlarmManager] alert.
      *
      * @return `true` if exact alarm scheduling was used, `false` if inexact `setAndAllowWhileIdle` was used.
@@ -381,16 +646,28 @@ object EventReminderScheduler {
         context: Context,
         reminder: ScheduledEventReminder,
         nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = scheduleReminder(context, reminder, nowMs, Build.VERSION.SDK_INT)
+
+    internal fun scheduleReminder(
+        context: Context,
+        reminder: ScheduledEventReminder,
+        nowMs: Long,
+        sdkInt: Int,
     ): Boolean {
-        val persisted = EventReminderStore.upsertAndReturn(context, reminder)
-        return scheduleAlarmOnly(context, persisted, nowMs)
+        val (updated, persisted) = EventReminderStore.upsertWithResult(context, reminder)
+        val _ = syncBootReceiverState(context, reminders = updated, nowMs = nowMs)
+        return scheduleAlarmOnly(context, persisted, nowMs, sdkInt)
     }
 
     /**
      * Cancels the pending [AlarmManager] alert, dismisses any active reminder notification,
      * and deletes the reminder from [EventReminderStore].
      */
-    fun cancelReminder(context: Context, reminderId: String) {
+    fun cancelReminder(
+        context: Context,
+        reminderId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
         val existing = EventReminderStore.findById(context, reminderId)
         val numericId = existing?.numericId ?: 0
         val alarmManager = context.getSystemService(AlarmManager::class.java)
@@ -400,7 +677,50 @@ object EventReminderScheduler {
             existingPi.cancel()
         }
         EventReminderNotification.cancel(context, reminderId, numericId)
-        val _ = EventReminderStore.remove(context, reminderId)
+        val remaining = EventReminderStore.remove(context, reminderId)
+        val _ = syncBootReceiverState(context, reminders = remaining, nowMs = nowMs)
+    }
+
+    /**
+     * Cancels all pending [AlarmManager] alerts, dismisses active notifications, and removes
+     * all persisted reminders belonging to [gridScope] (or any alias in [additionalScopes]).
+     * Returns the number of reminders canceled.
+     */
+    fun cancelRemindersForGrid(
+        context: Context,
+        gridScope: String,
+        additionalScopes: Set<String> = emptySet(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        val targets = buildSet {
+            val primary = gridScope.trim()
+            if (primary.isNotEmpty()) {
+                add(primary)
+                add(GridCacheKey.sanitize(primary))
+            }
+            for (extra in additionalScopes) {
+                val trimmed = extra.trim()
+                if (trimmed.isNotEmpty()) {
+                    add(trimmed)
+                    add(GridCacheKey.sanitize(trimmed))
+                }
+            }
+        }
+        if (targets.isEmpty()) return 0
+        val removed = EventReminderStore.removeForGrid(context, targets)
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        for (reminder in removed) {
+            val existingPi = buildCancelPendingIntent(context, reminder.id, reminder.numericId)
+            if (existingPi != null) {
+                alarmManager?.cancel(existingPi)
+                existingPi.cancel()
+            }
+            EventReminderNotification.cancel(context, reminder.id, reminder.numericId)
+        }
+        if (removed.isNotEmpty()) {
+            val _ = syncBootReceiverState(context, nowMs = nowMs)
+        }
+        return removed.size
     }
 
     /**
@@ -436,13 +756,19 @@ object EventReminderScheduler {
     fun rescheduleAllFutureReminders(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
+    ): Int = rescheduleAllFutureReminders(context, nowMs, Build.VERSION.SDK_INT)
+
+    internal fun rescheduleAllFutureReminders(
+        context: Context,
+        nowMs: Long,
+        sdkInt: Int,
     ): Int {
         val active = EventReminderStore.pruneExpired(context, nowMs)
         var handledCount = 0
         for (reminder in active) {
             when {
                 reminder.triggerAtUtcMs > nowMs -> {
-                    val _ = scheduleAlarmOnly(context, reminder, nowMs)
+                    val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
                     handledCount++
                 }
 
@@ -454,13 +780,14 @@ object EventReminderScheduler {
                         if (posted) {
                             val _ = EventReminderStore.markDelivered(context, reminder.id, nowMs)
                         } else {
-                            val _ = scheduleAlarmOnly(context, reminder, nowMs)
+                            val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
                         }
                         handledCount++
                     }
                 }
             }
         }
+        val _ = syncBootReceiverState(context, reminders = active, nowMs = nowMs)
         return handledCount
     }
 
@@ -468,12 +795,12 @@ object EventReminderScheduler {
         context: Context,
         reminder: ScheduledEventReminder,
         nowMs: Long,
+        sdkInt: Int,
     ): Boolean {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return false
         val triggerAtMs = reminder.triggerAtUtcMs.coerceAtLeast(nowMs + 1_000L)
         val pi = buildAlarmPendingIntent(context, reminder)
-        val useExact = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
+        val useExact = canScheduleExactAlarms(context, sdkInt)
         if (useExact) {
             try {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)

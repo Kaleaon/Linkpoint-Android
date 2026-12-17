@@ -54,6 +54,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
@@ -69,6 +72,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
@@ -92,6 +96,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): String? = when (progress) {
@@ -187,8 +193,11 @@ fun WorldActionSheet(
     onDismiss: () -> Unit,
 ) {
     val session = host.session
+    val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val capabilities by session.capabilities.collectAsState()
+    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
@@ -1083,6 +1092,52 @@ fun WorldActionSheet(
             if (showDetails && !hit.isAvatar) {
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSectionTitle("Object Details")
+                var detailsCostState by remember(obj.localId, targetId) {
+                    mutableStateOf<ResourceLoadState<ObjectCostData>>(
+                        liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                            ?: if (!isConnected || !hasObjectCostCap) {
+                                ResourceLoadState.Unavailable
+                            } else {
+                                ResourceLoadState.Idle
+                            },
+                    )
+                }
+                fun refreshDetailsCost() {
+                    if (!isConnected || !hasObjectCostCap || targetId == null) {
+                        detailsCostState = liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                            ?: ResourceLoadState.Unavailable
+                        return
+                    }
+                    detailsCostState = ResourceLoadState.Loading
+                    scope.launch {
+                        detailsCostState = try {
+                            session.requestObjectCostResult(targetId).toResourceLoadState()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            ResourceLoadState.Error(e.message ?: "Request failed")
+                        }
+                    }
+                }
+                LaunchedEffect(obj.localId, targetId, isConnected, hasObjectCostCap) {
+                    val cached = liveObj.costData
+                    if (cached != null) {
+                        detailsCostState = ResourceLoadState.Loaded(cached)
+                        return@LaunchedEffect
+                    }
+                    if (!isConnected || !hasObjectCostCap || targetId == null) {
+                        detailsCostState = ResourceLoadState.Unavailable
+                        return@LaunchedEffect
+                    }
+                    detailsCostState = ResourceLoadState.Loading
+                    detailsCostState = try {
+                        session.requestObjectCostResult(targetId).toResourceLoadState()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ResourceLoadState.Error(e.message ?: "Request failed")
+                    }
+                }
                 val creatorName =
                     creatorId?.let { id ->
                         if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
@@ -1098,6 +1153,8 @@ fun WorldActionSheet(
                     creatorName = creatorName,
                     mediaFace = mediaFace,
                     mediaImpl = mediaImpl,
+                    costState = detailsCostState,
+                    onRefreshCost = ::refreshDetailsCost,
                     onEditPermissions = { onOpenBuildStudio(hit, BuildStudioTab.PERMISSIONS) },
                 )
                 val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
@@ -1278,11 +1335,14 @@ internal fun ObjectDetailsSummary(
     creatorName: String = "—",
     mediaFace: SharedMediaLogic.ResolvedMediaFace? = null,
     mediaImpl: ObjectMediaPlayback.MediaImplState? = null,
+    costState: ResourceLoadState<ObjectCostData>? = null,
+    onRefreshCost: (() -> Unit)? = null,
     onEditPermissions: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
+    var showWeightsBreakdown by remember(obj.localId, targetId) { mutableStateOf(false) }
     val resolvedMedia = mediaFace ?: SharedMediaLogic.resolveMediaFace(obj, hit.faceIndex)
     val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
     val kind = objectGeometryKindLabel(obj)
@@ -1343,6 +1403,39 @@ internal fun ObjectDetailsSummary(
         DetailRow("Geometry", "$kind · %.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
         DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
         DetailRow("Traits", traits)
+        val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
+        if (effectiveCostState != null) {
+            val loadedCost = (effectiveCostState as? ResourceLoadState.Loaded)?.data
+            DetailRow(
+                label = stringResource(R.string.world_object_weights_land_impact),
+                value = loadedCost?.landImpact?.toString() ?: "—",
+            )
+            ThemedButton(
+                onClick = { showWeightsBreakdown = !showWeightsBreakdown },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_details_weights_toggle"),
+            ) {
+                Text(
+                    stringResource(
+                        if (showWeightsBreakdown) {
+                            R.string.world_object_weights_less_info
+                        } else {
+                            R.string.world_object_weights_more_info
+                        },
+                    ),
+                )
+            }
+            if (showWeightsBreakdown) {
+                ObjectWeightsBreakdownCard(
+                    state = effectiveCostState,
+                    onRefresh = onRefreshCost,
+                    cardTestTag = "world_details_weights_card",
+                    refreshTestTag = "world_details_weights_refresh",
+                )
+            }
+        }
         Text(
             text = stringResource(R.string.world_world_action_uuid, targetId?.toString() ?: "—"),
             style = MaterialTheme.typography.labelSmall,
@@ -1388,9 +1481,31 @@ fun ObjectDetailsDialog(
     onDismiss: () -> Unit,
 ) {
     val session = host.session
+    val scope = rememberCoroutineScope()
+    val sessionState by session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val capabilities by session.capabilities.collectAsState()
+    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val canSitByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || session.rlva.canSit()
+        }
+    val canUnsitByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || session.rlva.canUnsit()
+        }
+    val maxSitDist =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
+        }
+    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
+    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
+    val unsitBlockedByRlva = !canUnsitByRlva
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
@@ -1405,12 +1520,24 @@ fun ObjectDetailsDialog(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
 
-    LaunchedEffect(obj.localId, targetId) {
-        session.requestObjectProperties(obj.localId, targetId)
+    LaunchedEffect(obj.localId, targetId, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        val _ = runConnectedSessionAction(session) {
+            session.requestObjectProperties(obj.localId, targetId)
+        }
     }
-    LaunchedEffect(ownerId, creatorId) {
-        if (ownerId != null) session.requestAgentName(ownerId)
-        if (creatorId != null) session.requestAgentName(creatorId)
+    LaunchedEffect(ownerId, creatorId, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        if (ownerId != null) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(ownerId)
+            }
+        }
+        if (creatorId != null) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(creatorId)
+            }
+        }
     }
 
     val displayName = resolveObjectDisplayName(obj, props, knownNames)
@@ -1426,6 +1553,54 @@ fun ObjectDetailsDialog(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
     var showBuySheet by remember(hit) { mutableStateOf(false) }
+    var dialogCostState by remember(obj.localId, targetId) {
+        mutableStateOf<ResourceLoadState<ObjectCostData>>(
+            liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                ?: if (!isConnected || !hasObjectCostCap) {
+                    ResourceLoadState.Unavailable
+                } else {
+                    ResourceLoadState.Idle
+                },
+        )
+    }
+
+    fun refreshDialogCost() {
+        if (!isConnected || !hasObjectCostCap || targetId == null) {
+            dialogCostState = liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                ?: ResourceLoadState.Unavailable
+            return
+        }
+        dialogCostState = ResourceLoadState.Loading
+        scope.launch {
+            dialogCostState = try {
+                session.requestObjectCostResult(targetId).toResourceLoadState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ResourceLoadState.Error(e.message ?: "Request failed")
+            }
+        }
+    }
+
+    LaunchedEffect(obj.localId, targetId, isConnected, hasObjectCostCap) {
+        val cached = liveObj.costData
+        if (cached != null) {
+            dialogCostState = ResourceLoadState.Loaded(cached)
+            return@LaunchedEffect
+        }
+        if (!isConnected || !hasObjectCostCap || targetId == null) {
+            dialogCostState = ResourceLoadState.Unavailable
+            return@LaunchedEffect
+        }
+        dialogCostState = ResourceLoadState.Loading
+        dialogCostState = try {
+            session.requestObjectCostResult(targetId).toResourceLoadState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ResourceLoadState.Error(e.message ?: "Request failed")
+        }
+    }
 
     ThemedDialog(
         title = displayName,
@@ -1446,6 +1621,8 @@ fun ObjectDetailsDialog(
                 creatorName = creatorName,
                 mediaFace = dialogMediaFace,
                 mediaImpl = dialogMediaImpl,
+                costState = dialogCostState,
+                onRefreshCost = ::refreshDialogCost,
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1463,24 +1640,59 @@ fun ObjectDetailsDialog(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
                 ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
 
+                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 if (isSeated) {
                     ThemedButton(
+                        enabled = !unsitBlockedByRlva,
                         onClick = {
-                            val ok = session.standUp()
-                            feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
+                            var ok = false
+                            if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                    ok = session.standUp()
+                                }
+                            ) {
+                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
+                            }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                if (unsitBlockedByRlva) {
+                                    stateDescription = rlvaLockedState
+                                }
+                            }
+                            .testTag("object_dialog_stand"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_stand)) }
                 }
                 if (targetId != null) {
                     ThemedButton(
+                        enabled = !sitBlockedByRlva,
                         onClick = {
-                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                            val ok = session.sitOn(targetId, sitOffset)
-                            feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                            if (sitBlockedByRlva) {
+                                feedback = if (sitTooFarByRlva) {
+                                    "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                } else {
+                                    "Sit blocked by RLVa"
+                                }
+                            } else {
+                                var ok = false
+                                if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                        val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                        ok = session.sitOn(targetId, sitOffset)
+                                    }
+                                ) {
+                                    feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                }
+                            }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                if (sitBlockedByRlva) {
+                                    stateDescription = rlvaLockedState
+                                }
+                            }
+                            .testTag("object_dialog_sit"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
                 }

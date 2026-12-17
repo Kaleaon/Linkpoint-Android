@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,9 +75,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -117,7 +120,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -210,7 +215,11 @@ internal fun filterAddToTaskInventoryCandidates(
     val all =
         inventoryState.items.values
             .flatten()
-            .filterNot { it.isLink || inventoryState.isItemInTrash(it) }
+            .filterNot {
+                it.isLink ||
+                    inventoryState.isItemInTrash(it) ||
+                    inventoryState.isLibraryItem(it)
+            }
     val q = query.trim()
     val filtered =
         if (q.isEmpty()) {
@@ -223,6 +232,13 @@ internal fun filterAddToTaskInventoryCandidates(
         }
     return filtered.sortedBy { it.name.lowercase() }.take(80)
 }
+
+internal fun canMutateTaskContents(
+    isConnected: Boolean,
+    inspectInfo: ObjectInspectInfo?,
+    agentId: UUID?,
+    activeGroupId: UUID?,
+): Boolean = isConnected && ObjectPermissionsLogic.canModifyObject(inspectInfo, agentId, activeGroupId)
 
 @Composable
 private fun TransformSectionHeader(
@@ -331,7 +347,23 @@ fun BuildStudioSheet(
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
+    val activeGroupId by session.activeGroupId.collectAsState()
+    val canModifyObject =
+        remember(inspectInfo, session.selfId, activeGroupId) {
+            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        }
+    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
+    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
+    val objectCostController = rememberObjectCostUiController(
+        session = session,
+        selectionKey = selectedObject?.localId,
+        targetFullId = objId ?: liveSelectedObject?.fullId,
+        cachedCost = liveSelectedObject?.costData,
+        isConnected = isConnected,
+        hasObjectCostCap = hasObjectCostCap,
+    )
 
     val availableTabs =
         if (selectedObject == null) {
@@ -365,6 +397,7 @@ fun BuildStudioSheet(
         status = BuildStudioStatus(message = message, isError = isError)
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
+    var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
     var localCopyWearError by remember(selectedObject?.localId) {
         mutableStateOf<String?>(null)
@@ -379,9 +412,45 @@ fun BuildStudioSheet(
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var readingNotecard by remember(selectedObject?.localId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
+    var notecardBody by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardEmbeddedItems by remember(selectedObject?.localId, objId) {
+        mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
+    }
+    var notecardLoading by remember(selectedObject?.localId, objId) { mutableStateOf(false) }
+    var notecardError by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardReloadNonce by remember(selectedObject?.localId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
     var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
+
+    LaunchedEffect(objId, readingNotecard?.itemId, notecardReloadNonce) {
+        val card = readingNotecard ?: return@LaunchedEffect
+        val taskId = objId ?: run {
+            notecardLoading = false
+            notecardError = "Object ID is unavailable."
+            return@LaunchedEffect
+        }
+        notecardLoading = true
+        notecardError = null
+        notecardBody = null
+        notecardEmbeddedItems = emptyList()
+        try {
+            val parsed = session.fetchTaskNotecard(
+                taskId = taskId,
+                itemId = card.itemId,
+                ownerId = card.ownerId,
+                assetId = card.assetId,
+            )
+            notecardBody = parsed.bodyText
+            notecardEmbeddedItems = parsed.embeddedItems
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+        } finally {
+            notecardLoading = false
+        }
+    }
 
     LaunchedEffect(selectedObject?.localId, activeTab, isConnected) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
@@ -636,14 +705,58 @@ fun BuildStudioSheet(
                         } else {
                             stringResource(R.string.world_build_studio_multi_select)
                         }
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    val loadedCost =
+                        (objectCostController.state as? ResourceLoadState.Loaded)?.data
+                            ?: liveSelectedObject?.costData
+                    val landImpactLabel = stringResource(
+                        R.string.world_object_weights_land_impact_short,
+                        loadedCost?.landImpact?.toString() ?: "—",
                     )
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selectedObject != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = landImpactLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("build_selection_land_impact"),
+                                )
+                                ThemedButton(
+                                    onClick = objectCostController::toggleDetails,
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("build_weights_more_info"),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (objectCostController.showDetails) {
+                                                R.string.world_object_weights_less_info
+                                            } else {
+                                                R.string.world_object_weights_more_info
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -697,6 +810,14 @@ fun BuildStudioSheet(
                         }
                     }
                 }
+            }
+            if (selectedObject != null && objectCostController.showDetails) {
+                ObjectWeightsBreakdownCard(
+                    state = objectCostController.state,
+                    onRefresh = objectCostController.refresh,
+                    cardTestTag = "build_weights_breakdown_card",
+                    refreshTestTag = "build_weights_refresh",
+                )
             }
         }
 
@@ -1919,6 +2040,10 @@ fun BuildStudioSheet(
                         }
                         var glow by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.glow) }
                         var fullbright by remember(faceIdx, liveObject.localId) { mutableStateOf(curFace.fullbright) }
+                        var texGen by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.texGen) }
+                        var shininess by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.shininess) }
+                        var bumpiness by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.bumpiness) }
+                        var bumpinessMenuExpanded by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
                         var tintR by remember(faceIdx, liveObject.localId) {
                             mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f)
                         }
@@ -1937,6 +2062,8 @@ fun BuildStudioSheet(
                         val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
                         val fixInvalidNumbersStatus =
                             stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
+                        val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
+                        val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1988,6 +2115,88 @@ fun BuildStudioSheet(
 
                         when (textureMode) {
                             TextureEditMode.LEGACY -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedButton(
+                                        onClick = {
+                                            val sourceFace = curFace.copy(
+                                                textureId = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr) ?: curFace.textureId,
+                                                color = floatArrayOf(tintR, tintG, tintB, alpha),
+                                                repeatU = LocaleFormatters.parseDecimalFloat(repU) ?: curFace.repeatU,
+                                                repeatV = LocaleFormatters.parseDecimalFloat(repV) ?: curFace.repeatV,
+                                                glow = glow,
+                                                offsetU = offU,
+                                                offsetV = offV,
+                                                rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
+                                                fullbright = fullbright,
+                                                bumpiness = bumpiness,
+                                                shininess = shininess,
+                                                texGen = texGen,
+                                            )
+                                            copiedFace = BuildStudioTextureLogic.copyFaceParameters(sourceFace)
+                                            setStatus(faceCopiedStatus, isError = false)
+                                        },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("build_copy_face"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.world_build_studio_copy_face),
+                                            modifier = Modifier.padding(start = 6.dp),
+                                        )
+                                    }
+                                    ThemedButton(
+                                        enabled = copiedFace != null,
+                                        onClick = {
+                                            val clipboard = copiedFace ?: return@ThemedButton
+                                            val pasted = BuildStudioTextureLogic.pasteFaceParameters(curFace, clipboard)
+                                            texUuidStr = pasted.textureId.toString()
+                                            pickedLegacyTexName = null
+                                            legacyTexUuidError = null
+                                            repU = LocaleFormatters.formatDecimal(pasted.repeatU, decimals = 2)
+                                            repV = LocaleFormatters.formatDecimal(pasted.repeatV, decimals = 2)
+                                            repUError = null
+                                            repVError = null
+                                            offU = pasted.offsetU
+                                            offV = pasted.offsetV
+                                            rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(pasted.rotation)
+                                            glow = pasted.glow
+                                            fullbright = pasted.fullbright
+                                            tintR = pasted.color.getOrNull(0) ?: 1f
+                                            tintG = pasted.color.getOrNull(1) ?: 1f
+                                            tintB = pasted.color.getOrNull(2) ?: 1f
+                                            alpha = pasted.color.getOrNull(3) ?: 1f
+                                            texGen = pasted.texGen
+                                            shininess = pasted.shininess
+                                            bumpiness = pasted.bumpiness
+                                            setStatus(facePastedStatus, isError = false)
+                                        },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("build_paste_face"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentPaste,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.world_build_studio_paste_face),
+                                            modifier = Modifier.padding(start = 6.dp),
+                                        )
+                                    }
+                                }
                                 val resolvedLegacyName =
                                     remember(inventoryState, texUuidStr, pickedLegacyTexName) {
                                         pickedLegacyTexName
@@ -2171,6 +2380,85 @@ fun BuildStudioSheet(
                                 ShapeSlider("Blue", tintB, 0f..1f) { tintB = it }
                                 ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
                                 FlagToggle("Fullbright", fullbright) { fullbright = it }
+                                ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    for (option in LegacyMappingOption.entries) {
+                                        ThemedChip(
+                                            selected = (texGen and FaceAppearance.TEM_TEX_GEN_MASK) == option.wireValue,
+                                            onClick = { texGen = option.wireValue },
+                                            label = { Text(stringResource(option.labelRes)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("build_legacy_mapping_${option.testTagSuffix}"),
+                                        )
+                                    }
+                                }
+                                ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    for (option in LegacyShininessOption.entries) {
+                                        ThemedChip(
+                                            selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
+                                            onClick = { shininess = option.wireValue },
+                                            label = { Text(stringResource(option.labelRes)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("build_legacy_shininess_${option.testTagSuffix}"),
+                                        )
+                                    }
+                                }
+                                ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
+                                    val bumpLabel = if (selectedBumpOption != null) {
+                                        stringResource(selectedBumpOption.labelRes)
+                                    } else {
+                                        stringResource(
+                                            R.string.world_build_studio_bumpiness_custom,
+                                            bumpiness and FaceAppearance.TEM_BUMP_MASK,
+                                        )
+                                    }
+                                    ThemedButton(
+                                        onClick = { bumpinessMenuExpanded = true },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("build_legacy_bumpiness_selector"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(text = bumpLabel)
+                                            Icon(
+                                                imageVector = Icons.Filled.ArrowDropDown,
+                                                contentDescription = null,
+                                            )
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = bumpinessMenuExpanded,
+                                        onDismissRequest = { bumpinessMenuExpanded = false },
+                                    ) {
+                                        for (option in LegacyBumpinessOption.entries) {
+                                            ThemedDropdownMenuItem(
+                                                text = { Text(stringResource(option.labelRes)) },
+                                                onClick = {
+                                                    bumpiness = option.wireValue
+                                                    bumpinessMenuExpanded = false
+                                                },
+                                                modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
+                                            )
+                                        }
+                                    }
+                                }
                                 ThemedButton(
                                     enabled = isConnected,
                                     onClick = {
@@ -2201,15 +2489,16 @@ fun BuildStudioSheet(
                                                 offsetV = offV,
                                                 rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
                                                 fullbright = fullbright,
+                                                bumpiness = bumpiness,
+                                                shininess = shininess,
+                                                texGen = texGen,
                                             )
                                         val updatedTe =
-                                            if (faceIdx <
-                                                0
-                                            ) {
-                                                te.copyWithDefault(updatedFace, clearExplicit = true)
-                                            } else {
-                                                te.withFace(faceIdx, updatedFace)
-                                            }
+                                            BuildStudioTextureLogic.applyLegacyFaceToEntry(
+                                                entry = te,
+                                                faceIdx = faceIdx,
+                                                updatedFace = updatedFace,
+                                            )
                                         if (runConnectedSessionAction(
                                                 session = session,
                                                 disconnectedMessage = disconnectedMsg,
@@ -2286,7 +2575,7 @@ fun BuildStudioSheet(
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
                             onEditScript = { editingScript = it },
-                            onViewNotecard = { name, body -> viewingNotecard = name to body },
+                            onViewNotecard = { readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
@@ -2351,17 +2640,25 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = isConnected,
+                    enabled = canMutateContents,
                     onClick = {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { setStatus(it, isError = true) },
-                            ) {
-                                session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                        if (!canModifyObject) {
+                            setStatus(readOnlyObjectMsg, isError = true)
+                        } else {
+                            try {
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                                    }
+                                ) {
+                                    setStatus("Removed ${deleteTarget.name}")
+                                }
+                            } catch (e: IllegalArgumentException) {
+                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                             }
-                        ) {
-                            setStatus("Removed ${deleteTarget.name}")
                         }
                         pendingDeleteItem = null
                     },
@@ -2386,23 +2683,31 @@ fun BuildStudioSheet(
         )
     }
 
-    val openNotecard = viewingNotecard
-    if (openNotecard != null) {
-        ThemedDialog(
-            title = openNotecard.first,
-            onDismissRequest = { viewingNotecard = null },
-            scrollableBody = false,
-            confirmButton = {
-                ThemedButton(
-                    onClick = { viewingNotecard = null },
-                ) { Text(stringResource(R.string.world_build_studio_close)) }
+    val openNotecard = readingNotecard
+    if (openNotecard != null && objId != null) {
+        NotecardReaderBottomSheet(
+            notecardKey = Triple(objId, openNotecard.itemId, notecardReloadNonce),
+            title = openNotecard.name,
+            loading = notecardLoading,
+            error = notecardError,
+            body = notecardBody,
+            embeddedItems = notecardEmbeddedItems,
+            canEdit = false,
+            onDismiss = { readingNotecard = null },
+            onRetryLoad = { notecardReloadNonce++ },
+            onEdit = {},
+            onTeleportSlurl = { dest ->
+                readingNotecard = null
+                host.pendingTeleportPrompt.value = dest
             },
-        ) {
-            Text(
-                openNotecard.second.ifBlank { "(Empty notecard)" },
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            )
-        }
+            onCopyItem = { embeddedItem ->
+                val _ = session.copyInventoryFromNotecardAsync(
+                    notecardItemId = openNotecard.itemId,
+                    embeddedItem = embeddedItem,
+                    objectId = objId,
+                )
+            },
+        )
     }
 
     if (showAddItemDialog && selectedObject != null) {
@@ -2461,20 +2766,27 @@ fun BuildStudioSheet(
                                 Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(enabled = isConnected, role = Role.Button) {
-                                        if (!invItem.canOwnerCopy) {
+                                    .clickable(enabled = canMutateContents, role = Role.Button) {
+                                        if (!canModifyObject) {
+                                            setStatus(readOnlyObjectMsg, isError = true)
+                                            showAddItemDialog = false
+                                        } else if (!invItem.canOwnerCopy) {
                                             pendingNoCopyAddItem = invItem
                                             showAddItemDialog = false
                                         } else {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { setStatus(it, isError = true) },
+                                            try {
+                                                if (runConnectedSessionAction(
+                                                        session = session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = { setStatus(it, isError = true) },
+                                                    ) {
+                                                        session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    }
                                                 ) {
-                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    setStatus("Added ${invItem.name}")
                                                 }
-                                            ) {
-                                                setStatus("Added ${invItem.name}")
+                                            } catch (e: IllegalArgumentException) {
+                                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                                             }
                                             showAddItemDialog = false
                                         }
@@ -2517,17 +2829,25 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = isConnected,
+                    enabled = canMutateContents,
                     onClick = {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { setStatus(it, isError = true) },
-                            ) {
-                                session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
+                        if (!canModifyObject) {
+                            setStatus(readOnlyObjectMsg, isError = true)
+                        } else {
+                            try {
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
+                                    }
+                                ) {
+                                    setStatus("Moved ${noCopyTarget.name}")
+                                }
+                            } catch (e: IllegalArgumentException) {
+                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                             }
-                        ) {
-                            setStatus("Moved ${noCopyTarget.name}")
                         }
                         pendingNoCopyAddItem = null
                     },
@@ -2591,18 +2911,15 @@ private fun ResponsiveAxisTripleRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
         ) {
             Text(
                 text = stepGroupLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterVertically),
             )
             stepOptions.forEachIndexed { index, option ->
                 ThemedChip(
@@ -3049,7 +3366,7 @@ internal fun BuildStudioContentsTab(
     onCopyWearError: (String) -> Unit = {},
     onShowAddItemDialog: () -> Unit = {},
     onEditScript: (TaskInventoryItem) -> Unit = {},
-    onViewNotecard: (String, String) -> Unit = { _, _ -> },
+    onViewNotecard: (TaskInventoryItem) -> Unit = {},
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
@@ -3057,6 +3374,13 @@ internal fun BuildStudioContentsTab(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
+    val activeGroupId by session.activeGroupId.collectAsState()
+    val canModify =
+        remember(inspectInfo, session.selfId, activeGroupId) {
+            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        }
+    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: "Object #${selectedObject.localId}"
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
     var pendingBulkScriptAction by remember(selectedObject.localId) {
@@ -3095,23 +3419,38 @@ internal fun BuildStudioContentsTab(
             Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
         }
     }
+    if (!canModify) {
+        LinkpointInlineStatusBanner(
+            feedback = AsyncActionFeedback.Error(readOnlyMsg),
+            onDismiss = null,
+            testTag = "contents_read_only_banner",
+        )
+    }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ThemedButton(
-            enabled = isConnected,
+            enabled = canMutateContents,
             onClick = {
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        session.createTaskScript(selectedObject.localId)
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                session.createTaskScript(selectedObject.localId)
+                            }
+                        ) {
+                            onStatus("Created New Script in prim", false)
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
                     }
-                ) {
-                    onStatus("Created New Script in prim", false)
                 }
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
@@ -3125,7 +3464,7 @@ internal fun BuildStudioContentsTab(
             Text(stringResource(R.string.world_build_studio_new_script))
         }
         ThemedButton(
-            enabled = isConnected,
+            enabled = canMutateContents,
             onClick = onShowAddItemDialog,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
             variant = ThemedButtonVariant.OUTLINED,
@@ -3533,25 +3872,9 @@ internal fun BuildStudioContentsTab(
                                         ),
                                     )
                                 }
-                            } else if (item.isNotecard && item.assetId != null) {
+                            } else if (item.isNotecard) {
                                 ThemedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching {
-                                                session.fetchAssetText(
-                                                    item.assetId!!,
-                                                    assetType = 7,
-                                                )
-                                            }.onSuccess { onViewNotecard(item.name, it) }
-                                                .onFailure { err ->
-                                                    if (err is CancellationException) throw err
-                                                    onStatus(
-                                                        err.message ?: "Could not load notecard",
-                                                        true,
-                                                    )
-                                                }
-                                        }
-                                    },
+                                    onClick = { onViewNotecard(item) },
                                     modifier =
                                     Modifier
                                         .defaultMinSize(
@@ -3601,7 +3924,7 @@ internal fun BuildStudioContentsTab(
                                 )
                             }
                             ThemedIconButton(
-                                enabled = isConnected,
+                                enabled = canMutateContents,
                                 onClick = { onRequestDeleteItem(item) },
                                 modifier =
                                 Modifier

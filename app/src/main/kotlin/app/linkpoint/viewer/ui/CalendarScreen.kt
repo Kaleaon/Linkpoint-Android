@@ -260,8 +260,15 @@ internal fun CalendarScreen(
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val ctx = LocalContext.current
+    val activeGridScope by remember(host, ctx) {
+        host?.activeGridCacheKey
+            ?: kotlinx.coroutines.flow.MutableStateFlow(app.linkpoint.viewer.data.Prefs(ctx).activeGridCacheKey)
+    }.collectAsState()
     var nowMs by remember(clock) { mutableLongStateOf(clock()) }
-    val reminders by remember(ctx) { EventReminderStore.observe(ctx, nowMs = nowMs) }.collectAsState()
+    val reminders by remember(ctx, activeGridScope) {
+        EventReminderStore.observe(ctx, gridScope = activeGridScope, nowMs = nowMs)
+    }.collectAsState()
+    var pendingCrossGridReminder by remember { mutableStateOf<ScheduledEventReminder?>(null) }
     LaunchedEffect(ctx, clock) {
         while (true) {
             delay(60_000L)
@@ -281,8 +288,10 @@ internal fun CalendarScreen(
     var startError by remember { mutableStateOf<String?>(null) }
     var minutesError by remember { mutableStateOf<String?>(null) }
     var statusFeedback by remember { mutableStateOf<String?>(null) }
+    var showExactAlarmSettingsAction by remember { mutableStateOf(false) }
     var reminderDraft by remember { mutableStateOf<CalendarEventDraft?>(null) }
     val reminderScheduledLabel = stringResource(R.string.event_reminder_scheduled_feedback)
+    val reminderApproximateLabel = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
     val reminderCanceledLabel = stringResource(R.string.event_reminder_canceled_feedback)
     val reminderPermissionDeniedLabel = stringResource(R.string.event_reminder_permission_denied_notice)
     var isExporting by remember { mutableStateOf(false) }
@@ -320,14 +329,27 @@ internal fun CalendarScreen(
                         nowMs = nowMs,
                         onTeleportNow = {
                             if (reminder.slurl.isNotBlank()) {
-                                val routed = host?.handleExternalSlurl(reminder.slurl) ?: false
-                                if (!routed) {
+                                if (host != null) {
+                                    val _ = host.handleReminderSlurl(reminder.slurl, reminder.gridScope)
+                                } else if (
+                                    reminder.gridScope.isNotBlank() &&
+                                    !reminder.gridScope.equals(activeGridScope, ignoreCase = true)
+                                ) {
+                                    pendingCrossGridReminder = reminder
+                                } else {
                                     val viewIntent = Intent(
                                         Intent.ACTION_VIEW,
                                         reminder.slurl.toUri(),
                                         ctx,
                                         app.linkpoint.viewer.MainActivity::class.java,
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                                        if (reminder.gridScope.isNotBlank()) {
+                                            putExtra(
+                                                app.linkpoint.viewer.calendar.EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE,
+                                                reminder.gridScope,
+                                            )
+                                        }
+                                    }
                                     val _ = runCatching { ctx.startActivity(viewIntent) }
                                 }
                             }
@@ -341,6 +363,7 @@ internal fun CalendarScreen(
                         onCancel = {
                             EventReminderScheduler.cancelReminder(ctx, reminder.id)
                             statusFeedback = reminderCanceledLabel
+                            showExactAlarmSettingsAction = false
                         },
                     )
                 }
@@ -348,14 +371,30 @@ internal fun CalendarScreen(
         }
 
         statusFeedback?.let { feedback ->
-            Text(
-                text = feedback,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("calendar_status_feedback"),
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = feedback,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("calendar_status_feedback"),
+                )
+                if (showExactAlarmSettingsAction) {
+                    ThemedButton(
+                        onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("calendar_exact_alarm_settings_button"),
+                    ) {
+                        Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                    }
+                }
+            }
         }
 
         HorizontalDivider()
@@ -435,6 +474,7 @@ internal fun CalendarScreen(
                 durationMinutes = len,
                 where = where,
                 details = details,
+                gridScope = activeGridScope,
             )
         }
 
@@ -515,21 +555,70 @@ internal fun CalendarScreen(
             existingReminder = existing,
             onSelectLeadTime = { lead ->
                 val reminder = ScheduledEventReminder.fromDraft(draft, lead)
-                val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                statusFeedback = if (EventReminderScheduler.hasNotificationPermission(ctx)) {
-                    reminderScheduledLabel
-                } else {
-                    reminderPermissionDeniedLabel
-                }
+                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val feedback = resolveReminderScheduleFeedback(
+                    usedExactAlarm = usedExact,
+                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                    exactScheduledMessage = reminderScheduledLabel,
+                    approximateScheduledMessage = reminderApproximateLabel,
+                    permissionDeniedMessage = reminderPermissionDeniedLabel,
+                )
+                statusFeedback = feedback.message
+                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
                 reminderDraft = null
             },
             onCancelReminder = {
                 EventReminderScheduler.cancelReminder(ctx, draft.id)
                 statusFeedback = reminderCanceledLabel
+                showExactAlarmSettingsAction = false
                 reminderDraft = null
             },
             onDismiss = { reminderDraft = null },
         )
+    }
+
+    pendingCrossGridReminder?.let { mismatch ->
+        ThemedDialog(
+            title = stringResource(R.string.event_reminder_cross_grid_title),
+            accentColor = MaterialTheme.colorScheme.error,
+            onDismissRequest = { pendingCrossGridReminder = null },
+            modifier = Modifier.testTag("calendar_cross_grid_teleport_dialog"),
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingCrossGridReminder = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.shell_login_cancel))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        pendingCrossGridReminder = null
+                        val viewIntent = Intent(
+                            Intent.ACTION_VIEW,
+                            mismatch.slurl.toUri(),
+                            ctx,
+                            app.linkpoint.viewer.MainActivity::class.java,
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val _ = runCatching { ctx.startActivity(viewIntent) }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.event_reminder_cross_grid_confirm))
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.event_reminder_cross_grid_body,
+                    mismatch.gridScope,
+                    activeGridScope,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
@@ -657,6 +746,22 @@ internal fun buildCalendarShareIntent(
     }
 }
 
+private fun uniqueCalendarIcsFileName(name: String): String {
+    val withoutExt =
+        if (name.endsWith(".ics", ignoreCase = true)) {
+            name.dropLast(4)
+        } else {
+            name
+        }
+    val stem =
+        withoutExt
+            .replace(Regex("[^A-Za-z0-9._-]+"), "-")
+            .trim('-', '.')
+            .take(40)
+            .ifEmpty { "notice" }
+    return "$stem-${UUID.randomUUID()}.ics"
+}
+
 internal suspend fun shareCalendarIcs(
     ctx: Context,
     name: String,
@@ -667,7 +772,7 @@ internal suspend fun shareCalendarIcs(
             runCatching {
                 val dir = File(ctx.cacheDir, "shared").apply { val _ = mkdirs() }
                 val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
-                val file = File(dir, name).apply { writeText(ics) }
+                val file = File(dir, uniqueCalendarIcsFileName(name)).apply { writeText(ics) }
                 FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
             }
         }

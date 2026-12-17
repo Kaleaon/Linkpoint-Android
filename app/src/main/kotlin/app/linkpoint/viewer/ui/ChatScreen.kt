@@ -4,14 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -110,6 +108,8 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -117,8 +117,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
@@ -136,15 +138,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
-
-private val chatTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 internal fun shouldShowChatVoiceBar(
     isThreadOpen: Boolean,
@@ -587,6 +582,7 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
     val targetLang by host.chatTranslationTargetLanguage.collectAsState()
@@ -642,8 +638,11 @@ private fun LocalChat(
         }
     }
 
-    LaunchedEffect(text, inputFocused) {
-        val shouldType = inputFocused && text.isNotBlank() && !text.trimStart().startsWith("/")
+    LaunchedEffect(text, inputFocused, chatBarCommandLineEnabled) {
+        val shouldType = inputFocused &&
+            text.isNotBlank() &&
+            !text.trimStart().startsWith("/") &&
+            !isViewerChatBarCommandInput(text, chatBarCommandLineEnabled)
         if (shouldType) {
             host.session.setLocalChatTyping(true)
             delay(TYPING_IDLE_TIMEOUT_MS)
@@ -834,6 +833,7 @@ private fun LocalChat(
             val payload = if (
                 replyTranslateEnabled &&
                 outgoingText == text &&
+                !isViewerChatBarCommandInput(outgoingText, chatBarCommandLineEnabled) &&
                 !outgoingPreview.isExcluded &&
                 !outgoingPreview.translatedText.isNullOrBlank()
             ) {
@@ -842,7 +842,11 @@ private fun LocalChat(
                 outgoingText
             }
             if (host.canQueueOutboundChat()) {
-                val parsed = parseViewerSlashCommand(payload, range)
+                val parsed = parseViewerSlashCommand(
+                    raw = payload,
+                    range = range,
+                    commandLineEnabled = chatBarCommandLineEnabled,
+                )
                 if (parsed is SlashCommandAction.SendChat && parsed.channel == 0) {
                     val enqueued = host.enqueueLocalChat(
                         text = parsed.message,
@@ -862,7 +866,11 @@ private fun LocalChat(
             }
             when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
-                    commandError = validateSlashCommandError(outgoingText, range)
+                    commandError = validateSlashCommandError(
+                        raw = outgoingText,
+                        range = range,
+                        commandLineEnabled = chatBarCommandLineEnabled,
+                    )
                 }
 
                 SlashCommandDispatchResult.ChatSent -> {
@@ -1043,57 +1051,90 @@ private fun Messages(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                val totalEntries = sortedConferences.size + threads.size
+                val partitioned = partitionImSwitcherIndices(
+                    totalCount = totalEntries,
+                    activeIndex = null,
+                )
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("im_thread_switcher_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for (conf in sortedConferences) {
-                        ThemedHudChip(
-                            label = conf.title,
-                            icon = Icons.Filled.Groups,
-                            selected = false,
-                            role = Role.Tab,
-                            onClick = {
-                                openId = null
-                                openConferenceId = conf.sessionId
-                            },
-                            modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
-                        )
+                    for (entryIndex in partitioned.inline) {
+                        if (entryIndex < sortedConferences.size) {
+                            val conf = sortedConferences[entryIndex]
+                            ThemedHudChip(
+                                label = conf.title,
+                                icon = Icons.Filled.Groups,
+                                selected = false,
+                                role = Role.Tab,
+                                onClick = {
+                                    openId = null
+                                    openConferenceId = conf.sessionId
+                                },
+                                modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
+                            )
+                        } else {
+                            val thread = threads[entryIndex - sortedConferences.size]
+                            ThemedHudChip(
+                                label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
+                                selected = false,
+                                role = Role.Tab,
+                                accent = if (thread.hasPendingLure) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                onClick = {
+                                    openImThread(thread.peerId, thread.peerName)
+                                },
+                                trailingContent = {
+                                    ThemedIconButton(
+                                        onClick = { closeImThread(thread.peerId) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_thread_close_chip_${thread.peerId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, thread.peerName),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                            )
+                        }
                     }
-                    for (thread in threads) {
-                        ThemedHudChip(
-                            label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
-                            selected = false,
-                            role = Role.Tab,
-                            accent = if (thread.hasPendingLure) {
-                                MaterialTheme.colorScheme.secondary
+                    if (partitioned.overflow.isNotEmpty()) {
+                        val overflowActions = partitioned.overflow.map { entryIndex ->
+                            if (entryIndex < sortedConferences.size) {
+                                val conf = sortedConferences[entryIndex]
+                                OverflowMenuAction(
+                                    label = conf.title,
+                                    icon = Icons.Filled.Groups,
+                                    testTag = "conference_thread_overflow_${conf.sessionId}",
+                                    onClick = {
+                                        openId = null
+                                        openConferenceId = conf.sessionId
+                                    },
+                                )
                             } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            onClick = {
-                                openImThread(thread.peerId, thread.peerName)
-                            },
-                            trailingContent = {
-                                ThemedIconButton(
-                                    onClick = { closeImThread(thread.peerId) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_thread_close_chip_${thread.peerId}"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.chat_im_close_thread_cd, thread.peerName),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            },
-                            modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                                val thread = threads[entryIndex - sortedConferences.size]
+                                OverflowMenuAction(
+                                    label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
+                                    testTag = "im_thread_overflow_${thread.peerId}",
+                                    onClick = { openImThread(thread.peerId, thread.peerName) },
+                                )
+                            }
+                        }
+                        ThemedOverflowActionMenu(
+                            actions = overflowActions,
+                            contentDescription = "More conversations (${overflowActions.size})",
+                            triggerTestTag = "im_thread_switcher_overflow_button",
+                            menuTestTag = "im_thread_switcher_overflow_menu",
                         )
                     }
                 }
@@ -1542,7 +1583,7 @@ private fun Messages(
                             } else {
                                 stringResource(R.string.social_chat_auto_translate_chip)
                             }
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(autoTranslateLabel) },
                                 leadingIcon = {
                                     Icon(
@@ -1570,7 +1611,7 @@ private fun Messages(
                                     .testTag("im_auto_translate_chip"),
                             )
                             if (onOpenFullLog != null) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                                     leadingIcon = {
                                         Icon(
@@ -1587,7 +1628,7 @@ private fun Messages(
                                         .testTag("im_overflow_logs_item"),
                                 )
                             }
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_im_close_thread_cd, openName)) },
                                 leadingIcon = {
                                     Icon(
@@ -1604,7 +1645,7 @@ private fun Messages(
                                     .testTag("im_header_close_button"),
                             )
                             if (id != me) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     enabled = isConnected,
                                     text = {
                                         Text(
@@ -1646,6 +1687,39 @@ private fun Messages(
                     onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_share_feedback_banner",
                 )
+                val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsState()
+                val serverDmHasMore by host.session.serverDmHasMore.collectAsState()
+                val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsState()
+                val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
+                val loadingServerHistory = id in serverDmLoadingPeers
+                LaunchedEffect(id, isConnected, serverDmSyncEnabled) {
+                    if (isConnected && serverDmSyncEnabled) {
+                        host.session.ensureServerDmThreadLoaded(id)
+                    }
+                }
+                if (hasMoreServerHistory || loadingServerHistory) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThemedButton(
+                            onClick = { host.session.requestOlderServerDmPage(id) },
+                            enabled = isConnected && !loadingServerHistory,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("im_load_older_history_button"),
+                        ) {
+                            Text(
+                                text = if (loadingServerHistory) "Loading older messages…" else "Load older messages",
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
                 val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
                 val peerQueued = remember(queuedMessages, id) {
                     queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
@@ -1994,7 +2068,7 @@ internal fun ConferenceConversationView(
                     onDismissRequest = { showConferenceOverflowMenu = false },
                     modifier = Modifier.testTag("conference_header_more_menu"),
                 ) {
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_conference_roster)) },
                         leadingIcon = {
                             Icon(Icons.Filled.Groups, contentDescription = null)
@@ -2008,7 +2082,7 @@ internal fun ConferenceConversationView(
                             .testTag("conference_roster_button"),
                     )
                     if (onOpenFullLog != null) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.History, contentDescription = null)
@@ -2022,7 +2096,7 @@ internal fun ConferenceConversationView(
                                 .testTag("conference_overflow_logs_item"),
                         )
                     }
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         text = {
                             Text(
                                 text = stringResource(R.string.chat_conference_leave),
@@ -2065,8 +2139,9 @@ internal fun ConferenceConversationView(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
-                        val ts = remember(line.timestampMs) {
-                            chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
+                        val locale = Locale.getDefault()
+                        val ts = remember(line.timestampMs, locale) {
+                            LocaleFormatters.formatLocalizedShortTime(line.timestampMs, locale = locale)
                         }
                         val confContactSetState by host.contactSetState.collectAsState()
                         val confMutedIds by host.session.mutedIds.collectAsState()
@@ -2417,14 +2492,10 @@ private fun GroupsChat(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("group_thread_switcher_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (g in displayedGroups) {
                         ThemedHudChip(
@@ -2787,7 +2858,7 @@ private fun GroupsChat(
                                 onDismissRequest = { showGroupOverflowMenu = false },
                                 modifier = Modifier.testTag("group_header_more_menu"),
                             ) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.social_chat_roster)) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.Groups, contentDescription = null)
@@ -2826,7 +2897,7 @@ private fun GroupsChat(
                                         pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
                                     }
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(muteMenuLabel) },
                                     leadingIcon = {
                                         Icon(
@@ -2864,7 +2935,7 @@ private fun GroupsChat(
                                 } else {
                                     stringResource(R.string.social_chat_auto_translate_chip)
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(groupAutoTranslateLabel) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.Translate, contentDescription = null)
@@ -2888,7 +2959,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_auto_translate_chip"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = {
                                         Text(
                                             pluralStringResource(
@@ -2921,7 +2992,7 @@ private fun GroupsChat(
                                         .testTag("group_session_notices_toggle"),
                                 )
                                 if (onOpenFullLog != null) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                                         leadingIcon = {
                                             Icon(Icons.Filled.History, contentDescription = null)
@@ -2936,7 +3007,7 @@ private fun GroupsChat(
                                     )
                                 }
                                 if (gid in activeSessions) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         enabled = isConnected,
                                         text = {
                                             Text(
@@ -2977,7 +3048,7 @@ private fun GroupsChat(
                                 modifier = Modifier.testTag("group_mute_options_menu"),
                             ) {
                                 if (activeSilenceRule != null) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                                         onClick = {
                                             showGroupMuteMenu = false
@@ -2988,7 +3059,7 @@ private fun GroupsChat(
                                             .testTag("group_mute_option_unmute"),
                                     )
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_15m)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -2998,7 +3069,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_15m"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_1h)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3008,7 +3079,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_1h"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3018,7 +3089,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_until_relog"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3054,7 +3125,7 @@ private fun GroupsChat(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
-                                        GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                                        GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)
                                     }
                                 }
                             }
@@ -3568,10 +3639,10 @@ internal fun TranscriptList(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
-                val time =
-                    Instant.ofEpochMilli(msg.timestampMs)
-                        .atZone(ZoneId.systemDefault())
-                        .format(chatTimeFmt.withLocale(Locale.getDefault()))
+                val locale = Locale.getDefault()
+                val time = remember(msg.timestampMs, locale) {
+                    LocaleFormatters.formatLocalizedShortTime(msg.timestampMs, locale = locale)
+                }
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
                 val canSendIm = canSendImForMessage(
@@ -3823,10 +3894,9 @@ private fun QueuedChatBubble(
     val accentColor = if (isFailed) cs.error else lp.warn
     val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
-    val time = remember(queued.enqueuedAtMs) {
-        Instant.ofEpochMilli(queued.enqueuedAtMs)
-            .atZone(ZoneId.systemDefault())
-            .format(chatTimeFmt.withLocale(Locale.getDefault()))
+    val locale = Locale.getDefault()
+    val time = remember(queued.enqueuedAtMs, locale) {
+        LocaleFormatters.formatLocalizedShortTime(queued.enqueuedAtMs, locale = locale)
     }
 
     Column(
@@ -4199,6 +4269,7 @@ private fun Composer(
                 if (onToggleReplyTranslate != null) {
                     ThemedIconButton(
                         onClick = onToggleReplyTranslate,
+                        checked = replyTranslateEnabled,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("chat_composer_translate_toggle"),
@@ -4254,8 +4325,9 @@ internal fun GroupMuteSnoozeHeaderChip(
         ThemedHudChip(
             label = label,
             icon = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
-            checked = activeRule != null,
+            active = activeRule != null,
             contentDescription = "$chipCd, $label",
+            stateDescription = label,
             onClick = { menuExpanded = true },
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -4319,4 +4391,37 @@ internal fun GroupMuteSnoozeHeaderChip(
             )
         }
     }
+}
+
+internal const val IM_THREAD_SWITCHER_MAX_INLINE = 6
+
+internal data class PartitionedSwitcherIndices(
+    val inline: List<Int>,
+    val overflow: List<Int>,
+)
+
+/**
+ * Splits dynamic conversation switcher indices into inline wrapping chips (capped at [maxInline]
+ * so the strip stays compact) and overflow entries for [ThemedOverflowActionMenu], always keeping
+ * [activeIndex] visible inline when present.
+ */
+internal fun partitionImSwitcherIndices(
+    totalCount: Int,
+    activeIndex: Int?,
+    maxInline: Int = IM_THREAD_SWITCHER_MAX_INLINE,
+): PartitionedSwitcherIndices {
+    if (totalCount <= 0) {
+        return PartitionedSwitcherIndices(inline = emptyList(), overflow = emptyList())
+    }
+    val allIndices = (0 until totalCount).toList()
+    if (maxInline <= 0 || totalCount <= maxInline) {
+        return PartitionedSwitcherIndices(inline = allIndices, overflow = emptyList())
+    }
+    val inline = allIndices.take(maxInline).toMutableList()
+    if (activeIndex != null && activeIndex in maxInline until totalCount) {
+        inline[maxInline - 1] = activeIndex
+    }
+    val inlineSet = inline.toSet()
+    val overflow = allIndices.filterNot { it in inlineSet }
+    return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
 }

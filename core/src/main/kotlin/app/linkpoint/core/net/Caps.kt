@@ -27,6 +27,9 @@ class CapabilityGoneException(val status: Int, what: String) : PermanentFailureE
 
 /** Capabilities: HTTP endpoints a simulator hands out through its seed capability. */
 object Caps {
+    const val CAP_PERSISTENT_CHAT_CONVERSATIONS: String = "PersistentChatConversationsRequest"
+    const val CAP_PERSISTENT_CHAT_HISTORY: String = "PersistentChatHistoryRequest"
+
     val WANTED = listOf(
         "EventQueueGet",
         "GetTexture",
@@ -55,6 +58,8 @@ object Caps {
         "UpdateNotecardAgentInventory",
         "UpdateGestureAgentInventory",
         "ChatSessionRequest",
+        CAP_PERSISTENT_CHAT_CONVERSATIONS,
+        CAP_PERSISTENT_CHAT_HISTORY,
         "ReadOfflineMsgs",
         "SimulatorFeatures",
         "AgentPreferences",
@@ -69,6 +74,10 @@ object Caps {
         "SendUserReportWithScreenshot",
         "GroupBanList",
         "GetObjectPhysicsData",
+        "GetObjectCost",
+        "AttachmentResources",
+        "LandResources",
+        "RemoteParcelRequest",
         "UpdateAgentExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
@@ -94,6 +103,8 @@ object Caps {
         "UpdateAgentExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
+        CAP_PERSISTENT_CHAT_CONVERSATIONS,
+        CAP_PERSISTENT_CHAT_HISTORY,
     )
 
     /**

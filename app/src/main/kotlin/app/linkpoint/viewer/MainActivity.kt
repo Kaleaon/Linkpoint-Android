@@ -27,12 +27,13 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.calendar.EventReminderNotification
+import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -67,13 +68,14 @@ class MainActivity :
         setTheme(R.style.Theme_Linkpoint)
         enableEdgeToEdge()
         host = (application as app.linkpoint.viewer.LinkpointApp).host
+        EventReminderStore.reconcileBootReceiverOnce(this)
         screenCaptureProtectionBridge = ScreenCaptureProtectionBridge(
             activity = this,
             onScreenCaptured = host::onScreenCaptured,
             onScreenRecordingStateChanged = host::onScreenRecordingStateChanged,
         )
         val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             savedInstanceState == null &&
             shouldAutoRequestNotificationPermission(
@@ -350,6 +352,7 @@ class MainActivity :
                 worldInput = host.worldInput,
                 worldHaptics = host.worldHaptics,
                 releasePointerCapture = ::releaseWindowPointerCapture,
+                haltMovement = host.session::haltMovement,
             )
         }
     }
@@ -389,6 +392,17 @@ class MainActivity :
                 onTriggered = host::toggleMasterMute,
             )
         }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::host.isInitialized) {
+            handleActivityTouchEvent(
+                actionMasked = ev.actionMasked,
+                source = ev.source,
+                worldInput = host.worldInput,
+            )
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -564,8 +578,15 @@ class MainActivity :
             return
         }
         if (intent.action == Intent.ACTION_VIEW) {
-            intent.dataString?.let {
-                val _ = host.handleExternalSlurl(it)
+            intent.dataString?.let { slurl ->
+                val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
+                    ?.trim()
+                    .orEmpty()
+                if (reminderGridScope.isNotEmpty()) {
+                    val _ = host.handleReminderSlurl(slurl, reminderGridScope)
+                } else {
+                    val _ = host.handleExternalSlurl(slurl)
+                }
             }
         }
     }
@@ -623,6 +644,16 @@ internal fun shouldAutoRequestNotificationPermission(
     alreadyRequested: Boolean,
 ): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !isGranted && !alreadyRequested
 
+internal fun handleActivityTouchEvent(
+    actionMasked: Int,
+    source: Int,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+) {
+    if (actionMasked == MotionEvent.ACTION_DOWN) {
+        worldInput.onTouchInteraction(source)
+    }
+}
+
 internal fun handleActivityPaused(
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
@@ -649,12 +680,14 @@ internal fun handleWindowFocusChanged(
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
     releasePointerCapture: () -> Unit = {},
+    haltMovement: () -> Unit = {},
 ) {
     worldInput.setWindowHasFocus(hasFocus)
     if (!hasFocus) {
         releasePointerCapture()
         worldInput.clearHeld()
         worldHaptics?.cancelAll()
+        haltMovement()
     }
 }
 
