@@ -42,6 +42,8 @@ class VoiceAudioFocusControllerTest {
         var currentBluetoothScoOn: Boolean = false
         var startBluetoothScoError: Throwable? = null
         var setBluetoothScoOnError: Throwable? = null
+        val telecomVoiceActiveHistory: MutableList<Boolean> = mutableListOf()
+        val telecomVoiceHeldHistory: MutableList<Boolean> = mutableListOf()
 
         private var focusListener: ((Int) -> Unit)? = null
         private var noisyListener: (() -> Unit)? = null
@@ -78,6 +80,14 @@ class VoiceAudioFocusControllerTest {
             focusAbandonCount++
             lastAbandonExternalLoss = externalLoss
             focusListener = null
+        }
+
+        override fun setTelecomVoiceActive(active: Boolean) {
+            telecomVoiceActiveHistory += active
+        }
+
+        override fun setTelecomVoiceHeld(held: Boolean) {
+            telecomVoiceHeldHistory += held
         }
 
         override fun getAvailableCommunicationDeviceTypes(): List<Int> = availableCommDevices
@@ -1669,6 +1679,129 @@ class VoiceAudioFocusControllerTest {
                 defaultHandheldSpeaker = false,
             ),
         )
+
+        controller.release()
+    }
+
+    @Test
+    fun telecomHoldForwardsToBridgeAndReacquireInvokesResumeDelegate() {
+        val bridge = FakeAudioBridge()
+        var suspendedCount = 0
+        var restoredCount = 0
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+        )
+
+        controller.setTelecomManaged(true)
+        assertTrue(controller.acquire())
+        assertEquals(listOf(true), bridge.telecomVoiceActiveHistory)
+
+        // Telecom puts call on hold -> forwards hold to bridge and suspends voice.
+        controller.onTelecomHoldChanged(true)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(1, suspendedCount)
+        assertEquals(listOf(true), bridge.telecomVoiceHeldHistory)
+
+        // Rejected resume delegate keeps call held and reacquire() returns false.
+        var resumeRequests = 0
+        controller.setTelecomResumeRequester {
+            resumeRequests++
+            false
+        }
+        assertFalse(controller.reacquire())
+        assertEquals(1, resumeRequests)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(0, restoredCount)
+
+        // Resume delegate that triggers Telecom activation clears hold and reacquire() returns true.
+        controller.setTelecomResumeRequester {
+            resumeRequests++
+            controller.onTelecomHoldChanged(false)
+            true
+        }
+        assertTrue(controller.reacquire())
+        assertEquals(2, resumeRequests)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(1, restoredCount)
+        assertEquals(listOf(true, false), bridge.telecomVoiceHeldHistory)
+
+        controller.release()
+    }
+
+    @Test
+    fun telecomOwnershipLossWhileHeldFallsBackToRawFocusWhenGranted() {
+        val bridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        }
+        var suspendedCount = 0
+        var restoredCount = 0
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+        )
+
+        controller.setTelecomManaged(true)
+        assertTrue(controller.acquire())
+        controller.onTelecomHoldChanged(true)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(1, suspendedCount)
+        assertEquals(0, bridge.focusRequestCount)
+
+        // Telecom drops ownership while held -> falls back to raw AudioManager focus and restores voice.
+        controller.setTelecomManaged(false)
+        assertFalse(controller.isTelecomManaged)
+        assertTrue(controller.isAcquired)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(1, bridge.focusRequestCount)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(1, restoredCount)
+        assertEquals(listOf(true, false), bridge.telecomVoiceActiveHistory)
+
+        controller.release()
+    }
+
+    @Test
+    fun telecomOwnershipLossWhileHeldKeepsMutedWhenRawFocusDeniedUntilLaterReacquire() {
+        val bridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+            nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        }
+        var suspendedCount = 0
+        var restoredCount = 0
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+        )
+
+        controller.setTelecomManaged(true)
+        assertTrue(controller.acquire())
+        controller.onTelecomHoldChanged(true)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(1, suspendedCount)
+
+        // Telecom drops ownership while cellular call still holds OS focus -> raw focus denied,
+        // acquired becomes false, and voice stays muted without calling onFocusRestored.
+        controller.setTelecomManaged(false)
+        assertFalse(controller.isTelecomManaged)
+        assertFalse(controller.isAcquired)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(1, bridge.focusRequestCount)
+        assertEquals(0, restoredCount)
+
+        // Later when cellular call ends, reacquire() acquires raw focus cleanly.
+        bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        assertTrue(controller.reacquire())
+        assertTrue(controller.isAcquired)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(2, bridge.focusRequestCount)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
 
         controller.release()
     }
