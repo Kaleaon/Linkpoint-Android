@@ -199,9 +199,17 @@
     <string name="teleport_maturity_raising">Updating rating…</string>
     <string name="teleport_maturity_settings">Maturity settings</string>
     <string name="teleport_progress_cd">Teleport progress</string>
+    <string name="world_action_accordion_collapsed">Collapsed</string>
+    <string name="world_action_accordion_expanded">Expanded</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>
     <string name="world_action_derender_perm">Derender (Perm)</string>
     <string name="world_action_derender_temp">Derender (Temp)</string>
+    <string name="world_action_section_build_inventory">Build &amp; Inventory</string>
+    <string name="world_action_section_danger_moderation">Danger &amp; Moderation</string>
+    <string name="world_action_section_details">Details</string>
+    <string name="world_action_section_moderation">Moderation</string>
+    <string name="world_action_section_more_actions">More Actions</string>
+    <string name="world_action_section_render_override">Avatar Rendering Override</string>
     <string name="world_action_sit_blocked_rlva">Sit blocked by RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Sit blocked by RLVa (max %1$.1f m)</string>
     <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
@@ -714,6 +722,10 @@
     <string name="world_highlight_transparent_title">Highlight Transparent</string>
     <string name="world_hud_action_adjust">Adjust</string>
     <string name="world_hud_action_detach">Detach</string>
+    <string name="world_hud_action_reattach">Re-attach</string>
+    <string name="world_hud_attached_section">Attached</string>
+    <string name="world_hud_detached_section">Detached</string>
+    <string name="world_hud_empty_attached">No HUDs currently attached</string>
     <string name="world_hud_hidden_badge">Hidden</string>
     <string name="world_hud_hide_all">Hide All</string>
     <string name="world_hud_menu_scale_padding">Global Scale &amp; Padding…</string>
@@ -722,8 +734,12 @@
     <string name="world_hud_pan_right_cd">Move HUD right</string>
     <string name="world_hud_pan_toggle_cd">Toggle HUD pan controls</string>
     <string name="world_hud_pan_up_cd">Move HUD up</string>
+    <string name="world_hud_panel_close_cd">Close Worn HUDs</string>
+    <string name="world_hud_panel_title">Worn HUDs</string>
+    <string name="world_hud_reattach_unavailable">Re-attach unavailable (not in inventory)</string>
     <string name="world_hud_show_all">Show All</string>
     <string name="world_hud_shown_badge">Shown</string>
+    <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inventory_rez_in_world">Rez in World</string>
     <string name="world_inventory_rez_in_world_desc">Place object in front of your avatar</string>
     <string name="world_joystick_mode_strafe">Strafe</string>
@@ -1157,6 +1173,10 @@
     <string name="world_tool_dock_expand">Expand tool panel</string>
     <string name="world_tools_ao" translatable="false">AO</string>
     <string name="world_tools_avatar_health">Avatar Health</string>
+    <string name="world_tools_category_avatar_appearance">Avatar &amp; Appearance</string>
+    <string name="world_tools_category_camera_photo">Camera &amp; Photo</string>
+    <string name="world_tools_category_diagnostics">Diagnostics</string>
+    <string name="world_tools_category_navigation_world">Navigation &amp; World</string>
     <string name="world_tools_close_cd">Close World Tools</string>
     <string name="world_tools_kill_switch">Kill Switch</string>
     <string name="world_tools_lovense" translatable="false">Lovense</string>
@@ -1182,6 +1202,10 @@
     <string name="world_tools_sheet_title">World Tools</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
+    <string name="world_tools_teleport_history_back">Back</string>
+    <string name="world_tools_teleport_history_open_full">Open Full History</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
+    <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
     <string name="world_touch_cockpit_exit_cd">Exit Theater Mode and return 3D world to this screen</string>
