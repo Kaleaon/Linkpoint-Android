@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -33,6 +33,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -47,11 +48,9 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,9 +65,14 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -82,6 +86,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
@@ -92,12 +97,42 @@ enum class ThemedButtonVariant {
     TEXT,
 }
 
+internal fun buildThemedButtonStateSemantics(
+    checked: Boolean? = null,
+    selected: Boolean? = null,
+    stateDescription: String? = null,
+    semanticsRole: Role? = null,
+): (SemanticsPropertyReceiver.() -> Unit)? {
+    require(checked == null || selected == null) {
+        "ThemedButton cannot specify both checked and selected state semantics."
+    }
+    if (checked == null && selected == null && stateDescription == null && semanticsRole == null) {
+        return null
+    }
+    return {
+        if (checked != null) {
+            toggleableState = ToggleableState(checked)
+        }
+        if (selected != null) {
+            this.selected = selected
+        }
+        if (semanticsRole != null) {
+            role = semanticsRole
+        }
+        if (stateDescription != null) {
+            this.stateDescription = stateDescription
+        }
+    }
+}
+
 /**
  * Semantic look-driven button wrapper replacing raw Material 3 `Button`, `FilledTonalButton`,
  * `OutlinedButton`, and `TextButton` across screen files.
  *
  * Reads [LocalLinkpointLook] for shape, borders, and WCAG 2.2 AA verified colors, while
  * guaranteeing >= 48dp minimum touch target size and TalkBack `Role.Button` semantics.
+ * Optional [checked], [selected], [stateDescription], and [semanticsRole] expose toggle,
+ * selection, or disclosure state to assistive technologies (WCAG 2.2 SC 4.1.2).
  */
 @Composable
 fun ThemedButton(
@@ -108,12 +143,23 @@ fun ThemedButton(
     shape: Shape? = null,
     colors: ButtonColors? = null,
     border: BorderStroke? = null,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    checked: Boolean? = null,
+    selected: Boolean? = null,
+    stateDescription: String? = null,
+    semanticsRole: Role? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val stateSemantics = buildThemedButtonStateSemantics(
+        checked = checked,
+        selected = selected,
+        stateDescription = stateDescription,
+        semanticsRole = semanticsRole,
+    )
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.buttonContentPadding
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -222,6 +268,7 @@ fun ThemedButton(
         }
     }
     val sizedModifier = modifier
+        .then(if (stateSemantics != null) Modifier.semantics(properties = stateSemantics) else Modifier)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
@@ -250,7 +297,7 @@ fun ThemedButton(
                     contentColor = look.primaryButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -265,7 +312,7 @@ fun ThemedButton(
                     contentColor = look.tonalButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -279,7 +326,7 @@ fun ThemedButton(
                     contentColor = look.outlinedButtonContent,
                 ),
                 border = border ?: if (isRetroBevel) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -293,7 +340,7 @@ fun ThemedButton(
                     contentColor = look.textButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -423,25 +470,17 @@ fun ThemedAlertDialog(
 ) {
     val look = LocalLinkpointLook.current
     val resolvedShape = shape ?: look.panelShape
-    val performUiAudio = rememberUiAudioPerformer()
-    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (playTransitionSound && !openCueEmitted) {
-            openCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_OPEN)
-        }
-    }
-    var closeCueEmitted by remember { mutableStateOf(false) }
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = playTransitionSound,
+    )
     val handleDismissRequest: () -> Unit = {
-        if (playTransitionSound && !closeCueEmitted) {
-            closeCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-        }
+        transitionAudio.emitCloseOnce()
         onDismissRequest()
     }
     AlertDialog(
         onDismissRequest = handleDismissRequest,
         confirmButton = {
+            SyncDialogWindowSystemBars()
             Box(
                 modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
                 contentAlignment = Alignment.Center,
@@ -871,12 +910,18 @@ fun ThemedContentColumn(
 }
 
 /**
- * Focus-ring-aware wrapper around Material 3 [IconButton].
+ * Focus-ring-aware wrapper around Material 3 [IconButton] and [IconToggleButton].
  *
  * Material 3 [IconButton] manages its own ripple indication internally and ignores
  * `LocalIndication`. This wrapper wires a shared [MutableInteractionSource] into both the
- * underlying [IconButton] and [Modifier.linkpointFocusRingIndicator] with [CircleShape] while
- * enforcing a >= 48.dp touch target (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
+ * underlying button and [Modifier.linkpointFocusRingIndicator] using
+ * [LocalLinkpointLook.current.buttonShape] while enforcing a >= 48.dp touch target
+ * (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
+ *
+ * When [checked] is non-null, delegates to Material 3 [IconToggleButton] so Android Accessibility
+ * exposes `ToggleableState` (WCAG 2.2 SC 4.1.2). When [activeContainer] is true, renders a tonal
+ * container fill and 1.dp outline border so active state does not rely on icon tint color alone
+ * (WCAG 2.2 SC 1.4.1).
  */
 @Composable
 fun ThemedIconButton(
@@ -886,29 +931,86 @@ fun ThemedIconButton(
     colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    checked: Boolean? = null,
+    stateDescription: String? = null,
+    activeContainer: Boolean = checked == true,
     content: @Composable () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
+    val buttonShape = LocalLinkpointLook.current.buttonShape
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val activeContainerColor = if (activeContainer && colors.containerColor == Color.Transparent) {
+        cs.secondaryContainer
+    } else {
+        colors.containerColor
+    }
     val sizedModifier = modifier
+        .then(
+            if (stateDescription != null) {
+                Modifier.semantics { this.stateDescription = stateDescription }
+            } else {
+                Modifier
+            },
+        )
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
-        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = CircleShape)
-
-    CompositionLocalProvider(LocalFocusRingShape provides CircleShape) {
-        IconButton(
-            onClick = {
-                if (playInteractionSound) {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                }
-                onClick()
+        .then(
+            if (activeContainer) {
+                Modifier.border(
+                    1.dp,
+                    if (enabled) cs.primary else cs.primary.copy(alpha = 0.38f),
+                    buttonShape,
+                )
+            } else {
+                Modifier
             },
-            modifier = sizedModifier,
-            enabled = enabled,
-            colors = colors,
-            interactionSource = resolvedInteractionSource,
-            content = content,
         )
+        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
+
+    CompositionLocalProvider(LocalFocusRingShape provides buttonShape) {
+        if (checked != null) {
+            IconToggleButton(
+                checked = checked,
+                onCheckedChange = {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
+                    onClick()
+                },
+                modifier = sizedModifier,
+                enabled = enabled,
+                colors = IconButtonDefaults.iconToggleButtonColors(
+                    containerColor = activeContainerColor,
+                    contentColor = colors.contentColor,
+                    disabledContainerColor = colors.disabledContainerColor,
+                    disabledContentColor = colors.disabledContentColor,
+                    checkedContainerColor = activeContainerColor,
+                    checkedContentColor = colors.contentColor,
+                ),
+                interactionSource = resolvedInteractionSource,
+                content = content,
+            )
+        } else {
+            val resolvedColors = if (activeContainer && colors.containerColor == Color.Transparent) {
+                colors.copy(containerColor = activeContainerColor)
+            } else {
+                colors
+            }
+            IconButton(
+                onClick = {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
+                    onClick()
+                },
+                modifier = sizedModifier,
+                enabled = enabled,
+                colors = resolvedColors,
+                interactionSource = resolvedInteractionSource,
+                content = content,
+            )
+        }
     }
 }
 
@@ -916,15 +1018,16 @@ fun ThemedIconButton(
  * Focus-ring-aware wrapper around Material 3 [FilledTonalIconButton].
  *
  * Wires a shared [MutableInteractionSource] into both [FilledTonalIconButton] and
- * [Modifier.linkpointFocusRingIndicator] with [shape] (defaulting to [CircleShape]) while
- * enforcing a >= 48.dp touch target (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
+ * [Modifier.linkpointFocusRingIndicator] with [shape] (defaulting to
+ * [LocalLinkpointLook.current.buttonShape]) while enforcing a >= 48.dp touch target
+ * (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
  */
 @Composable
 fun ThemedFilledTonalIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = CircleShape,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
     colors: IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(),
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
@@ -961,6 +1064,8 @@ fun ThemedFilledTonalIconButton(
  * Wires a shared [MutableInteractionSource] into both [DropdownMenuItem] and
  * [Modifier.linkpointFocusRingIndicator] using the active look's [app.linkpoint.viewer.theme.ResolvedLook.tileShape]
  * while enforcing a >= 48.dp minimum height (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
+ * Optional [selected] and [stateDescription] expose selection or state semantics to assistive
+ * technologies (WCAG 2.2 SC 4.1.2).
  */
 @Composable
 fun ThemedDropdownMenuItem(
@@ -971,15 +1076,29 @@ fun ThemedDropdownMenuItem(
     trailingIcon: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     colors: MenuItemColors = MenuDefaults.itemColors(),
-    contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    selected: Boolean? = null,
+    stateDescription: String? = null,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val stateSemantics = buildThemedButtonStateSemantics(
+        selected = selected,
+        stateDescription = stateDescription,
+    )
     val sizedModifier = modifier
-        .defaultMinSize(minHeight = 48.dp)
+        .then(
+            if (stateSemantics != null) {
+                Modifier.semantics(properties = stateSemantics)
+            } else {
+                Modifier
+            },
+        )
+        .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
 
@@ -997,7 +1116,7 @@ fun ThemedDropdownMenuItem(
             trailingIcon = trailingIcon,
             enabled = enabled,
             colors = colors,
-            contentPadding = contentPadding,
+            contentPadding = resolvedContentPadding,
             interactionSource = resolvedInteractionSource,
         )
     }
@@ -1021,6 +1140,7 @@ fun ThemedClickableSurface(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     border: BorderStroke? = null,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
@@ -1029,7 +1149,10 @@ fun ThemedClickableSurface(
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
-        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .defaultMinSize(
+            minWidth = look.densityTokens.minTouchTarget,
+            minHeight = look.densityTokens.minTouchTarget,
+        )
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
 
@@ -1052,7 +1175,13 @@ fun ThemedClickableSurface(
             interactionSource = resolvedInteractionSource,
             content = {
                 CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
-                    content()
+                    if (contentPadding != null) {
+                        Box(modifier = Modifier.padding(contentPadding)) {
+                            content()
+                        }
+                    } else {
+                        content()
+                    }
                 }
             },
         )

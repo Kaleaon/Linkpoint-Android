@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialEditorState
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.R
@@ -21,6 +22,128 @@ import kotlin.math.roundToInt
 enum class TextureEditMode {
     LEGACY,
     PBR,
+}
+
+/** Legacy TextureEntry mapping options (`TEM_TEX_GEN_MASK` in `lltextureentry.h`). */
+internal enum class LegacyMappingOption(
+    val wireValue: Int,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    DEFAULT(FaceAppearance.TEX_GEN_DEFAULT, R.string.world_build_studio_mapping_default, "default"),
+    PLANAR(FaceAppearance.TEX_GEN_PLANAR, R.string.world_build_studio_mapping_planar, "planar"),
+    ;
+
+    companion object {
+        fun fromWireValue(value: Int): LegacyMappingOption? {
+            val masked = value and FaceAppearance.TEM_TEX_GEN_MASK
+            return entries.firstOrNull { it.wireValue == masked }
+        }
+    }
+}
+
+/** Legacy TextureEntry specular shininess levels (`TEM_SHINY_SHIFT` / `TEM_SHINY_MASK`). */
+internal enum class LegacyShininessOption(
+    val wireValue: Int,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    NONE(0, R.string.world_build_studio_shininess_none, "none"),
+    LOW(1, R.string.world_build_studio_shininess_low, "low"),
+    MEDIUM(2, R.string.world_build_studio_shininess_medium, "medium"),
+    HIGH(3, R.string.world_build_studio_shininess_high, "high"),
+    ;
+
+    companion object {
+        fun fromWireValue(value: Int): LegacyShininessOption {
+            val masked = value and FaceAppearance.TEM_SHINY_MASK
+            return entries.firstOrNull { it.wireValue == masked } ?: NONE
+        }
+    }
+}
+
+/** Official Second Life procedural bumpiness presets (`TEM_BUMP_MASK` in `lltextureentry.h`). */
+internal enum class LegacyBumpinessOption(
+    val wireValue: Int,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    NONE(0, R.string.world_build_studio_bumpiness_none, "none"),
+    BRIGHTNESS(1, R.string.world_build_studio_bumpiness_brightness, "brightness"),
+    DARKNESS(2, R.string.world_build_studio_bumpiness_darkness, "darkness"),
+    WOODGRAIN(3, R.string.world_build_studio_bumpiness_woodgrain, "woodgrain"),
+    BARK(4, R.string.world_build_studio_bumpiness_bark, "bark"),
+    BRICKS(5, R.string.world_build_studio_bumpiness_bricks, "bricks"),
+    CHECKER(6, R.string.world_build_studio_bumpiness_checker, "checker"),
+    CONCRETE(7, R.string.world_build_studio_bumpiness_concrete, "concrete"),
+    CRUSTYTILE(8, R.string.world_build_studio_bumpiness_crustytile, "crustytile"),
+    CUTSTONE(9, R.string.world_build_studio_bumpiness_cutstone, "cutstone"),
+    DISKS(10, R.string.world_build_studio_bumpiness_disks, "disks"),
+    GRAVEL(11, R.string.world_build_studio_bumpiness_gravel, "gravel"),
+    PETRIDISH(12, R.string.world_build_studio_bumpiness_petridish, "petridish"),
+    SIDING(13, R.string.world_build_studio_bumpiness_siding, "siding"),
+    STONETILE(14, R.string.world_build_studio_bumpiness_stonetile, "stonetile"),
+    STUCCO(15, R.string.world_build_studio_bumpiness_stucco, "stucco"),
+    SUCTION(16, R.string.world_build_studio_bumpiness_suction, "suction"),
+    WEAVE(17, R.string.world_build_studio_bumpiness_weave, "weave"),
+    ;
+
+    companion object {
+        fun fromWireValue(value: Int): LegacyBumpinessOption? {
+            val masked = value and FaceAppearance.TEM_BUMP_MASK
+            return entries.firstOrNull { it.wireValue == masked }
+        }
+    }
+}
+
+/**
+ * In-session clipboard snapshot of legacy face appearance parameters.
+ * Deliberately excludes per-face Shared Media (`hasMedia`, `mediaReservedFlags`) and `materialId`
+ * so pasting onto a target face never overwrites its media or Blinn-Phong material assignment.
+ */
+internal data class CopiedFaceParameters(
+    val textureId: UUID,
+    val color: FloatArray,
+    val repeatU: Float,
+    val repeatV: Float,
+    val offsetU: Float,
+    val offsetV: Float,
+    val rotation: Float,
+    val glow: Float,
+    val fullbright: Boolean,
+    val bumpiness: Int,
+    val shininess: Int,
+    val texGen: Int,
+) {
+    override fun equals(other: Any?): Boolean = other is CopiedFaceParameters &&
+        textureId == other.textureId &&
+        color.contentEquals(other.color) &&
+        repeatU == other.repeatU &&
+        repeatV == other.repeatV &&
+        offsetU == other.offsetU &&
+        offsetV == other.offsetV &&
+        rotation == other.rotation &&
+        glow == other.glow &&
+        fullbright == other.fullbright &&
+        bumpiness == other.bumpiness &&
+        shininess == other.shininess &&
+        texGen == other.texGen
+
+    override fun hashCode(): Int {
+        var result = textureId.hashCode()
+        result = 31 * result + color.contentHashCode()
+        result = 31 * result + repeatU.hashCode()
+        result = 31 * result + repeatV.hashCode()
+        result = 31 * result + offsetU.hashCode()
+        result = 31 * result + offsetV.hashCode()
+        result = 31 * result + rotation.hashCode()
+        result = 31 * result + glow.hashCode()
+        result = 31 * result + fullbright.hashCode()
+        result = 31 * result + bumpiness
+        result = 31 * result + shininess
+        result = 31 * result + texGen
+        return result
+    }
 }
 
 /** Typed status banner state for Build Studio (distinguishes error vs success styling). */
@@ -185,11 +308,29 @@ internal object BuildStudioTextureLogic {
     fun channelTo255(value: Float): Int = (value.coerceIn(0f, 1f) * 255f).roundToInt()
 
     /**
-     * Picks the best initial inventory folder for [assetType]: prefers the system folder
-     * whose `typeDefault == assetType` (e.g., `0` Textures, `57` Materials), falling back
-     * to [InventoryState.rootId].
+     * Picks the best initial inventory folder for [assetType]:
+     * - When [useLibrary] is true and [InventoryState.libraryRootId] is present, prefers a Library
+     *   folder whose `typeDefault == assetType`, falling back to [InventoryState.libraryRootId].
+     * - Otherwise prefers a personal (non-Library) system folder whose `typeDefault == assetType`
+     *   (e.g., `0` Textures, `57` Materials), falling back to [InventoryState.rootId].
      */
-    fun defaultFolderIdForAssetType(state: InventoryState, assetType: Int): UUID? = state.folders.values.firstOrNull { it.typeDefault == assetType }?.id ?: state.rootId
+    fun defaultFolderIdForAssetType(
+        state: InventoryState,
+        assetType: Int,
+        useLibrary: Boolean = false,
+    ): UUID? {
+        if (useLibrary) {
+            val libraryRoot = state.libraryRootId
+            if (libraryRoot != null) {
+                return state.folders.values.firstOrNull {
+                    it.typeDefault == assetType && state.isLibraryFolder(it.id)
+                }?.id ?: libraryRoot
+            }
+        }
+        return state.folders.values.firstOrNull {
+            it.typeDefault == assetType && !state.isLibraryFolder(it.id)
+        }?.id ?: state.rootId
+    }
 
     /** Resolves the real asset UUID for [item], unwrapping loaded `AT_LINK` items. */
     fun resolvePickerAssetId(state: InventoryState, item: InventoryItem): UUID? {
@@ -199,9 +340,20 @@ internal object BuildStudioTextureLogic {
     }
 
     /**
+     * Resolves the user-facing display name for [item] in inventory pickers, preferring the
+     * resolved `AT_LINK` target's name when non-blank and falling back to [item.name].
+     */
+    fun resolvePickerDisplayName(state: InventoryState, item: InventoryItem): String {
+        val resolved = state.resolveItem(item)
+        return resolved.name.ifBlank { item.name }
+    }
+
+    /**
      * Resolves folders and asset-type-filtered items for the modal inventory asset picker:
-     * - When [query] is blank, shows direct child folders and matching items in [currentFolderId].
-     * - When [query] is non-blank, searches across all loaded items matching [assetType] and [query].
+     * - Excludes Trash folders, trashed items, and `AT_LINK` items whose target resides in Trash.
+     * - When [query] is blank, shows direct non-Trash child folders and matching items in [currentFolderId].
+     * - When [query] is non-blank, searches across loaded items in the active root (My Inventory or Library)
+     *   matching [assetType] and [query] against resolved target name/description with fallback to link metadata.
      */
     fun filterPickerEntries(
         state: InventoryState,
@@ -210,29 +362,47 @@ internal object BuildStudioTextureLogic {
         query: String,
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
+        val trashId = state.trashFolderId()
+        val inLibrary = state.isLibraryFolder(currentFolderId)
+
         fun matchesAsset(item: InventoryItem): Boolean {
-            if (state.effectiveAssetType(item) != assetType) return false
+            if (state.isItemInTrash(item)) return false
+            val resolved = state.resolveItem(item)
+            if (state.isItemInTrash(resolved)) return false
+            if (state.effectiveAssetTypeForResolved(resolved) != assetType) return false
             return resolvePickerAssetId(state, item) != null
         }
+
         return if (trimmed.isEmpty()) {
             InventoryVisibleEntries(
                 isGlobalSearch = false,
-                folders = state.children(currentFolderId),
+                folders = state.children(currentFolderId).filterNot { folder ->
+                    folder.id == trashId || state.isFolderInTrash(folder.id)
+                },
                 items = state.items[currentFolderId].orEmpty()
                     .filter(::matchesAsset)
-                    .sortedBy { it.name.lowercase() },
+                    .sortedBy { resolvePickerDisplayName(state, it).lowercase() },
             )
         } else {
             val needle = trimmed.lowercase()
-            val matchingItems = state.items.values
+            val matchingItems = state.items.entries
                 .asSequence()
-                .flatten()
+                .filter { (folderId, _) ->
+                    folderId != trashId &&
+                        !state.isFolderInTrash(folderId) &&
+                        state.isLibraryFolder(folderId) == inLibrary
+                }
+                .flatMap { (_, list) -> list.asSequence() }
+                .filter { item -> state.isLibraryItem(item) == inLibrary }
                 .filter(::matchesAsset)
                 .filter { item ->
-                    item.name.lowercase().contains(needle) ||
-                        item.description.lowercase().contains(needle)
+                    val resolved = state.resolveItem(item)
+                    val displayName = resolved.name.ifBlank { item.name }
+                    val displayDescription = resolved.description.ifBlank { item.description }
+                    displayName.lowercase().contains(needle) ||
+                        displayDescription.lowercase().contains(needle)
                 }
-                .sortedBy { it.name.lowercase() }
+                .sortedBy { resolvePickerDisplayName(state, it).lowercase() }
                 .toList()
             InventoryVisibleEntries(
                 isGlobalSearch = true,
@@ -242,19 +412,110 @@ internal object BuildStudioTextureLogic {
         }
     }
 
-    /** Looks up a loaded inventory item's name by its resolved [assetId], or returns null. */
+    /** Looks up a loaded non-Trash inventory item's name by its resolved [assetId], or returns null. */
     fun resolveAssetDisplayName(state: InventoryState, assetId: UUID?): String? {
         if (assetId == null || assetId == Llsd.NIL_UUID) return null
         if (assetId == FaceAppearance.BLANK_ID) return "Blank Texture"
         for (list in state.items.values) {
             for (item in list) {
+                if (state.isItemInTrash(item)) continue
+                val resolved = state.resolveItem(item)
+                if (state.isItemInTrash(resolved)) continue
                 val resolvedId = resolvePickerAssetId(state, item)
                 if (resolvedId == assetId) {
-                    return item.name.ifBlank { null }
+                    return resolvePickerDisplayName(state, item).ifBlank { null }
                 }
             }
         }
         return null
+    }
+
+    /** Captures legacy appearance parameters from [face] into an in-session clipboard snapshot. */
+    fun copyFaceParameters(face: FaceAppearance): CopiedFaceParameters = CopiedFaceParameters(
+        textureId = face.textureId,
+        color = floatArrayOf(
+            face.color.getOrNull(0) ?: 1f,
+            face.color.getOrNull(1) ?: 1f,
+            face.color.getOrNull(2) ?: 1f,
+            face.color.getOrNull(3) ?: 1f,
+        ),
+        repeatU = face.repeatU,
+        repeatV = face.repeatV,
+        offsetU = face.offsetU,
+        offsetV = face.offsetV,
+        rotation = face.rotation,
+        glow = face.glow,
+        fullbright = face.fullbright,
+        bumpiness = face.bumpiness and FaceAppearance.TEM_BUMP_MASK,
+        shininess = face.shininess and FaceAppearance.TEM_SHINY_MASK,
+        texGen = face.texGen and FaceAppearance.TEM_TEX_GEN_MASK,
+    )
+
+    /**
+     * Pastes [clipboard] legacy appearance parameters onto [target], preserving [target]'s
+     * `hasMedia`, `mediaReservedFlags`, and `materialId`.
+     */
+    fun pasteFaceParameters(
+        target: FaceAppearance,
+        clipboard: CopiedFaceParameters,
+    ): FaceAppearance = target.copy(
+        textureId = clipboard.textureId,
+        color = floatArrayOf(
+            clipboard.color.getOrNull(0) ?: 1f,
+            clipboard.color.getOrNull(1) ?: 1f,
+            clipboard.color.getOrNull(2) ?: 1f,
+            clipboard.color.getOrNull(3) ?: 1f,
+        ),
+        repeatU = clipboard.repeatU,
+        repeatV = clipboard.repeatV,
+        offsetU = clipboard.offsetU,
+        offsetV = clipboard.offsetV,
+        rotation = clipboard.rotation,
+        glow = clipboard.glow,
+        fullbright = clipboard.fullbright,
+        bumpiness = clipboard.bumpiness and FaceAppearance.TEM_BUMP_MASK,
+        shininess = clipboard.shininess and FaceAppearance.TEM_SHINY_MASK,
+        texGen = clipboard.texGen and FaceAppearance.TEM_TEX_GEN_MASK,
+    )
+
+    /**
+     * Applies [updatedFace] to [entry] at [faceIdx] (single face when `faceIdx >= 0`, or All Faces
+     * when `faceIdx < 0`). When applying to All Faces, each explicit face's `hasMedia`,
+     * `mediaReservedFlags`, and `materialId` are preserved instead of wiped.
+     */
+    fun applyLegacyFaceToEntry(
+        entry: TextureEntry,
+        faceIdx: Int,
+        updatedFace: FaceAppearance,
+    ): TextureEntry {
+        if (faceIdx >= 0) {
+            return entry.withFace(faceIdx, updatedFace)
+        }
+        val params = copyFaceParameters(updatedFace)
+        return pasteFaceParametersToEntry(entry, faceIdx = -1, clipboard = params)
+    }
+
+    /**
+     * Pastes [clipboard] onto a single face (`faceIdx >= 0`) or All Faces (`faceIdx < 0`) of
+     * [entry], preserving every target face's `hasMedia`, `mediaReservedFlags`, and `materialId`.
+     */
+    fun pasteFaceParametersToEntry(
+        entry: TextureEntry,
+        faceIdx: Int,
+        clipboard: CopiedFaceParameters,
+    ): TextureEntry {
+        if (faceIdx >= 0) {
+            return entry.withFace(faceIdx, pasteFaceParameters(entry.face(faceIdx), clipboard))
+        }
+        val newDefault = pasteFaceParameters(entry.default, clipboard)
+        val preservedExplicit = LinkedHashMap<Int, FaceAppearance>()
+        for (idx in entry.explicitFaces) {
+            val updatedExplicit = pasteFaceParameters(entry.face(idx), clipboard)
+            if (updatedExplicit != newDefault) {
+                preservedExplicit[idx] = updatedExplicit
+            }
+        }
+        return TextureEntry(newDefault, preservedExplicit)
     }
 
     /** Cycle-safe breadcrumb path from root down to [folderId]. */
