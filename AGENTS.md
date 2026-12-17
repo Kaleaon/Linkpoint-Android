@@ -46,7 +46,7 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
   - Release APK (unminified; `isMinifyEnabled = false`, `isShrinkResources = false`) & native debug symbols (when unstripped `.so` libraries are present): `./gradlew :app:assembleRelease :app:mergeReleaseNativeDebugMetadata --dependency-verification=strict --build-cache` (outputs in `app/build/outputs/apk/release/app-release.apk` and `app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip`)
   - Android Managed Device instrumentation & JNI tests (Pixel 6 API 34 ATD emulator, matching `verify / Android App Instrumentation & JNI Tests` in CI): `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache`
 - Updating Gradle dependency verification metadata after upgrading plugins or dependencies in `gradle/libs.versions.toml`:
-  - Automated refresh on open Dependabot Gradle PRs (`dependabot/gradle/*`): maintainers with `write`, `maintain`, or `admin` permission can trigger `.github/workflows/refresh-verification-metadata.yml` either by commenting `/refresh-verification` on the PR or by running `workflow_dispatch` with `pr_number` (from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`).
+  - Automated refresh on open same-repo PRs (Dependabot Gradle PRs and feature PRs): maintainers with `write`, `maintain`, or `admin` permission can trigger `.github/workflows/refresh-verification-metadata.yml` either by commenting `/refresh-verification` on the PR or by running `workflow_dispatch` with `pr_number` (from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`). Fork PRs remain rejected.
   - Local refresh procedure:
     1. Temporarily enable keyservers (or remove `<key-servers enabled="false"/>`) in `gradle/verification-metadata.xml` if new PGP keys must be fetched, then run:
        `./gradlew :core:test :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`
@@ -60,7 +60,7 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
 
 ## Git hooks
 
-The `:installGitHooks` task runs automatically on local Gradle builds (`:core:compileKotlin`, `:mockgrid:compileKotlin`, `:app:preBuild`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks`, registers the key-level XML merge driver (`merge.android-strings.name` and `merge.android-strings.driver` wired in `.gitattributes` for `app/src/main/res/values*/strings*.xml`), and ensures `gradlew`, `.githooks/*`, and `tools/ci/merge_strings_xml.py` are executable. You can also run it or configure Git manually:
+The `:installGitHooks` task runs automatically on local Gradle builds (`:core:compileKotlin`, `:mockgrid:compileKotlin`, `:app:preBuild`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks`, registers the key-level XML merge driver (`merge.android-strings.name` and `merge.android-strings.driver` wired in `.gitattributes` for `app/src/main/res/values*/strings*.xml`) and the component-level Gradle verification metadata XML merge driver (`merge.gradle-verification-metadata.name` and `merge.gradle-verification-metadata.driver` wired in `.gitattributes` for `gradle/verification-metadata.xml`), and ensures `gradlew`, `.githooks/*`, `tools/ci/merge_strings_xml.py`, and `tools/ci/merge_verification_metadata_xml.py` are executable. You can also run it or configure Git manually:
 
 ```sh
 ./gradlew installGitHooks
@@ -68,6 +68,8 @@ The `:installGitHooks` task runs automatically on local Gradle builds (`:core:co
 git config core.hooksPath .githooks
 git config merge.android-strings.name "Android string XML key-level merge driver"
 git config merge.android-strings.driver "python3 tools/ci/merge_strings_xml.py %O %A %B %L"
+git config merge.gradle-verification-metadata.name "Gradle verification metadata XML component-level merge driver"
+git config merge.gradle-verification-metadata.driver "python3 tools/ci/merge_verification_metadata_xml.py %O %A %B %L"
 ```
 
 - `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixture blobs for UTF-8 replacement corruption via `python3`, skips Python and Gradle checks on docs-only commits, runs `python3 -m unittest discover -s tools/ci` and `python3 -m unittest discover -s tools/opensim`, runs Filament `matc` shader freshness checks when shader sources (`materials/`), compiled `.filamat` bundles (`app/src/main/assets/materials/`), or the `filament` version entry in `gradle/libs.versions.toml` are staged, and runs `spotlessCheck` alongside `:core:compileBenchmarkTestKotlin`, `:core:compileLiveTestKotlin`, the design token parity, native texcomp (`:app:testNativeTexcomp`), native J2K (`:app:testNativeJ2k`), unit test, `:app:compileDebugAndroidTestKotlin`, AAR metadata, Android Lint, and MockGrid OAR guardrails. Run it directly at any time: `./.githooks/pre-commit`
