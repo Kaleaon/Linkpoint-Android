@@ -183,6 +183,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?
+
+    /**
+     * Suspend until at least one post-sync frame has finished rendering for the active
+     * [cubemapPoseOverride], or return `false` if [timeoutMs] elapses or the renderer stops.
+     */
+    suspend fun awaitCubemapFaceReady(
+        timeoutMs: Long = app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
+    ): Boolean
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
     var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?

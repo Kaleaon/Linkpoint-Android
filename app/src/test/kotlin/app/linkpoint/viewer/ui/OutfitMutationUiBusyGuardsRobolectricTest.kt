@@ -173,6 +173,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
         setWornAttachmentIds(session, emptySet())
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun outfitsAppearanceScreenGatesSaveStripTakeOffRenameAndDeleteOnBusyState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
@@ -52,6 +53,10 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -65,6 +70,18 @@ internal data class NotecardAttachCandidateEvaluation(
  * Pure, JVM-testable filtering and validation logic for [NotecardAttachmentPickerSheet].
  */
 internal object NotecardAttachmentPickerLogic {
+    /** Resolves direct child folders and direct items inside [currentFolderId] without scanning other folders. */
+    fun browseFolderEntries(
+        state: InventoryState,
+        currentFolderId: UUID,
+        locale: Locale = Locale.getDefault(),
+    ): InventoryVisibleEntries = InventoryVisibleEntries(
+        isGlobalSearch = false,
+        folders = InventoryActionLogic.directChildren(state, currentFolderId, locale),
+        items = state.items[currentFolderId].orEmpty()
+            .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale)),
+    )
+
     fun filterEntries(
         state: InventoryState,
         currentFolderId: UUID,
@@ -73,34 +90,55 @@ internal object NotecardAttachmentPickerLogic {
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return if (trimmed.isEmpty()) {
-            InventoryVisibleEntries(
-                isGlobalSearch = false,
-                folders = InventoryActionLogic.directChildren(state, currentFolderId, locale),
-                items = state.items[currentFolderId].orEmpty()
-                    .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale)),
-            )
+            browseFolderEntries(state, currentFolderId, locale = locale)
         } else {
-            val needle = trimmed.lowercase(Locale.ROOT)
-            val matchingFolders = state.folders.values
-                .asSequence()
-                .filter { it.id != state.rootId && it.name.lowercase(Locale.ROOT).contains(needle) }
-                .sortedWith(InventoryActionLogic.folderNameComparator(locale = locale))
-                .toList()
-            val matchingItems = state.items.values
-                .asSequence()
-                .flatten()
-                .filter { item ->
-                    item.name.lowercase(Locale.ROOT).contains(needle) ||
-                        item.description.lowercase(Locale.ROOT).contains(needle)
+            val matchingFolders = ArrayList<InventoryFolder>()
+            for (folder in state.folders.values) {
+                if (folder.id != state.rootId && folder.name.contains(trimmed, ignoreCase = true)) {
+                    val _ = matchingFolders.add(folder)
                 }
-                .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale))
-                .toList()
+            }
+            if (matchingFolders.size > 1) {
+                matchingFolders.sortWith(InventoryActionLogic.folderNameComparator(locale = locale))
+            }
+
+            val matchingItems = ArrayList<InventoryItem>()
+            for (folderItems in state.items.values) {
+                for (i in 0 until folderItems.size) {
+                    val item = folderItems[i]
+                    if (item.name.contains(trimmed, ignoreCase = true) ||
+                        item.description.contains(trimmed, ignoreCase = true)
+                    ) {
+                        val _ = matchingItems.add(item)
+                    }
+                }
+            }
+            if (matchingItems.size > 1) {
+                matchingItems.sortWith(InventoryActionLogic.itemNameComparator(locale = locale))
+            }
+
             InventoryVisibleEntries(
                 isGlobalSearch = true,
                 folders = matchingFolders,
                 items = matchingItems,
             )
         }
+    }
+
+    /** Runs [filterEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun filterEntriesOffMainThread(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
+    ): InventoryVisibleEntries = withContext(dispatcher) {
+        filterEntries(
+            state = state,
+            currentFolderId = currentFolderId,
+            query = query,
+            locale = locale,
+        )
     }
 
     fun evaluateItem(
@@ -129,6 +167,7 @@ internal fun NotecardAttachmentPickerSheet(
 ) {
     val session = host.session
     val inv by session.inventory.collectAsState()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val title = stringResource(R.string.notecard_attach_picker_title)
 
     ThemedBottomSheet(
@@ -147,6 +186,7 @@ internal fun NotecardAttachmentPickerSheet(
                 onSelectItem(item)
                 onDismiss()
             },
+            isCrawling = crawlProgress.isCrawling,
             searchFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
         )
     }
@@ -158,6 +198,7 @@ internal fun NotecardAttachmentPickerSheetContent(
     onFetchFolder: suspend (UUID) -> Unit,
     onSelectItem: (InventoryItem) -> Unit,
     modifier: Modifier = Modifier,
+    isCrawling: Boolean = false,
     searchFieldModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -181,14 +222,51 @@ internal fun NotecardAttachmentPickerSheetContent(
     }
 
     val activeFolderId = currentFolderId ?: rootId
+    val trimmedQuery = searchQuery.trim()
+    val isBlankQuery = trimmedQuery.isEmpty()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val visible = remember(inv, activeFolderId, searchQuery, activeLocaleTags, defaultLocale) {
-        if (activeFolderId == null) {
+    val browseVisible = remember(inv, activeFolderId, isBlankQuery, activeLocaleTags, defaultLocale) {
+        if (!isBlankQuery || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
-            NotecardAttachmentPickerLogic.filterEntries(inv, activeFolderId, searchQuery, locale = defaultLocale)
+            NotecardAttachmentPickerLogic.browseFolderEntries(inv, activeFolderId, locale = defaultLocale)
         }
+    }
+    var asyncVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
+    var lastAsyncQuery by remember { mutableStateOf(trimmedQuery) }
+    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling, activeLocaleTags, defaultLocale) {
+        if (trimmedQuery.isEmpty() || activeFolderId == null) {
+            asyncVisible = null
+            lastAsyncQuery = ""
+            return@LaunchedEffect
+        }
+        val queryChanged = trimmedQuery != lastAsyncQuery
+        lastAsyncQuery = trimmedQuery
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = isCrawling,
+            hasPreviousResult = asyncVisible != null,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        asyncVisible = NotecardAttachmentPickerLogic.filterEntriesOffMainThread(
+            state = inv,
+            currentFolderId = activeFolderId,
+            query = trimmedQuery,
+            dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
+        )
+    }
+    val visible = if (isBlankQuery) {
+        browseVisible
+    } else {
+        asyncVisible ?: InventoryVisibleEntries(
+            isGlobalSearch = true,
+            folders = emptyList(),
+            items = emptyList(),
+        )
     }
     val currentFolder = activeFolderId?.let { inv.folders[it] }
     val canNavigateUp = !visible.isGlobalSearch &&

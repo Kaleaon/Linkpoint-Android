@@ -895,6 +895,26 @@ sealed interface OutfitActionResult {
     data class Failed(
         val reason: String,
     ) : OutfitActionResult
+
+    /** Formats this outcome into a readable user-facing message while keeping [toString] structured for logs. */
+    fun toUserMessage(): String = when (this) {
+        is Success -> detail?.takeIf { it.isNotBlank() } ?: "Outfit action succeeded."
+
+        NotConnected -> "Not connected to Second Life. Connect first to make outfit changes."
+
+        is BlockedByRlva -> reason?.takeIf { it.isNotBlank() } ?: "Action is restricted by RLVa."
+
+        is MandatoryBodyPart -> wearableType?.let {
+            "Cannot remove required ${it.label} without a replacement."
+        } ?: "Cannot remove required body part without a replacement."
+
+        is UnsupportedItem -> detail?.takeIf { it.isNotBlank() }
+            ?: "This item type cannot be worn, attached, or rezzed."
+
+        is NotWorn -> detail?.takeIf { it.isNotBlank() } ?: "Item is not currently worn."
+
+        is Failed -> reason.takeIf { it.isNotBlank() } ?: "Outfit action failed."
+    }
 }
 
 /** Typed outcome for saving the current outfit into a new outfit folder. */
@@ -2272,6 +2292,7 @@ data class BulkInventoryResult(
     val failed: Int,
     val failedIds: Set<UUID> = emptySet(),
     val errors: List<String> = emptyList(),
+    val outfitFailures: List<OutfitActionResult> = emptyList(),
 ) {
     val total: Int get() = succeeded + failed
     val allSucceeded: Boolean get() = failed == 0 && succeeded > 0
