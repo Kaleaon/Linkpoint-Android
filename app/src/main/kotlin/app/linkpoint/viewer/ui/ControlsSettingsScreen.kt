@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewParent
 import android.view.Window
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
@@ -303,8 +305,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     subtitle = stringResource(R.string.world_quick_prefs_double_tap_land_summary),
                 ) {
                     ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 8.dp,
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                     ) {
                         for (action in DoubleTapLandAction.entries) {
                             ThemedChip(

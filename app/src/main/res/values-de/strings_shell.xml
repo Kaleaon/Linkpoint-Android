@@ -96,6 +96,9 @@
     <string name="event_reminder_countdown_in_progress">Läuft gerade</string>
     <string name="event_reminder_countdown_minutes">In %1$d Min.</string>
     <string name="event_reminder_countdown_starting_soon">Beginnt gleich</string>
+    <string name="event_reminder_cross_grid_body">Diese Erinnerung wurde für das Grid %1$s geplant, aber du bist derzeit auf %2$s. Trotzdem teleportieren?</string>
+    <string name="event_reminder_cross_grid_confirm">Trotzdem fortfahren</string>
+    <string name="event_reminder_cross_grid_title">Erinnerung für ein anderes Grid</string>
     <string name="event_reminder_exact_alarm_denied_notice">Genaue Alarme sind in den Android-Einstellungen deaktiviert. Erinnerungen können im Ruhezustand verspätet eintreffen.</string>
     <string name="event_reminder_exact_alarm_settings_action">Genaue Alarme erlauben</string>
     <string name="event_reminder_existing_lead_time">Aktuelle Erinnerung: %1$d Min. vorher</string>

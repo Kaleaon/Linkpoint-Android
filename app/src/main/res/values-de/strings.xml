@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">Gruppencharter &amp; Roster-Statistiken holen…</string>
     <string name="group_filter_role_all">Alle Rollen</string>
     <string name="group_filter_roles_cd">Filtern Sie Mitglieder nach Rolle</string>
+    <string name="group_filter_roles_state_active">Gefiltert nach %1$s</string>
     <string name="group_invite_candidates_empty">Wählen sie einen freund, einen nahe gelegenen avatar, oder suchen sie nach namen.</string>
     <string name="group_invite_role_everyone">Jedermann</string>
     <string name="group_invite_role_label">Rolle zuweisen</string>

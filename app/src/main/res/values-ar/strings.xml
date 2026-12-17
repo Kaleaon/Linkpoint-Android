@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">برمجيات مجموعة مستأجرة</string>
     <string name="group_filter_role_all">جميع الأدوار</string>
     <string name="group_filter_roles_cd">الأعضاء المصورون حسب الدور</string>
+    <string name="group_filter_roles_state_active">مصفّى حسب %1$s</string>
     <string name="group_invite_candidates_empty">نختار صديقاً أو نقيباً أو نبحث بالاسم</string>
     <string name="group_invite_role_everyone">الجميع</string>
     <string name="group_invite_role_label">تعيين دور</string>

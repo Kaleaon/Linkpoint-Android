@@ -1235,6 +1235,7 @@ fun FriendsScreen(host: ViewerHost) {
                                 FriendSortOrder.entries.forEach { order ->
                                     ThemedDropdownMenuItem(
                                         text = { Text(stringResource(order.labelRes)) },
+                                        selected = sortOrder == order,
                                         leadingIcon = if (sortOrder == order) {
                                             {
                                                 Icon(
@@ -2663,6 +2664,7 @@ fun RadarScreen(host: ViewerHost) {
                             ) {
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.DISTANCE,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.DISTANCE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {
@@ -2676,6 +2678,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.NAME,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.NAME) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {
@@ -2689,6 +2692,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.ALTITUDE,
                                     enabled = !hideLocation,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.ALTITUDE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
@@ -2765,6 +2769,7 @@ fun RadarScreen(host: ViewerHost) {
                             ) {
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.DISTANCE,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.DISTANCE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {
@@ -2778,6 +2783,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.NAME,
                                     enabled = !hideNames,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.NAME) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
@@ -2792,6 +2798,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.ALTITUDE,
                                     enabled = !hideLocation,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.ALTITUDE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
@@ -2806,6 +2813,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_friends_first)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {

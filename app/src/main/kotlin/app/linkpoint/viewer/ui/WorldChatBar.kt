@@ -2149,6 +2149,7 @@ fun WorldChatBar(
                         performHaptic(HapticEffect.CHIP_TAP)
                         replyTranslateEnabled = !replyTranslateEnabled
                     },
+                    checked = replyTranslateEnabled,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("world_chat_translate_toggle"),
