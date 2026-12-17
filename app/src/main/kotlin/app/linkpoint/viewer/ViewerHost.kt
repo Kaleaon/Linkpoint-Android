@@ -10218,12 +10218,12 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
-        refreshActiveGrid()
         clearSessionTransientState(userInitiated = true)
-        if (session.state.value == ConnectionState.DISCONNECTED) {
-            prefs.gridKey = profile.gridKey
-            val _ = syncActiveGridStateInMemory()
-        }
+        // Reflect the target grid immediately, even while the old session is
+        // still logging out in the coroutine below; otherwise activeGrid
+        // keeps resolving to the previous prefs.gridKey until activateGrid.
+        prefs.gridKey = profile.gridKey
+        val _ = syncActiveGridStateInMemory()
         scope.launch {
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 session.logout()
