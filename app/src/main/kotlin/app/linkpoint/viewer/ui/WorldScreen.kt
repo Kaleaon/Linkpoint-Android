@@ -616,6 +616,12 @@ fun WorldScreen(
     val privacyShield by host.privacyShieldState.collectAsState()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
+    val showPropertyLines by host.showPropertyLines.collectAsState()
+    LaunchedEffect(renderer, showPropertyLines) { renderer.showPropertyLines = showPropertyLines }
+    val showLandOwners by host.showLandOwners.collectAsState()
+    LaunchedEffect(renderer, showLandOwners) { renderer.showLandOwners = showLandOwners }
+    val banLineMode by host.banLineMode.collectAsState()
+    LaunchedEffect(renderer, banLineMode) { renderer.banLineMode = banLineMode }
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     LaunchedEffect(renderer, antiAliasingMode) { renderer.antiAliasingMode = antiAliasingMode }
     val ssaoQuality by host.ssaoQuality.collectAsState()
@@ -6481,6 +6487,9 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsState()
+    val showPropertyLines by host.showPropertyLines.collectAsState()
+    val showLandOwners by host.showLandOwners.collectAsState()
     val capabilityProfile by host.session.gridCapabilityProfile.collectAsState()
     val parcelOverlay by host.session.parcelOverlay.collectAsState()
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
@@ -6527,6 +6536,9 @@ internal fun BoxScope.WorldMinimapHud(
         region = region,
         mapServerUrl = mapServerUrl,
         terrainTileBitmapFlow = host.terrainTileBitmap,
+        parcelOverlaySnapshot = parcelOverlaySnapshot,
+        showPropertyLines = showPropertyLines,
+        showLandOwners = showLandOwners,
         friendIds = friendIds,
         mutedIds = mutedIds,
         chatRanges = chatRanges,

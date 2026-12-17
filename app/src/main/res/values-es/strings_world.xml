@@ -935,6 +935,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">Tonos de la interfaz</string>
     <string name="world_quick_prefs_audio_world">Mundo</string>
     <string name="world_quick_prefs_avatar_nameplates">Placas de nombre de avatares</string>
+    <string name="world_quick_prefs_ban_lines_collision">Al colisionar</string>
+    <string name="world_quick_prefs_ban_lines_hide">Ocultar</string>
+    <string name="world_quick_prefs_ban_lines_proximity">Por proximidad</string>
+    <string name="world_quick_prefs_ban_lines_title">Líneas de restricción</string>
     <string name="world_quick_prefs_camera_motion_section">Movimiento de cámara</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclina el teléfono para mirar alrededor en modo portátil</string>
     <string name="world_quick_prefs_gyro_look_title">Vista con giroscopio</string>
@@ -943,10 +947,13 @@
     <string name="world_quick_prefs_hover_text">Texto flotante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
+    <string name="world_quick_prefs_land_owners">Propietarios de terreno</string>
+    <string name="world_quick_prefs_parcel_section">Terrenos y parcelas</string>
     <string name="world_quick_prefs_privacy_section">Privacidad</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Activo automáticamente durante la grabación de pantalla</string>
     <string name="world_quick_prefs_privacy_shield_summary">Oculta el saldo en L$, el nombre de la región, las etiquetas, el texto flotante y las alertas</string>
     <string name="world_quick_prefs_privacy_shield_title">Escudo de privacidad</string>
+    <string name="world_quick_prefs_property_lines">Límites de propiedad</string>
     <string name="world_quick_prefs_reset_0_00m">Restablecer 0,00 m</string>
     <string name="world_quick_prefs_subtitle">Rutinas · Presencia · Iluminación · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Colocación del palillo</string>

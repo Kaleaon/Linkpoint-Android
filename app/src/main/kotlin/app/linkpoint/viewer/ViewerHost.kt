@@ -104,6 +104,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -1732,6 +1733,15 @@ class ViewerHost(
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
 
+    /** 3D and minimap parcel property lines overlay toggle (default off). */
+    val showPropertyLines = MutableStateFlow(prefs.showPropertyLines)
+
+    /** 3D and minimap land ownership tint overlay toggle (default off). */
+    val showLandOwners = MutableStateFlow(prefs.showLandOwners)
+
+    /** 3D parcel ban-line fence visibility mode (default hidden). */
+    val banLineMode = MutableStateFlow(prefs.banLineMode)
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     val antiAliasingMode = MutableStateFlow(prefs.antiAliasingMode)
 
@@ -2629,7 +2639,12 @@ class ViewerHost(
 
     /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
     val renderDebugFilter = MutableStateFlow(
-        RenderDebugFilter(mouselookSelfVisibility = prefs.mouselookSelfVisibility),
+        RenderDebugFilter(
+            mouselookSelfVisibility = prefs.mouselookSelfVisibility,
+            showPropertyLines = prefs.showPropertyLines,
+            showLandOwners = prefs.showLandOwners,
+            banLineMode = prefs.banLineMode,
+        ),
     )
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
@@ -6595,6 +6610,24 @@ class ViewerHost(
     fun setShowAvatarNameplates(enabled: Boolean) {
         prefs.showAvatarNameplates = enabled
         showAvatarNameplates.value = enabled
+    }
+
+    fun setShowPropertyLines(enabled: Boolean) {
+        prefs.showPropertyLines = enabled
+        showPropertyLines.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(showPropertyLines = enabled)
+    }
+
+    fun setShowLandOwners(enabled: Boolean) {
+        prefs.showLandOwners = enabled
+        showLandOwners.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(showLandOwners = enabled)
+    }
+
+    fun setBanLineMode(mode: BanLineMode) {
+        prefs.banLineMode = mode
+        banLineMode.value = mode
+        renderDebugFilter.value = renderDebugFilter.value.copy(banLineMode = mode)
     }
 
     fun setPrivacyShieldManualEnabled(enabled: Boolean) {
