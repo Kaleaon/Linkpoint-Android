@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Terrain texturing the way the official viewer does it (LLVLComposition::generateHeights): each
@@ -157,7 +158,8 @@ object TerrainComposition {
     fun toBytes(values: FloatArray, out: ByteArray): ByteArray {
         require(out.size >= values.size) { "out size ${out.size} < ${values.size}" }
         for (i in values.indices) {
-            out[i] = Math.round(values[i] / 3f * 255f).toByte()
+            val scaled = values[i] / 3f * 255f
+            out[i] = (if (scaled.isNaN()) 0 else scaled.roundToInt()).toByte()
         }
         return out
     }
