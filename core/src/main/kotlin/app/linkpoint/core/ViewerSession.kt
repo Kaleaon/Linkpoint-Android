@@ -19288,14 +19288,46 @@ class ViewerSession(
         applyTransitionReconcileOutcome(transitionOutcome)
     }
 
-    private fun sendRezObjectPacket(resolved: InventoryItem): Vec3 {
+    private fun sendRezObjectPacket(
+        resolved: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): Vec3 {
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
         val oz = p?.z ?: 30f
-        val dx = kotlin.math.cos(bodyYaw) * 2.0f
-        val dy = kotlin.math.sin(bodyYaw) * 2.0f
-        val rayEnd = Vec3(ox + dx, oy + dy, oz)
+        val defaultRayStart = Vec3(ox, oy, oz + 0.5f)
+        val hasValidTarget = targetPosition != null &&
+            targetPosition.x.isFinite() &&
+            targetPosition.y.isFinite() &&
+            targetPosition.z.isFinite()
+        val resolvedRayStart = if (
+            hasValidTarget &&
+            rayStart != null &&
+            rayStart.x.isFinite() &&
+            rayStart.y.isFinite() &&
+            rayStart.z.isFinite()
+        ) {
+            rayStart
+        } else {
+            defaultRayStart
+        }
+        val rayEnd = if (hasValidTarget) {
+            targetPosition
+        } else {
+            val dx = kotlin.math.cos(bodyYaw) * 2.0f
+            val dy = kotlin.math.sin(bodyYaw) * 2.0f
+            Vec3(ox + dx, oy + dy, oz)
+        }
+        val resolvedRayTargetId = if (hasValidTarget) {
+            rayTargetId ?: Messages.NULL_UUID
+        } else {
+            Messages.NULL_UUID
+        }
+        val resolvedRayEndIsIntersection = if (hasValidTarget) rayEndIsIntersection else false
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.rezObject(
@@ -19306,7 +19338,7 @@ class ViewerSession(
                 assetId = resolved.assetId ?: UUID(0, 0),
                 invType = resolved.invType,
                 assetType = resolved.assetType,
-                rayStart = Vec3(ox, oy, oz + 0.5f),
+                rayStart = resolvedRayStart,
                 rayEnd = rayEnd,
                 name = resolved.name,
                 description = resolved.description,
@@ -19325,6 +19357,8 @@ class ViewerSession(
                 saleType = resolved.saleType,
                 salePrice = resolved.salePrice,
                 creationDate = resolved.creationDate,
+                rayTargetId = resolvedRayTargetId,
+                rayEndIsIntersection = resolvedRayEndIsIntersection,
             ),
         )
         if (!resolved.canOwnerCopy) {
@@ -19383,8 +19417,17 @@ class ViewerSession(
         return RezItemValidation.Valid(resolved)
     }
 
-    /** Rez an inventory object/mesh 2 meters in front of our avatar, returning a typed [OutfitActionResult]. */
-    fun rezInventoryItemResult(item: InventoryItem): OutfitActionResult {
+    /**
+     * Rez an inventory object/mesh at [targetPosition] (or 2 meters in front of our avatar when
+     * [targetPosition] is null or non-finite), returning a typed [OutfitActionResult].
+     */
+    fun rezInventoryItemResult(
+        item: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
@@ -19399,12 +19442,36 @@ class ViewerSession(
                 return validation.result
             }
         }
-        val _ = sendRezObjectPacket(resolved)
-        return OutfitActionResult.Success(itemCount = 1, detail = "Rezzed ${resolved.name} in front of avatar")
+        val hasValidTarget = targetPosition != null &&
+            targetPosition.x.isFinite() &&
+            targetPosition.y.isFinite() &&
+            targetPosition.z.isFinite()
+        val _ = sendRezObjectPacket(
+            resolved = resolved,
+            targetPosition = targetPosition,
+            rayStart = rayStart,
+            rayTargetId = rayTargetId,
+            rayEndIsIntersection = rayEndIsIntersection,
+        )
+        val detail = if (hasValidTarget) {
+            "Rezzed ${resolved.name} in world"
+        } else {
+            "Rezzed ${resolved.name} in front of avatar"
+        }
+        return OutfitActionResult.Success(itemCount = 1, detail = detail)
     }
 
-    /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32, returning the target rez position. */
-    fun rezInventoryItem(item: InventoryItem): Vec3 {
+    /**
+     * Rez an inventory object at [targetPosition] (or 2 meters in front of our avatar when
+     * [targetPosition] is null or non-finite) with authentic metadata and CRC32, returning the target rez position.
+     */
+    fun rezInventoryItem(
+        item: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): Vec3 {
         requireConnected()
         val resolved = when (val validation = resolveAndValidateRezItem(item)) {
             is RezItemValidation.Valid -> validation.resolved
@@ -19414,7 +19481,13 @@ class ViewerSession(
                 throw IllegalArgumentException(validation.errorMessage)
             }
         }
-        return sendRezObjectPacket(resolved)
+        return sendRezObjectPacket(
+            resolved = resolved,
+            targetPosition = targetPosition,
+            rayStart = rayStart,
+            rayTargetId = rayTargetId,
+            rayEndIsIntersection = rayEndIsIntersection,
+        )
     }
 
     /**

@@ -936,6 +936,8 @@ class GlesWorldRenderer(
 
     override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
 
+    override fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = viewportPicker.pickTerrainAtScreen(xPx, yPx, viewportWidth, viewportHeight)
+
     override fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? {
         val w = viewportWidth
         val h = viewportHeight

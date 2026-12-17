@@ -7481,8 +7481,10 @@ private class WorldDragAndStylusState {
                 viewportOriginY = viewportOriginInRoot.y,
             )
             scope.launch {
-                val hit = withContext(Dispatchers.Default) {
-                    renderer.pickAtScreen(dropX, dropY)
+                val (hit, terrainPoint) = withContext(Dispatchers.Default) {
+                    val picked = renderer.pickAtScreen(dropX, dropY)
+                    val terrain = if (picked == null) renderer.pickTerrainAtScreen(dropX, dropY) else null
+                    picked to terrain
                 }
                 val inv = host.session.inventory.value
                 val droppedItem = inv.findItem(payload.itemId)
@@ -7522,9 +7524,23 @@ private class WorldDragAndStylusState {
                         host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
                     }
                 }
-                when (val action = evaluateWorldDrop(host, payload, hit, hitInspectInfoOverride = loadedInspectInfo)) {
+                when (
+                    val action = evaluateWorldDrop(
+                        host = host,
+                        payload = payload,
+                        hit = hit,
+                        terrainPoint = terrainPoint,
+                        hitInspectInfoOverride = loadedInspectInfo,
+                    )
+                ) {
                     is WorldDropAction.RezObject -> {
-                        val result = host.session.rezInventoryItemResult(action.item)
+                        val result = host.session.rezInventoryItemResult(
+                            item = action.item,
+                            targetPosition = action.targetPosition,
+                            rayStart = renderer.currentEyePosition(),
+                            rayTargetId = action.rayTargetId,
+                            rayEndIsIntersection = action.targetPosition != null,
+                        )
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
                         }
@@ -7598,6 +7614,7 @@ private fun evaluateWorldDrop(
     host: ViewerHost,
     payload: InventoryDragPayload,
     hit: PickHit?,
+    terrainPoint: Vec3? = null,
     hitInspectInfoOverride: ObjectPropertiesInfo? = null,
 ): WorldDropAction {
     val rlvaOn = host.rlvaEnabled.value
@@ -7626,6 +7643,7 @@ private fun evaluateWorldDrop(
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
+        terrainPoint = terrainPoint,
     )
 }
 
