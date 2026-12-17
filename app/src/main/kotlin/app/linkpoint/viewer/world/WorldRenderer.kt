@@ -146,7 +146,12 @@ data class WorldStats(
  * legitimately inside) and avatars/attachments are never hidden.
  */
 internal object CameraInsideAlphaPolicy {
-    private val BLEND_SHADER_PATHS = setOf("prim_blend", "prim_lit_blend")
+    private val BLEND_SHADER_PATHS = setOf(
+        WorldRenderOptimization.SHADER_PATH_PRIM_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+    )
 
     fun shouldHide(
         shaderPaths: Array<String>,
@@ -179,6 +184,7 @@ internal data class StaticInstanceBatchKey(
     val castShadows: Boolean,
     val renderPriority: Int,
     val nonCasterLayer: Boolean = false,
+    val hasMixedBlendCompanion: Boolean = false,
 )
 
 /**
@@ -721,6 +727,21 @@ class WorldRenderer(
 
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
+
+        /** Companion blended entity for mixed-face world objects (`0` when unsplit). */
+        var blendEntity: Int = 0
+
+        /** Face indices currently attached to [entity]. */
+        var primaryFaceIndices: IntArray = IntArray(faces.size) { it }
+
+        /** Face indices currently attached to [blendEntity] (empty when unsplit). */
+        var blendFaceIndices: IntArray = IntArray(0)
+
+        /** Most recently resolved Filament [MaterialInstance] per face index. */
+        val faceMaterials: Array<MaterialInstance?> = arrayOfNulls(faces.size)
+
+        /** Cached local-space AABB applied to both [entity] and [blendEntity] on rebuilds. */
+        var localBoundingBox: Box = Box(0f, 0f, 0f, localHalfExtents.x, localHalfExtents.y, localHalfExtents.z)
     }
 
     private val drawn = HashMap<Long, Drawn>()
@@ -2005,7 +2026,9 @@ class WorldRenderer(
             maxOf(0.04f, abs(sy) * d.localHalfExtents.y),
             maxOf(0.04f, abs(sz) * d.localHalfExtents.z),
         )
-        tm.setTransform(tm.getInstance(d.entity), d.tx)
+        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+            tm.setTransform(tm.getInstance(ent), d.tx)
+        }
         return true
     }
 
@@ -4061,8 +4084,7 @@ class WorldRenderer(
                 continue
             }
             if (d === existing && d.appliedCastShadows != castShadows) {
-                val inst = rm.getInstance(d.entity)
-                if (inst != 0) rm.setCastShadows(inst, castShadows)
+                setDrawnCastShadows(d, castShadows)
                 d.appliedCastShadows = castShadows
             }
             keep += o.localId
@@ -4208,8 +4230,7 @@ class WorldRenderer(
                 continue
             }
             if (d === existing && d.appliedCastShadows != item.castShadows) {
-                val inst = rm.getInstance(d.entity)
-                if (inst != 0) rm.setCastShadows(inst, item.castShadows)
+                setDrawnCastShadows(d, item.castShadows)
                 d.appliedCastShadows = item.castShadows
             }
             keep += o.localId
@@ -4255,7 +4276,7 @@ class WorldRenderer(
             )
             if (hide != d.hiddenByCameraInsideAlpha) {
                 d.hiddenByCameraInsideAlpha = hide
-                if (hide) d.owner.remove(d.entity) else d.owner.addEntity(d.entity)
+                setDrawnSceneHidden(d, hide)
             }
         }
         if (newlyUploaded.isNotEmpty()) {
@@ -5058,6 +5079,12 @@ class WorldRenderer(
                     if (ri != 0) {
                         rm.setAxisAlignedBoundingBox(ri, buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ))
                     }
+                    val box = buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ)
+                    d.localBoundingBox = box
+                    if (d.blendEntity != 0) {
+                        val blendRi = rm.getInstance(d.blendEntity)
+                        if (blendRi != 0) rm.setAxisAlignedBoundingBox(blendRi, box)
+                    }
                 },
             )
         }
@@ -5066,21 +5093,37 @@ class WorldRenderer(
             val o = session.scene.get(localId) ?: continue
             val anim = o.textureAnim
             if (anim != null && anim.isEnabled) {
-                val inst = rm.getInstance(d.entity)
-                if (inst != 0) {
-                    for (i in d.faces.indices) {
-                        val faceIdx = d.faces[i].faceIndex
-                        if (!anim.appliesToFace(faceIdx)) continue
-                        val baseApp = d.apps.getOrNull(i) ?: WHITE_APPEARANCE
-                        val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
-                        val mi = rm.getMaterialInstanceAt(inst, i)
-                        val _ = runCatching {
-                            mi.setParameter("uUvXform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
-                            mi.setParameter("uRotation", animated.rotation)
-                        }
+                for (i in d.faces.indices) {
+                    val faceIdx = d.faces[i].faceIndex
+                    if (!anim.appliesToFace(faceIdx)) continue
+                    val baseApp = d.apps.getOrNull(i) ?: WHITE_APPEARANCE
+                    val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
+                    val mi = materialInstanceForFace(d, i) ?: continue
+                    val _ = runCatching {
+                        mi.setParameter("uUvXform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
+                        mi.setParameter("uRotation", animated.rotation)
                     }
                 }
             }
+        }
+    }
+
+    private fun setDrawnCastShadows(d: Drawn, castShadows: Boolean) {
+        val primaryInst = rm.getInstance(d.entity)
+        if (primaryInst != 0) rm.setCastShadows(primaryInst, castShadows)
+        if (d.blendEntity != 0) {
+            val blendInst = rm.getInstance(d.blendEntity)
+            if (blendInst != 0) rm.setCastShadows(blendInst, castShadows)
+        }
+    }
+
+    private fun setDrawnSceneHidden(d: Drawn, hide: Boolean) {
+        if (hide) {
+            d.owner.remove(d.entity)
+            if (d.blendEntity != 0) d.owner.remove(d.blendEntity)
+        } else {
+            d.owner.addEntity(d.entity)
+            if (d.blendEntity != 0) d.owner.addEntity(d.blendEntity)
         }
     }
 
@@ -5949,23 +5992,159 @@ class WorldRenderer(
      */
     private fun isLitBlendAllowed(): Boolean = !effectiveBatterySaver && currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
 
+    private fun isTwoPassBlendAllowed(): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+    )
+
     private fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
 
-    /**
-     * Synchronize Filament render priority and water-reflection caster layer mask from the
-     * entity's current per-face shader paths. No-op for HUD entities, and preserves mirror
-     * reflection probe layer ownership.
-     */
-    private fun syncEntityBlendRenderState(inst: Int, d: Drawn, o: SimObject, hud: Boolean) {
-        if (hud) return
-        val state = WorldRenderOptimization.resolveEntityBlendRenderState(
-            shaderPaths = d.appliedShaderPath,
-            isMirror = o.reflectionProbe?.isMirror == true,
-        )
-        rm.setPriority(inst, state.priority)
-        state.waterLayerMaskValues?.let { layerValues ->
-            rm.setLayerMask(inst, WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
+    private fun materialInstanceForFace(d: Drawn, faceIndex: Int): MaterialInstance? {
+        for (p in d.primaryFaceIndices.indices) {
+            if (d.primaryFaceIndices[p] == faceIndex) {
+                val inst = rm.getInstance(d.entity)
+                return if (inst != 0) rm.getMaterialInstanceAt(inst, p) else null
+            }
         }
+        if (d.blendEntity != 0) {
+            for (p in d.blendFaceIndices.indices) {
+                if (d.blendFaceIndices[p] == faceIndex) {
+                    val inst = rm.getInstance(d.blendEntity)
+                    return if (inst != 0) rm.getMaterialInstanceAt(inst, p) else null
+                }
+            }
+        }
+        return null
+    }
+
+    private fun applyFaceMaterialInPlace(d: Drawn, faceIndex: Int, mi: MaterialInstance) {
+        for (p in d.primaryFaceIndices.indices) {
+            if (d.primaryFaceIndices[p] == faceIndex) {
+                val inst = rm.getInstance(d.entity)
+                if (inst != 0) rm.setMaterialInstanceAt(inst, p, mi)
+                return
+            }
+        }
+        if (d.blendEntity != 0) {
+            for (p in d.blendFaceIndices.indices) {
+                if (d.blendFaceIndices[p] == faceIndex) {
+                    val inst = rm.getInstance(d.blendEntity)
+                    if (inst != 0) rm.setMaterialInstanceAt(inst, p, mi)
+                    return
+                }
+            }
+        }
+    }
+
+    private fun buildDrawnRenderableComponent(
+        entity: Int,
+        d: Drawn,
+        faceIndices: IntArray,
+        priority: Int,
+        waterLayerMaskValues: Int?,
+        isMirror: Boolean,
+        hud: Boolean,
+        addToScene: Boolean,
+    ) {
+        d.owner.remove(entity)
+        if (rm.hasComponent(entity)) {
+            rm.destroy(entity)
+        }
+        val b = RenderableManager.Builder(faceIndices.size)
+        if (d.isGpuSkinned && d.boneCount > 0) {
+            b.skinning(d.boneCount)
+        }
+        for ((primIdx, faceIdx) in faceIndices.withIndex()) {
+            val f = d.faces[faceIdx]
+            val mi = d.faceMaterials[faceIdx] ?: materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.material(primIdx, mi)
+        }
+        b.boundingBox(d.localBoundingBox)
+            .priority(priority)
+            .culling(true)
+            .castShadows(d.appliedCastShadows)
+            .receiveShadows(!hud)
+        if (!hud && isMirror && waterLayerMaskValues == null) {
+            b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
+        } else if (waterLayerMaskValues != null) {
+            b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, waterLayerMaskValues)
+        }
+        b.build(engine, entity)
+        if (addToScene) {
+            d.owner.addEntity(entity)
+        }
+    }
+
+    /**
+     * Synchronize Filament renderables, priorities, and water-reflection caster layer masks from
+     * the entity's current per-face shader paths, partitioning mixed-face world objects into an
+     * opaque/masked primary entity (`PRIORITY_OPAQUE_WORLD`) and a companion blended entity
+     * (`PRIORITY_TRANSPARENT_AND_PARTICLES`). No-op for HUD entities.
+     */
+    private fun syncDrawnSplitRenderables(d: Drawn, o: SimObject, hud: Boolean) {
+        if (hud) return
+        val isMirror = o.reflectionProbe?.isMirror == true
+        val plan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            shaderPaths = d.appliedShaderPath,
+            isMirror = isMirror,
+            hud = false,
+        )
+        val result = WorldRenderOptimization.SplitRenderableLifecycle.syncDrawnSplit(
+            primaryEntity = d.entity,
+            currentBlendEntity = d.blendEntity,
+            currentPrimaryFaceIndices = d.primaryFaceIndices,
+            currentBlendFaceIndices = d.blendFaceIndices,
+            plan = plan,
+            hiddenInScene = d.hiddenByCameraInsideAlpha,
+            createCompanionEntity = {
+                EntityManager.get().create().also { ent ->
+                    tm.create(ent)
+                }
+            },
+            destroyCompanionEntity = { ent ->
+                d.owner.remove(ent)
+                engine.destroyEntity(ent)
+                EntityManager.get().destroy(ent)
+            },
+            rebuildRenderable = { entity, faceIndices, priority, waterLayerMaskValues, addToScene ->
+                buildDrawnRenderableComponent(
+                    entity = entity,
+                    d = d,
+                    faceIndices = faceIndices,
+                    priority = priority,
+                    waterLayerMaskValues = waterLayerMaskValues,
+                    isMirror = isMirror,
+                    hud = false,
+                    addToScene = addToScene,
+                )
+            },
+            updatePriorityAndLayer = { entity, priority, waterLayerMaskValues ->
+                val inst = rm.getInstance(entity)
+                if (inst != 0) {
+                    rm.setPriority(inst, priority)
+                    if (waterLayerMaskValues != null) {
+                        rm.setLayerMask(inst, WaterRenderLayers.NON_CASTER_LAYER_SELECT, waterLayerMaskValues)
+                    }
+                }
+            },
+            applyCompanionTransform = { ent ->
+                tm.setTransform(tm.getInstance(ent), d.tx)
+            },
+            syncSkinningBones = { ent ->
+                val buf = d.boneBuffer
+                if (d.isGpuSkinned && d.boneCount > 0 && buf != null) {
+                    val ri = rm.getInstance(ent)
+                    if (ri != 0) {
+                        buf.rewind()
+                        rm.setBonesAsMatrices(ri, buf, d.boneCount, 0)
+                    }
+                }
+            },
+        )
+        d.blendEntity = result.blendEntity
+        d.primaryFaceIndices = result.primaryFaceIndices
+        d.blendFaceIndices = result.blendFaceIndices
     }
 
     private fun instanceForWithLabel(
@@ -6114,7 +6293,8 @@ class WorldRenderer(
                     occlusionKhr = occlusionKhr,
                 ) to "prim_lit"
 
-            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
                 materials.faceLitBlend(
                     app, tex?.texture, effectivePbr, khr,
                     normalTex?.texture, normalKhr,
@@ -6128,7 +6308,12 @@ class WorldRenderer(
                     isolationKey = isolationKey,
                     occlusionTexture = occlusionTex?.texture,
                     occlusionKhr = occlusionKhr,
-                ) to "prim_lit_blend"
+                    allowTwoPassBlend = allowTwoPassBlend,
+                ) to Materials.selectLitBlendMaterialName(
+                    doubleSided = effectivePbr.doubleSided,
+                    allowTwoPassBlend = allowTwoPassBlend,
+                )
+            }
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
                 materials.face(
@@ -6146,7 +6331,8 @@ class WorldRenderer(
                     cutoff = resolvedAlpha.alphaCutoff,
                 ) to "prim_mask"
 
-            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
                 materials.face(
                     app,
                     tex?.texture,
@@ -6158,7 +6344,15 @@ class WorldRenderer(
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
-                ) to "prim_blend"
+                    allowTwoPassBlend = allowTwoPassBlend,
+                ) to Materials.selectUnlitMaterialName(
+                    blend = true,
+                    masked = false,
+                    doubleSided = doubleSided,
+                    allowTwoPassBlend = allowTwoPassBlend,
+                    hud = hud,
+                )
+            }
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
                 materials.face(
@@ -6236,6 +6430,7 @@ class WorldRenderer(
         val castShadows: Boolean,
         val faces: List<GpuFace>,
         val materialInstances: List<MaterialInstance>,
+        val shaderPaths: Array<String>,
         val referencedTextures: Set<UUID>,
         val hasPreviewMip: Boolean,
         val localHalfExtents: Vec3,
@@ -6491,19 +6686,18 @@ class WorldRenderer(
         ) {
             return null
         }
-        val hasBlendFace = shaderPaths.any { isBlendShaderPath(it) }
-        val allBlendFaces = shaderPaths.isNotEmpty() && shaderPaths.all { isBlendShaderPath(it) }
-        val renderPriority = if (hasBlendFace) {
-            FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
-        } else {
-            FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
-        }
+        val splitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            shaderPaths = shaderPaths,
+            isMirror = false,
+            hud = false,
+        )
         val batchKey = StaticInstanceBatchKey(
             geometryKey = geometryKey,
             materialSignature = matSig,
             castShadows = castShadows,
-            renderPriority = renderPriority,
-            nonCasterLayer = allBlendFaces,
+            renderPriority = splitPlan.primaryPriority,
+            nonCasterLayer = splitPlan.primaryWaterLayerMaskValues == WaterRenderLayers.NON_CASTER_LAYER_VALUES,
+            hasMixedBlendCompanion = splitPlan.isMixed,
         )
         return PendingStaticInstance(
             candidate = candidate,
@@ -6513,6 +6707,7 @@ class WorldRenderer(
             castShadows = castShadows,
             faces = faces,
             materialInstances = materialInstances,
+            shaderPaths = shaderPaths,
             referencedTextures = referencedTextures,
             hasPreviewMip = hasPreviewMip,
             localHalfExtents = localHalfExtents,
@@ -6530,6 +6725,8 @@ class WorldRenderer(
     private class StaticInstanceBatch(
         val entity: Int,
         val instanceBuffer: InstanceBuffer,
+        val blendEntity: Int = 0,
+        val blendInstanceBuffer: InstanceBuffer? = null,
         val faces: List<GpuFace>,
         val materialInstances: List<MaterialInstance>,
         val memberIds: LongArray,
@@ -6639,31 +6836,32 @@ class WorldRenderer(
                     if (transformsChanged) {
                         System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
+                        existing.blendInstanceBuffer?.setLocalTransforms(existing.transforms, 0, count)
                         existing.boundsDirty = true
                         if (batchIntersectsProjector) {
                             projectorShadowSceneMotionDirty = true
                         }
                     }
                     if (transformsChanged || existing.boundsDirty) {
-                        val ri = rm.getInstance(existing.entity)
-                        if (ri != 0) {
-                            val bounds = StaticInstancingPolicy.computeUnionBounds(
-                                existing.transforms,
-                                existing.memberBoundRadii,
-                                count,
-                                scratchUnionBounds,
-                            )
-                            val unionBox = Box(
-                                bounds[0],
-                                bounds[1],
-                                bounds[2],
-                                bounds[3],
-                                bounds[4],
-                                bounds[5],
-                            )
-                            rm.setAxisAlignedBoundingBox(ri, unionBox)
-                            existing.boundsDirty = false
+                        val bounds = StaticInstancingPolicy.computeUnionBounds(
+                            existing.transforms,
+                            existing.memberBoundRadii,
+                            count,
+                            scratchUnionBounds,
+                        )
+                        val unionBox = Box(
+                            bounds[0],
+                            bounds[1],
+                            bounds[2],
+                            bounds[3],
+                            bounds[4],
+                            bounds[5],
+                        )
+                        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(existing.entity, existing.blendEntity) { ent ->
+                            val ri = rm.getInstance(ent)
+                            if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
                         }
+                        existing.boundsDirty = false
                     }
                     existing.hasPreviewMip = batchHasPreview
                     if (batchHasPreview) anyPreview = true
@@ -6709,6 +6907,7 @@ class WorldRenderer(
                         key = key,
                         faces = first.faces,
                         materialInstances = first.materialInstances,
+                        shaderPaths = first.shaderPaths,
                         memberIds = memberIds,
                         transforms = transforms,
                         memberBoundRadii = memberBoundRadii,
@@ -6774,26 +6973,27 @@ class WorldRenderer(
             System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
             batch.memberBoundRadii[idx] = newR
             batch.instanceBuffer.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
+            batch.blendInstanceBuffer?.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
             batch.boundsDirty = true
-            val ri = rm.getInstance(batch.entity)
-            if (ri != 0) {
-                val bounds = StaticInstancingPolicy.computeUnionBounds(
-                    batch.transforms,
-                    batch.memberBoundRadii,
-                    batch.memberIds.size,
-                    scratchUnionBounds,
-                )
-                val unionBox = Box(
-                    bounds[0],
-                    bounds[1],
-                    bounds[2],
-                    bounds[3],
-                    bounds[4],
-                    bounds[5],
-                )
-                rm.setAxisAlignedBoundingBox(ri, unionBox)
-                batch.boundsDirty = false
+            val bounds = StaticInstancingPolicy.computeUnionBounds(
+                batch.transforms,
+                batch.memberBoundRadii,
+                batch.memberIds.size,
+                scratchUnionBounds,
+            )
+            val unionBox = Box(
+                bounds[0],
+                bounds[1],
+                bounds[2],
+                bounds[3],
+                bounds[4],
+                bounds[5],
+            )
+            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(batch.entity, batch.blendEntity) { ent ->
+                val ri = rm.getInstance(ent)
+                if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
             }
+            batch.boundsDirty = false
             return true
         }
 
@@ -6823,12 +7023,14 @@ class WorldRenderer(
 
         fun collectActiveMaterialInstances(out: MutableSet<Long>, renderableManager: RenderableManager) {
             for (batch in batches.values) {
-                val ri = renderableManager.getInstance(batch.entity)
-                if (ri == 0) continue
-                val primCount = renderableManager.getPrimitiveCount(ri)
-                for (i in 0 until primCount) {
-                    val handle = safeMaterialNativeObject(renderableManager.getMaterialInstanceAt(ri, i))
-                    if (handle != 0L) out.add(handle)
+                WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(batch.entity, batch.blendEntity) { ent ->
+                    val ri = renderableManager.getInstance(ent)
+                    if (ri == 0) return@forEachEntity
+                    val primCount = renderableManager.getPrimitiveCount(ri)
+                    for (i in 0 until primCount) {
+                        val handle = safeMaterialNativeObject(renderableManager.getMaterialInstanceAt(ri, i))
+                        if (handle != 0L) out.add(handle)
+                    }
                 }
             }
         }
@@ -6849,6 +7051,7 @@ class WorldRenderer(
             key: StaticInstanceBatchKey,
             faces: List<GpuFace>,
             materialInstances: List<MaterialInstance>,
+            shaderPaths: Array<String>,
             memberIds: LongArray,
             transforms: FloatArray,
             memberBoundRadii: FloatArray,
@@ -6859,30 +7062,67 @@ class WorldRenderer(
             localHalfExtents: Vec3,
         ): StaticInstanceBatch {
             val count = memberIds.size
+            val splitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+                shaderPaths = shaderPaths,
+                isMirror = false,
+                hud = false,
+            )
             val instanceBuffer = InstanceBuffer.Builder(count)
                 .localTransforms(transforms)
                 .build(engine)
             val entity = EntityManager.get().create()
             tm.create(entity)
-            val b = RenderableManager.Builder(faces.size)
-            for ((i, f) in faces.withIndex()) {
-                b.geometry(i, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
-                b.material(i, materialInstances[i])
+            val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
+            for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
+                val f = faces[faceIdx]
+                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                b.material(primIdx, materialInstances[faceIdx])
             }
             b.instances(count, instanceBuffer)
                 .boundingBox(unionBox)
-                .priority(key.renderPriority)
+                .priority(splitPlan.primaryPriority)
                 .culling(true)
                 .castShadows(key.castShadows)
                 .receiveShadows(true)
-            if (key.nonCasterLayer) {
-                b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            splitPlan.primaryWaterLayerMaskValues?.let { layerValues ->
+                b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
             }
             b.build(engine, entity)
             scene.addEntity(entity)
+
+            var blendEntity = 0
+            var blendInstanceBuffer: InstanceBuffer? = null
+            if (splitPlan.isMixed) {
+                val bBuf = InstanceBuffer.Builder(count)
+                    .localTransforms(transforms)
+                    .build(engine)
+                val bEnt = EntityManager.get().create()
+                tm.create(bEnt)
+                val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
+                for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
+                    val f = faces[faceIdx]
+                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    bb.material(primIdx, materialInstances[faceIdx])
+                }
+                bb.instances(count, bBuf)
+                    .boundingBox(unionBox)
+                    .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
+                    .culling(true)
+                    .castShadows(false)
+                    .receiveShadows(true)
+                splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
+                    bb.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
+                }
+                bb.build(engine, bEnt)
+                scene.addEntity(bEnt)
+                blendEntity = bEnt
+                blendInstanceBuffer = bBuf
+            }
             return StaticInstanceBatch(
                 entity = entity,
                 instanceBuffer = instanceBuffer,
+                blendEntity = blendEntity,
+                blendInstanceBuffer = blendInstanceBuffer,
                 faces = faces,
                 materialInstances = materialInstances,
                 memberIds = memberIds,
@@ -6899,9 +7139,12 @@ class WorldRenderer(
             for (id in batch.referencedTextures) {
                 gpuTextures.touch(id)
             }
-            scene.remove(batch.entity)
-            engine.destroyEntity(batch.entity)
-            EntityManager.get().destroy(batch.entity)
+            WorldRenderOptimization.SplitRenderableLifecycle.destroyEntities(batch.entity, batch.blendEntity) { ent ->
+                scene.remove(ent)
+                engine.destroyEntity(ent)
+                EntityManager.get().destroy(ent)
+            }
+            batch.blendInstanceBuffer?.let { engine.destroyInstanceBuffer(it) }
             engine.destroyInstanceBuffer(batch.instanceBuffer)
         }
     }
@@ -6934,10 +7177,6 @@ class WorldRenderer(
         if (faces.isEmpty()) return null
         val entity = EntityManager.get().create()
         tm.create(entity) // object transforms are set per frame
-        val b = RenderableManager.Builder(faces.size)
-        if (isGpuSkinned && boneCount > 0) {
-            b.skinning(boneCount)
-        }
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
         var minZ = Float.MAX_VALUE
@@ -6945,6 +7184,7 @@ class WorldRenderer(
         var maxY = -Float.MAX_VALUE
         var maxZ = -Float.MAX_VALUE
         val apps = ArrayList<FaceAppearance?>(faces.size)
+        val initialMaterials = arrayOfNulls<MaterialInstance>(faces.size)
         val initialShaderPaths = Array(faces.size) { "uninitialized" }
         val initialPbrAlpha = arrayOfNulls<String>(faces.size)
         val initialInvisibleTex = BooleanArray(faces.size)
@@ -6954,8 +7194,7 @@ class WorldRenderer(
             apps += app
             val pbr = if (o.isAvatar) null else resolvePbr(o, f)
             val (mi, shaderLabel) = instanceForWithLabel(o, f, null, pbr, hud = hud)
-            b.geometry(i, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
-            b.material(i, mi)
+            initialMaterials[i] = mi
             initialShaderPaths[i] = shaderLabel
             initialPbrAlpha[i] = pbr?.alphaMode?.name
             initialFaceAlpha[i] = app?.color?.getOrElse(3) { 1f } ?: 1f
@@ -6989,24 +7228,63 @@ class WorldRenderer(
             maxY = maxOf(maxY, 2.2f)
             maxZ = maxOf(maxZ, 2.5f)
         }
-        b.boundingBox(Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2))
+        val localBoundingBox = Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2)
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
-        val hasBlendFace = !hud && initialShaderPaths.any { isBlendShaderPath(it) }
-        val allBlendFaces = !hud && initialShaderPaths.isNotEmpty() && initialShaderPaths.all { isBlendShaderPath(it) }
-        val renderPriority = if (hasBlendFace) {
-            FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
-        } else {
-            FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
+        val isMirror = !hud && o.reflectionProbe?.isMirror == true
+        val splitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            shaderPaths = initialShaderPaths,
+            isMirror = isMirror,
+            hud = hud,
+        )
+        val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
+        if (isGpuSkinned && boneCount > 0) {
+            b.skinning(boneCount)
         }
-        b.priority(renderPriority).culling(true).castShadows(effectiveCastShadows).receiveShadows(!hud)
-        if (!hud && o.reflectionProbe?.isMirror == true) {
+        for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
+            val f = faces[faceIdx]
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.material(primIdx, initialMaterials[faceIdx]!!)
+        }
+        b.boundingBox(localBoundingBox)
+            .priority(splitPlan.primaryPriority)
+            .culling(true)
+            .castShadows(effectiveCastShadows)
+            .receiveShadows(!hud)
+        if (isMirror) {
             b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
-        } else if (allBlendFaces) {
-            b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+        } else {
+            splitPlan.primaryWaterLayerMaskValues?.let { layerValues ->
+                b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
+            }
         }
         b.build(engine, entity)
         target.addEntity(entity)
+
+        var blendEntity = 0
+        if (splitPlan.isMixed) {
+            blendEntity = EntityManager.get().create()
+            tm.create(blendEntity)
+            val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
+            if (isGpuSkinned && boneCount > 0) {
+                bb.skinning(boneCount)
+            }
+            for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
+                val f = faces[faceIdx]
+                bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                bb.material(primIdx, initialMaterials[faceIdx]!!)
+            }
+            bb.boundingBox(localBoundingBox)
+                .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
+                .culling(true)
+                .castShadows(effectiveCastShadows)
+                .receiveShadows(!hud)
+            splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
+                bb.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
+            }
+            bb.build(engine, blendEntity)
+            target.addEntity(blendEntity)
+        }
         return Drawn(
             entity = entity,
             signature = sig,
@@ -7033,10 +7311,15 @@ class WorldRenderer(
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
             isolatedMaterialKey = if (o.textureAnim?.isEnabled == true) o.localId else 0L,
-            mirrorLocalId = if (!hud && o.reflectionProbe?.isMirror == true) o.localId else 0L,
+            mirrorLocalId = if (isMirror) o.localId else 0L,
         ).also { d ->
+            d.blendEntity = blendEntity
+            d.primaryFaceIndices = splitPlan.primaryFaceIndices
+            d.blendFaceIndices = splitPlan.blendFaceIndices
+            d.localBoundingBox = localBoundingBox
             val initialLitBlendAllowed = isLitBlendAllowed()
             for (i in faces.indices) {
+                d.faceMaterials[i] = initialMaterials[i]
                 d.appliedShaderPath[i] = initialShaderPaths[i]
                 d.appliedPbrAlpha[i] = initialPbrAlpha[i]
                 d.appliedInvisibleTex[i] = initialInvisibleTex[i]
@@ -7060,9 +7343,11 @@ class WorldRenderer(
             // right-click keep working). Un-hiding re-applies through the
             // normal path below: appliedHidden flips back and pbrFp was
             // reset to the never-applied sentinel.
+            val waterSplitDirty = BooleanArray(1)
             for (i in d.faces.indices) {
                 if (!d.appliedHidden[i]) {
-                    rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f))
+                    val hiddenMi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    applyRefreshedFaceMaterial(d, i, hiddenMi, "hidden_water_prim", hud, waterSplitDirty)
                     touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.appliedHidden[i] = true
@@ -7082,6 +7367,9 @@ class WorldRenderer(
                     d.appliedFaceAlpha[i] = 0f
                 }
             }
+            if (waterSplitDirty[0] || d.blendEntity != 0) {
+                syncDrawnSplitRenderables(d, o, hud)
+            }
             return
         }
         val ownerAvatar = if (!hud && d.ownerAvatarLocalId != null) session.scene.get(d.ownerAvatarLocalId) else null
@@ -7089,6 +7377,7 @@ class WorldRenderer(
         val allowLitBlend = isLitBlendAllowed()
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val budgetSnapshot = currentBudget
+        val splitDirty = BooleanArray(1)
         for ((i, app) in d.apps.withIndex()) {
             val f = d.faces[i]
             val pbr = resolvePbr(o, f)
@@ -7206,13 +7495,19 @@ class WorldRenderer(
                         doubleSided = true,
                         outputLinear = true,
                         hud = false,
+                        allowTwoPassBlend = false,
                     )
 
                     hud -> materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false, hud = true)
 
                     else -> materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }
-                rm.setMaterialInstanceAt(inst, i, hiddenMi)
+                val nextShaderPath = when {
+                    wantStaticHighlight -> "prim_blend_highlight"
+                    hud -> "prim_blend"
+                    else -> "hidden"
+                }
+                applyRefreshedFaceMaterial(d, i, hiddenMi, nextShaderPath, hud, splitDirty)
                 touchIfUnbound(d.applied[i], null)
                 d.applied[i] = null
                 d.desiredBase[i] = null
@@ -7234,15 +7529,10 @@ class WorldRenderer(
                 d.appliedPreview[i] = false
                 d.appliedPbrPreview[i] = false
                 d.pbrFp[i] = fp
-                d.appliedShaderPath[i] = when {
-                    wantStaticHighlight -> "prim_blend_highlight"
-                    hud -> "prim_blend"
-                    else -> "hidden"
-                }
+                d.appliedShaderPath[i] = nextShaderPath
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
-                syncEntityBlendRenderState(inst, d, o, hud)
                 continue
             }
 
@@ -7446,11 +7736,13 @@ class WorldRenderer(
                         doubleSided = true,
                         outputLinear = true,
                         hud = false,
+                        allowTwoPassBlend = false,
                     )
                 } else {
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }
-                rm.setMaterialInstanceAt(inst, i, hiddenMi)
+                val nextShaderPath = if (wantTexHighlight) "prim_blend_highlight" else "hidden"
+                applyRefreshedFaceMaterial(d, i, hiddenMi, nextShaderPath, hud, splitDirty)
                 touchIfUnbound(d.applied[i], effectiveId)
                 d.applied[i] = effectiveId
                 d.desiredBase[i] = null
@@ -7472,11 +7764,10 @@ class WorldRenderer(
                 d.appliedPreview[i] = baseIsPreview
                 d.appliedPbrPreview[i] = pbrIsPreview
                 d.pbrFp[i] = fp
-                d.appliedShaderPath[i] = if (wantTexHighlight) "prim_blend_highlight" else "hidden"
+                d.appliedShaderPath[i] = nextShaderPath
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
-                syncEntityBlendRenderState(inst, d, o, hud)
                 continue
             }
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
@@ -7532,6 +7823,7 @@ class WorldRenderer(
                     doubleSided = true,
                     outputLinear = true,
                     hud = false,
+                    allowTwoPassBlend = false,
                 ) to WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT
             } else {
                 instanceForWithLabel(
@@ -7548,7 +7840,7 @@ class WorldRenderer(
                     occlusionTex = liveOcclusionTex,
                 )
             }
-            rm.setMaterialInstanceAt(inst, i, mi)
+            applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)
             touchIfUnbound(d.applied[i], effectiveId)
             d.applied[i] = effectiveId
             d.desiredBase[i] = null
@@ -7597,7 +7889,26 @@ class WorldRenderer(
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
             d.appliedLitBlendAllowed[i] = allowLitBlend
-            syncEntityBlendRenderState(inst, d, o, hud)
+        }
+        if (splitDirty[0]) {
+            syncDrawnSplitRenderables(d, o, hud)
+        }
+    }
+
+    private fun applyRefreshedFaceMaterial(
+        d: Drawn,
+        faceIndex: Int,
+        mi: MaterialInstance,
+        nextShaderPath: String,
+        hud: Boolean,
+        splitDirty: BooleanArray,
+    ) {
+        val prevBlend = isBlendShaderPath(d.appliedShaderPath[faceIndex])
+        val nextBlend = isBlendShaderPath(nextShaderPath)
+        d.faceMaterials[faceIndex] = mi
+        applyFaceMaterialInPlace(d, faceIndex, mi)
+        if (!hud && prevBlend != nextBlend) {
+            splitDirty[0] = true
         }
     }
 
@@ -7885,9 +8196,12 @@ class WorldRenderer(
 
     internal fun destroyDrawn(d: Drawn) {
         touchDrawnTextures(d)
-        d.owner.remove(d.entity)
-        engine.destroyEntity(d.entity)
-        EntityManager.get().destroy(d.entity)
+        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntities(d.entity, d.blendEntity) { ent ->
+            d.owner.remove(ent)
+            engine.destroyEntity(ent)
+            EntityManager.get().destroy(ent)
+        }
+        d.blendEntity = 0
         if (d.isolatedMaterialKey != 0L) {
             val _ = materials.retireIsolated(d.isolatedMaterialKey)
         }
@@ -9176,12 +9490,14 @@ class WorldRenderer(
     private fun reclaimUnusedRetiredMaterials() {
         val activeNativeObjects = HashSet<Long>(drawn.size * 2)
         for (d in drawn.values) {
-            val ri = rm.getInstance(d.entity)
-            if (ri == 0) continue
-            val primCount = rm.getPrimitiveCount(ri)
-            for (i in 0 until primCount) {
-                val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
-                if (handle != 0L) activeNativeObjects.add(handle)
+            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                val ri = rm.getInstance(ent)
+                if (ri == 0) return@forEachEntity
+                val primCount = rm.getPrimitiveCount(ri)
+                for (i in 0 until primCount) {
+                    val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                    if (handle != 0L) activeNativeObjects.add(handle)
+                }
             }
         }
         hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)

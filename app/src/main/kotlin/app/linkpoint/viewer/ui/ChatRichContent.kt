@@ -70,6 +70,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -87,6 +88,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.UUID
 
 private val EXPLICIT_SLURL_REGEX = Regex(
@@ -259,6 +261,7 @@ internal fun buildGroupRosterParticipants(
     selfId: UUID?,
     liveParticipants: Map<UUID, GroupSessionParticipant> = emptyMap(),
     knownNames: Map<UUID, String> = emptyMap(),
+    locale: Locale = Locale.getDefault(),
 ): List<GroupRosterParticipant> {
     val friendById = friends.associateBy { it.id }
     val nearbyById = nearby.associateBy { it.id }
@@ -316,7 +319,8 @@ internal fun buildGroupRosterParticipants(
         compareByDescending<GroupRosterParticipant> { it.isModerator }
             .thenByDescending { it.isOnline }
             .thenByDescending { it.isNearby }
-            .thenBy { it.name.lowercase() },
+            .thenBy(LocaleFormatters.stringComparator(locale = locale)) { it.name }
+            .thenBy { it.id },
     )
 }
 
