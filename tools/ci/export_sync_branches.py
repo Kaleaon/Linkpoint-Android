@@ -326,21 +326,29 @@ def _resolve_external_repo_url(repo_spec: str) -> str:
 
 def _mirror_tests_only_to_external_repo(
     tests_dir: Path,
-    external_repo: str,
-    token: str | None,
-    source_sha: str,
-    author_name: str,
-    author_email: str,
+    external_repo: str | None = None,
+    token: str | None = None,
+    source_sha: str = "",
+    author_name: str | None = None,
+    author_email: str | None = None,
     target_branch: str = "main",
+    commit_env: dict[str, str] | None = None,
+    external_tests_repo: str | None = None,
+    external_tests_token: str | None = None,
 ) -> str | None:
     """Mirror staged `tests-only` tree to an external repository using an isolated non-shallow repo."""
+    external_repo = external_repo or external_tests_repo or ""
+    token = token or external_tests_token
+    base_env = commit_env or os.environ
+    author_name = author_name or base_env.get("GIT_AUTHOR_NAME", DEFAULT_AUTHOR_NAME)
+    author_email = author_email or base_env.get("GIT_AUTHOR_EMAIL", DEFAULT_AUTHOR_EMAIL)
     remote_url = _resolve_external_repo_url(external_repo)
     with tempfile.TemporaryDirectory(prefix="sync-external-tests-") as tmpdir:
         tmp_path = Path(tmpdir)
         mirror_repo = tmp_path / "repo"
         mirror_repo.mkdir(parents=True, exist_ok=True)
 
-        env = os.environ.copy()
+        env = dict(commit_env) if commit_env else os.environ.copy()
         env.update(
             {
                 "GIT_AUTHOR_NAME": author_name,
@@ -413,7 +421,7 @@ def _mirror_tests_only_to_external_repo(
         new_sha = commit_proc.stdout.strip()
 
         push_proc = _run_git(
-            ["push", "external", f"{new_sha}:refs/heads/{target_branch}"],
+            ["push", "--force", remote_url, f"{new_sha}:refs/heads/{target_branch}"],
             cwd=mirror_repo,
             env=env,
         )
@@ -609,14 +617,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="With --publish-from-staging, create commits locally without pushing to --remote.",
     )
     parser.add_argument(
-        "--external-tests-repo",
-        default=None,
-        help=(
-            "Optional external GitHub repo (owner/repo or URL) to mirror `tests-only` onto `main` "
-            "after atomic push to --remote succeeds (falls back to LINKPOINT_TESTS_REPO env var)."
-        ),
-    )
-    parser.add_argument(
         "--external-tests-token-env",
         default="TESTS_REPO_TOKEN",
         help="Environment variable holding the token for --external-tests-repo (default: TESTS_REPO_TOKEN).",
@@ -676,7 +676,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else:
                     print(f"[export_sync_branches] {action} {branch_name} -> {new_sha}")
             if external_repo and external_token and not args.dry_run:
-                print(f"[export_sync_branches] Mirrored {TESTS_ONLY_BRANCH} -> {external_repo} (main)")
+                print(f"[export_sync_branches] Mirrored {TESTS_ONLY_BRANCH} to external repo {external_repo} (main)")
             elif external_repo and not external_token:
                 print(
                     f"[export_sync_branches] External mirror to '{external_repo}' skipped "
