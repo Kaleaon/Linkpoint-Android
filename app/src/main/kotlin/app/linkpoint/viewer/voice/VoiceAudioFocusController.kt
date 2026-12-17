@@ -904,7 +904,7 @@ class VoiceAudioFocusController internal constructor(
         private val coordinator: AppAudioFocusCoordinator? = null,
     ) : AudioBridge {
         private val audioManager: AudioManager? =
-            appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            appContext.getSystemService(AudioManager::class.java)
 
         private val focusLock = Any()
         private var focusRequest: AudioFocusRequest? = null

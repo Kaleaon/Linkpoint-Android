@@ -69,6 +69,7 @@ import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -365,6 +366,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
 
 internal fun isDockedViewportPanelOpen(
@@ -892,6 +894,7 @@ fun WorldScreen(
     var sharedMediaTarget by remember { mutableStateOf<SharedMediaTarget?>(null) }
     var quickBuyTarget by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
+    var selectedScriptDebugObjectId by remember { mutableStateOf<UUID?>(null) }
     var buildMultiSelectMode by remember { mutableStateOf(false) }
     var buildMultiSelectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var buildEditLinkedMode by remember { mutableStateOf(false) }
@@ -1342,6 +1345,7 @@ fun WorldScreen(
             applyOverlayState(WorldHudOverlayState(), nextPick = null)
             radialProfileTarget = null
             buildStudioTarget = null
+            selectedScriptDebugObjectId = null
             buildMultiSelectMode = false
             buildMultiSelectedIds = emptyList()
             buildEditLinkedMode = false
@@ -3096,6 +3100,16 @@ fun WorldScreen(
                 allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             )
 
+            ProjectedScriptErrorOverlay(
+                badgesFlow = renderer.projectedScriptErrorBadges,
+                visible = !zenMode && !capturing360,
+                onSelectObject = { objectId ->
+                    selectedScriptDebugObjectId = objectId
+                    host.session.markScriptDebugRead(objectId)
+                    openTool(ActiveWorldTool.SCRIPT_DEBUG)
+                },
+            )
+
             ViewportHoverTooltipOverlay(
                 hoveredTargetFlow = renderer.hoveredWorldTarget,
                 visible = !zenMode && !capturing360 && !anyOverlayOpen && !pointerCaptured,
@@ -3262,6 +3276,7 @@ fun WorldScreen(
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
                             ActiveWorldTool.ANIMATION_EXPLORER,
+                            ActiveWorldTool.SCRIPT_DEBUG,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -3317,6 +3332,23 @@ fun WorldScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .focusRequester(toolsMenuTriggerFocusRequester)
                                     .testTag("world_tools_menu_chip"),
+                            )
+                            WorldScriptDebugHudChip(
+                                host = host,
+                                active = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
+                                onClick = {
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    if (activeTool == ActiveWorldTool.SCRIPT_DEBUG) {
+                                        if (host.prefs.scriptDebugClearOnClose) {
+                                            host.session.clearAllScriptDebug()
+                                        }
+                                        activeTool = ActiveWorldTool.NONE
+                                    } else {
+                                        host.session.markScriptDebugRead(selectedScriptDebugObjectId)
+                                        openTool(ActiveWorldTool.SCRIPT_DEBUG)
+                                    }
+                                },
                             )
                             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
                                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
@@ -5330,6 +5362,27 @@ fun WorldScreen(
                                                         buildEditLinkedMode = false
                                                     },
                                                     embeddedInSheet = true,
+                                                    collapsedOverride = dockedPeekCollapsed,
+                                                    onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
+
+                                            activeTool == ActiveWorldTool.SCRIPT_DEBUG -> {
+                                                WorldScriptDebugSheetHost(
+                                                    host = host,
+                                                    selectedObjectId = selectedScriptDebugObjectId,
+                                                    onSelectObjectTab = { nextId ->
+                                                        selectedScriptDebugObjectId = nextId
+                                                        host.session.markScriptDebugRead(nextId)
+                                                    },
+                                                    onInspectSceneObject = { obj ->
+                                                        selectBuildStudioObject(obj, tab = BuildStudioTab.CONTENTS)
+                                                        openTool(ActiveWorldTool.BUILD_STUDIO)
+                                                    },
+                                                    onClose = {
+                                                        activeTool = ActiveWorldTool.NONE
+                                                    },
                                                     collapsedOverride = dockedPeekCollapsed,
                                                     onToggleCollapsedOverride = ::toggleDockedPeek,
                                                     modifier = Modifier.fillMaxWidth(),
@@ -8127,6 +8180,11 @@ private fun WorldToolsMenuSheetContent(
                             .weight(1f)
                             .testTag("world_avatar_health_chip"),
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     WorldToolGridChip(
                         label = stringResource(R.string.world_tools_animation_explorer),
                         icon = Icons.Filled.Animation,
@@ -8135,6 +8193,15 @@ private fun WorldToolsMenuSheetContent(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("world_animation_explorer_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_script_debug_hud_chip),
+                        icon = Icons.Filled.BugReport,
+                        selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
+                        onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_script_debug_tools_chip"),
                     )
                     if (developerMode) {
                         WorldToolGridChip(
@@ -8615,6 +8682,91 @@ internal fun WorldToolsTeleportHistoryPanel(
         }
         Spacer(Modifier.height(8.dp))
     }
+}
+
+@Composable
+private fun WorldScriptDebugHudChip(
+    host: ViewerHost,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val state by host.session.scriptDebugState.collectAsState()
+    if (!active && state.entries.isEmpty()) return
+    val lp = LocalLinkpoint.current
+    val badgeCount = if (state.unreadCount > 0) state.unreadCount else state.entries.size
+    val chipCd = stringResource(R.string.world_script_debug_hud_chip_cd, badgeCount)
+    ThemedHudChip(
+        label = badgeCount.toString(),
+        icon = Icons.Filled.BugReport,
+        checked = active,
+        active = state.unreadCount > 0,
+        accent = lp.warn,
+        playInteractionSound = false,
+        onClick = onClick,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics { contentDescription = chipCd }
+            .testTag("world_script_debug_chip"),
+    )
+}
+
+@Composable
+private fun WorldScriptDebugSheetHost(
+    host: ViewerHost,
+    selectedObjectId: UUID?,
+    onSelectObjectTab: (UUID?) -> Unit,
+    onInspectSceneObject: (SimObject) -> Unit,
+    onClose: () -> Unit,
+    collapsedOverride: Boolean,
+    onToggleCollapsedOverride: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by host.session.scriptDebugState.collectAsState()
+    val mirrorToLocalChat by host.scriptDebugMirrorToLocalChat.collectAsState()
+    val clearOnClose by host.scriptDebugClearOnClose.collectAsState()
+
+    LaunchedEffect(selectedObjectId, state.unreadCount) {
+        if (state.unreadCount > 0) {
+            host.session.markScriptDebugRead(selectedObjectId)
+        }
+    }
+
+    ScriptDebugConsoleSheet(
+        state = state,
+        selectedObjectId = selectedObjectId,
+        onSelectObjectTab = onSelectObjectTab,
+        canInspectObject = { objectId -> host.session.scene.findByFullId(objectId) != null },
+        onInspectObject = { objectId ->
+            host.session.scene.findByFullId(objectId)?.let { obj ->
+                onInspectSceneObject(obj)
+            }
+        },
+        onMuteObject = { objectId, objectName ->
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.muteEntity(objectId, objectName, isObject = true)
+            }
+        },
+        onClearObject = { objectId ->
+            host.session.clearScriptDebugObject(objectId)
+        },
+        onClearAll = {
+            host.session.clearAllScriptDebug()
+        },
+        mirrorToLocalChat = mirrorToLocalChat,
+        onToggleMirrorToLocalChat = host::setScriptDebugMirrorToLocalChat,
+        clearOnClose = clearOnClose,
+        onToggleClearOnClose = host::setScriptDebugClearOnClose,
+        onClose = {
+            if (clearOnClose) {
+                host.session.clearAllScriptDebug()
+            }
+            onClose()
+        },
+        embeddedInSheet = true,
+        collapsedOverride = collapsedOverride,
+        onToggleCollapsedOverride = onToggleCollapsedOverride,
+        modifier = modifier,
+    )
 }
 
 @Composable
