@@ -292,6 +292,7 @@ import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
+import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -2012,41 +2013,13 @@ fun WorldScreen(
         )
     }
     val gyroViewfinderState by gyroViewfinder.state.collectAsState()
-    DisposableEffect(
-        gyroViewfinder,
-        renderer,
-        isWorldResumed,
-        activeTool,
-        gyroViewfinderState.enabled,
-        gyroViewfinderState.locked,
-    ) {
-        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
-            renderer.cameraRig.applyGyroViewfinderDelta(
-                deltaYawRad = delta.deltaYawRad,
-                deltaPitchRad = delta.deltaPitchRad,
-                deltaRollDeg = delta.deltaRollDeg,
-                applyRoll = applyRoll,
-            )
-        }
-        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
-        val canTrack = isWorldResumed && phototoolsOpen
-        if (canTrack && gyroViewfinderState.enabled && !gyroViewfinderState.locked) {
-            if (!renderer.cameraRig.gyroViewfinderActive) {
-                renderer.cameraRig.beginGyroViewfinder()
-            }
-            gyroViewfinder.syncTracking(true)
-        } else {
-            gyroViewfinder.syncTracking(false)
-            if (!phototoolsOpen || !gyroViewfinderState.enabled) {
-                renderer.cameraRig.endGyroViewfinder()
-            }
-        }
-        onDispose {
-            gyroViewfinder.stopTracking()
-            gyroViewfinder.onCameraDelta = null
-            renderer.cameraRig.endGyroViewfinder()
-        }
-    }
+    GyroViewfinderLifecycleEffect(
+        gyroViewfinder = gyroViewfinder,
+        cameraRig = renderer.cameraRig,
+        isWorldResumed = isWorldResumed,
+        activeTool = activeTool,
+        gyroViewfinderState = gyroViewfinderState,
+    )
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val gyroController = remember(ctx, hostWindowView) {
         GyroCameraController(
@@ -8350,5 +8323,55 @@ internal fun WorldToolsTeleportHistoryPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+internal fun GyroViewfinderLifecycleEffect(
+    gyroViewfinder: HandheldGyroViewfinderController,
+    cameraRig: CameraRig,
+    isWorldResumed: Boolean,
+    activeTool: ActiveWorldTool,
+    gyroViewfinderState: GyroViewfinderState,
+) {
+    DisposableEffect(gyroViewfinder, cameraRig) {
+        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
+            cameraRig.applyGyroViewfinderDelta(
+                deltaYawRad = delta.deltaYawRad,
+                deltaPitchRad = delta.deltaPitchRad,
+                deltaRollDeg = delta.deltaRollDeg,
+                applyRoll = applyRoll,
+            )
+        }
+        onDispose {
+            gyroViewfinder.stopTracking()
+            gyroViewfinder.onCameraDelta = null
+            cameraRig.endGyroViewfinder()
+        }
+    }
+    DisposableEffect(
+        gyroViewfinder,
+        cameraRig,
+        isWorldResumed,
+        activeTool,
+        gyroViewfinderState.enabled,
+        gyroViewfinderState.locked,
+    ) {
+        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
+        val canTrack = isWorldResumed && phototoolsOpen
+        if (phototoolsOpen && gyroViewfinderState.enabled) {
+            if (!cameraRig.gyroViewfinderActive) {
+                cameraRig.beginGyroViewfinder()
+            }
+            if (canTrack && !gyroViewfinderState.locked) {
+                gyroViewfinder.syncTracking(true)
+            } else {
+                gyroViewfinder.syncTracking(false)
+            }
+        } else {
+            gyroViewfinder.syncTracking(false)
+            cameraRig.endGyroViewfinder()
+        }
+        onDispose {}
     }
 }
