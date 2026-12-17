@@ -217,7 +217,6 @@ string:inventory_properties_sale_original
 string:login_disconnect_chat_tab_im
 string:media_action_pause
 string:more_outfits_short
-string:more_section_viewer_system
 string:more_teleport_label
 string:notecard_asset_type_animation
 string:notecard_asset_type_material

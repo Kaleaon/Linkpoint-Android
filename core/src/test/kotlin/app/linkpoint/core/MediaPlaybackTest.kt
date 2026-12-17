@@ -240,6 +240,9 @@ class MediaPlaybackTest {
         assertEquals(256, RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).maxMediaTextureDimension)
         assertEquals(1024, RenderTierPolicy.forTier(DeviceTier.STANDARD).maxMediaTextureDimension)
         assertEquals(2048, RenderTierPolicy.forTier(DeviceTier.HIGH_END).maxMediaTextureDimension)
+        assertEquals(RenderTierPolicy.CONSTRAINED.maxMediaTextureDimension, DeviceTierDefaults.CONSTRAINED.maxMediaTextureDimension)
+        assertEquals(RenderTierPolicy.STANDARD.maxMediaTextureDimension, DeviceTierDefaults.STANDARD.maxMediaTextureDimension)
+        assertEquals(RenderTierPolicy.HIGH_END.maxMediaTextureDimension, DeviceTierDefaults.HIGH_END.maxMediaTextureDimension)
     }
 
     @Test fun resolveTextureSizeRespectsDeviceTierCeilings() {
@@ -255,8 +258,10 @@ class MediaPlaybackTest {
         // Large requested dimensions clamp to each tier's ceiling.
         assertEquals(256 to 256, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxTextureDimension = constrainedCap))
         assertEquals(256 to 128, ObjectMediaPlayback.resolveTextureSize(1024, 128, 0, 0, lowPriority = false, maxTextureDimension = constrainedCap))
+        assertEquals(128 to 64, ObjectMediaPlayback.resolveTextureSize(128, 64, 0, 0, lowPriority = false, maxTextureDimension = constrainedCap))
         assertEquals(1024 to 1024, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxTextureDimension = standardCap))
         assertEquals(2048 to 2048, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxTextureDimension = highEndCap))
+        assertEquals(2048 to 1024, ObjectMediaPlayback.resolveTextureSize(2048, 1000, 0, 0, lowPriority = false, maxTextureDimension = highEndCap))
     }
 
     @Test fun newImplAndOnEntryArrivedClampToTierCeiling() {
