@@ -2808,6 +2808,18 @@ class ViewerSession(
      */
     val capabilitiesSettled: StateFlow<Boolean> = _capabilitiesSettled
 
+    private val _readyGroupSessions = MutableStateFlow<Set<UUID>>(emptySet())
+
+    /**
+     * Group session IDs whose startup has completed on the current connection/region (via
+     * `ChatSessionRequest` success, `ChatterBoxSessionStartReply` / `ChatterBoxSessionEventReply`,
+     * or UDP `SESSION_GROUP_START` fallback). Cleared on disconnect, logout, and region teardown.
+     */
+    val readyGroupSessions: StateFlow<Set<UUID>> = _readyGroupSessions
+
+    /** Returns `true` if [groupId] has completed session startup on the current circuit. */
+    fun isGroupSessionReady(groupId: UUID): Boolean = groupId in _readyGroupSessions.value
+
     init {
         scope.launch(Dispatchers.IO) {
             combine(
@@ -3397,11 +3409,28 @@ class ViewerSession(
     private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
     private enum class GroupSessionTransport {
         UDP_FALLBACK,
-        CHAT_SESSION_REQUEST,
+        CHAT_SESSION_REQUEST_STARTING,
+        CHAT_SESSION_REQUEST_READY,
+        UDP_FALLBACK_AFTER_CAP_FAILURE,
     }
 
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap<UUID, GroupSessionTransport>()
+    private val groupSessionEpoch = AtomicLong(0L)
     private val groupSessionOrder = LinkedHashSet<UUID>()
+
+    private fun markGroupSessionReady(groupId: UUID) {
+        _readyGroupSessions.update { cur -> if (groupId in cur) cur else cur + groupId }
+    }
+
+    private fun unmarkGroupSessionReady(groupId: UUID) {
+        _readyGroupSessions.update { cur -> if (groupId in cur) cur - groupId else cur }
+    }
+
+    private fun clearGroupSessionReadiness() {
+        val _ = groupSessionEpoch.incrementAndGet()
+        startedGroupSessions.clear()
+        _readyGroupSessions.value = emptySet()
+    }
     private val reconnectSnapshotLock = Any()
 
     @Volatile private var currentGridKey: String = ""
@@ -3477,6 +3506,7 @@ class ViewerSession(
         currentGridKey = targetGridKey
         _capabilities.value = emptyMap()
         _capabilitiesSettled.value = false
+        clearGroupSessionReadiness()
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
         _region.value = null
@@ -4321,7 +4351,7 @@ class ViewerSession(
         _cameraConstraintPlane.value = null
         mediaImpls.clear()
         clearMediaFrameQueue()
-        startedGroupSessions.clear()
+        clearGroupSessionReadiness()
         resetInventoryRepository()
 
         if (initialPosition != null && initialPosition.size >= 3) {
@@ -5708,10 +5738,11 @@ class ViewerSession(
                         if (gid in _activeGroupSessions.value) {
                             val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
                             startedGroupSessions[gid] = if (capUrl != null) {
-                                GroupSessionTransport.CHAT_SESSION_REQUEST
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_READY
                             } else {
                                 GroupSessionTransport.UDP_FALLBACK
                             }
+                            markGroupSessionReady(gid)
                             capUrl?.let { url ->
                                 scope.launch { postChatSessionRequest(url, "accept invitation", gid) }
                             }
@@ -5778,7 +5809,8 @@ class ViewerSession(
                             }
                         }
                     } else {
-                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST
+                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST_READY
+                        markGroupSessionReady(sid)
                     }
                 }
                 val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
@@ -5802,7 +5834,8 @@ class ViewerSession(
             "ChatterBoxSessionEventReply" -> {
                 (e.body["session_id"] as? UUID)?.let { sid ->
                     if (sid !in _conferenceSessions.value) {
-                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST
+                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST_READY
+                        markGroupSessionReady(sid)
                     }
                 }
             }
@@ -8878,6 +8911,7 @@ class ViewerSession(
             }
         }
         val _ = startedGroupSessions.remove(sid)
+        unmarkGroupSessionReady(sid)
         _groupSessionRosters.update { cur -> if (sid in cur) cur - sid else cur }
     }
 
@@ -26587,6 +26621,7 @@ class ViewerSession(
         }
         evicted?.let { oldId ->
             val _ = startedGroupSessions.remove(oldId)
+            unmarkGroupSessionReady(oldId)
             _groupChat.update { cur -> if (oldId in cur) cur - oldId else cur }
             _groupSessionRosters.update { cur -> if (oldId in cur) cur - oldId else cur }
             recomputeChatUnreadState()
@@ -26603,9 +26638,10 @@ class ViewerSession(
             )
         }
         val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
+        val myEpoch = groupSessionEpoch.get()
         var isUpgrade = false
         val shouldStart = if (capUrl != null) {
-            val previous = startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.CHAT_SESSION_REQUEST)
+            val previous = startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING)
             when (previous) {
                 null -> true
 
@@ -26613,13 +26649,19 @@ class ViewerSession(
                     val upgraded = startedGroupSessions.replace(
                         groupId,
                         GroupSessionTransport.UDP_FALLBACK,
-                        GroupSessionTransport.CHAT_SESSION_REQUEST,
+                        GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
                     )
+                    if (upgraded) {
+                        unmarkGroupSessionReady(groupId)
+                    }
                     isUpgrade = upgraded
                     upgraded
                 }
 
-                GroupSessionTransport.CHAT_SESSION_REQUEST -> false
+                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
+                GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                -> false
             }
         } else {
             startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.UDP_FALLBACK) == null
@@ -26628,24 +26670,44 @@ class ViewerSession(
         if (capUrl != null) {
             scope.launch {
                 val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
-                if (!ok && _state.value == ConnectionState.CONNECTED) {
-                    val _ = startedGroupSessions.replace(
-                        groupId,
-                        GroupSessionTransport.CHAT_SESSION_REQUEST,
-                        GroupSessionTransport.UDP_FALLBACK,
-                    )
-                    if (!isUpgrade) {
-                        circuit?.send(
-                            Messages.instantMessage(
-                                agentId = agentId,
-                                sessionId = sessionId,
-                                fromName = login!!.fullName,
-                                toId = groupId,
-                                text = "",
-                                dialog = ImDialog.SESSION_GROUP_START,
-                                sessionIdForIm = groupId,
-                            ),
+                if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
+                    return@launch
+                }
+                if (ok) {
+                    if (
+                        startedGroupSessions.replace(
+                            groupId,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
                         )
+                    ) {
+                        markGroupSessionReady(groupId)
+                    }
+                } else {
+                    if (
+                        startedGroupSessions.replace(
+                            groupId,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                            GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                        )
+                    ) {
+                        if (!isUpgrade) {
+                            val activeLogin = login
+                            if (activeLogin != null) {
+                                circuit?.send(
+                                    Messages.instantMessage(
+                                        agentId = agentId,
+                                        sessionId = sessionId,
+                                        fromName = activeLogin.fullName,
+                                        toId = groupId,
+                                        text = "",
+                                        dialog = ImDialog.SESSION_GROUP_START,
+                                        sessionIdForIm = groupId,
+                                    ),
+                                )
+                            }
+                        }
+                        markGroupSessionReady(groupId)
                     }
                 }
             }
@@ -26661,6 +26723,9 @@ class ViewerSession(
                     sessionIdForIm = groupId,
                 ),
             )
+            if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
+                markGroupSessionReady(groupId)
+            }
         }
     }
 
@@ -26722,6 +26787,7 @@ class ViewerSession(
             removed
         }
         val _ = startedGroupSessions.remove(groupId)
+        unmarkGroupSessionReady(groupId)
         _groupSessionRosters.update { cur -> if (groupId in cur) cur - groupId else cur }
         if (wasActive) {
             circuit!!.send(
@@ -31163,7 +31229,7 @@ class ViewerSession(
         groupNames.clear()
         _knownGroupNames.value = emptyMap()
         requestedGroupNames.clear()
-        startedGroupSessions.clear()
+        clearGroupSessionReadiness()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()

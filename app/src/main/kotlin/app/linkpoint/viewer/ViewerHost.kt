@@ -3402,6 +3402,13 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.readyGroupSessions.collect { readyGroups ->
+                if (readyGroups.isNotEmpty() && session.capabilitiesSettled.value && session.state.value == ConnectionState.CONNECTED) {
+                    val _ = flushOutboundChatQueueOnConnect()
+                }
+            }
+        }
+        scope.launch {
             var reconnectWakeLockHeld = false
             combine(session.state, networkMonitor.isOnline) { state, isOnline ->
                 state to isOnline
@@ -5351,6 +5358,15 @@ class ViewerHost(
         }
     }
 
+    internal fun configureAutoReconnectContextForTesting(grid: Grid, name: String, secret: String) {
+        retainedGrid = grid
+        retainedName = name
+        retainedSecret = secret
+        userWantsConnected = true
+        prefs.autoReconnect = true
+        autoReconnect.value = true
+    }
+
     private fun canAutoReconnect(): Boolean {
         val grid = retainedGrid ?: return false
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, retainedName) }
@@ -6447,8 +6463,23 @@ class ViewerHost(
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
             isItemReady = { queued ->
                 when (val target = queued.target) {
-                    is OutboundChatTarget.GroupChat -> session.capabilitiesSettled.value
+                    is OutboundChatTarget.GroupChat -> {
+                        if (!session.capabilitiesSettled.value) {
+                            false
+                        } else if (session.isGroupSessionReady(target.groupId)) {
+                            true
+                        } else {
+                            try {
+                                session.startGroupSession(target.groupId)
+                                session.isGroupSessionReady(target.groupId)
+                            } catch (_: IllegalStateException) {
+                                false
+                            }
+                        }
+                    }
+
                     is OutboundChatTarget.LocalChat -> target.regionName.isNullOrBlank() || currentRegionName != null
+
                     is OutboundChatTarget.PrivateIm -> true
                 }
             },
