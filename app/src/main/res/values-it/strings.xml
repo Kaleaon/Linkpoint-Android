@@ -314,6 +314,7 @@
     <string name="group_post_notice_no_items">Apri prima l\'Inventario per caricare gli elementi allegabili.</string>
     <string name="group_post_notice_pick_attachment">Scegli elemento</string>
     <string name="group_post_notice_send">Invia avviso</string>
+    <string name="group_post_notice_send_failed">Impossibile inviare l\'avviso del gruppo.</string>
     <string name="group_post_notice_subject">Oggetto</string>
     <string name="group_post_notice_title">Pubblica avviso di gruppo</string>
     <string name="group_pref_mute_chat">Silenzia chat di gruppo</string>

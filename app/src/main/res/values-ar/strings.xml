@@ -320,6 +320,7 @@
     <string name="group_post_notice_no_items">الاختراع المفتوح أولاً لتحميل المواد الملحقة.</string>
     <string name="group_post_notice_pick_attachment">البند المختار</string>
     <string name="group_post_notice_send">إرسال إشعار</string>
+    <string name="group_post_notice_send_failed">فشل إرسال إشعار المجموعة.</string>
     <string name="group_post_notice_subject">الموضوع</string>
     <string name="group_post_notice_title">الإشعار بمجموعات الوظائف</string>
     <string name="group_pref_mute_chat">كتم دردشة المجموعة</string>

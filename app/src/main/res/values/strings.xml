@@ -315,6 +315,7 @@
     <string name="group_post_notice_no_items">Open Inventory first to load attachable items.</string>
     <string name="group_post_notice_pick_attachment">Choose Item</string>
     <string name="group_post_notice_send">Send Notice</string>
+    <string name="group_post_notice_send_failed">Failed to send group notice.</string>
     <string name="group_post_notice_subject">Subject</string>
     <string name="group_post_notice_title">Post Group Notice</string>
     <string name="group_pref_mute_chat">Mute group chat</string>
