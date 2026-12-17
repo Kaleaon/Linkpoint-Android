@@ -88,6 +88,26 @@ class UpdateController(
         const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
         /**
+         * Resolve [assetName] strictly inside [updatesDir], rejecting unsafe filenames and
+         * verifying canonical parent containment so neither downloads nor error cleanup can
+         * ever touch paths outside [updatesDir].
+         */
+        internal fun resolveUpdateApkFile(
+            updatesDir: File,
+            assetName: String,
+        ): File {
+            require(isSafeApkAssetName(assetName)) {
+                "Rejected unsafe update asset filename"
+            }
+            val canonicalDir = updatesDir.canonicalFile
+            val dest = File(canonicalDir, assetName).canonicalFile
+            require(dest.parentFile == canonicalDir) {
+                "Update destination escapes updates directory"
+            }
+            return dest
+        }
+
+        /**
          * Delete stale downloaded APKs (and partial files) in [updatesDir], optionally
          * preserving [keepFile] when an install-permission flow still references it.
          */
@@ -199,10 +219,21 @@ class UpdateController(
         _state.value = UpdateUiState.Downloading(release, 0L, asset.sizeBytes)
         val _ = scope.launch {
             val dir = updatesDir()
-            withContext(ioDispatcher) {
-                val _ = pruneUpdateApks(dir)
-            }
-            val dest = File(dir, asset.name)
+            val dest =
+                runCatching {
+                    withContext(ioDispatcher) {
+                        val resolved = resolveUpdateApkFile(dir, asset.name)
+                        val _ = pruneUpdateApks(dir)
+                        resolved
+                    }
+                }.getOrElse { e ->
+                    _state.value =
+                        UpdateUiState.Failed(
+                            e.message ?: "The update file name is not valid.",
+                            release,
+                        )
+                    return@launch
+                }
             var lastPercent = -1
             val result =
                 checker.download(asset, dest) { downloaded, total ->
