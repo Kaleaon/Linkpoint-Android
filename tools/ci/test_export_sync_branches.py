@@ -468,6 +468,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         captured_push_calls: list[tuple[list[str], dict[str, str] | None]] = []
 
         def fake_mirror_push(args, cwd, env=None):
+            if args and args[0] == "fetch":
+                return subprocess.CompletedProcess(["git", *args], 1, "", "no remote branch")
             if args and args[0] == "push":
                 captured_push_calls.append((list(args), env))
                 return subprocess.CompletedProcess(
@@ -475,24 +477,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 )
             return real_run_git(args, cwd=cwd, env=env)
 
-        commit_env = os.environ.copy()
-        commit_env.update(
-            {
-                "GIT_AUTHOR_NAME": "CI",
-                "GIT_AUTHOR_EMAIL": "ci@example.com",
-                "GIT_COMMITTER_NAME": "CI",
-                "GIT_COMMITTER_EMAIL": "ci@example.com",
-            }
-        )
-
         with mock.patch.object(export_sync_branches, "_run_git", side_effect=fake_mirror_push):
             with self.assertRaises(export_sync_branches.ExportError) as ctx:
                 export_sync_branches._mirror_tests_only_to_external_repo(
                     tests_dir=out_dir / "tests-only",
+                    external_repo="Kaleaon/Linkpoint-Android-Tests",
+                    token=secret_token,
                     source_sha=sha1,
-                    commit_env=commit_env,
-                    external_tests_repo="Kaleaon/Linkpoint-Android-Tests",
-                    external_tests_token=secret_token,
+                    author_name="CI",
+                    author_email="ci@example.com",
                 )
 
         self.assertNotIn(secret_token, str(ctx.exception))

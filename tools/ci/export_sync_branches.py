@@ -346,29 +346,21 @@ def _resolve_external_repo_url(repo_spec: str) -> str:
 
 def _mirror_tests_only_to_external_repo(
     tests_dir: Path,
-    external_repo: str | None = None,
-    token: str | None = None,
-    source_sha: str = "",
-    author_name: str | None = None,
-    author_email: str | None = None,
+    external_repo: str,
+    token: str | None,
+    source_sha: str,
+    author_name: str = DEFAULT_AUTHOR_NAME,
+    author_email: str = DEFAULT_AUTHOR_EMAIL,
     target_branch: str = "main",
-    commit_env: dict[str, str] | None = None,
-    external_tests_repo: str | None = None,
-    external_tests_token: str | None = None,
 ) -> str | None:
     """Mirror staged `tests-only` tree to an external repository using an isolated non-shallow repo."""
-    external_repo = external_repo or external_tests_repo or ""
-    token = token or external_tests_token
-    base_env = commit_env or os.environ
-    author_name = author_name or base_env.get("GIT_AUTHOR_NAME", DEFAULT_AUTHOR_NAME)
-    author_email = author_email or base_env.get("GIT_AUTHOR_EMAIL", DEFAULT_AUTHOR_EMAIL)
     remote_url = _resolve_external_repo_url(external_repo)
     with tempfile.TemporaryDirectory(prefix="sync-external-tests-") as tmpdir:
         tmp_path = Path(tmpdir)
         mirror_repo = tmp_path / "repo"
         mirror_repo.mkdir(parents=True, exist_ok=True)
 
-        env = dict(commit_env) if commit_env else os.environ.copy()
+        env = os.environ.copy()
         env.update(
             {
                 "GIT_AUTHOR_NAME": author_name,
@@ -467,14 +459,11 @@ def publish_staged_branches(
 ) -> dict[str, str | None]:
     """Commit staged `import-build` and `tests-only` trees and push atomically.
 
-    When `external_tests_repo` and `external_tests_token` are both non-empty and
-    `dry_run` is False, mirrors the verified `tests-only` commit to the external
-    repository's `main` branch only after the atomic push to `remote` succeeds.
-
     Returns a mapping ``{branch: new_commit_sha_or_None_if_unchanged}``.
-    When ``external_tests_repo`` and ``external_tests_token`` are provided (and
-    ``dry_run`` is False), also mirrors ``tests-only`` to the external repository's
-    ``main`` branch after the atomic push to ``remote`` succeeds.
+    When ``external_tests_repo`` and ``external_tests_token`` are both non-empty
+    and ``dry_run`` is False, mirrors the verified ``tests-only`` tree to the
+    external repository's ``main`` branch only after the atomic push to
+    ``remote`` succeeds.
     """
     resolved_repo = repo_dir.resolve()
     resolved_staging = staging_dir.resolve()
