@@ -394,8 +394,12 @@ class RegionEstateAdminTest {
             // 4. Outgoing estateaccessdelta
             sim.packets.clear()
             session.updateEstateAccess(EstateAccessDeltaFlags.BANNED_AGENT_ADD, bannedId)
-            val deltaBody = sim.awaitPacket(Msg.EstateOwnerMessage)
-            val deltaMsg = Messages.parse(Msg.EstateOwnerMessage, deltaBody) as Incoming.EstateOwnerMessage
+            val deltaMsg = sim.awaitState(what = "estateaccessdelta EstateOwnerMessage") { f ->
+                f.packets.asSequence()
+                    .filter { it.first == Msg.EstateOwnerMessage }
+                    .mapNotNull { Messages.parse(Msg.EstateOwnerMessage, it.second) as? Incoming.EstateOwnerMessage }
+                    .firstOrNull { it.method == "estateaccessdelta" }
+            }
             assertEquals("estateaccessdelta", deltaMsg.method)
             assertEquals(listOf(sim.agent.toString(), EstateAccessDeltaFlags.BANNED_AGENT_ADD.toString(), bannedId.toString()), deltaMsg.params)
 
@@ -414,8 +418,12 @@ class RegionEstateAdminTest {
             session.setCapabilitiesForTest(emptyMap())
             val fallbackFlags = RegionFlags.ALLOW_DIRECT_TELEPORT
             assertTrue(session.updateEstateInfo("OpenSim Estate", fallbackFlags, sunHour = 12f))
-            val fallbackBody = sim.awaitPacket(Msg.EstateOwnerMessage)
-            val fallbackMsg = Messages.parse(Msg.EstateOwnerMessage, fallbackBody) as Incoming.EstateOwnerMessage
+            val fallbackMsg = sim.awaitState(what = "estatechangeinfo EstateOwnerMessage") { f ->
+                f.packets.asSequence()
+                    .filter { it.first == Msg.EstateOwnerMessage }
+                    .mapNotNull { Messages.parse(Msg.EstateOwnerMessage, it.second) as? Incoming.EstateOwnerMessage }
+                    .firstOrNull { it.method == "estatechangeinfo" }
+            }
             assertEquals("estatechangeinfo", fallbackMsg.method)
             assertEquals(listOf("OpenSim Estate", fallbackFlags.toString(), "12288"), fallbackMsg.params)
 

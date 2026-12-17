@@ -2357,7 +2357,6 @@ class ViewerSession(
         val deferred: CompletableDeferred<UUID?>,
     )
     private val pendingLinkRequests = java.util.concurrent.ConcurrentHashMap<Long, PendingLinkRequest>()
-    private val inventoryLinkCallbackId = java.util.concurrent.atomic.AtomicInteger(1)
     internal var udpLinkReplyTimeoutMs: Long = 3_000L
     internal var udpFolderFetchTimeoutMs: Long = 15_000L
     internal var folderFetchCapWaitTimeoutMs: Long = 5_000L
@@ -10552,7 +10551,7 @@ class ViewerSession(
             description: String,
         ): String? {
             val activeCircuit = requireActiveCircuit()
-            val callbackId = nextInventoryLinkCallbackId()
+            val callbackId = nextInventoryCallbackId()
             val transactionId = UUID.randomUUID()
             val deferred = CompletableDeferred<UUID?>()
             val request = PendingLinkRequest(
@@ -10586,14 +10585,6 @@ class ViewerSession(
             } finally {
                 pendingLinkRequests.remove(callbackId, request)
             }
-        }
-    }
-
-    private fun nextInventoryLinkCallbackId(): Long {
-        while (true) {
-            val raw = inventoryLinkCallbackId.getAndIncrement()
-            val unsigned = raw.toLong() and 0xFFFFFFFFL
-            if (unsigned != 0L) return unsigned
         }
     }
 
