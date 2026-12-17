@@ -271,7 +271,7 @@ class InventoryBoundedUiProjectionTest {
 
         val expectedTop100 = items.values
             .flatten()
-            .sortedWith(Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) })
+            .sortedWith(InventoryActionLogic.itemNameComparator())
             .take(100)
 
         val actualTop100 = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)

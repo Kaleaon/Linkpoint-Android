@@ -40,8 +40,7 @@ val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materi
 val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
 val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
-    !isImportBuild &&
-        filamentMaterialsSourceDir.asFile.isDirectory &&
+    filamentMaterialsSourceDir.asFile.isDirectory &&
         compileMaterialsScript.asFile.isFile &&
         matcSha256Manifest.asFile.isFile
 
