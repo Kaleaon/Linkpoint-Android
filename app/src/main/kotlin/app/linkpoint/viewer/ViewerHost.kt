@@ -9545,13 +9545,15 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
 
 /**
  * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
- * either the app is in the foreground (allowed on Android 12+) or [LocalGridService] is already
- * running (safe to update in place while the app is in the background).
+ * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
+ * either the app is in the foreground or [LocalGridService] is already running (safe to update in
+ * place while the app is in the background).
  */
 internal fun shouldStartLocalGridForegroundService(
     appInForeground: Boolean,
     serviceRunning: Boolean,
-): Boolean = appInForeground || serviceRunning
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean = sdkInt < Build.VERSION_CODES.S || appInForeground || serviceRunning
 
 /**
  * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
@@ -9567,10 +9569,12 @@ internal fun startLocalGridForegroundService(
     setLocalGridShareable: () -> Unit,
     updateStatus: (LocalGridStatus) -> Unit,
     startForegroundService: () -> Unit,
+    sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     if (!shouldStartLocalGridForegroundService(
             appInForeground = appInForeground,
             serviceRunning = serviceRunning,
+            sdkInt = sdkInt,
         )
     ) {
         updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
@@ -9584,7 +9588,10 @@ internal fun startLocalGridForegroundService(
     try {
         startForegroundService()
     } catch (e: Exception) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+        if (sdkInt >= Build.VERSION_CODES.S &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            e is ForegroundServiceStartNotAllowedException
+        ) {
             setLocalGridEnabled(currentLocalGridEnabled)
             updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
         } else {
