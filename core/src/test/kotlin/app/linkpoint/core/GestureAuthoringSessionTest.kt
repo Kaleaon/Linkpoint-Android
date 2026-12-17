@@ -12,6 +12,9 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.tools.GestureAsset
+import app.linkpoint.core.tools.GestureAuthoringError
+import app.linkpoint.core.tools.GestureAuthoringIoException
+import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
@@ -324,7 +327,8 @@ class GestureAuthoringSessionTest {
             try {
                 val _ = session.saveGestureAsset(libraryGesture, GestureAsset(trigger = "/lib"))
                 fail("Expected Library gesture save to be blocked")
-            } catch (e: IllegalArgumentException) {
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY, e.error)
                 assertTrue(e.message.orEmpty().contains("Library", ignoreCase = true))
             }
 
@@ -341,8 +345,28 @@ class GestureAuthoringSessionTest {
             try {
                 val _ = session.saveGestureAsset(noModGesture, GestureAsset(trigger = "/nomod"))
                 fail("Expected no-modify gesture save to be blocked")
-            } catch (e: IllegalArgumentException) {
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.NO_MODIFY_PERMISSION, e.error)
+                assertEquals("NoMod Wave", e.itemName)
                 assertTrue(e.message.orEmpty().contains("modify", ignoreCase = true))
+            }
+
+            // Missing capability returns typed CAPABILITY_UNAVAILABLE IOException
+            val modGesture = noModGesture.copy(ownerMask = InventoryPermissions.PERM_ALL)
+            try {
+                val _ = session.createGestureAsync(libraryGesturesId, "Lib Create")
+                fail("Expected Library folder gesture creation to be blocked")
+            } catch (e: GestureAuthoringValidationException) {
+                assertEquals(GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY, e.error)
+            }
+
+            // HTTP 404 from step 1 returns typed UPDATE_REQUEST_HTTP_ERROR
+            try {
+                val _ = session.saveGestureAsset(modGesture, GestureAsset(trigger = "/http404"))
+                fail("Expected HTTP 404 update request failure")
+            } catch (e: GestureAuthoringIoException) {
+                assertEquals(GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR, e.error)
+                assertEquals(404, e.httpStatus)
             }
         } finally {
             session.logout()

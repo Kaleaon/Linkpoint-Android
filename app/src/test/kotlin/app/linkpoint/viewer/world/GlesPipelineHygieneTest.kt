@@ -13,7 +13,6 @@ import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyColorPolicy
-import app.linkpoint.viewer.world.gles.GlesSurfaceCallbackPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -602,7 +601,7 @@ class GlesPipelineHygieneTest {
         val events = mutableListOf<String>()
 
         fun attachView(sv: FakeSurfaceView) {
-            GlesSurfaceCallbackPolicy.attach(
+            SurfaceCallbackPolicy.attach(
                 previousSurface = attached,
                 newSurface = sv,
                 holderOf = { it.holder },
@@ -638,7 +637,7 @@ class GlesPipelineHygieneTest {
         assertEquals(1, holderA.callbackCount)
 
         // Active holder's surfaceCreated attaches EGL surface.
-        assertTrue(GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderA, attachedHolder = attached?.holder))
+        assertTrue(SurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderA, attachedHolder = attached?.holder))
         activeEglSurfaceAttached = true
 
         // Reattaching to viewB removes callback from holderA, detaches prior surface, sets attached=viewB, then adds callback on holderB.
@@ -655,17 +654,17 @@ class GlesPipelineHygieneTest {
         )
 
         // New holderB creates its EGL surface.
-        assertTrue(GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderB, attachedHolder = attached?.holder))
+        assertTrue(SurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderB, attachedHolder = attached?.holder))
         activeEglSurfaceAttached = true
 
         // Late surfaceCreated / surfaceChanged / surfaceDestroyed from stale holderA must be ignored, leaving holderB's surface attached.
-        assertFalse(GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderA, attachedHolder = attached?.holder))
-        if (GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderA, attachedHolder = attached?.holder)) {
+        assertFalse(SurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderA, attachedHolder = attached?.holder))
+        if (SurfaceCallbackPolicy.shouldHandleCallback(destroyed = false, callbackHolder = holderA, attachedHolder = attached?.holder)) {
             activeEglSurfaceAttached = false
         }
         assertTrue(activeEglSurfaceAttached)
 
         // After destroy(), even callbacks for the active holderB are rejected.
-        assertFalse(GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed = true, callbackHolder = holderB, attachedHolder = attached?.holder))
+        assertFalse(SurfaceCallbackPolicy.shouldHandleCallback(destroyed = true, callbackHolder = holderB, attachedHolder = attached?.holder))
     }
 }

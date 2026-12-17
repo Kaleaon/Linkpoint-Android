@@ -231,13 +231,14 @@ internal fun BuildStudioFeaturesTab(
     host: ViewerHost,
     selectedObject: SimObject,
     inspectInfo: ObjectPropertiesInfo?,
-    inventoryState: InventoryState,
+    inventoryState: InventoryState = InventoryState(),
     capabilities: Map<String, String>,
     isConnected: Boolean,
     disconnectedMsg: String,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit = { _, _ -> },
+    assetDisplayNames: Map<UUID, String> = emptyMap(),
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -668,9 +669,9 @@ internal fun BuildStudioFeaturesTab(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_projector))
-                val resolvedProjectorName = remember(inventoryState, projectorUuid) {
+                val resolvedProjectorName = remember(assetDisplayNames, projectorUuid) {
                     BuildStudioTextureLogic.resolveAssetDisplayName(
-                        inventoryState,
+                        assetDisplayNames,
                         BuildStudioTextureLogic.parseRequiredUuid(projectorUuid),
                     )
                 }
