@@ -7509,7 +7509,7 @@ private fun PostGroupNoticeDialog(
     PostGroupNoticeDialogContent(
         inv = inv,
         onSendNotice = { subject, body, attachment ->
-            val _ = runCatching {
+            runCatching {
                 host.session.sendGroupNotice(
                     groupId = group.id,
                     subject = subject,
@@ -7533,7 +7533,7 @@ private fun PostGroupNoticeDialog(
 @Composable
 internal fun PostGroupNoticeDialogContent(
     inv: InventoryState,
-    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Unit,
+    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Result<Unit>,
     onDismiss: () -> Unit,
     attachmentPickerSheet: @Composable (
         onSelectItem: (InventoryItem) -> Unit,
@@ -7551,6 +7551,7 @@ internal fun PostGroupNoticeDialogContent(
     var pickerExpanded by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
+    val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val cs = MaterialTheme.colorScheme
 
     ThemedDialog(
@@ -7564,8 +7565,13 @@ internal fun PostGroupNoticeDialogContent(
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else {
-                        onSendNotice(subject, body, selectedItem)
-                        onDismiss()
+                        validationError = null
+                        onSendNotice(subject, body, selectedItem).fold(
+                            onSuccess = { onDismiss() },
+                            onFailure = { error ->
+                                validationError = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: sendFailedMsg
+                            },
+                        )
                     }
                 },
                 modifier = Modifier
@@ -7602,7 +7608,10 @@ internal fun PostGroupNoticeDialogContent(
             )
             ThemedTextField(
                 value = body,
-                onValueChange = { body = it },
+                onValueChange = {
+                    body = it
+                    validationError = null
+                },
                 label = { Text(stringResource(R.string.group_post_notice_body)) },
                 minLines = 3,
                 maxLines = 6,
@@ -7640,7 +7649,10 @@ internal fun PostGroupNoticeDialogContent(
                 )
                 if (selectedItem != null) {
                     ThemedButton(
-                        onClick = { selectedItem = null },
+                        onClick = {
+                            selectedItem = null
+                            validationError = null
+                        },
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -7674,6 +7686,7 @@ internal fun PostGroupNoticeDialogContent(
                     text = validationError.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
+                    modifier = Modifier.testTag("group_post_notice_error"),
                 )
             }
         }
@@ -7683,6 +7696,7 @@ internal fun PostGroupNoticeDialogContent(
         attachmentPickerSheet(
             { item ->
                 selectedItem = item
+                validationError = null
                 pickerExpanded = false
             },
             { pickerExpanded = false },

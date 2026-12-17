@@ -310,6 +310,7 @@
     <string name="group_post_notice_no_items">添付可能なアイテムをロードする最初の在庫を開きます。</string>
     <string name="group_post_notice_pick_attachment">アイテムを選択</string>
     <string name="group_post_notice_send">送信通知</string>
+    <string name="group_post_notice_send_failed">グループ通知の送信に失敗しました。</string>
     <string name="group_post_notice_subject">演題名:</string>
     <string name="group_post_notice_title">投稿グループ 通知</string>
     <string name="group_pref_mute_chat">グループチャットをミュート</string>

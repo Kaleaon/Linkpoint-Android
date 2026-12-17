@@ -2618,6 +2618,97 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
+    fun saveCurrentOutfitResultAbortsWithoutCreatingFolderWhenCofFetchFails(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+            val baseHttp = buildTestHttp(
+                includeAis = true,
+                calls = calls,
+            )
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    if (url == "http://sim.test/inv") {
+                        val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                        val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                        if (folderId == currentOutfitId) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(503, "Service Unavailable".toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                syncInitialWearables(sim, session)
+                assertFalse(currentOutfitId in session.inventory.value.loaded)
+
+                val notices = session.notices.recordIn(scope)
+                val foldersBefore = session.inventory.value.folders.keys.toSet()
+                calls.clear()
+
+                val result = session.saveCurrentOutfitResult("Incomplete Outfit")
+
+                assertTrue("Expected SaveOutfitResult.Failed on COF 503, got $result", result is SaveOutfitResult.Failed)
+                val failed = result as SaveOutfitResult.Failed
+                assertFalse("No folder was created, so rolledBack must be false", failed.rolledBack)
+                assertTrue("Failure reason must be non-blank", failed.reason.isNotBlank())
+                val _ = notices.awaitState(what = "ViewerNotice.Error on COF 503") { list ->
+                    list.any { it is ViewerNotice.Error }
+                }
+                assertTrue(
+                    "Must NOT send any AIS folder creation or link POSTs when COF fails to load",
+                    calls.none { it.url.startsWith("http://sim.test/ais/") },
+                )
+                assertTrue(
+                    "Must NOT send UDP CreateInventoryFolder when COF fails to load",
+                    sim.packets.none { it.first == Msg.CreateInventoryFolder },
+                )
+                assertTrue(
+                    "Must NOT send UDP LinkInventoryItem when COF fails to load",
+                    sim.packets.none { it.first == Msg.LinkInventoryItem },
+                )
+                assertEquals(
+                    "Local inventory folders must remain unchanged",
+                    foldersBefore,
+                    session.inventory.value.folders.keys,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun saveCurrentOutfitResultDoesNotThrowWhenRollbackAlsoFails(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

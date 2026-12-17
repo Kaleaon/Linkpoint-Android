@@ -1791,6 +1791,7 @@ class ViewerHost(
         gateway = object : BoxUnpackGateway {
             override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
             override fun selfId(): UUID? = session.selfId
+            override fun activeGroupId(): UUID? = session.activeGroupId.value
             override fun sceneSnapshot(): List<SimObject> = session.scene.snapshot()
             override fun objectProperties(): Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value
             override fun taskInventoryStates(): Map<UUID, TaskInventoryLoadState> = session.taskInventoryStates.value
@@ -1886,6 +1887,9 @@ class ViewerHost(
 
     /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
     val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
+
+    /** User preference for glTF 2.0 PBR materials and PBR terrain (auto-disabled on Vulkan < 1.2). */
+    val pbrMaterialsEnabled = MutableStateFlow(prefs.pbrMaterialsEnabled)
 
     /** Interior bounce-light level 0..2 (Afterlight study; preset-driven). */
     val bounceLightLevel = MutableStateFlow(prefs.bounceLightLevel)
@@ -7214,6 +7218,11 @@ class ViewerHost(
         ssrEnabled.value = enabled
     }
 
+    fun setPbrMaterialsEnabled(enabled: Boolean) {
+        prefs.pbrMaterialsEnabled = enabled
+        pbrMaterialsEnabled.value = enabled
+    }
+
     fun setRlvaEnabled(on: Boolean) {
         prefs.rlvaEnabled = on
         rlvaEnabled.value = on
@@ -10358,14 +10367,19 @@ class ViewerHost(
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
-    suspend fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
+    suspend fun copyTaskItemToInventory(
+        obj: SimObject,
+        item: TaskInventoryItem,
+    ): TaskItemCopyResult {
         check(session.state.value == ConnectionState.CONNECTED) {
             "Not connected to simulator"
         }
         val destFolderId = session.defaultFolderForAssetType(item.assetType)
-        session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
-        delay(350L)
-        session.fetchInventoryFolder(destFolderId)
+        return boxUnpackCoordinator.copySingleTaskItem(
+            obj = obj,
+            item = item,
+            destFolderId = destFolderId,
+        )
     }
 
     /**

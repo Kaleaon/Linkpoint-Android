@@ -314,6 +314,7 @@
     <string name="group_post_notice_no_items">Ouvrez d\'abord l\'inventaire pour charger les éléments attachables.</string>
     <string name="group_post_notice_pick_attachment">Choisir l\'élément</string>
     <string name="group_post_notice_send">Envoyer un avis</string>
+    <string name="group_post_notice_send_failed">Échec de l\'envoi de l\'avis de groupe.</string>
     <string name="group_post_notice_subject">Sujet</string>
     <string name="group_post_notice_title">Avis de post-groupe</string>
     <string name="group_pref_mute_chat">Mettre la discussion de groupe en sourdine</string>
