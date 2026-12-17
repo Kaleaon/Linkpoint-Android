@@ -122,7 +122,9 @@ material {
         // analytic fog tint below remains the refracted colour — the
         // region water and a prim without a bind render exactly as before.
         { type : sampler2d, name : uRefractionMap },
+        { type : sampler2d, name : uRefractionDepthMap },
         { type : float,  name : uUseRefraction, default : 0.0 },
+        { type : float,  name : uRefractionDepthEnabled, default : 0.0 },
         { type : float,  name : uRefractionOffset, default : 0.0 },
         { type : float,  name : uRefractionEta, default : 0.0 },
         { type : float,  name : uRefractionDispersion, default : 0.0 },
@@ -367,23 +369,50 @@ fragment {
         bool refractionActive = false;
         if (materialParams.uUseRefraction > 0.5) {
             refractionActive = true;
-            vec2 refractUv = getNormalizedViewportCoord().xy;
-            vec2 offsetDir = normal.xy;
+            vec3 viewportCoord = getNormalizedViewportCoord();
+            vec2 refractUv = viewportCoord.xy;
+            float waterDepth = viewportCoord.z;
+            mat3 worldToView = mat3(getViewFromWorldMatrix());
+            vec3 worldOffset = vec3(normal.xy, 0.0);
             if (materialParams.uRefractionEta > 0.001) {
-                vec3 refr = refract(-viewDir, normal, materialParams.uRefractionEta);
-                if (dot(refr, refr) > 0.0001) offsetDir = refr.xy;
+                vec3 incident = -viewDir;
+                vec3 refr = refract(incident, normal, materialParams.uRefractionEta);
+                if (dot(refr, refr) > 0.0001) {
+                    worldOffset = refr - incident;
+                }
             }
+            vec2 offsetDir = (worldToView * worldOffset).xy;
             float refractOff = materialParams.uRefractionOffset;
             float refractDisp = materialParams.uRefractionDispersion;
+            vec2 uvBase = uvToRenderTargetUV(clamp(refractUv, vec2(0.002), vec2(0.998)));
             vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));
             vec2 uvG = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998)));
             vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));
+            float columnDepth = max(materialParams.uRefractionDepth, 0.01);
+            if (materialParams.uRefractionDepthEnabled > 0.5) {
+                float depthR = texture(materialParams_uRefractionDepthMap, uvR).r;
+                float depthG = texture(materialParams_uRefractionDepthMap, uvG).r;
+                float depthB = texture(materialParams_uRefractionDepthMap, uvB).r;
+                if (depthR > waterDepth) uvR = uvBase;
+                if (depthG > waterDepth) uvG = uvBase;
+                if (depthB > waterDepth) uvB = uvBase;
+                float acceptedDepth = (depthG > waterDepth)
+                    ? texture(materialParams_uRefractionDepthMap, uvBase).r
+                    : depthG;
+                float waterLinearDepth = max(-(getViewFromWorldMatrix() * vec4(vWorld, 1.0)).z, 0.01);
+                if (acceptedDepth <= waterDepth) {
+                    float sceneLinearDepth = waterLinearDepth * waterDepth / max(acceptedDepth, 1e-5);
+                    columnDepth = clamp(sceneLinearDepth - waterLinearDepth, 0.01, 50.0);
+                } else {
+                    columnDepth = 0.01;
+                }
+            }
             vec3 sampled;
             sampled.r = texture(materialParams_uRefractionMap, uvR).r;
             sampled.g = texture(materialParams_uRefractionMap, uvG).g;
             sampled.b = texture(materialParams_uRefractionMap, uvB).b;
             sampled /= max(cameraExposure, 1e-4);
-            float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * max(materialParams.uRefractionDepth, 0.01));
+            float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * columnDepth);
             refracted = mix(sampled, refracted, refractFog);
         }
         // Caustics (Killer Frost water prims, spec §3 `C`, 0-10; Phase 5
