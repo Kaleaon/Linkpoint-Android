@@ -23,7 +23,7 @@ data class TimeUuidKey(
     }
 
     override fun compareTo(other: TimeUuidKey): Int {
-        val tickCmp = java.lang.Long.compareUnsigned(ticks, other.ticks)
+        val tickCmp = ticks.toULong().compareTo(other.ticks.toULong())
         if (tickCmp != 0) return tickCmp
         for (i in 0 until 8) {
             val byteCmp = tail[i].compareTo(other.tail[i])

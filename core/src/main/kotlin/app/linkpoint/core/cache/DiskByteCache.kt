@@ -629,7 +629,7 @@ class DiskByteCache(
             for (b in digest) {
                 val i = b.toInt() and 0xFF
                 if (i < 16) hex.append('0')
-                hex.append(Integer.toHexString(i))
+                hex.append(i.toString(16))
             }
             hex.append(".dat")
             return hex.toString()

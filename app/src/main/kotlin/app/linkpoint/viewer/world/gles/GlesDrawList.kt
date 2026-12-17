@@ -236,20 +236,20 @@ object GlesDrawListPlanner {
         Comparator<GlesDrawItem<*>> { a, b ->
             var cmp = a.isRigged.compareTo(b.isRigged)
             if (cmp != 0) return@Comparator cmp
-            cmp = java.lang.Long.compare(a.skeletonGroupKey, b.skeletonGroupKey)
+            cmp = a.skeletonGroupKey.compareTo(b.skeletonGroupKey)
             if (cmp != 0) return@Comparator cmp
             cmp = (a.alphaCutoff > 0f).compareTo(b.alphaCutoff > 0f)
             if (cmp != 0) return@Comparator cmp
             cmp = a.fullbright.compareTo(b.fullbright)
             if (cmp != 0) return@Comparator cmp
-            cmp = java.lang.Float.compare(a.distSq, b.distSq)
+            cmp = a.distSq.compareTo(b.distSq)
             if (cmp != 0) return@Comparator cmp
-            Integer.compare(a.textureGlId, b.textureGlId)
+            a.textureGlId.compareTo(b.textureGlId)
         }
 
     private val TRANSPARENT_COMPARATOR =
         Comparator<GlesDrawItem<*>> { a, b ->
-            java.lang.Float.compare(b.distSq, a.distSq)
+            b.distSq.compareTo(a.distSq)
         }
 
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
@@ -296,7 +296,7 @@ object GlesDrawListPlanner {
             // Prefer lights closer to the camera and larger in radius.
             val score = distSq / (light.radius * light.radius).coerceAtLeast(1f)
             val count = selected.size
-            if (count == limit && java.lang.Float.compare(score, scores[count - 1]) >= 0) {
+            if (count == limit && score.compareTo(scores[count - 1]) >= 0) {
                 continue
             }
             var pos =
@@ -306,7 +306,7 @@ object GlesDrawListPlanner {
                 } else {
                     count - 1
                 }
-            while (pos > 0 && java.lang.Float.compare(score, scores[pos - 1]) < 0) {
+            while (pos > 0 && score.compareTo(scores[pos - 1]) < 0) {
                 scores[pos] = scores[pos - 1]
                 selected[pos] = selected[pos - 1]
                 pos--
