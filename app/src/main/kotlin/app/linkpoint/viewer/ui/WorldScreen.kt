@@ -206,6 +206,7 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -266,6 +267,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PointerCapturePolicy
@@ -498,6 +500,9 @@ fun WorldScreen(
             }
         }
 
+        val initialOptionalNames = RenderTierPolicy.forTier(host.deviceTier)
+            .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+
         val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             isActive = isActiveFlow,
@@ -511,6 +516,7 @@ fun WorldScreen(
             },
             completeAttempt = { host.completeRenderAttempt() },
             shouldPreloadCore = { needsCorePreload },
+            optionalNames = initialOptionalNames,
             prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
@@ -613,7 +619,34 @@ fun WorldScreen(
 
     // Synchronize graphics & power-user settings into the active WorldRenderEngine (including across swaps).
     val deviceTier by host.deviceTierState.collectAsState()
-    LaunchedEffect(renderer, deviceTier) { renderer.updateDeviceTier(deviceTier) }
+    LaunchedEffect(renderer, deviceTier) {
+        renderer.updateDeviceTier(deviceTier)
+        if (renderer is WorldRenderer) {
+            val missing = renderer.missingMaterialsForTier(deviceTier)
+            if (missing.isNotEmpty()) {
+                val activeTargetApi = renderer.activeFilamentApi.toMaterialTargetApi()
+                val _ = StagedMaterialPreloader.stageMissingMaterials(
+                    engine = renderer,
+                    missingNames = missing,
+                    prepareMaterial = { name ->
+                        MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+                    },
+                    attachMaterial = { activeRenderer, name, payload ->
+                        activeRenderer.attachOptionalMaterial(name, payload)
+                    },
+                    warmMaterialVariant = { activeRenderer, name ->
+                        val _ = activeRenderer.warmOptionalMaterialVariant(name)
+                    },
+                    cancelPendingWarmups = { activeRenderer ->
+                        activeRenderer.cancelPendingMaterialWarmups()
+                    },
+                    onMaterialFailure = { name, error ->
+                        Log.w("WorldScreen", "Deferred material '$name' failed to stage on tier upgrade; continuing without it", error)
+                    },
+                )
+            }
+        }
+    }
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(renderer, skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()

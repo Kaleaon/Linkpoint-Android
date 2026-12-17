@@ -108,6 +108,53 @@ data class RenderTierPolicy(
         return scaled.coerceAtLeast(floorDim).coerceAtMost(safeMax)
     }
 
+    /**
+     * Returns whether the Filament material identified by [name] is enabled on this tier.
+     *
+     * On [DeviceTier.CONSTRAINED], optional post-FX (`aurora_sky`, `god_rays`), local reflection
+     * probe GGX prefiltering (`probe_ggx_prefilter`), and dedicated planar mirrors (`prim_mirror`)
+     * are disabled, while `beacon`, `weather_precip`, and core world materials remain enabled.
+     */
+    fun isMaterialEnabled(name: String): Boolean = when (name) {
+        MATERIAL_AURORA_SKY,
+        MATERIAL_GOD_RAYS,
+        -> !capOptionalPostFx
+
+        MATERIAL_PROBE_GGX_PREFILTER -> allowLocalProbeCapture
+
+        MATERIAL_PRIM_MIRROR -> allowPlanarMirrors
+
+        else -> true
+    }
+
+    /**
+     * Returns the ordered subset of [optionalNames] enabled on this tier.
+     */
+    fun filterOptionalMaterialNames(optionalNames: List<String>): List<String> = optionalNames.filter(::isMaterialEnabled)
+
+    /**
+     * Returns the ordered subset of [materialNames] eligible for background shader variant warmup
+     * on this tier, omitting disabled tier materials and skipping two-pass blend variants when
+     * [allowTwoPassBlend] is `false`.
+     */
+    fun filterWarmupMaterialNames(
+        materialNames: List<String>,
+        allowTwoPassBlend: Boolean = true,
+    ): List<String> = materialNames.filter { name ->
+        isMaterialEnabled(name) && (allowTwoPassBlend || !isTwoPassBlendMaterial(name))
+    }
+
+    /**
+     * Returns the ordered subset of [candidateNames] that are enabled on this tier and not yet
+     * present in [loadedNames]. Used when upgrading to a higher [DeviceTier] at runtime.
+     */
+    fun missingEnabledMaterials(
+        candidateNames: List<String>,
+        loadedNames: Set<String>,
+    ): List<String> = candidateNames.filter { name ->
+        isMaterialEnabled(name) && name !in loadedNames
+    }
+
     companion object {
         const val CONSTRAINED_DYNAMIC_RES_MAX_SCALE: Float = 0.80f
         const val CONSTRAINED_DYNAMIC_RES_MIN_SCALE: Float = 0.55f
@@ -152,6 +199,15 @@ data class RenderTierPolicy(
 
         const val CONSTRAINED_MAX_CATEGORY_BEACONS: Int = 16
         const val STANDARD_MAX_CATEGORY_BEACONS: Int = BeaconClassifier.DEFAULT_MAX_BEACONS
+
+        const val MATERIAL_AURORA_SKY: String = "aurora_sky"
+        const val MATERIAL_GOD_RAYS: String = "god_rays"
+        const val MATERIAL_PROBE_GGX_PREFILTER: String = "probe_ggx_prefilter"
+        const val MATERIAL_PRIM_MIRROR: String = "prim_mirror"
+        const val MATERIAL_PRIM_BLEND_2PASS: String = "prim_blend_2pass"
+        const val MATERIAL_PRIM_LIT_BLEND_2PASS: String = "prim_lit_blend_2pass"
+
+        fun isTwoPassBlendMaterial(name: String): Boolean = name == MATERIAL_PRIM_BLEND_2PASS || name == MATERIAL_PRIM_LIT_BLEND_2PASS
 
         val CONSTRAINED: RenderTierPolicy = RenderTierPolicy(
             tier = DeviceTier.CONSTRAINED,

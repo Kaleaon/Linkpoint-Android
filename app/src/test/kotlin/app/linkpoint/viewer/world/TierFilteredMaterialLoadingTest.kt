@@ -1,0 +1,271 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+
+class TierFilteredMaterialLoadingTest {
+
+    @Test
+    fun `CONSTRAINED coordinateRenderAttempt stages and warms only beacon and weather_precip`() = runBlocking {
+        val prepared = mutableListOf<String>()
+        val attached = mutableListOf<String>()
+        val warmed = mutableListOf<String>()
+        val optionalNames = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+            .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+
+        val engine = StagedMaterialPreloader.coordinateRenderAttempt(
+            shouldTrack = true,
+            isActive = MutableStateFlow(true),
+            beginAttempt = {},
+            completeAttempt = {},
+            needsCorePreload = false,
+            optionalNames = optionalNames,
+            preloadCore = { emptyMap() },
+            createEngine = { "filament-constrained" },
+            requiresFirstFrame = { true },
+            attachFirstFrameListener = { _, onRendered -> onRendered() },
+            onEngineReady = {},
+            prepareOptional = { name ->
+                prepared += name
+                PreparedMaterialPayload(name, ByteArray(8) { 1 }, MobileMaterialCompiler.SOURCE_ASSET, 0L)
+            },
+            attachOptional = { _, name, _ ->
+                attached += name
+                true
+            },
+            warmOptionalVariant = { _, name ->
+                warmed += name
+            },
+        )
+
+        assertEquals("filament-constrained", engine)
+        assertEquals(listOf("beacon", "weather_precip"), prepared)
+        assertEquals(listOf("beacon", "weather_precip"), attached)
+        assertEquals(listOf("beacon", "weather_precip"), warmed)
+        assertFalse(RenderTierPolicy.MATERIAL_AURORA_SKY in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_GOD_RAYS in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in prepared)
+    }
+
+    @Test
+    fun `Materials startup prim_mirror gating and warmCoreVariants filtering respect DeviceTier and isTwoPassBlendAllowed`() {
+        assertFalse(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.CONSTRAINED))
+        assertTrue(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.STANDARD))
+        assertTrue(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.HIGH_END))
+
+        val constrainedNormalWarmups = Materials.selectCoreWarmupMaterialNames(
+            deviceTier = DeviceTier.CONSTRAINED,
+            allowTwoPassBlend = WorldRenderOptimization.isTwoPassBlendAllowed(
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+        )
+        assertFalse(
+            "CONSTRAINED must omit prim_mirror from warmCoreVariants",
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR in constrainedNormalWarmups,
+        )
+        assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedNormalWarmups)
+        assertTrue(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedNormalWarmups)
+
+        val batterySaverAllowed = WorldRenderOptimization.isTwoPassBlendAllowed(
+            batterySaverActive = true,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertFalse(batterySaverAllowed)
+        val batterySaverWarmups = Materials.selectCoreWarmupMaterialNames(
+            deviceTier = DeviceTier.CONSTRAINED,
+            allowTwoPassBlend = batterySaverAllowed,
+        )
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in batterySaverWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in batterySaverWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in batterySaverWarmups)
+
+        val conserveAllowed = WorldRenderOptimization.isTwoPassBlendAllowed(
+            batterySaverActive = false,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(conserveAllowed)
+        val conserveWarmups = Materials.selectCoreWarmupMaterialNames(
+            deviceTier = DeviceTier.STANDARD,
+            allowTwoPassBlend = conserveAllowed,
+        )
+        assertTrue(RenderTierPolicy.MATERIAL_PRIM_MIRROR in conserveWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in conserveWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in conserveWarmups)
+
+        val standardFullWarmups = Materials.selectCoreWarmupMaterialNames(
+            deviceTier = DeviceTier.STANDARD,
+            allowTwoPassBlend = WorldRenderOptimization.isTwoPassBlendAllowed(
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertEquals(MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES, standardFullWarmups)
+    }
+
+    @Test
+    fun `runtime upgrade from CONSTRAINED to STANDARD stages only missing optional materials and prim_mirror off main thread`() = runBlocking {
+        val loaded = linkedSetOf("beacon", "weather_precip")
+        val missing = RenderTierPolicy.forTier(DeviceTier.STANDARD).missingEnabledMaterials(
+            candidateNames = Materials.TIER_STAGEABLE_MATERIAL_NAMES,
+            loadedNames = loaded,
+        )
+        assertEquals(
+            listOf(
+                RenderTierPolicy.MATERIAL_AURORA_SKY,
+                RenderTierPolicy.MATERIAL_GOD_RAYS,
+                RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
+                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            ),
+            missing,
+        )
+
+        val workerExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "tier-upgrade-io-test") }
+        val mainExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "tier-upgrade-main-test") }
+        val workerDispatcher = workerExecutor.asCoroutineDispatcher()
+        val mainDispatcher = mainExecutor.asCoroutineDispatcher()
+        val prepareThread = AtomicReference<String?>()
+        val attachThread = AtomicReference<String?>()
+        val warmed = CopyOnWriteArrayList<String>()
+
+        try {
+            val attached = withContext(mainDispatcher) {
+                StagedMaterialPreloader.stageMissingMaterials(
+                    engine = "world-renderer",
+                    missingNames = missing,
+                    prepareMaterial = { name ->
+                        withContext(workerDispatcher) {
+                            prepareThread.compareAndSet(null, Thread.currentThread().name)
+                            PreparedMaterialPayload(name, ByteArray(16) { 2 }, MobileMaterialCompiler.SOURCE_ASSET, 1L)
+                        }
+                    },
+                    attachMaterial = { _, name, _ ->
+                        attachThread.compareAndSet(null, Thread.currentThread().name)
+                        loaded.add(name)
+                    },
+                    warmMaterialVariant = { _, name ->
+                        warmed += name
+                    },
+                )
+            }
+
+            assertEquals(missing, attached)
+            assertEquals(missing, warmed)
+            assertEquals(Materials.TIER_STAGEABLE_MATERIAL_NAMES.toSet(), loaded)
+            assertTrue(
+                "prepareMaterial must run off the main thread, got ${prepareThread.get()}",
+                prepareThread.get()?.startsWith("tier-upgrade-io-test") == true,
+            )
+            assertTrue(
+                "attachMaterial must run on the main thread, got ${attachThread.get()}",
+                attachThread.get()?.startsWith("tier-upgrade-main-test") == true,
+            )
+        } finally {
+            workerDispatcher.close()
+            mainDispatcher.close()
+            workerExecutor.shutdownNow()
+            mainExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `stageMissingMaterials isolates failures and cancels pending warmups on cancellation`() = runBlocking {
+        val failures = mutableListOf<String>()
+        val warmed = mutableListOf<String>()
+
+        val attachedAfterFailure = StagedMaterialPreloader.stageMissingMaterials(
+            engine = "world-renderer",
+            missingNames = listOf(
+                RenderTierPolicy.MATERIAL_AURORA_SKY,
+                RenderTierPolicy.MATERIAL_GOD_RAYS,
+                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            ),
+            prepareMaterial = { name ->
+                if (name == RenderTierPolicy.MATERIAL_GOD_RAYS) {
+                    throw IllegalStateException("simulated compile failure")
+                }
+                PreparedMaterialPayload(name, ByteArray(8) { 1 }, MobileMaterialCompiler.SOURCE_ASSET, 0L)
+            },
+            attachMaterial = { _, _, _ -> true },
+            warmMaterialVariant = { _, name -> warmed += name },
+            onMaterialFailure = { name, _ -> failures += name },
+        )
+        assertEquals(listOf(RenderTierPolicy.MATERIAL_GOD_RAYS), failures)
+        assertEquals(
+            listOf(RenderTierPolicy.MATERIAL_AURORA_SKY, RenderTierPolicy.MATERIAL_PRIM_MIRROR),
+            attachedAfterFailure,
+        )
+        assertEquals(attachedAfterFailure, warmed)
+
+        val startedSecond = CompletableDeferred<Unit>()
+        var cancelledEngine: String? = null
+        val job = launch(Dispatchers.Default) {
+            val _ = StagedMaterialPreloader.stageMissingMaterials(
+                engine = "world-renderer-cancel",
+                missingNames = listOf(RenderTierPolicy.MATERIAL_AURORA_SKY, RenderTierPolicy.MATERIAL_PRIM_MIRROR),
+                prepareMaterial = { name ->
+                    if (name == RenderTierPolicy.MATERIAL_PRIM_MIRROR) {
+                        val _ = startedSecond.complete(Unit)
+                        delay(5_000L)
+                    }
+                    PreparedMaterialPayload(name, ByteArray(8) { 1 }, MobileMaterialCompiler.SOURCE_ASSET, 0L)
+                },
+                attachMaterial = { _, _, _ -> true },
+                cancelPendingWarmups = { eng -> cancelledEngine = eng },
+            )
+        }
+        startedSecond.await()
+        job.cancel()
+        job.join()
+        assertEquals("world-renderer-cancel", cancelledEngine)
+    }
+
+    @Test
+    fun `PlanetMaterials scopes shader catalog to prim_lit and flat with DeviceTier-bounded cache ceilings`() {
+        assertEquals(
+            listOf("prim_lit", "flat"),
+            PlanetMaterials.REQUIRED_MATERIAL_NAMES,
+        )
+        assertEquals(2, PlanetMaterials.REQUIRED_MATERIAL_NAMES.size)
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_MAX_LIT_INSTANCES,
+            PlanetMaterials.litCacheCapFor(DeviceTier.CONSTRAINED),
+        )
+        assertEquals(
+            RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES,
+            PlanetMaterials.litCacheCapFor(DeviceTier.STANDARD),
+        )
+        assertEquals(
+            RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES,
+            PlanetMaterials.litCacheCapFor(DeviceTier.HIGH_END),
+        )
+
+        val retired = mutableListOf<Int>()
+        val cache = BoundedMaterialCache<Int, Int>(
+            maxEntries = PlanetMaterials.litCacheCapFor(DeviceTier.CONSTRAINED),
+        ) { _, value ->
+            retired += value
+        }
+        for (i in 0 until RenderTierPolicy.CONSTRAINED_MAX_LIT_INSTANCES + 10) {
+            val _ = cache.getOrPut(i) { i }
+        }
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_LIT_INSTANCES, cache.size)
+        assertEquals(10, retired.size)
+    }
+}
