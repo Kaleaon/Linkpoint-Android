@@ -660,6 +660,7 @@ class Prefs(
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
         internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
         internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
+        internal const val KEY_NOTIFY_EVENT_REMINDERS = "notify_event_reminders"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_NOTIFY_MISSED_VOICE_CALLS = "notify_missed_voice_calls"
         internal const val KEY_NOTIFY_APP_UPDATES = "notify_app_updates"
@@ -1673,6 +1674,11 @@ class Prefs(
     var notifyMcpApprovals: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_MCP_APPROVALS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_MCP_APPROVALS, v) }
+
+    /** Play foreground chimes and post background notifications for scheduled event reminders. */
+    var notifyEventReminders: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_EVENT_REMINDERS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_EVENT_REMINDERS, v) }
 
     /** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
     var radarAlertChatRange: Boolean

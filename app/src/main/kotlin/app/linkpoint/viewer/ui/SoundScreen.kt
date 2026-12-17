@@ -1150,6 +1150,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
     val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
+    val notifyEventReminders by host.notifyEventReminders.collectAsState()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsState()
@@ -1487,6 +1488,13 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_mcp_approvals_desc,
             enabled = notifyMcpApprovals,
             onEnabledChange = host::setNotifyMcpApprovals,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.EVENT_REMINDERS,
+            titleRes = R.string.notif_channel_event_reminders_name,
+            descRes = R.string.notif_channel_event_reminders_desc,
+            enabled = notifyEventReminders,
+            onEnabledChange = host::setNotifyEventReminders,
         ),
     )
 
