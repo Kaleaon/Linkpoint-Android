@@ -220,6 +220,13 @@ import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
+import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
+import app.linkpoint.viewer.handoff.HandoffPayload
+import app.linkpoint.viewer.handoff.LocalHandoffCoordinator
+import app.linkpoint.viewer.handoff.LocalHandoffReleaseResult
+import app.linkpoint.viewer.handoff.LocalHandoffSourceServer
+import app.linkpoint.viewer.handoff.PendingHandoffSession
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -235,6 +242,9 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.search.AppSearchIndexManager
+import app.linkpoint.viewer.search.FriendIndexEntry
+import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.LoginCredentialCodec
@@ -253,6 +263,7 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
@@ -281,6 +292,8 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.MultiHudPersistenceController
+import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -1071,6 +1084,7 @@ class ViewerHost(
     val biometricPaymentConfirmEnabled = MutableStateFlow(prefs.biometricPaymentConfirmEnabled)
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
+    val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
         prefs.biometricPaymentConfirmEnabled = enabled
@@ -1086,6 +1100,18 @@ class ViewerHost(
     fun setBiometricSavedAccountUnlockEnabled(enabled: Boolean) {
         prefs.biometricSavedAccountUnlockEnabled = enabled
         biometricSavedAccountUnlockEnabled.value = enabled
+    }
+
+    fun setSystemSearchIndexingEnabled(enabled: Boolean) {
+        prefs.systemSearchIndexingEnabled = enabled
+        systemSearchIndexingEnabled.value = enabled
+        if (!enabled) {
+            scope.launch(Dispatchers.IO) {
+                val _ = appSearchIndexManager.clearAll()
+            }
+        } else {
+            scheduleAppSearchFullAccountSync()
+        }
     }
     private val groupChatSilenceLock = Any()
     private val _groupChatSilence = MutableStateFlow(
@@ -1673,6 +1699,7 @@ class ViewerHost(
             notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
         }.stateIn(scope, SharingStarted.Eagerly, false)
     private var loginJob: kotlinx.coroutines.Job? = null
+    private var logoutJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
 
@@ -1732,6 +1759,21 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
+    val multiHudState = MultiHudState().apply {
+        val initial = hudOverlayLayoutSettings.value
+        val _ = setGlobalLayout(
+            globalScale = initial.globalScale,
+            paddingH = initial.horizontalPadding,
+            paddingTop = initial.topPadding,
+            paddingBottom = initial.bottomPadding,
+        )
+    }
+    private val multiHudPersistence = MultiHudPersistenceController(
+        multiHudState = multiHudState,
+        loadPersisted = { avatarId, gridScope -> prefs.loadMultiHudState(avatarId, gridScope) },
+        savePersisted = { avatarId, entries, gridScope -> prefs.saveMultiHudState(avatarId, entries, gridScope) },
+        scope = scope,
+    )
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val serverDmHistorySyncEnabled = MutableStateFlow(prefs.serverDmHistorySyncEnabled).also {
         session.setServerDmSyncEnabled(it.value)
@@ -1777,6 +1819,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
     )
+    val appSearchIndexManager = AppSearchIndexManager(app)
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     private var batchTeleportJob: Job? = null
@@ -1791,6 +1834,7 @@ class ViewerHost(
         gateway = object : BoxUnpackGateway {
             override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
             override fun selfId(): UUID? = session.selfId
+            override fun activeGroupId(): UUID? = session.activeGroupId.value
             override fun sceneSnapshot(): List<SimObject> = session.scene.snapshot()
             override fun objectProperties(): Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value
             override fun taskInventoryStates(): Map<UUID, TaskInventoryLoadState> = session.taskInventoryStates.value
@@ -1886,6 +1930,9 @@ class ViewerHost(
 
     /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
     val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
+
+    /** User preference for glTF 2.0 PBR materials and PBR terrain (auto-disabled on Vulkan < 1.2). */
+    val pbrMaterialsEnabled = MutableStateFlow(prefs.pbrMaterialsEnabled)
 
     /** Interior bounce-light level 0..2 (Afterlight study; preset-driven). */
     val bounceLightLevel = MutableStateFlow(prefs.bounceLightLevel)
@@ -2196,6 +2243,23 @@ class ViewerHost(
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
 
+    /** Android 17 Handoff (Continue On) toggle (`android_handoff_enabled`, default on). */
+    val androidHandoffEnabled = MutableStateFlow(prefs.androidHandoffEnabled)
+
+    /** Opt-in local-network session release during Android 17 Handoff (default off). */
+    val localHandoffReleaseEnabled = MutableStateFlow(prefs.localHandoffReleaseEnabled)
+
+    private val _pendingHandoffSession = MutableStateFlow<PendingHandoffSession?>(null)
+
+    /** Incoming Android 17 Handoff context awaiting login completion on the receiving device. */
+    val pendingHandoffSession: StateFlow<PendingHandoffSession?> = _pendingHandoffSession.asStateFlow()
+
+    private val handoffServerLock = Any()
+    private var activeLocalHandoffServer: LocalHandoffSourceServer? = null
+    private val localHandoffCoordinator: LocalHandoffCoordinator by lazy {
+        LocalHandoffCoordinator(discoverer = AndroidNsdHandoffDiscoverer(app))
+    }
+
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
@@ -2446,6 +2510,7 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            multiHudPersistence.flushPending()
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
@@ -3310,6 +3375,7 @@ class ViewerHost(
             notificationTonePreview.release()
             inventorySoundPreview.release()
             incomingCallRingtone.release()
+            voiceTelecomCoordinator.close()
             audioFocusCoordinator.release()
         }
         val _ = scope.launch {
@@ -3686,6 +3752,10 @@ class ViewerHost(
                     val selfId = session.selfId
                     appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
                     if (selfId != null) {
+                        multiHudPersistence.bindAndHydrate(
+                            avatarId = selfId,
+                            gridScope = prefs.activeGridCacheKey,
+                        )
                         val savedHover = prefs.avatarHoverHeight(selfId)
                         if (kotlin.math.abs(savedHover) > 0.005f) {
                             localHoverHeight.value = savedHover
@@ -3995,6 +4065,9 @@ class ViewerHost(
             var initialized = false
             var prevOnline = emptyMap<UUID, Boolean?>()
             session.friends.collect { friends ->
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    scheduleAppSearchFriendsSync(friends = friends)
+                }
                 if (friends.isEmpty()) {
                     if (session.state.value == ConnectionState.DISCONNECTED) {
                         initialized = false
@@ -4191,6 +4264,7 @@ class ViewerHost(
                 )
                 prefs.saveRecentTeleportLocations(activeGrid, merged)
                 recentTeleportLocations.value = merged
+                scheduleAppSearchLandmarksSync()
             }
         }
         scope.launch {
@@ -4212,6 +4286,11 @@ class ViewerHost(
                 }
                 prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
                 cachedFavoritesRevision.value += 1L
+                scheduleAppSearchLandmarksSync(
+                    accountScope = prefs.canonicalAccountScope(gridKey, residentName),
+                    gridKey = gridKey,
+                    residentName = residentName,
+                )
             }
         }
         scope.launch {
@@ -4247,6 +4326,7 @@ class ViewerHost(
                         outfitLookbookStore.saveOutfitMetadata(accountScope, entries)
                     }
                     outfitThumbnailRevision.value += 1L
+                    scheduleAppSearchOutfitsSync(accountScope)
                 }
         }
         scope.launch {
@@ -4649,6 +4729,7 @@ class ViewerHost(
                         title = "Launcher shortcut sync failed",
                     )
                 }
+                scheduleAppSearchLandmarksSync()
             }
         }
     }
@@ -4940,6 +5021,28 @@ class ViewerHost(
                     effectiveGrid = target.grid
                     effectivePassword = target.password
                 }
+                val handoff = _pendingHandoffSession.value
+                if (!isLocalGrid &&
+                    !isAutoReconnect &&
+                    handoff != null &&
+                    handoff.hasLocalReleaseToken &&
+                    localHandoffReleaseEnabled.value
+                ) {
+                    val releaseResult = localHandoffCoordinator.requestSessionRelease(
+                        serviceId = handoff.localServiceId,
+                        nonce = handoff.localNonce,
+                    )
+                    val releasedCleanly = releaseResult is LocalHandoffReleaseResult.Released
+                    bugReporter.recordBreadcrumb(
+                        "handoff",
+                        "Local session release result: ${releaseResult::class.simpleName}",
+                    )
+                    _pendingHandoffSession.value = handoff.copy(
+                        localServiceId = null,
+                        localNonce = null,
+                        guidedFallbackActive = !releasedCleanly,
+                    )
+                }
                 val req = LoginRequest(
                     grid = effectiveGrid,
                     username = name,
@@ -5033,6 +5136,14 @@ class ViewerHost(
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
                 session.connect(result, grid)
+                _pendingHandoffSession.value?.let { pending ->
+                    requestAppNavigation(
+                        tab = pending.tab,
+                        moreScreen = pending.moreScreen,
+                        clearMoreScreen = pending.moreScreen == null,
+                    )
+                    _pendingHandoffSession.value = null
+                }
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
                     lastSyncedMaturityRating.value = confirmed.code
@@ -5319,6 +5430,7 @@ class ViewerHost(
     }
 
     private fun clearAccountScopedState() {
+        multiHudPersistence.onSessionDisconnected(clearOverrides = true)
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
         batchTeleportJob?.cancel()
@@ -6045,6 +6157,7 @@ class ViewerHost(
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
+        shutdownLocalHandoffSourceServer()
         mcpPolicy.resetSessionState(
             reason = if (userInitiated) "session_logout_or_switch" else "session_reset",
             clearAuditLog = true,
@@ -6100,6 +6213,7 @@ class ViewerHost(
     }
 
     fun logout() {
+        val signedOutScope = activeAccountKey()
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
@@ -6112,7 +6226,8 @@ class ViewerHost(
         session.clearRetainedChat()
         clearSessionTransientState(userInitiated = true)
         voiceLiveCaptions.resetForDisconnect()
-        scope.launch {
+        scheduleAppSearchClearAccount(signedOutScope)
+        logoutJob = scope.launch {
             withContext(Dispatchers.Main) {
                 parcelAudio.releaseMediaSession()
                 ViewerService.syncMediaNotification(
@@ -6130,6 +6245,27 @@ class ViewerHost(
                 activateGrid()
             }
         }
+    }
+
+    /**
+     * Triggers graceful [logout] for an authenticated local-network handoff release request and
+     * suspends until [ViewerSession.logout] finishes (awaiting `Incoming.LogoutReply`) or
+     * [timeoutMs] elapses.
+     */
+    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
+        if (session.state.value == ConnectionState.DISCONNECTED) return true
+        bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
+        logout()
+        val job = logoutJob
+        val completed = if (job != null) {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                job.join()
+                true
+            } ?: false
+        } else {
+            session.state.value == ConnectionState.DISCONNECTED
+        }
+        return completed && session.state.value == ConnectionState.DISCONNECTED
     }
 
     fun openPaymentModal(target: PaymentTarget) {
@@ -6696,6 +6832,86 @@ class ViewerHost(
                         )
                 }
             }
+
+            is LauncherShortcutAction.TeleportLocation -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Teleport Location (${action.landmarkName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    scope.launch {
+                        session.teleport(
+                            regionName = action.regionName,
+                            x = action.x.toFloat(),
+                            y = action.y.toFloat(),
+                            z = action.z.toFloat(),
+                        )
+                    }
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    runCatching {
+                        CachedFavoriteLandmark(
+                            name = action.landmarkName,
+                            regionName = action.regionName,
+                            x = action.x,
+                            y = action.y,
+                            z = action.z,
+                        ).toStartLocationUri()
+                    }.getOrNull()?.let { uri ->
+                        prefs.startLocation = uri
+                    }
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.TeleportLocation(
+                            regionName = action.regionName,
+                            x = action.x,
+                            y = action.y,
+                            z = action.z,
+                            landmarkName = action.landmarkName,
+                        )
+                }
+            }
+
+            is LauncherShortcutAction.EquipOutfit -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Equip Outfit (${action.outfitName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    scope.launch {
+                        val _ = session.wearOutfitFolderResult(action.folderId, replace = true)
+                    }
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.EquipOutfit(
+                            folderId = action.folderId,
+                            outfitName = action.outfitName,
+                        )
+                }
+            }
+
+            is LauncherShortcutAction.OpenFriendIm -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend IM (${action.friendName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    val label = action.friendName.ifBlank { session.knownName(action.agentId) ?: "Resident" }
+                    imTarget.value = action.agentId to label
+                    requestAppNavigation(tab = "CHAT")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.OpenFriendIm(
+                            agentId = action.agentId,
+                            friendName = action.friendName,
+                        )
+                }
+            }
+
+            is LauncherShortcutAction.OpenFriendProfile -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend Profile (${action.friendName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    openProfile(action.agentId, action.friendName)
+                    requestAppNavigation(tab = "PEOPLE")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.OpenFriendProfile(
+                            agentId = action.agentId,
+                            friendName = action.friendName,
+                        )
+                }
+            }
         }
     }
 
@@ -6735,6 +6951,36 @@ class ViewerHost(
             is PendingShortcutAction.TeleportLandmark -> {
                 session.teleportToLandmark(shortcut.assetId, shortcut.landmarkName)
                 requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.TeleportLocation -> {
+                scope.launch {
+                    session.teleport(
+                        regionName = shortcut.regionName,
+                        x = shortcut.x.toFloat(),
+                        y = shortcut.y.toFloat(),
+                        z = shortcut.z.toFloat(),
+                    )
+                }
+                requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.EquipOutfit -> {
+                scope.launch {
+                    val _ = session.wearOutfitFolderResult(shortcut.folderId, replace = true)
+                }
+                requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.OpenFriendIm -> {
+                val label = shortcut.friendName.ifBlank { session.knownName(shortcut.agentId) ?: "Resident" }
+                imTarget.value = shortcut.agentId to label
+                requestAppNavigation(tab = "CHAT")
+            }
+
+            is PendingShortcutAction.OpenFriendProfile -> {
+                openProfile(shortcut.agentId, shortcut.friendName)
+                requestAppNavigation(tab = "PEOPLE")
             }
         }
     }
@@ -7214,6 +7460,11 @@ class ViewerHost(
         ssrEnabled.value = enabled
     }
 
+    fun setPbrMaterialsEnabled(enabled: Boolean) {
+        prefs.pbrMaterialsEnabled = enabled
+        pbrMaterialsEnabled.value = enabled
+    }
+
     fun setRlvaEnabled(on: Boolean) {
         prefs.rlvaEnabled = on
         rlvaEnabled.value = on
@@ -7576,6 +7827,139 @@ class ViewerHost(
         prefs.keepWifiOn = on
         keepWifiOn.value = on
         syncPowerWifiLock(keepWifi = on)
+    }
+
+    fun setAndroidHandoffEnabled(on: Boolean) {
+        prefs.androidHandoffEnabled = on
+        androidHandoffEnabled.value = on
+        if (!on) {
+            shutdownLocalHandoffSourceServer()
+        }
+    }
+
+    fun setLocalHandoffReleaseEnabled(on: Boolean) {
+        prefs.localHandoffReleaseEnabled = on
+        localHandoffReleaseEnabled.value = on
+        if (!on) {
+            shutdownLocalHandoffSourceServer()
+        }
+    }
+
+    fun shutdownLocalHandoffSourceServer() {
+        val toClose = synchronized(handoffServerLock) {
+            val current = activeLocalHandoffServer
+            activeLocalHandoffServer = null
+            current
+        }
+        toClose?.shutdown()
+    }
+
+    /**
+     * Builds the non-PII [HandoffPayload] snapshot for Android 17 `onHandoffActivityDataRequested`.
+     * When [includeLocalRelease] and [localHandoffReleaseEnabled] are both true and a session is
+     * currently connected, starts (or reuses) a short-lived 60-second [LocalHandoffSourceServer]
+     * advertising a single-use release nonce over NsdManager.
+     */
+    fun buildHandoffPayload(includeLocalRelease: Boolean = true): HandoffPayload? {
+        if (!androidHandoffEnabled.value) return null
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() }
+            ?: lastKnownRegionName?.takeIf { it.isNotBlank() }
+        val pos = session.agentPosition.value
+        val x = kotlin.math.round(pos?.x ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val y = kotlin.math.round(pos?.y ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val z = kotlin.math.round(pos?.z ?: 25f).toInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
+        val gridKey = activeSessionGridKey.takeIf { it.isNotBlank() }
+            ?: retainedGrid?.key
+            ?: prefs.gridKey.takeIf { it.isNotBlank() }
+        val token = if (includeLocalRelease &&
+            localHandoffReleaseEnabled.value &&
+            session.state.value == ConnectionState.CONNECTED
+        ) {
+            ensureLocalHandoffToken()
+        } else {
+            null
+        }
+        return HandoffPayload(
+            tab = activeAppTab.value,
+            moreScreen = activeMoreSubscreen.value,
+            gridKey = gridKey,
+            regionName = regionName,
+            x = x,
+            y = y,
+            z = z,
+            localServiceId = token?.serviceId,
+            localNonce = token?.nonce,
+        )
+    }
+
+    private fun ensureLocalHandoffToken() = synchronized(handoffServerLock) {
+        val existing = activeLocalHandoffServer?.activeToken(minRemainingMs = 15_000L)
+        if (existing != null) {
+            existing
+        } else {
+            activeLocalHandoffServer?.shutdown()
+            val server = LocalHandoffSourceServer(
+                advertiser = AndroidNsdHandoffAdvertiser(app),
+                onReleaseRequested = { logoutForHandoff() },
+            )
+            activeLocalHandoffServer = server
+            runCatching { server.start() }.getOrElse {
+                server.shutdown()
+                if (activeLocalHandoffServer === server) {
+                    activeLocalHandoffServer = null
+                }
+                null
+            }
+        }
+    }
+
+    /**
+     * Restores navigation state and preloads login destination / local release token received from
+     * an Android 17 Handoff launch intent.
+     */
+    fun handleIncomingHandoff(payload: HandoffPayload) {
+        bugReporter.recordBreadcrumb(
+            "handoff",
+            "Received handoff intent (tab=${payload.tab}, hasRegion=${payload.regionName != null}, hasLocalToken=${payload.hasLocalReleaseToken})",
+        )
+        requestAppNavigation(
+            tab = payload.tab,
+            moreScreen = payload.moreScreen,
+            clearMoreScreen = payload.moreScreen == null,
+        )
+        val destination = payload.toSlurlDestination()
+        val connected = session.state.value != ConnectionState.DISCONNECTED
+        if (!connected) {
+            val matchedGrid = payload.gridKey?.takeIf { it.isNotBlank() }?.let { key ->
+                val known = Grid.ALL.any { it.key == key } || customGrids.value.any { it.key == key }
+                if (known) key else null
+            }
+            if (matchedGrid != null) {
+                retainedGrid = null
+                selectActiveGrid(matchedGrid)
+            }
+            if (destination != null) {
+                prefs.startLocation = destination.toStartLocationUri()
+                pendingLoginDestination.value = destination
+            }
+            _pendingHandoffSession.value = PendingHandoffSession(
+                tab = payload.tab,
+                moreScreen = payload.moreScreen,
+                gridKey = matchedGrid ?: payload.gridKey,
+                regionName = destination?.region,
+                localServiceId = payload.localServiceId,
+                localNonce = payload.localNonce,
+            )
+        } else if (destination != null) {
+            val currentRegion = session.region.value?.name
+            if (currentRegion == null || !currentRegion.equals(destination.region, ignoreCase = true)) {
+                pendingTeleportPrompt.value = destination
+            }
+        }
+    }
+
+    fun clearPendingHandoffSession() {
+        _pendingHandoffSession.value = null
     }
 
     fun setCellularDataSaverMode(mode: CellularDataSaverMode) {
@@ -9468,6 +9852,10 @@ class ViewerHost(
         doubleTapLandAction.value = action
     }
 
+    fun onMultiHudStateMutated(immediate: Boolean) {
+        multiHudPersistence.onMutation(immediate)
+    }
+
     fun updateHudOverlayLayoutSettings(
         transform: (HudOverlayLayoutSettings) -> HudOverlayLayoutSettings,
     ) {
@@ -9475,6 +9863,12 @@ class ViewerHost(
         if (next == hudOverlayLayoutSettings.value) return
         prefs.hudOverlayLayoutSettings = next
         hudOverlayLayoutSettings.value = next
+        val _ = multiHudState.setGlobalLayout(
+            globalScale = next.globalScale,
+            paddingH = next.horizontalPadding,
+            paddingTop = next.topPadding,
+            paddingBottom = next.bottomPadding,
+        )
     }
 
     fun setGlobalHudScale(scale: Float) {
@@ -9604,13 +9998,17 @@ class ViewerHost(
     }
 
     fun refreshOutfitLookbookState() {
-        pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(activeAccountKey())
+        val accountScope = activeAccountKey()
+        pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountScope)
         outfitThumbnailRevision.value += 1L
+        scheduleAppSearchOutfitsSync(accountScope)
     }
 
     fun togglePinnedOutfit(folderId: UUID): Boolean {
-        val updated = outfitLookbookStore.togglePinned(activeAccountKey(), folderId)
+        val accountScope = activeAccountKey()
+        val updated = outfitLookbookStore.togglePinned(accountScope, folderId)
         pinnedOutfitIds.value = updated
+        scheduleAppSearchOutfitsSync(accountScope)
         return folderId in updated
     }
 
@@ -9628,8 +10026,88 @@ class ViewerHost(
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
 
     fun deleteOutfitLookbookEntry(folderId: UUID) {
-        pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(activeAccountKey(), folderId)
+        val accountScope = activeAccountKey()
+        pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(accountScope, folderId)
         outfitThumbnailRevision.value += 1L
+        scheduleAppSearchOutfitsSync(accountScope)
+    }
+
+    private fun scheduleAppSearchFullAccountSync() {
+        val (gridKey, residentName) = activeGridAndResident()
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
+        scheduleAppSearchOutfitsSync(accountScope)
+        if (session.state.value == ConnectionState.CONNECTED) {
+            scheduleAppSearchFriendsSync(accountScope, session.friends.value)
+        }
+    }
+
+    private fun scheduleAppSearchLandmarksSync(
+        accountScope: String = activeAccountKey(),
+        gridKey: String = activeGridAndResident().first,
+        residentName: String = activeGridAndResident().second,
+    ) {
+        if (!systemSearchIndexingEnabled.value) return
+        if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
+        val favoriteItems = session.favoriteLandmarks.value
+        scope.launch(Dispatchers.IO) {
+            val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
+            val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
+            val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
+                favoriteItems = favoriteItems,
+                cachedFavorites = cachedFavorites,
+                recentTeleports = recentTeleports,
+            )
+            val _ = appSearchIndexManager.syncLandmarks(accountScope, entries)
+        }
+    }
+
+    private fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
+        if (!systemSearchIndexingEnabled.value) return
+        if (accountScope.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
+            val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
+            val entries = cached.take(AppSearchIndexManager.MAX_INDEXED_OUTFITS).map { meta ->
+                OutfitIndexEntry(
+                    folderId = meta.folderId,
+                    name = meta.name,
+                    itemCount = meta.itemCount,
+                    pinned = meta.folderId in pinned,
+                )
+            }
+            val _ = appSearchIndexManager.syncOutfits(accountScope, entries)
+        }
+    }
+
+    private fun scheduleAppSearchFriendsSync(
+        accountScope: String = activeAccountKey(),
+        friends: List<app.linkpoint.core.model.Friend> = session.friends.value,
+    ) {
+        if (!systemSearchIndexingEnabled.value) return
+        if (accountScope.isBlank()) return
+        val activeContactSets = contactSetState.value
+        val entries = friends.mapNotNull { friend ->
+            val displayName = ContactSets.aliasFor(activeContactSets, friend.id)
+                ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
+                ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            FriendIndexEntry(
+                agentId = friend.id,
+                displayName = displayName,
+                online = friend.online == true,
+            )
+        }
+        scope.launch(Dispatchers.IO) {
+            val _ = appSearchIndexManager.syncFriends(accountScope, entries)
+        }
+    }
+
+    private fun scheduleAppSearchClearAccount(accountScope: String) {
+        if (accountScope.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            val _ = appSearchIndexManager.clearAccount(accountScope)
+        }
     }
 
     fun reloadContactSets() {
@@ -10228,6 +10706,7 @@ class ViewerHost(
         val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
         val _ = outfitLookbookStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
         refreshOutfitLookbookState()
@@ -10239,6 +10718,11 @@ class ViewerHost(
      * otherwise lands on LoginScreen pre-filled for that alt.
      */
     fun switchToSavedAccount(profile: SavedAccountProfile) {
+        val previousScope = activeAccountKey()
+        val targetScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+        if (previousScope != targetScope) {
+            scheduleAppSearchClearAccount(previousScope)
+        }
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
@@ -10358,14 +10842,19 @@ class ViewerHost(
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
-    suspend fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
+    suspend fun copyTaskItemToInventory(
+        obj: SimObject,
+        item: TaskInventoryItem,
+    ): TaskItemCopyResult {
         check(session.state.value == ConnectionState.CONNECTED) {
             "Not connected to simulator"
         }
         val destFolderId = session.defaultFolderForAssetType(item.assetType)
-        session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
-        delay(350L)
-        session.fetchInventoryFolder(destFolderId)
+        return boxUnpackCoordinator.copySingleTaskItem(
+            obj = obj,
+            item = item,
+            destFolderId = destFolderId,
+        )
     }
 
     /**

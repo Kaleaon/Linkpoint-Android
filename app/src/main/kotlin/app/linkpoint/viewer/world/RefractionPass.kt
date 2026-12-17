@@ -68,6 +68,7 @@ class RefractionPass(
         // layer changes.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
         // Post-processing OFF (linear scene-referred offscreen HDR contract):
         // this View renders linear scene-referred radiance directly into a
         // half-res R11F_G11F_B10F target (falling back to RGBA8 on unsupported

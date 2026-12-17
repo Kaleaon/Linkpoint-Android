@@ -110,6 +110,46 @@ object BodyShapeEditorLogic {
         !saving &&
         !syncActive
 
+    /** True when the Appearance editor's Save As Copy / Save as New Shape button should be enabled. */
+    internal fun canSaveWearableAsCopy(
+        isConnected: Boolean,
+        selectedSlot: WearableType,
+        hasActiveWearable: Boolean,
+        loading: Boolean,
+        saving: Boolean,
+        syncActive: Boolean,
+    ): Boolean = isConnected &&
+        !loading &&
+        !saving &&
+        !syncActive &&
+        (selectedSlot == WearableType.SHAPE || hasActiveWearable)
+
+    /** True when the Save As Copy confirmation dialog's confirm button should be enabled. */
+    internal fun canConfirmWearableCopySave(
+        isConnected: Boolean,
+        hasActiveWearable: Boolean,
+        saving: Boolean,
+        syncActive: Boolean,
+    ): Boolean = isConnected &&
+        hasActiveWearable &&
+        !saving &&
+        !syncActive
+
+    /** True when the Appearance editor's texture Pick button and texture dialog apply/clear actions should be enabled. */
+    internal fun canEditWearableTextures(
+        hasActiveWearable: Boolean,
+        saving: Boolean,
+        syncActive: Boolean,
+    ): Boolean = hasActiveWearable &&
+        !saving &&
+        !syncActive
+
+    /** True when Body Shape Studio's parameter sliders should be enabled. */
+    internal fun canEditBodyShapeSliders(
+        hydrated: Boolean,
+        isSyncInProgress: Boolean,
+    ): Boolean = hydrated && !isSyncInProgress
+
     /**
      * True when [AppearanceEditorTab]'s fetch effect can skip reloading [slot]/[itemId] because
      * the slot already has a loaded, active dirty draft. A dirty slot whose previous load was

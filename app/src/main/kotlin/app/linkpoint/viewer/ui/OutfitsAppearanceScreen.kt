@@ -87,6 +87,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.SceneStore
@@ -812,6 +813,53 @@ internal suspend fun executeWearableInPlaceSave(
         WearableSaveUiOutcome(
             saved = false,
             errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+        )
+    }
+}
+
+/**
+ * Outcome of a wearable copy-save action at the UI boundary: [newWorn] carries the newly
+ * persisted and equipped wearable copy separately from any [errorMessage] (such as an
+ * [AppearanceSyncState.Failed] bake error after the copy was already worn).
+ */
+internal data class WearableCopySaveUiOutcome(
+    val newWorn: WornWearable? = null,
+    val errorMessage: String? = null,
+)
+
+/**
+ * Runs a wearable copy-save action at the UI boundary so disconnected sessions are rejected
+ * before launching network work, stale sync status is cleared beforehand, bake failures are
+ * surfaced alongside the persisted [WornWearable], and [CancellationException] propagates.
+ */
+internal suspend fun executeWearableCopySave(
+    isConnected: Boolean,
+    disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
+    clearSyncStatus: () -> Unit = {},
+    currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    action: suspend () -> WornWearable,
+): WearableCopySaveUiOutcome {
+    if (!isConnected) {
+        return WearableCopySaveUiOutcome(newWorn = null, errorMessage = disconnectedError)
+    }
+    clearSyncStatus()
+    return try {
+        val newWorn = action()
+        val latestSync = currentSyncState()
+        if (latestSync is AppearanceSyncState.Failed) {
+            WearableCopySaveUiOutcome(
+                newWorn = newWorn,
+                errorMessage = latestSync.message.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+            )
+        } else {
+            WearableCopySaveUiOutcome(newWorn = newWorn)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        WearableCopySaveUiOutcome(
+            newWorn = null,
+            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
         )
     }
 }
@@ -2319,6 +2367,28 @@ internal fun AppearanceEditorTab(
             saving = savingWearable,
             syncActive = isSyncActive,
         )
+    val canSaveAsCopy =
+        BodyShapeEditorLogic.canSaveWearableAsCopy(
+            isConnected = isConnected,
+            selectedSlot = selectedSlot,
+            hasActiveWearable = activeWearable != null,
+            loading = loadingWearable,
+            saving = savingWearable,
+            syncActive = isSyncActive,
+        )
+    val canConfirmCopySave =
+        BodyShapeEditorLogic.canConfirmWearableCopySave(
+            isConnected = isConnected,
+            hasActiveWearable = activeWearable != null,
+            saving = savingWearable,
+            syncActive = isSyncActive,
+        )
+    val canEditTextures =
+        BodyShapeEditorLogic.canEditWearableTextures(
+            hasActiveWearable = activeWearable != null,
+            saving = savingWearable,
+            syncActive = isSyncActive,
+        )
 
     fun applyPreview(
         nextWearable: LLWearable?,
@@ -2933,9 +3003,7 @@ internal fun AppearanceEditorTab(
                                 Text(stringResource(R.string.settings_outfits_appearance_save))
                             }
                             ThemedButton(
-                                enabled =
-                                !savingWearable && !isSyncActive && !loadingWearable &&
-                                    (selectedSlot == WearableType.SHAPE || activeWearable != null),
+                                enabled = canSaveAsCopy,
                                 variant =
                                 if (!canModify && !loadingWearable && wornEntry != null) {
                                     ThemedButtonVariant.PRIMARY
@@ -3501,7 +3569,7 @@ internal fun AppearanceEditorTab(
                                     }
                                     ThemedButton(
                                         variant = ThemedButtonVariant.OUTLINED,
-                                        enabled = activeWearable != null,
+                                        enabled = canEditTextures,
                                         onClick = {
                                             manualTextureUuid = if (hasTex) currentTexId.toString() else ""
                                             pickingTextureSlot = slotSpec
@@ -3546,7 +3614,7 @@ internal fun AppearanceEditorTab(
             onDismissRequest = { showSaveCopyDialog = false },
             confirmButton = {
                 ThemedButton(
-                    enabled = !savingWearable && !isSyncActive && activeWearable != null,
+                    enabled = canConfirmCopySave,
                     onClick = {
                         val wearableToCopy = activeWearable ?: return@ThemedButton
                         val slotToCopy = selectedSlot
@@ -3559,18 +3627,23 @@ internal fun AppearanceEditorTab(
                         statusMessage = null
                         scope.launch {
                             try {
-                                val newWorn =
-                                    saveWearableAsCopyAction(
-                                        slotToCopy,
-                                        wearableToCopy,
-                                        chosenName,
-                                        paramsToCopy,
-                                        itemIdToCopy,
-                                    )
-                                val latestSync = host.session.appearanceSyncState.value
-                                if (latestSync is AppearanceSyncState.Failed) {
-                                    errorMessage = latestSync.message
-                                } else {
+                                val outcome =
+                                    executeWearableCopySave(
+                                        isConnected = isConnected,
+                                        disconnectedError = disconnectedMessage,
+                                        clearSyncStatus = host.session::clearAppearanceSyncStatus,
+                                        currentSyncState = { host.session.appearanceSyncState.value },
+                                    ) {
+                                        saveWearableAsCopyAction(
+                                            slotToCopy,
+                                            wearableToCopy,
+                                            chosenName,
+                                            paramsToCopy,
+                                            itemIdToCopy,
+                                        )
+                                    }
+                                val newWorn = outcome.newWorn
+                                if (newWorn != null) {
                                     val savedCopy = wearableToCopy.asOwnedEditableCopy(
                                         newName = newWorn.name,
                                         ownerId = selfId ?: WearablePermissions.NULL_UUID,
@@ -3582,12 +3655,14 @@ internal fun AppearanceEditorTab(
                                         itemId = itemIdToCopy,
                                         newItemId = newWorn.itemId,
                                     )
-                                    statusMessage = "Saved and wearing \"${newWorn.name}\""
                                 }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                errorMessage = e.message ?: "Could not save wearable copy"
+                                if (outcome.errorMessage != null) {
+                                    errorMessage = outcome.errorMessage
+                                } else if (newWorn != null) {
+                                    statusMessage = "Saved and wearing \"${newWorn.name}\""
+                                } else {
+                                    errorMessage = "Could not save wearable copy"
+                                }
                             } finally {
                                 savingWearable = false
                             }
@@ -3630,7 +3705,7 @@ internal fun AppearanceEditorTab(
             scrollableBody = false,
             confirmButton = {
                 ThemedButton(
-                    enabled = activeWearable != null && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
+                    enabled = canEditTextures && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
                     onClick = {
                         val wearable = activeWearable ?: return@ThemedButton
                         val parsedUuid =
@@ -3647,7 +3722,7 @@ internal fun AppearanceEditorTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ThemedButton(
                         variant = ThemedButtonVariant.TEXT,
-                        enabled = activeWearable != null,
+                        enabled = canEditTextures,
                         onClick = {
                             val wearable = activeWearable ?: return@ThemedButton
                             applyPreview(
@@ -3695,7 +3770,7 @@ internal fun AppearanceEditorTab(
                                     )
                                 },
                                 modifier =
-                                Modifier.clickable(role = Role.Button) {
+                                Modifier.clickable(enabled = canEditTextures, role = Role.Button) {
                                     val chosenUuid = texItem.assetId ?: return@clickable
                                     val wearable = activeWearable ?: return@clickable
                                     applyPreview(

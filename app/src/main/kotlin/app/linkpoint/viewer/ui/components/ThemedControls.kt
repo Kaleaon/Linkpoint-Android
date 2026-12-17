@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -349,7 +350,18 @@ fun ThemedButton(
                 colors = colors ?: ButtonDefaults.outlinedButtonColors(
                     contentColor = look.outlinedButtonContent,
                 ),
-                border = border ?: if (isRetroBevel) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
+                border = border ?: if (isRetroBevel) {
+                    null
+                } else {
+                    BorderStroke(
+                        width = look.controlBorderWidth,
+                        color = if (enabled) {
+                            look.outlinedButtonBorder
+                        } else {
+                            look.outlinedButtonBorder.copy(alpha = look.outlinedButtonBorder.alpha * 0.38f)
+                        },
+                    )
+                },
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -640,12 +652,25 @@ fun ThemedChip(
 ) {
     val look = LocalLinkpointLook.current
     if (respectLookChips && !look.chipsEnabled) return
+    val densityTokens = look.densityTokens
+    val chipLabelHorizontalPadding = (densityTokens.menuItemHorizontalPadding - 10.dp).coerceAtLeast(0.dp)
+    val chipLabelVerticalPadding = (densityTokens.controlVerticalPadding - 6.dp).coerceAtLeast(0.dp)
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.chipShape
     val interactionSource = remember { MutableInteractionSource() }
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(interactionSource)
+    val densityPaddedLabel: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.padding(
+                horizontal = chipLabelHorizontalPadding,
+                vertical = chipLabelVerticalPadding,
+            ),
+        ) {
+            label()
+        }
+    }
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (selected != null) {
@@ -657,7 +682,7 @@ fun ThemedChip(
                     }
                     onClick()
                 },
-                label = label,
+                label = densityPaddedLabel,
                 modifier = sizedModifier,
                 enabled = enabled,
                 leadingIcon = leadingIcon,
@@ -667,7 +692,11 @@ fun ThemedChip(
                     containerColor = look.chipInactiveContainer,
                     labelColor = look.chipInactiveContent,
                     iconColor = look.chipInactiveContent,
+                    disabledContainerColor = look.chipInactiveContainer.copy(alpha = look.chipInactiveContainer.alpha * 0.38f),
+                    disabledLabelColor = look.chipInactiveContent.copy(alpha = 0.38f),
+                    disabledLeadingIconColor = look.chipInactiveContent.copy(alpha = 0.38f),
                     selectedContainerColor = look.chipActiveContainer,
+                    disabledSelectedContainerColor = look.chipActiveContainer.copy(alpha = look.chipActiveContainer.alpha * 0.38f),
                     selectedLabelColor = look.chipActiveContent,
                     selectedLeadingIconColor = look.chipActiveContent,
                 ),
@@ -676,6 +705,8 @@ fun ThemedChip(
                     selected = selected,
                     borderColor = look.chipBorderColor,
                     selectedBorderColor = look.chipActiveContainer,
+                    disabledBorderColor = look.chipBorderColor.copy(alpha = look.chipBorderColor.alpha * 0.38f),
+                    disabledSelectedBorderColor = look.chipActiveContainer.copy(alpha = look.chipActiveContainer.alpha * 0.38f),
                     borderWidth = look.controlBorderWidth,
                     selectedBorderWidth = look.controlBorderWidth,
                 ),
@@ -688,7 +719,7 @@ fun ThemedChip(
                     }
                     onClick()
                 },
-                label = label,
+                label = densityPaddedLabel,
                 modifier = sizedModifier,
                 enabled = enabled,
                 leadingIcon = leadingIcon,
@@ -698,10 +729,14 @@ fun ThemedChip(
                     containerColor = look.chipInactiveContainer,
                     labelColor = look.chipInactiveContent,
                     leadingIconContentColor = look.chipInactiveContent,
+                    disabledContainerColor = look.chipInactiveContainer.copy(alpha = look.chipInactiveContainer.alpha * 0.38f),
+                    disabledLabelColor = look.chipInactiveContent.copy(alpha = 0.38f),
+                    disabledLeadingIconContentColor = look.chipInactiveContent.copy(alpha = 0.38f),
                 ),
                 border = AssistChipDefaults.assistChipBorder(
                     enabled = enabled,
                     borderColor = look.chipBorderColor,
+                    disabledBorderColor = look.chipBorderColor.copy(alpha = look.chipBorderColor.alpha * 0.38f),
                     borderWidth = look.controlBorderWidth,
                 ),
             )
@@ -1299,7 +1334,7 @@ fun ThemedIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
+    colors: IconButtonColors? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     checked: Boolean? = null,
@@ -1311,10 +1346,19 @@ fun ThemedIconButton(
     val performUiAudio = rememberUiAudioPerformer()
     val buttonShape = LocalLinkpointLook.current.buttonShape
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val activeContainerColor = if (activeContainer && colors.containerColor == Color.Transparent) {
+    val defaultColors = IconButtonDefaults.iconButtonColors()
+    val baseColors = colors ?: defaultColors
+    val usesActiveFallbackContainer = activeContainer && baseColors.containerColor == Color.Transparent
+    val activeContainerColor = if (usesActiveFallbackContainer) {
         cs.secondaryContainer
     } else {
-        colors.containerColor
+        baseColors.containerColor
+    }
+    val usesCustomContentColor = colors != null && colors.contentColor != defaultColors.contentColor
+    val activeContentColor = if (usesActiveFallbackContainer && !usesCustomContentColor) {
+        cs.onSecondaryContainer
+    } else {
+        baseColors.contentColor
     }
     val sizedModifier = modifier
         .then(
@@ -1353,20 +1397,23 @@ fun ThemedIconButton(
                 enabled = enabled,
                 colors = IconButtonDefaults.iconToggleButtonColors(
                     containerColor = activeContainerColor,
-                    contentColor = colors.contentColor,
-                    disabledContainerColor = colors.disabledContainerColor,
-                    disabledContentColor = colors.disabledContentColor,
+                    contentColor = activeContentColor,
+                    disabledContainerColor = baseColors.disabledContainerColor,
+                    disabledContentColor = baseColors.disabledContentColor,
                     checkedContainerColor = activeContainerColor,
-                    checkedContentColor = colors.contentColor,
+                    checkedContentColor = activeContentColor,
                 ),
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
         } else {
-            val resolvedColors = if (activeContainer && colors.containerColor == Color.Transparent) {
-                colors.copy(containerColor = activeContainerColor)
+            val resolvedColors = if (usesActiveFallbackContainer) {
+                baseColors.copy(
+                    containerColor = activeContainerColor,
+                    contentColor = activeContentColor,
+                )
             } else {
-                colors
+                baseColors
             }
             IconButton(
                 onClick = {
@@ -1603,6 +1650,46 @@ fun ThemedDropdownMenuItem(
     }
 }
 
+internal data class ThemedClickableSurfaceColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val border: BorderStroke?,
+)
+
+internal fun resolveThemedClickableSurfaceColors(
+    enabled: Boolean,
+    color: Color,
+    contentColor: Color,
+    border: BorderStroke?,
+): ThemedClickableSurfaceColors {
+    if (enabled) {
+        return ThemedClickableSurfaceColors(
+            containerColor = color,
+            contentColor = contentColor,
+            border = border,
+        )
+    }
+    val dimmedContainer = if (color == Color.Transparent) {
+        Color.Transparent
+    } else {
+        color.copy(alpha = color.alpha * 0.38f)
+    }
+    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * 0.38f)
+    val dimmedBorder = border?.let { stroke ->
+        val solidColor = (stroke.brush as? SolidColor)?.value
+        if (solidColor != null) {
+            BorderStroke(stroke.width, solidColor.copy(alpha = solidColor.alpha * 0.38f))
+        } else {
+            stroke
+        }
+    }
+    return ThemedClickableSurfaceColors(
+        containerColor = dimmedContainer,
+        contentColor = dimmedContent,
+        border = dimmedBorder,
+    )
+}
+
 /**
  * Focus-ring-aware wrapper around Material 3 clickable [Surface].
  *
@@ -1629,6 +1716,12 @@ fun ThemedClickableSurface(
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
+        enabled = enabled,
+        color = color,
+        contentColor = contentColor,
+        border = border,
+    )
     val sizedModifier = modifier
         .defaultMinSize(
             minWidth = look.densityTokens.minTouchTarget,
@@ -1648,11 +1741,11 @@ fun ThemedClickableSurface(
             modifier = sizedModifier,
             enabled = enabled,
             shape = shape,
-            color = color,
-            contentColor = contentColor,
+            color = resolvedSurfaceColors.containerColor,
+            contentColor = resolvedSurfaceColors.contentColor,
             tonalElevation = tonalElevation,
             shadowElevation = shadowElevation,
-            border = border,
+            border = resolvedSurfaceColors.border,
             interactionSource = resolvedInteractionSource,
             content = {
                 CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {

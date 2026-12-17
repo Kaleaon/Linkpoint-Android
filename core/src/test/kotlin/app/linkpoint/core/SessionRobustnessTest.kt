@@ -142,10 +142,21 @@ class SessionRobustnessTest {
             assertSame("the old circuit is restored", original, s.currentCircuit)
             assertEquals("Testville", s.region.value?.name)
             // The silent socket did receive our attempt (so we really tried), and the old simulator still hears us.
-            silent.soTimeout = 2000
-            val got = DatagramPacket(ByteArray(2048), 2048)
-            silent.receive(got)
-            assertEquals(Msg.UseCircuitCode, PacketCodec.decode(got.data, got.length).messageId)
+            // Other circuit traffic (e.g. RetrieveInstantMessages) can reach the
+            // silent socket first, so drain datagrams until UseCircuitCode shows.
+            silent.soTimeout = 500
+            val seen = mutableListOf<Int>()
+            val deadline = System.nanoTime() + 8_000_000_000L
+            while (Msg.UseCircuitCode !in seen && System.nanoTime() < deadline) {
+                val got = DatagramPacket(ByteArray(2048), 2048)
+                try {
+                    silent.receive(got)
+                } catch (_: java.net.SocketTimeoutException) {
+                    continue
+                }
+                seen += PacketCodec.decode(got.data, got.length).messageId
+            }
+            assertTrue("UseCircuitCode among $seen", Msg.UseCircuitCode in seen)
             s.sendChat("still here")
             val _ = origin.awaitChat(timeoutMs = 8_000) { it == "still here" }
             s.logout()
