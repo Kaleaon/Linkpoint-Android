@@ -10,7 +10,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_d
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
 3. **Android App Release Lint** (`verify / Android App Release Lint`) — runs `./gradlew :app:lintRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace` in parallel with debug tests and APK assembly, sharing the Gradle build cache
 4. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 175 MiB (`183,500,800` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
-5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
+5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
@@ -292,8 +292,29 @@ In `app/build.gradle.kts`, `signingConfigs.release` is created only when
 without those variables remain unsigned (`app-release-unsigned.apk`), while
 passing `-PrequireReleaseSigning=true` (as `publish.yml` does) fails the build
 closed if any signing variable or the keystore file is missing. Debug builds
-(`:app:assembleDebug`, `:app:testDebugUnitTest`) continue to use Android's
-standard local debug keystore without requiring any secrets.
+(`:app:assembleDebug`, `:app:testDebugUnitTest`) default to Android's standard
+local `~/.android/debug.keystore` without requiring any secrets, and optionally
+support an external debug keystore via `DEBUG_KEYSTORE_PATH`,
+`DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`, and `DEBUG_KEY_PASSWORD` (as
+Gradle properties or environment variables; the keystore file must live outside
+the repository tree, and partial configuration fails fast). Release signing
+remains strictly isolated from debug signing.
+
+### Build performance & memory tuning
+
+- **Debug ABI scoping (`-Plinkpoint.debugAbis`):** Debug builds default to
+  `arm64-v8a,x86_64` (instead of all four NDK ABIs) and CMake compiles native
+  libraries with `-O1` in `Debug` builds while retaining `-O3` for `Release` /
+  `RelWithDebInfo`. Pass `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI
+  device iteration or `-Plinkpoint.debugAbis=x86_64` for emulator / GMD runs.
+  Release builds always package `arm64-v8a` and `armeabi-v7a`.
+- **Test worker parallelism & memory tuning:** Unit test tasks across `:app`,
+  `:core`, and `:mockgrid` cap `maxParallelForks` at `2` by default so parallel
+  JVM test forks do not exhaust container memory. High-RAM workstations can tune
+  test forks or per-module test heaps via `-Plinkpoint.maxTestForks=<N>`,
+  `-Plinkpoint.appTestMaxHeapSize=<size>`,
+  `-Plinkpoint.coreTestMaxHeapSize=<size>`, and
+  `-Plinkpoint.mockgridTestMaxHeapSize=<size>`.
 
 **Migrating from `debug.keystore` builds:** Users who previously installed an
 APK signed with the retired `debug.keystore` certificate must perform a

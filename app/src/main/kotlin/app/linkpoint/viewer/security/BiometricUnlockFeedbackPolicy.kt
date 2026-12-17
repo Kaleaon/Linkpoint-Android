@@ -89,13 +89,16 @@ object BiometricUnlockFeedbackPolicy {
             }
 
         BiometricAuthResult.Cancelled -> BiometricUnlockOutcome.CANCELLED
+
         is BiometricAuthResult.NotAvailable -> BiometricUnlockOutcome.UNAVAILABLE
+
         is BiometricAuthResult.Failed -> BiometricUnlockOutcome.FAILED
     }
 
     /** Feedback for [outcome], or null when the unlock succeeded. */
     fun feedbackFor(outcome: BiometricUnlockOutcome): BiometricUnlockFeedback? = when (outcome) {
         BiometricUnlockOutcome.UNLOCKED -> null
+
         BiometricUnlockOutcome.NOT_FOUND -> BiometricUnlockFeedback(
             message = BiometricUnlockMessage.NOT_FOUND,
             announcement = BiometricUnlockAnnouncement.ASSERTIVE,

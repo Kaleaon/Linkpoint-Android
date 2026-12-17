@@ -541,6 +541,8 @@
     <string name="shell_login_aero_glass_grid_access">Aero Glass —— 网格访问</string>
     <string name="shell_login_agree_tos_checkbox">我同意所登录网格的服务条款</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 或 secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">上一台设备可能仍在关闭会话。请稍候片刻或在原设备上退出，然后重试登录。</string>
+    <string name="shell_login_already_logged_in_retry">重试登录</string>
     <string name="shell_login_avatar_name">神通名称</string>
     <string name="shell_login_back_cd">返回</string>
     <string name="shell_login_before_logging_in_read_the">在登录之前,请阅读%1$s在其网站上公布的《服务条款》。</string>
@@ -577,6 +579,9 @@
     <string name="shell_login_grid">网格</string>
     <string name="shell_login_grid_authentication_terminal">//全球资源数据库</string>
     <string name="shell_login_grid_label_optional">网格标签( 可选)</string>
+    <string name="shell_login_handoff_banner_local">接力已就绪 — 登录时将先请求此 Wi-Fi 网络上的另一台设备平稳退出。</string>
+    <string name="shell_login_handoff_banner_region">正在继续接力到 %1$s（%2$s 标签页）。</string>
+    <string name="shell_login_handoff_banner_tab">正在继续接力（%1$s 标签页）。</string>
     <string name="shell_login_hide_password_cd">隐藏密码</string>
     <string name="shell_login_home">内容</string>
     <string name="shell_login_invalid_uri_error">请输入有效的 http:// 或 https:// 登录 URI</string>
