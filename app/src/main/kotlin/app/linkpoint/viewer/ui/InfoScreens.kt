@@ -304,7 +304,12 @@ fun InventoryScreen(
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     val editingScriptIsNewState = remember { mutableStateOf(false) }
     var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
-    var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
+    val notecardEditorModeSaver = remember(host) {
+        notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
+    }
+    var notecardEditorMode by rememberSaveable(stateSaver = notecardEditorModeSaver) {
+        mutableStateOf<NotecardEditMode?>(null)
+    }
     val createMenuStateHolder = remember { mutableStateOf<InventoryCreateMenuState?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
@@ -2890,7 +2895,7 @@ fun InventoryScreen(
                                 .fillMaxWidth()
                                 .padding(vertical = 24.dp),
                             layout = LinkpointLoadingLayout.Block,
-                            label = "Loading notecard…",
+                            label = stringResource(R.string.commerce_notecard_loading_label),
                         )
                     }
 

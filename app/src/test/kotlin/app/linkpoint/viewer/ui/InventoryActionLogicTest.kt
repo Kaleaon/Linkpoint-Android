@@ -882,6 +882,63 @@ class InventoryActionLogicTest {
                 saving = false,
             ),
         )
+        // Byte ceiling: 65,536 allowed, 65,537 blocked
+        assertTrue(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Welcome",
+                body = "Updated",
+                initialBody = "Original",
+                saving = false,
+                byteCount = 65_536,
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Welcome",
+                body = "Updated",
+                initialBody = "Original",
+                saving = false,
+                byteCount = 65_537,
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = true,
+                title = "New Note",
+                body = "Updated",
+                initialBody = "",
+                saving = false,
+                byteCount = 65_537,
+                isConnected = true,
+            ),
+        )
+        // Disconnected simulator blocks saving in both create and edit modes
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Welcome",
+                body = "Updated",
+                initialBody = "Original",
+                saving = false,
+                byteCount = 7,
+                isConnected = false,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = true,
+                title = "New Note",
+                body = "",
+                initialBody = "",
+                saving = false,
+                byteCount = 0,
+                isConnected = false,
+            ),
+        )
     }
 
     @Test
