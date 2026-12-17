@@ -230,6 +230,31 @@
     <string name="world_always_run_state_locked">Bloqueado pelo RLVa</string>
     <string name="world_always_run_state_off">Desligado.</string>
     <string name="world_always_run_state_on">Em frente.</string>
+    <string name="world_animation_explorer_action_blacklist">Bloquear</string>
+    <string name="world_animation_explorer_action_blacklisted">Bloqueado</string>
+    <string name="world_animation_explorer_action_preview">Prévia</string>
+    <string name="world_animation_explorer_action_preview_stop">Parar prévia</string>
+    <string name="world_animation_explorer_action_stop">Parar</string>
+    <string name="world_animation_explorer_action_stop_revoke">Parar e revogar</string>
+    <string name="world_animation_explorer_close_cd">Fechar Explorador de Animações</string>
+    <string name="world_animation_explorer_empty_active">Nenhuma animação ativa</string>
+    <string name="world_animation_explorer_empty_recent">Nenhuma animação recente registrada</string>
+    <string name="world_animation_explorer_hide_owned">Ocultar próprias</string>
+    <string name="world_animation_explorer_offline_hint">Offline — conecte-se para parar ou revogar animações do simulador</string>
+    <string name="world_animation_explorer_owned_badge">Própria</string>
+    <string name="world_animation_explorer_priority_unknown">Prioridade —</string>
+    <string name="world_animation_explorer_priority_value">Prioridade %1$d</string>
+    <string name="world_animation_explorer_state_playing">Reproduzindo</string>
+    <string name="world_animation_explorer_state_stopped">Parada</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s bloqueado</string>
+    <string name="world_animation_explorer_status_preview_stopped">Prévia local da animação parada</string>
+    <string name="world_animation_explorer_status_previewing">Visualizando %1$s</string>
+    <string name="world_animation_explorer_status_revoked">%1$s parado e revogado</string>
+    <string name="world_animation_explorer_status_stopped">1 animação parada de %1$s</string>
+    <string name="world_animation_explorer_tab_active">Ativas (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Recentes (%1$d)</string>
+    <string name="world_animation_explorer_title">Explorador de Animações</string>
+    <string name="world_animation_explorer_unknown_source">Origem desconhecida</string>
     <string name="world_ao_add_animation_chip">Adicionar animação</string>
     <string name="world_ao_client_enabled_summary">Substitui ficar em pé, andar, correr, voar, pairar e sentar sem HUDs com script</string>
     <string name="world_ao_client_enabled_title">AO do cliente ativado</string>
@@ -393,6 +418,8 @@
         <item quantity="many">Objetos animadores</item>
         <item quantity="other">Objetos animadores</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Inspecione animações ativas e recentes, pare ou bloqueie origens</string>
+    <string name="world_avatar_health_animation_explorer_title">Explorador de Animações</string>
     <plurals name="world_avatar_health_captured_controls" tools:ignore="ImpliedQuantity">
         <item quantity="one">Controle capturado</item>
         <item quantity="many">Controles capturados</item>
@@ -1299,6 +1326,10 @@
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment edita bloqueado por RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Temperatura de cor da luz de estúdio</string>
     <string name="world_phototools_studio_light_intensity">Intensidade da luz de estúdio</string>
+    <string name="world_phototools_studio_light_placement_fill">Preenchimento</string>
+    <string name="world_phototools_studio_light_placement_front">Frontal</string>
+    <string name="world_phototools_studio_light_placement_key">Principal</string>
+    <string name="world_phototools_studio_light_placement_overhead">Superior</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato apenas local — nunca enviada à grade</string>
     <string name="world_phototools_studio_light_title">Luz de estúdio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato e fundo de estúdio</string>
@@ -1522,6 +1553,7 @@
     <string name="world_tool_dock_detent_peek">Cabeçalho recolhido</string>
     <string name="world_tool_dock_drag_handle_cd">Redimensionar painel de ferramentas acoplado</string>
     <string name="world_tool_dock_expand">Expandir painel de ferramentas</string>
+    <string name="world_tools_animation_explorer">Explorador de Animações</string>
     <string name="world_tools_avatar_health">Saúde do avatar</string>
     <string name="world_tools_category_avatar_appearance">Avatar e aparência</string>
     <string name="world_tools_category_camera_photo">Câmera e foto</string>

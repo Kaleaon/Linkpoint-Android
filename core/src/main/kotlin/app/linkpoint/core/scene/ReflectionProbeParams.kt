@@ -30,11 +30,11 @@ private fun readProbeF32Le(data: ByteArray, offset: Int): Float {
         ((data[offset + 1].toInt() and 0xFF) shl 8) or
         ((data[offset + 2].toInt() and 0xFF) shl 16) or
         ((data[offset + 3].toInt() and 0xFF) shl 24)
-    return java.lang.Float.intBitsToFloat(bits)
+    return Float.fromBits(bits)
 }
 
 private fun writeProbeF32Le(out: ByteArray, offset: Int, value: Float) {
-    val bits = java.lang.Float.floatToRawIntBits(value)
+    val bits = value.toRawBits()
     out[offset] = (bits and 0xFF).toByte()
     out[offset + 1] = ((bits ushr 8) and 0xFF).toByte()
     out[offset + 2] = ((bits ushr 16) and 0xFF).toByte()

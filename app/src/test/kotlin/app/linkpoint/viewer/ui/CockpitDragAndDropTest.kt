@@ -5,10 +5,12 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -17,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -375,6 +378,90 @@ class CockpitDragAndDropTest {
     }
 
     @Test
+    fun executeConfirmedShareReturnsSuccessForNonNullOfferUuid() {
+        val offerId = UUID.randomUUID()
+        val outcome = CockpitDropRouter.executeConfirmedShare(
+            successMessage = "Share Gift Box with Alice",
+            shareFailedMessage = "Could not share item.",
+        ) { offerId }
+
+        assertEquals("Share Gift Box with Alice", outcome.message)
+        assertFalse(outcome.isError)
+    }
+
+    @Test
+    fun executeConfirmedShareHandlesNullUuidDefensively() {
+        val outcome = CockpitDropRouter.executeConfirmedShare(
+            successMessage = "Share Gift Box with Alice",
+            shareFailedMessage = "Could not share item.",
+        ) { Messages.NULL_UUID }
+
+        assertEquals("Could not share item.", outcome.message)
+        assertTrue(outcome.isError)
+    }
+
+    @Test
+    fun executeConfirmedShareCatchesDisconnectIllegalStateException() {
+        val outcome = CockpitDropRouter.executeConfirmedShare(
+            successMessage = "Share Gift Box with Alice",
+            shareFailedMessage = "Could not share item.",
+        ) {
+            throw IllegalStateException("Not connected to a simulator.")
+        }
+
+        assertEquals("Not connected to a simulator.", outcome.message)
+        assertTrue(outcome.isError)
+    }
+
+    @Test
+    fun executeConfirmedShareCatchesIneligibleItemIllegalArgumentException() {
+        val outcome = CockpitDropRouter.executeConfirmedShare(
+            successMessage = "Share Gift Box with Alice",
+            shareFailedMessage = "Could not share item.",
+        ) {
+            throw IllegalArgumentException("This item is not transferable.")
+        }
+
+        assertEquals("This item is not transferable.", outcome.message)
+        assertTrue(outcome.isError)
+    }
+
+    @Test
+    fun executeConfirmedShareFallsBackToShareFailedMessageWhenExceptionMessageIsNullOrBlank() {
+        val nullMsgOutcome = CockpitDropRouter.executeConfirmedShare(
+            successMessage = "Share Gift Box with Alice",
+            shareFailedMessage = "Could not share item.",
+        ) {
+            throw IllegalStateException()
+        }
+        assertEquals("Could not share item.", nullMsgOutcome.message)
+        assertTrue(nullMsgOutcome.isError)
+
+        val blankMsgOutcome = CockpitDropRouter.executeConfirmedShare(
+            successMessage = "Share Gift Box with Alice",
+            shareFailedMessage = "Could not share item.",
+        ) {
+            throw IllegalArgumentException("   ")
+        }
+        assertEquals("Could not share item.", blankMsgOutcome.message)
+        assertTrue(blankMsgOutcome.isError)
+    }
+
+    @Test
+    fun executeConfirmedShareRethrowsCancellationException() {
+        val thrown = assertThrows(CancellationException::class.java) {
+            val outcome = CockpitDropRouter.executeConfirmedShare(
+                successMessage = "Share Gift Box with Alice",
+                shareFailedMessage = "Could not share item.",
+            ) {
+                throw CancellationException("share cancelled")
+            }
+            assertNotNull(outcome)
+        }
+        assertEquals("share cancelled", thrown.message)
+    }
+
+    @Test
     fun appendSlurlToDraftSeparatesExistingTextCleanly() {
         val slurl = "http://maps.secondlife.com/secondlife/Ahern/128/128/25"
         assertEquals(slurl, CockpitDropRouter.appendSlurlToDraft("", slurl))
@@ -525,6 +612,62 @@ class CockpitDragAndDropTest {
         ) as WorldDropAction.RezObject
         assertNull(skyRez.targetPosition)
         assertNull(skyRez.rayTargetId)
+    }
+
+    @Test
+    fun resolveOccludedWorldDropTargetDiscardsPickedObjectWhenTerrainIsCloser() {
+        val eye = Vec3(100f, 100f, 30f)
+        val primId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val undergroundPrimHit = testPickHit(localId = 91L, fullId = primId, isAvatar = false)
+            .copy(distance = 15f, worldPoint = Vec3(100f, 100f, 15f))
+        val closerTerrain = Vec3(100f, 100f, 22f)
+
+        // Terrain at distance 8m occludes prim at distance 15m -> picked is discarded.
+        val (occludedHit, occludedTerrain) = CockpitDropRouter.resolveOccludedWorldDropTarget(
+            picked = undergroundPrimHit,
+            terrainPoint = closerTerrain,
+            eyePosition = eye,
+        )
+        assertNull(occludedHit)
+        assertEquals(closerTerrain, occludedTerrain)
+
+        // Routing the occluded result rezzes at the terrain point without targeting the buried prim.
+        val item = testItem(name = "Lantern", assetType = InventoryActionLogic.ASSET_OBJECT)
+        val inv = testInventory(item)
+        val rezAction = CockpitDropRouter.resolveWorldDropAction(
+            payload = InventoryDragPayload.fromItem(item, inv),
+            inv = inv,
+            isConnected = true,
+            hit = occludedHit,
+            hitTargetName = null,
+            hitInspectInfo = null,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+            terrainPoint = occludedTerrain,
+        ) as WorldDropAction.RezObject
+        assertEquals(closerTerrain, rezAction.targetPosition)
+        assertNull(rezAction.rayTargetId)
+
+        // Prim closer than terrain (5m vs 8m) -> picked object is preserved.
+        val aboveGroundPrimHit = undergroundPrimHit.copy(distance = 5f, worldPoint = Vec3(100f, 100f, 25f))
+        val (visibleHit, visibleTerrain) = CockpitDropRouter.resolveOccludedWorldDropTarget(
+            picked = aboveGroundPrimHit,
+            terrainPoint = closerTerrain,
+            eyePosition = eye,
+        )
+        assertEquals(aboveGroundPrimHit, visibleHit)
+        assertEquals(closerTerrain, visibleTerrain)
+
+        // Equal distance tie favors the picked object (matching SharedViewportPickCoordinator).
+        val flushPrimHit = undergroundPrimHit.copy(distance = 8f, worldPoint = closerTerrain)
+        val (tieHit, tieTerrain) = CockpitDropRouter.resolveOccludedWorldDropTarget(
+            picked = flushPrimHit,
+            terrainPoint = closerTerrain,
+            eyePosition = eye,
+        )
+        assertEquals(flushPrimHit, tieHit)
+        assertEquals(closerTerrain, tieTerrain)
     }
 
     @Test

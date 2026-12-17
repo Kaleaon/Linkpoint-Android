@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -106,11 +107,20 @@ class OutfitBusyStateSynchronizationRobolectricTest {
         flow.value = folderId
     }
 
+    private fun setConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<ConnectionState>
+        flow.value = state
+    }
+
     @Test
     fun outfitLookbookSheetDisablesButtonsAndShowsBusyIndicatorWhileActive() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         setSessionInventory(host.session, sampleInventoryState())
+        setConnectionState(host.session, ConnectionState.CONNECTED)
         setActiveOutfitOperation(host.session, null)
 
         try {
@@ -163,6 +173,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
             composeRule.onNodeWithTag("lookbook_outfit_busy_$outfitAId", useUnmergedTree = true).assertDoesNotExist()
         } finally {
             setActiveOutfitOperation(host.session, null)
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
         }
     }
 
@@ -172,6 +183,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
         val host = app.host
         val inv = sampleInventoryState()
         setSessionInventory(host.session, inv)
+        setConnectionState(host.session, ConnectionState.CONNECTED)
         setActiveOutfitOperation(host.session, null)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
 
@@ -217,6 +229,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
             composeRule.onNodeWithTag("inventory_folder_outfit_busy", useUnmergedTree = true).assertDoesNotExist()
         } finally {
             setActiveOutfitOperation(host.session, null)
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
         }
     }
 
@@ -299,6 +312,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         setSessionInventory(host.session, sampleInventoryState())
+        setConnectionState(host.session, ConnectionState.CONNECTED)
         setActiveOutfitOperation(host.session, null)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
 
@@ -345,6 +359,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
             composeRule.onNodeWithTag("outfit_busy_loader_$outfitAId", useUnmergedTree = true).assertDoesNotExist()
         } finally {
             setActiveOutfitOperation(host.session, null)
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
         }
     }
 
@@ -353,6 +368,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         setSessionInventory(host.session, sampleInventoryState())
+        setConnectionState(host.session, ConnectionState.CONNECTED)
         setActiveOutfitOperation(host.session, null)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
 
@@ -423,6 +439,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
             val _ = composeRule.onNodeWithTag("outfit_wear_$outfitBId").assertIsEnabled()
         } finally {
             setActiveOutfitOperation(host.session, null)
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
         }
     }
 }

@@ -218,7 +218,7 @@ internal fun TextureData.toUiBitmap(
         ByteArray(totalBytes).also { flipped ->
             for (y in 0 until lh) {
                 val srcOffset = (lh - 1 - y) * rowBytes
-                System.arraycopy(raw, srcOffset, flipped, y * rowBytes, rowBytes)
+                raw.copyInto(flipped, destinationOffset = y * rowBytes, startIndex = srcOffset, endIndex = srcOffset + rowBytes)
             }
         }
     }

@@ -4034,4 +4034,66 @@ class WorldRenderOptimizationTest {
             assertFalse("Non-blend $nonBlendPath should not trigger blendTierChanged", guard.blendTierChanged)
         }
     }
+
+    @Test
+    fun `evaluateEarlyRefreshFaceGuard detects allowTwoPassBlend-only transitions on non-highlight blend faces`() {
+        for (blendPath in listOf("prim_lit_blend_2pass", "prim_blend_2pass", "prim_lit_blend", "prim_blend")) {
+            val downTwoPass = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedTwoPassBlendAllowed = true,
+                allowTwoPassBlend = false,
+            )
+            assertFalse(downTwoPass.wantEarlyHighlight)
+            assertTrue("Expected blendTierChanged on $blendPath when allowTwoPassBlend true -> false", downTwoPass.blendTierChanged)
+
+            val upTwoPass = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedTwoPassBlendAllowed = false,
+                allowTwoPassBlend = true,
+            )
+            assertFalse(upTwoPass.wantEarlyHighlight)
+            assertTrue("Expected blendTierChanged on $blendPath when allowTwoPassBlend false -> true", upTwoPass.blendTierChanged)
+
+            val steadyTwoPass = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedTwoPassBlendAllowed = false,
+                allowTwoPassBlend = false,
+            )
+            assertFalse(steadyTwoPass.wantEarlyHighlight)
+            assertFalse("Expected no blendTierChanged on $blendPath when allowTwoPassBlend unchanged", steadyTwoPass.blendTierChanged)
+        }
+
+        for (skippedPath in listOf("prim_lit", "prim", "prim_lit_mask", "prim_blend_highlight", "hidden")) {
+            val guard = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = skippedPath == "prim_blend_highlight",
+                staticHidden = skippedPath == "hidden",
+                faceAlpha = 1f,
+                appliedShaderPath = skippedPath,
+                appliedHighlightTransparent = skippedPath == "prim_blend_highlight",
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedTwoPassBlendAllowed = true,
+                allowTwoPassBlend = false,
+            )
+            assertFalse("Skipped path $skippedPath should not trigger blendTierChanged on allowTwoPassBlend change", guard.blendTierChanged)
+        }
+    }
 }
