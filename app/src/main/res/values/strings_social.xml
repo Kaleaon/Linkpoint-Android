@@ -625,11 +625,15 @@
     <string name="social_voice_action_join_spatial">Join Spatial Voice</string>
     <string name="social_voice_action_leave">Leave</string>
     <string name="social_voice_action_mute_mic">Mute Mic</string>
+    <string name="social_voice_action_resume_audio">Resume Audio</string>
     <string name="social_voice_action_unmute_mic">Unmute Mic</string>
     <string name="social_voice_active_speakers_header">Active Speakers (%1$d)</string>
     <string name="social_voice_aec_title">Echo Cancellation (AEC)</string>
     <string name="social_voice_agc_title">Automatic Gain Control (AGC)</string>
     <string name="social_voice_audio_output_title">Audio Output</string>
+    <string name="social_voice_audio_paused_body">Another app is using audio. Tap Resume Audio to hear remote speakers again.</string>
+    <string name="social_voice_audio_paused_state">Audio paused by another app</string>
+    <string name="social_voice_audio_paused_title">Voice audio paused</string>
     <string name="social_voice_audio_processing_title">Audio Processing</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
@@ -698,6 +702,7 @@
     <string name="social_voice_ns_max">Max</string>
     <string name="social_voice_ns_med">Med</string>
     <string name="social_voice_ns_off">Off</string>
+    <string name="social_voice_pill_audio_paused">Audio Paused</string>
     <string name="social_voice_pill_error">Voice Err</string>
     <string name="social_voice_pill_idle">Voice</string>
     <string name="social_voice_pill_joining">Joining…</string>
@@ -718,6 +723,7 @@
     <string name="social_voice_ptt_tap_to_mute">Transmitting · Tap to Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk</string>
     <string name="social_voice_ptt_transmitting">Transmitting…</string>
+    <string name="social_voice_resume_audio_cd">Voice audio paused by another app. Tap to resume voice audio.</string>
     <string name="social_voice_route_bluetooth">Bluetooth Headset</string>
     <string name="social_voice_route_earpiece">Earpiece</string>
     <string name="social_voice_route_speaker">Speaker</string>
@@ -744,6 +750,7 @@
         <item quantity="one">Spatial Voice Connected · %1$d active</item>
         <item quantity="other">Spatial Voice Connected · %1$d active</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio paused</string>
     <string name="social_voice_status_suffix_listen_only"> · Listen-only</string>
     <string name="social_voice_status_suffix_mod_muted"> · Moderator muted</string>
     <string name="social_voice_status_unavailable">Voice unavailable: %1$s</string>
