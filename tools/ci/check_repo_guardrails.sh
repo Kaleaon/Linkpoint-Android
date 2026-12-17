@@ -15,6 +15,8 @@
 #      .github/rulesets/sync-branches-protection.json (deletion protection on
 #      import-build and tests-only without pull_request or non_fast_forward rules,
 #      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
+#      single-writer non-force sync workflow uniqueness (.github/workflows/sync-branches.yml
+#      with cancel-in-progress: true),
 #      .coderabbit.yaml request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
@@ -55,6 +57,8 @@
 #      keeps top-level permissions at contents: read, pins every external action by
 #      40-character SHA, defaults dry_run to true, restricts execution to
 #      refs/heads/main, and targets the ruleset-admin environment for live apply.
+#  18. Rejects secret/credential template placeholders under pr_review in
+#      .revyl/config.yaml via tools/ci/check_revyl_config.py.
 
 set -euo pipefail
 
@@ -76,6 +80,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_import_build_budget.py"
+    "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -253,6 +258,7 @@ print(
 fi
 
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 
@@ -696,6 +702,76 @@ else
       end
     end
   end
+end
+
+# 2b3. Validate single non-force workflow publishing import-build / tests-only
+sync_writer_workflows = []
+sync_workflow_candidates = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
+sync_workflow_candidates.each do |wf_path|
+  wf_rel = wf_path.sub(%r{\A#{Regexp.escape(repo_root)}/}, "")
+  begin
+    wf_doc = YAML.safe_load(File.read(wf_path, encoding: "UTF-8"), permitted_classes: [], aliases: true)
+  rescue StandardError
+    next
+  end
+  next unless wf_doc.is_a?(Hash)
+
+  writes_sync_branches = false
+  force_pushes_sync_branches = false
+  jobs_map = wf_doc["jobs"]
+  if jobs_map.is_a?(Hash)
+    jobs_map.each_value do |job_cfg|
+      next unless job_cfg.is_a?(Hash)
+      steps = job_cfg["steps"]
+      next unless steps.is_a?(Array)
+      steps.each do |step_cfg|
+        next unless step_cfg.is_a?(Hash)
+        run_script = step_cfg["run"]
+        next unless run_script.is_a?(String)
+
+        # Strip shell comments and join backslash line continuations.
+        cleaned_lines = run_script.lines.map { |l| l.sub(/^\s*#.*$/, "") }.join
+        joined_script = cleaned_lines.gsub(/\\\r?\n/, " ")
+
+        if joined_script.include?("export_sync_branches.py") && joined_script.include?("--publish-from-staging")
+          writes_sync_branches = true
+        end
+
+        joined_script.each_line do |cmd_line|
+          next unless cmd_line.match?(/\bgit\s+push\b/)
+          targets_sync_branch = cmd_line.match?(%r{(?:\A|[\s:+])(?:refs/heads/)?(?:import-build|tests-only)(?:[\s"\x27]|\z)})
+          next unless targets_sync_branch
+
+          writes_sync_branches = true
+          uses_force_flag = cmd_line.match?(/(?:\A|\s)(?:--force|-f|--force-with-lease)(?:=|\s|\z)/)
+          uses_plus_refspec = cmd_line.match?(%r{(?:\A|\s)\+(?:[^\s:]*:)?(?:refs/heads/)?(?:import-build|tests-only)(?:[\s"\x27]|\z)})
+          if uses_force_flag || uses_plus_refspec
+            force_pushes_sync_branches = true
+          end
+        end
+      end
+    end
+  end
+
+  sync_writer_workflows << wf_rel if writes_sync_branches
+  if force_pushes_sync_branches
+    errors << "sync-branches workflow guardrail: #{wf_rel} must not use git push --force on import-build or tests-only"
+  end
+
+  if wf_rel == ".github/workflows/sync-branches.yml"
+    conc = wf_doc["concurrency"]
+    unless conc.is_a?(Hash) && conc["cancel-in-progress"] == true
+      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true"
+    end
+  end
+end
+
+if sync_writer_workflows.empty?
+  errors << "sync-branches workflow guardrail: expected .github/workflows/sync-branches.yml to publish import-build/tests-only, found none"
+elsif sync_writer_workflows.length > 1
+  errors << "sync-branches workflow guardrail: multiple workflows publish import-build/tests-only (#{sync_writer_workflows.join(", ")}); only .github/workflows/sync-branches.yml may write to these branches"
+elsif sync_writer_workflows != [".github/workflows/sync-branches.yml"]
+  errors << "sync-branches workflow guardrail: unexpected sync writer workflow #{sync_writer_workflows.first}; expected .github/workflows/sync-branches.yml"
 end
 
 # 2c. Validate .coderabbit.yaml review gating settings

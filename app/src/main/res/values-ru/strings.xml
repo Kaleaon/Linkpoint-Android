@@ -233,6 +233,8 @@
         <item quantity="other">Отложено %1$d мин</item>
     </plurals>
     <string name="group_mute_status_until_relog">До перезахода</string>
+    <string name="group_notice_attachment_picker_close_cd">Закрыть выбор вложения</string>
+    <string name="group_notice_attachment_picker_title">Прикрепить предмет из инвентаря</string>
     <string name="group_post_notice_attachment_label">Вложение из инвентаря (необязательно)</string>
     <string name="group_post_notice_attachment_none">Нет</string>
     <string name="group_post_notice_body">Сообщение</string>
@@ -518,6 +520,19 @@
     <string name="inventory_settings_use_shared">Использовать общее окружение</string>
     <string name="inventory_settings_use_shared_desc">Сбросить локальное переопределение и вернуть освещение региона/участка</string>
     <string name="inventory_share_action_short">Поделиться</string>
+    <string name="inventory_share_blocked_current_outfit_folder">Папки текущего наряда нельзя передавать.</string>
+    <string name="inventory_share_blocked_current_outfit_item">Предметы из текущего наряда нельзя передавать напрямую.</string>
+    <string name="inventory_share_blocked_folder_contains_links">Папки со ссылками инвентаря нельзя передавать напрямую.</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">Папки с непередаваемыми предметами нельзя передавать.</string>
+    <string name="inventory_share_blocked_folder_generic">Эту папку нельзя передать.</string>
+    <string name="inventory_share_blocked_item_generic">Этот предмет нельзя передать.</string>
+    <string name="inventory_share_blocked_library_folder">Папки библиотеки нельзя передавать напрямую.</string>
+    <string name="inventory_share_blocked_library_item">Предметы библиотеки нельзя передавать напрямую. Сначала скопируйте предмет в инвентарь.</string>
+    <string name="inventory_share_blocked_link_item">Ссылки инвентаря нельзя передавать напрямую.</string>
+    <string name="inventory_share_blocked_non_transferable_item">Этот предмет нельзя передавать.</string>
+    <string name="inventory_share_blocked_system_folder">Системные папки нельзя передавать.</string>
+    <string name="inventory_share_blocked_trash_folder">Переместите эту папку из корзины перед передачей.</string>
+    <string name="inventory_share_blocked_trash_item">Переместите этот предмет из корзины перед передачей.</string>
     <string name="inventory_share_clear_search_cd">Очистить поиск</string>
     <string name="inventory_share_dialog_title">Поделиться «%1$s»</string>
     <string name="inventory_share_directory_placeholder">Поиск в каталоге по имени или UUID…</string>
@@ -534,6 +549,7 @@
     <string name="inventory_share_picker_folder_confirm_action">Передать папку</string>
     <string name="inventory_share_picker_folder_confirm_body">Отправить папку «%1$s» и её содержимое резиденту %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Передать папку?</string>
+    <string name="inventory_share_picker_folder_fallback">Папка</string>
     <string name="inventory_share_picker_folder_load_failed">Не удалось загрузить содержимое папки. Повторите попытку.</string>
     <string name="inventory_share_picker_folder_share_cd">Передать папку %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Выберите другого резидента для отправки предметов инвентаря.</string>
@@ -690,6 +706,13 @@
     <string name="offline_grid_oar_working">Обработка архива OAR…</string>
     <string name="offline_grid_password">Пароль</string>
     <string name="offline_grid_reset_password_btn">Сбросить пароль</string>
+    <string name="outfits_action_blocked_by_rlva">Действие ограничено RLVa.</string>
+    <string name="outfits_action_failed">Не удалось выполнить действие с нарядом.</string>
+    <string name="outfits_action_mandatory_body_part">Нельзя снять обязательный элемент (%1$s) без замены.</string>
+    <string name="outfits_action_mandatory_body_part_generic">Нельзя снять обязательную часть тела без замены.</string>
+    <string name="outfits_action_not_connected">Нет подключения к Second Life. Сначала подключитесь, чтобы изменить наряд.</string>
+    <string name="outfits_action_not_worn">Предмет сейчас не надет.</string>
+    <string name="outfits_action_unsupported_item">Этот тип предмета нельзя надеть, прикрепить или разместить в мире.</string>
     <string name="outfits_active_badge">Активен</string>
     <string name="outfits_collapse_contents_cd">Скрыть содержимое наряда</string>
     <string name="outfits_detach_all">Снять все аксессуары</string>
@@ -698,9 +721,13 @@
     <string name="outfits_detach_all_fallback_success">Аксессуары сняты</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <string name="outfits_item_added">Добавлено: %1$s</string>
+    <string name="outfits_item_detached">Откреплено: %1$s</string>
     <string name="outfits_item_remove_from_outfit">Удалить из наряда</string>
     <string name="outfits_item_remove_from_outfit_failed">Не удалось удалить %1$s из наряда</string>
     <string name="outfits_item_removed_from_outfit">Удалено из наряда: %1$s</string>
+    <string name="outfits_item_took_off">Снято: %1$s</string>
+    <string name="outfits_item_wearing">Надето: %1$s</string>
     <string name="outfits_load_contents_failed">Не удалось загрузить содержимое наряда.</string>
     <string name="outfits_loading_contents">Загрузка содержимого наряда…</string>
     <string name="outfits_no_matching_saved">Нет сохранённых нарядов, соответствующих поиску.</string>

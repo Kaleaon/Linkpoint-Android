@@ -134,6 +134,19 @@ open class ViewerService : Service() {
     internal var currentFgsType: Int = 0
 
     @Volatile
+    internal var timedOutFgsTypes: Int = 0
+
+    @SuppressLint("InlinedApi")
+    internal fun isMicrophoneTimedOut(sdkInt: Int = currentSdkInt()): Boolean = sdkInt >= Build.VERSION_CODES.R && (timedOutFgsTypes and FGS_TYPE_MICROPHONE) != 0
+
+    @SuppressLint("InlinedApi")
+    internal fun isMediaPlaybackTimedOut(): Boolean = (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0
+
+    internal fun clearTimedOutFgsTypes() {
+        timedOutFgsTypes = 0
+    }
+
+    @Volatile
     internal var incomingCallRinging: Boolean = false
 
     @Volatile
@@ -217,14 +230,20 @@ open class ViewerService : Service() {
         val remainingType = currentFgsType and fgsType.inv()
         val baseTimedOut = baseType != 0 && (fgsType and baseType) != 0
         if (fgsType == 0 || baseTimedOut || remainingType == 0) {
-            stopRunningServiceForTimeout(startId)
+            stopRunningServiceForTimeout(startId, timedOutFgsTypes = fgsType)
             return
         }
-        if (sdkInt >= Build.VERSION_CODES.R && (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0) {
+        val micTimedOut = sdkInt >= Build.VERSION_CODES.R && (fgsType and FGS_TYPE_MICROPHONE) != 0
+        val mediaTimedOut = (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0
+        timedOutFgsTypes = timedOutFgsTypes or fgsType
+        if (micTimedOut) {
             lastVoiceActive = false
+            lastVoiceConnecting = false
+            lastVoiceCallLabel = null
         }
-        if ((fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0) {
+        if (mediaTimedOut) {
             lastMediaActive = false
+            lastNowPlaying = null
         }
         val wasIncomingCallRinging = incomingCallRinging
         if (wasIncomingCallRinging) {
@@ -246,22 +265,54 @@ open class ViewerService : Service() {
             cancelIncomingCallNotification()
         }
         if (!promoted) {
-            stopRunningServiceForTimeout(startId)
+            stopRunningServiceForTimeout(startId, timedOutFgsTypes = fgsType)
+            return
+        }
+        if (mediaTimedOut) {
+            cancelMediaNotification()
+            releaseMediaSession()
+        }
+        syncWifiLock()
+        publishCurrentPresenceSnapshot()
+        val _ = runCatching {
+            invokeHostForegroundServiceTimeout(
+                timedOutFgsTypes = fgsType,
+                serviceStopped = false,
+            )
+        }.onFailure { e ->
+            logWarning("Host timeout callback failed for type=$fgsType", e)
         }
     }
 
-    private fun stopRunningServiceForTimeout(startId: Int) {
+    private fun stopRunningServiceForTimeout(
+        startId: Int,
+        timedOutFgsTypes: Int = 0,
+    ) {
         cancelDisconnectFallback()
         incomingCallRinging = false
         cancelIncomingCallNotification()
         cancelMediaNotification()
         releaseMediaSession()
+        lastVoiceActive = false
+        lastVoiceConnecting = false
+        lastVoiceCallLabel = null
+        lastMediaActive = false
+        lastNowPlaying = null
+        this.timedOutFgsTypes = 0
         isRunning = false
         if (activeInstance === this) {
             activeInstance = null
         }
         currentFgsType = 0
         lastTeleportState = null
+        val _ = runCatching {
+            invokeHostForegroundServiceTimeout(
+                timedOutFgsTypes = timedOutFgsTypes,
+                serviceStopped = true,
+            )
+        }.onFailure { e ->
+            logWarning("Host full-stop timeout callback failed for type=$timedOutFgsTypes", e)
+        }
         stopForegroundCompat(STOP_FOREGROUND_REMOVE)
         requestStopSelf(startId)
     }
@@ -275,6 +326,7 @@ open class ViewerService : Service() {
         wifiLockController?.stop()
         wifiLockController = null
         prefs = null
+        timedOutFgsTypes = 0
         isRunning = false
         if (activeInstance === this) {
             activeInstance = null
@@ -393,6 +445,16 @@ open class ViewerService : Service() {
 
     internal open fun invokeHostLogout() {
         resolveHost()?.logout()
+    }
+
+    internal open fun invokeHostForegroundServiceTimeout(
+        timedOutFgsTypes: Int,
+        serviceStopped: Boolean,
+    ) {
+        resolveHost()?.onForegroundServiceTimeout(
+            timedOutFgsTypes = timedOutFgsTypes,
+            serviceStopped = serviceStopped,
+        )
     }
 
     internal open fun releaseLocks() {
@@ -609,6 +671,7 @@ open class ViewerService : Service() {
                     logWarning("Minimal startForeground before stop failed for type=$baseType", e)
                 }
         }
+        timedOutFgsTypes = 0
         isRunning = false
         if (activeInstance === this) {
             activeInstance = null
@@ -631,14 +694,26 @@ open class ViewerService : Service() {
         voiceSpeakerOn: Boolean = false,
         voiceCallLabel: String? = null,
     ) {
+        val sdkInt = currentSdkInt()
+        if (foregroundEligible) {
+            timedOutFgsTypes = 0
+        }
+        val micBlocked = !foregroundEligible && isMicrophoneTimedOut(sdkInt)
+        val mediaBlocked = !foregroundEligible && isMediaPlaybackTimedOut()
+        val effectiveVoiceActive = if (micBlocked) false else voiceActive
+        val effectiveVoiceConnecting = if (micBlocked) false else voiceConnecting
+        val effectiveVoiceCallLabel = if (micBlocked) null else voiceCallLabel
+        val effectiveMediaActive = if (mediaBlocked) false else mediaActive
+        val effectiveNowPlaying = if (mediaBlocked) null else nowPlaying
+
         lastStatusText = statusText
-        lastVoiceActive = voiceActive
-        lastVoiceConnecting = voiceConnecting
+        lastVoiceActive = effectiveVoiceActive
+        lastVoiceConnecting = effectiveVoiceConnecting
         lastVoiceMuted = voiceMuted
         lastVoiceSpeakerOn = voiceSpeakerOn
-        lastVoiceCallLabel = voiceCallLabel
-        lastMediaActive = mediaActive
-        lastNowPlaying = nowPlaying
+        lastVoiceCallLabel = effectiveVoiceCallLabel
+        lastMediaActive = effectiveMediaActive
+        lastNowPlaying = effectiveNowPlaying
         if (masterMuted != null) {
             lastMasterMuted = masterMuted
         }
@@ -652,20 +727,19 @@ open class ViewerService : Service() {
         val notification = buildNotification(
             context = this,
             statusText = statusText,
-            voiceActive = voiceActive,
-            mediaActive = mediaActive,
-            nowPlaying = nowPlaying,
+            voiceActive = effectiveVoiceActive,
+            mediaActive = effectiveMediaActive,
+            nowPlaying = effectiveNowPlaying,
         )
 
-        val sdkInt = currentSdkInt()
         val baseType = computeBaseForegroundServiceType(sdkInt)
         val desiredType = computeForegroundServiceType(
             sdkInt = sdkInt,
-            voiceActive = voiceActive,
+            voiceActive = effectiveVoiceActive,
             hasMicPerm = hasRecordAudioPermission(),
-            mediaActive = mediaActive,
+            mediaActive = effectiveMediaActive,
             foregroundEligible = true,
-        )
+        ) and timedOutFgsTypes.inv()
 
         if (!foregroundEligible) {
             val demotedType = computeBackgroundDemotedForegroundServiceType(
@@ -861,6 +935,17 @@ open class ViewerService : Service() {
         val nowPlaying = safeIntent.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
         val statusText = safeIntent.getStringExtra(EXTRA_STATUS)?.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS
         val foregroundEligible = safeIntent.getBooleanExtra(EXTRA_FOREGROUND_ELIGIBLE, false)
+        val sdkInt = currentSdkInt()
+        if (foregroundEligible) {
+            timedOutFgsTypes = 0
+        }
+        val micBlocked = !foregroundEligible && isMicrophoneTimedOut(sdkInt)
+        val mediaBlocked = !foregroundEligible && isMediaPlaybackTimedOut()
+        val effectiveVoiceActive = if (micBlocked) false else voiceActive
+        val effectiveVoiceConnecting = if (micBlocked) false else voiceConnecting
+        val effectiveVoiceCallLabel = if (micBlocked) null else voiceCallLabel
+        val effectiveMediaActive = if (mediaBlocked) false else mediaActive
+        val effectiveNowPlaying = if (mediaBlocked) null else nowPlaying
         val masterMuted = if (safeIntent.hasExtra(EXTRA_MASTER_MUTED)) {
             safeIntent.getBooleanExtra(EXTRA_MASTER_MUTED, false)
         } else {
@@ -871,13 +956,13 @@ open class ViewerService : Service() {
         lastGridName = gridName
         lastRegionName = regionName
         lastStatusText = statusText
-        lastVoiceActive = voiceActive
-        lastVoiceConnecting = voiceConnecting
+        lastVoiceActive = effectiveVoiceActive
+        lastVoiceConnecting = effectiveVoiceConnecting
         lastVoiceMuted = voiceMuted
         lastVoiceSpeakerOn = voiceSpeakerOn
-        lastVoiceCallLabel = voiceCallLabel
-        lastMediaActive = mediaActive
-        lastNowPlaying = nowPlaying
+        lastVoiceCallLabel = effectiveVoiceCallLabel
+        lastMediaActive = effectiveMediaActive
+        lastNowPlaying = effectiveNowPlaying
         lastMasterMuted = masterMuted
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
@@ -894,20 +979,19 @@ open class ViewerService : Service() {
         val notification = buildNotification(
             context = this,
             statusText = statusText,
-            voiceActive = voiceActive,
-            mediaActive = mediaActive,
-            nowPlaying = nowPlaying,
+            voiceActive = effectiveVoiceActive,
+            mediaActive = effectiveMediaActive,
+            nowPlaying = effectiveNowPlaying,
         )
 
-        val sdkInt = currentSdkInt()
         val baseType = computeBaseForegroundServiceType(sdkInt)
         val fgsType = computeForegroundServiceType(
             sdkInt = sdkInt,
-            voiceActive = voiceActive,
+            voiceActive = effectiveVoiceActive,
             hasMicPerm = hasRecordAudioPermission(),
-            mediaActive = mediaActive,
+            mediaActive = effectiveMediaActive,
             foregroundEligible = foregroundEligible,
-        )
+        ) and timedOutFgsTypes.inv()
 
         val promoted = applyForegroundNotification(
             notification = notification,
@@ -967,6 +1051,10 @@ open class ViewerService : Service() {
 
         @Volatile
         internal var activeInstance: ViewerService? = null
+
+        fun clearTimedOutTypes() {
+            activeInstance?.clearTimedOutFgsTypes()
+        }
 
         internal fun hasActiveSession(intent: Intent?): Boolean {
             if (intent == null) return false
@@ -1239,7 +1327,7 @@ open class ViewerService : Service() {
             masterMuted: Boolean,
         ) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
-            if (mediaSession == null || metadata == null || masterMuted) {
+            if (mediaSession == null || metadata == null || masterMuted || activeInstance?.isMediaPlaybackTimedOut() == true) {
                 val _ = runCatching { nm.cancel(MEDIA_NOTIFICATION_ID) }
                 return
             }
@@ -1462,17 +1550,25 @@ open class ViewerService : Service() {
             val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
 
             if (instance != null) {
+                val micBlocked = instance.isMicrophoneTimedOut()
+                val mediaBlocked = instance.isMediaPlaybackTimedOut()
+                val effectiveVoice = if (micBlocked) false else resolvedVoice
+                val effectiveVoiceConnecting = if (micBlocked) false else resolvedVoiceConnecting
+                val effectiveVoiceCallLabel = if (micBlocked) null else resolvedVoiceCallLabel
+                val effectiveMedia = if (mediaBlocked) false else resolvedMedia
+                val effectiveNowPlaying = if (mediaBlocked) null else resolvedNowPlaying
+
                 instance.lastConnectionState = resolvedState
                 instance.lastGridName = resolvedGrid
                 instance.lastRegionName = resolvedRegion
                 instance.lastStatusText = resolvedStatus
-                instance.lastVoiceActive = resolvedVoice
-                instance.lastVoiceConnecting = resolvedVoiceConnecting
+                instance.lastVoiceActive = effectiveVoice
+                instance.lastVoiceConnecting = effectiveVoiceConnecting
                 instance.lastVoiceMuted = resolvedVoiceMuted
                 instance.lastVoiceSpeakerOn = resolvedVoiceSpeakerOn
-                instance.lastVoiceCallLabel = resolvedVoiceCallLabel
-                instance.lastMediaActive = resolvedMedia
-                instance.lastNowPlaying = resolvedNowPlaying
+                instance.lastVoiceCallLabel = effectiveVoiceCallLabel
+                instance.lastMediaActive = effectiveMedia
+                instance.lastNowPlaying = effectiveNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
                 instance.syncWifiLock()
                 if (instance.incomingCallRinging) {
@@ -1482,9 +1578,9 @@ open class ViewerService : Service() {
                 val notification = instance.buildNotification(
                     context = instance,
                     statusText = resolvedStatus,
-                    voiceActive = resolvedVoice,
-                    mediaActive = resolvedMedia,
-                    nowPlaying = resolvedNowPlaying,
+                    voiceActive = effectiveVoice,
+                    mediaActive = effectiveMedia,
+                    nowPlaying = effectiveNowPlaying,
                 )
                 instance.postNotificationInPlace(notification)
                 instance.publishCurrentPresenceSnapshot()
@@ -1649,6 +1745,7 @@ open class ViewerService : Service() {
         ): Boolean {
             val connected = isRunning && connectionState == ConnectionState.CONNECTED
             val instance = activeInstance
+            val effectiveVoice = if (instance?.isMicrophoneTimedOut() == true) false else voiceActive
             if (instance != null) {
                 instance.lastConnectionState = resolveActionToggleMuteConnectionState(
                     hostEffectiveState = instance.resolveHostEffectiveConnectionState() ?: connectionState,
@@ -1657,7 +1754,7 @@ open class ViewerService : Service() {
                 instance.lastRegionName = regionName?.takeIf { it.isNotBlank() }
                 instance.lastOnlineFriendsCount = onlineFriendsCount.coerceAtLeast(0)
                 instance.lastUnreadImCount = unreadImCount.coerceAtLeast(0)
-                instance.lastVoiceActive = voiceActive
+                instance.lastVoiceActive = effectiveVoice
                 instance.lastVoiceMuted = voiceMuted
                 instance.lastPresenceStatus = presenceStatus
             }
@@ -1667,7 +1764,7 @@ open class ViewerService : Service() {
                     regionName = regionName,
                     onlineFriendsCount = onlineFriendsCount,
                     unreadImCount = unreadImCount,
-                    voiceActive = voiceActive,
+                    voiceActive = effectiveVoice,
                     voiceMuted = voiceMuted,
                     presenceStatus = presenceStatus,
                 )
