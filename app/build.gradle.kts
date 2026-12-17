@@ -810,6 +810,11 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.pose.detection)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
     implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
     if (hasAnyUnitTestSources) {
