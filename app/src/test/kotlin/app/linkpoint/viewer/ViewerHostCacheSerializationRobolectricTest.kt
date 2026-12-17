@@ -1286,6 +1286,105 @@ class ViewerHostCacheSerializationRobolectricTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
+    fun setCacheLocationExternalSwitchesStreamingAndAudioRootsBeforeDeletingOldRoot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        var previousDeleteTreeAction: ((File) -> Boolean)? = null
+        try {
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            val oldBaseRoot = host.caches.baseRootDirectory()
+            val oldGridRoot = host.caches.rootDirectory()
+            val activeGridKey = host.caches.activeGridKey()
+            val expectedExternalBaseRoot = File(requireNotNull(app.externalCacheDir), "linkpoint_cache")
+            val expectedNextGridRoot = File(File(expectedExternalBaseRoot, "grids"), activeGridKey)
+
+            File(File(oldGridRoot, CacheBucket.STREAMING.dirName).apply { mkdirs() }, "seg.ts")
+                .writeBytes("stream-data".toByteArray())
+            File(File(oldGridRoot, "sound_stage").apply { mkdirs() }, "staged.ogg")
+                .writeBytes("ogg-data".toByteArray())
+
+            // Remove old extra download dirs before relocation so we can assert they are never recreated in oldBaseRoot.
+            val oldHttpDir = File(oldGridRoot, "downloads_http")
+            val oldCoilDir = File(oldGridRoot, "downloads_coil")
+            val _ = oldHttpDir.deleteRecursively()
+            val _ = oldCoilDir.deleteRecursively()
+            assertFalse(oldHttpDir.exists())
+            assertFalse(oldCoilDir.exists())
+
+            val deleteObserved = AtomicReference<String?>(null)
+            val streamingRootDuringDelete = AtomicReference<String?>(null)
+            val soundDirDuringDelete = AtomicReference<String?>(null)
+            val previewPlayingDuringDelete = AtomicReference<UUID?>(null)
+            val oldHttpRecreatedDuringDelete = AtomicReference<Boolean?>(null)
+            val oldCoilRecreatedDuringDelete = AtomicReference<Boolean?>(null)
+
+            previousDeleteTreeAction = host.caches.setDeleteTreeActionForTesting { target ->
+                if (target.absolutePath == oldBaseRoot.absolutePath) {
+                    deleteObserved.set(target.absolutePath)
+                    streamingRootDuringDelete.set(host.streamingCache.currentRootDir().absolutePath)
+                    soundDirDuringDelete.set(host.soundController.currentCacheDirectory().absolutePath)
+                    previewPlayingDuringDelete.set(host.inventorySoundPreview.playingSoundId.value)
+                    oldHttpRecreatedDuringDelete.set(oldHttpDir.exists())
+                    oldCoilRecreatedDuringDelete.set(oldCoilDir.exists())
+                }
+                target.deleteRecursively()
+            }
+
+            host.setCacheLocationExternal(true)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            val state = host.cacheOperationState.value
+            assertTrue("Expected relocation to succeed, got: $state", state is CacheOperationState.Succeeded)
+            assertFalse(
+                "Expected clean old-root removal without warnings, got: ${(state as CacheOperationState.Succeeded).message}",
+                state.message.contains("Failed to remove previous cache directory"),
+            )
+            assertEquals(oldBaseRoot.absolutePath, deleteObserved.get())
+            assertEquals(
+                "streamingCache.currentRootDir() must already point to nextGridRoot before oldBaseRoot deletion",
+                expectedNextGridRoot.absolutePath,
+                streamingRootDuringDelete.get(),
+            )
+            assertEquals(
+                "soundController.currentCacheDirectory() must already point to nextGridRoot/sound_stage before oldBaseRoot deletion",
+                File(expectedNextGridRoot, "sound_stage").absolutePath,
+                soundDirDuringDelete.get(),
+            )
+            assertNull(
+                "inventorySoundPreview must be stopped before oldBaseRoot deletion",
+                previewPlayingDuringDelete.get(),
+            )
+            assertEquals(
+                "downloads_http must not be recreated in oldBaseRoot during relocation",
+                false,
+                oldHttpRecreatedDuringDelete.get(),
+            )
+            assertEquals(
+                "downloads_coil must not be recreated in oldBaseRoot during relocation",
+                false,
+                oldCoilRecreatedDuringDelete.get(),
+            )
+            assertFalse("oldBaseRoot should be removed cleanly", oldBaseRoot.exists())
+        } finally {
+            previousDeleteTreeAction?.let { original ->
+                val _ = host.caches.setDeleteTreeActionForTesting(original)
+            }
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
     fun clearGltfAssetsBucketDispatchesGpuTextureInvalidation() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -1293,13 +1392,13 @@ class ViewerHostCacheSerializationRobolectricTest {
         val originalBackend = host.webViewStorage.backend
         host.webViewStorage.backend = backend
 
-        val flushCalls = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
+        val flushCalls = CopyOnWriteArrayList<Triple<Boolean, Boolean, Boolean>>()
         val engine = Proxy.newProxyInstance(
             WorldRenderEngine::class.java.classLoader,
             arrayOf(WorldRenderEngine::class.java),
         ) { _, method, args ->
-            if (method.name == "invalidateGpuCaches" && args != null && args.size == 2) {
-                flushCalls.add((args[0] as Boolean) to (args[1] as Boolean))
+            if (method.name == "invalidateGpuCaches" && args != null && args.size == 3) {
+                flushCalls.add(Triple(args[0] as Boolean, args[1] as Boolean, args[2] as Boolean))
                 Unit
             } else {
                 when (method.returnType) {
@@ -1323,8 +1422,19 @@ class ViewerHostCacheSerializationRobolectricTest {
             awaitIdleBlocking(host)
 
             assertEquals(
-                "clearCacheBucket(GLTF_ASSETS) must dispatch texture-only GPU cache invalidation",
-                listOf(true to false),
+                "clearCacheBucket(GLTF_ASSETS) must dispatch texture-only GPU cache invalidation without flushing media",
+                listOf(Triple(true, false, false)),
+                flushCalls.toList(),
+            )
+
+            flushCalls.clear()
+            host.clearCacheBucket(CacheBucket.TEXTURES)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            assertEquals(
+                "clearCacheBucket(TEXTURES) must dispatch texture and media GPU cache invalidation",
+                listOf(Triple(true, false, true)),
                 flushCalls.toList(),
             )
         } finally {

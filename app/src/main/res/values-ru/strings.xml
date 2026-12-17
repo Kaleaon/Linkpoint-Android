@@ -291,7 +291,6 @@
     <string name="group_members_loading">Загрузка списка участников…</string>
     <string name="group_membership_default_title">Членство в группе</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Отключить звук или отложить групповой чат</string>
     <string name="group_mute_chip_label">Без звука</string>
     <string name="group_mute_option_15m">Отложить на 15 мин</string>
     <string name="group_mute_option_1h">Отложить на 1 час</string>
@@ -816,6 +815,7 @@
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
     <string name="outfits_item_added">Добавлено: %1$s</string>
+    <string name="outfits_item_badge_in_trash">В корзине</string>
     <string name="outfits_item_detached">Откреплено: %1$s</string>
     <string name="outfits_item_remove_from_outfit">Удалить из наряда</string>
     <string name="outfits_item_remove_from_outfit_failed">Не удалось удалить %1$s из наряда</string>

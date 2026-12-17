@@ -533,6 +533,7 @@ object BomLayerManagerLogic {
 
                 val resolved = inv.resolveItem(item)
                 if (inv.isLibraryItem(resolved)) continue
+                if (inv.isItemOrTargetInTrash(item, resolved)) continue
                 val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { "Unnamed item" }
                 if (normalizedQuery.isNotEmpty() &&
                     !resolvedName.contains(normalizedQuery, ignoreCase = true) &&

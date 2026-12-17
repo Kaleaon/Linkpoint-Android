@@ -246,6 +246,7 @@
     <string name="offline_hub_chat_all_channel">Tutti (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Tutti i canali</string>
     <string name="offline_hub_chat_clear_search_cd">Cancella ricerca chat</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Chiudi messaggio di stato</string>
     <string name="offline_hub_chat_empty">Nessun log chat salvato per questo account.</string>
     <string name="offline_hub_chat_empty_search">Nessuna riga chat corrisponde al filtro.</string>
     <string name="offline_hub_chat_export_failed">Esportazione non riuscita: %1$s</string>
@@ -262,6 +263,7 @@
         <item quantity="many">Carica altro (%1$d rimanenti)</item>
         <item quantity="other">Carica altro (%1$d rimanenti)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Caricamento di altri…</string>
     <string name="offline_hub_chat_search_label">Cerca trascrizioni</string>
     <string name="offline_hub_chat_search_placeholder">Filtra per residente, canale o messaggio</string>
     <string name="offline_hub_chat_share_failed">Condivisione non riuscita: %1$s</string>
@@ -284,9 +286,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Filtra preferiti e teletrasporti recenti</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL copiato negli appunti.</string>
     <string name="offline_hub_no_account_selected">Nessun dato account salvato trovato su questo dispositivo.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Cancella ricerca outfit</string>
     <string name="offline_hub_outfits_empty">Nessun lookbook di abiti in cache per questo account.</string>
+    <string name="offline_hub_outfits_empty_pinned">Nessun outfit fissato per questo account.</string>
+    <string name="offline_hub_outfits_empty_search">Nessun outfit corrisponde alla ricerca.</string>
     <string name="offline_hub_outfits_fallback_title">Abito salvato</string>
+    <string name="offline_hub_outfits_filter_all">Tutti (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Fissati (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Fissato</string>
+    <string name="offline_hub_outfits_search_label">Cerca outfit</string>
+    <string name="offline_hub_outfits_search_placeholder">Filtra per nome outfit</string>
     <string name="offline_hub_read_only_badge">Dati offline di sola lettura</string>
     <string name="offline_hub_tab_chat_logs">Log chat</string>
     <string name="offline_hub_tab_landmarks">Segnaposto</string>

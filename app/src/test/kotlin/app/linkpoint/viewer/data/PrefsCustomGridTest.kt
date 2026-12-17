@@ -4,6 +4,12 @@ import android.content.SharedPreferences
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.scene.AssetBlacklistCodec
+import app.linkpoint.core.scene.AssetBlacklistEntry
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.tools.AoCodec
+import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.Contact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +17,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -702,5 +709,125 @@ class PrefsCustomGridTest {
         assertFalse(sp.contains("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$customAliceScope"))
         assertEquals(LindenSpendGuardrailConfig(), prefs.loadLindenSpendGuardrails(customAliceScope))
         assertEquals(bobAgniConfig, prefs.loadLindenSpendGuardrails(agniBobScope))
+    }
+
+    @Test
+    fun removeSavedAccountPurgesCanonicalAndLegacyAoProfileAndAssetBlacklistOnlyForTargetAccount() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val customGrid = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident"))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Resident"))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(customGrid.key, customGrid.label, "Alice Resident"))
+
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val agniBobScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+        val customAliceScope = prefs.canonicalAccountScope(customGrid.key, "Alice Resident")
+
+        val agniAliceLegacy = "${Grid.AGNI.key}_Alice Resident"
+        val agniBobLegacy = "${Grid.AGNI.key}_Bob Resident"
+        val customAliceLegacy = "${customGrid.key}_Alice Resident"
+
+        val aliceAgniAo = AoProfile(
+            enabled = true,
+            activeSetId = "alice_agni",
+            sets = listOf(AoSet(id = "alice_agni", name = "Alice Agni AO")),
+        )
+        val bobAgniAo = AoProfile(
+            enabled = true,
+            activeSetId = "bob_agni",
+            sets = listOf(AoSet(id = "bob_agni", name = "Bob Agni AO")),
+        )
+        val aliceCustomAo = AoProfile(
+            enabled = true,
+            activeSetId = "alice_custom",
+            sets = listOf(AoSet(id = "alice_custom", name = "Alice Custom AO")),
+        )
+
+        val aliceAgniBlacklist = listOf(
+            AssetBlacklistEntry(UUID.randomUUID(), "Agni Alice Spammer", AssetBlacklistType.OBJECT, "Sandbox", 100L),
+        )
+        val bobAgniBlacklist = listOf(
+            AssetBlacklistEntry(UUID.randomUUID(), "Agni Bob Spammer", AssetBlacklistType.AVATAR, "Hub", 200L),
+        )
+        val aliceCustomBlacklist = listOf(
+            AssetBlacklistEntry(UUID.randomUUID(), "Custom Alice Spammer", AssetBlacklistType.SOUND, "Club", 300L),
+        )
+
+        // Persist canonical entries via Prefs APIs.
+        prefs.saveAoProfile(agniAliceScope, aliceAgniAo)
+        prefs.saveAoProfile(agniBobScope, bobAgniAo)
+        prefs.saveAoProfile(customAliceScope, aliceCustomAo)
+        prefs.saveAssetBlacklist(agniAliceScope, aliceAgniBlacklist)
+        prefs.saveAssetBlacklist(agniBobScope, bobAgniBlacklist)
+        prefs.saveAssetBlacklist(customAliceScope, aliceCustomBlacklist)
+
+        // Seed legacy keys alongside canonical keys and unrelated non-account-scoped keys.
+        val agniAliceCanonicalAoKey = "ao_profile_${ChatLogStore.sanitizeKey(agniAliceScope)}"
+        val agniAliceLegacyAoKey = "ao_profile_${ChatLogStore.sanitizeKey(agniAliceLegacy)}"
+        val agniBobLegacyAoKey = "ao_profile_${ChatLogStore.sanitizeKey(agniBobLegacy)}"
+        val customAliceCanonicalAoKey = "ao_profile_${ChatLogStore.sanitizeKey(customAliceScope)}"
+        val customAliceLegacyAoKey = "ao_profile_${ChatLogStore.sanitizeKey(customAliceLegacy)}"
+
+        val agniAliceCanonicalBlKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(agniAliceScope)}"
+        val agniAliceLegacyBlKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(agniAliceLegacy)}"
+        val agniBobLegacyBlKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(agniBobLegacy)}"
+        val customAliceCanonicalBlKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(customAliceScope)}"
+        val customAliceLegacyBlKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(customAliceLegacy)}"
+
+        sp.edit()
+            .putString(agniAliceLegacyAoKey, AoCodec.encode(aliceAgniAo))
+            .putString(agniBobLegacyAoKey, AoCodec.encode(bobAgniAo))
+            .putString(customAliceLegacyAoKey, AoCodec.encode(aliceCustomAo))
+            .putString(agniAliceLegacyBlKey, AssetBlacklistCodec.encode(aliceAgniBlacklist))
+            .putString(agniBobLegacyBlKey, AssetBlacklistCodec.encode(bobAgniBlacklist))
+            .putString(customAliceLegacyBlKey, AssetBlacklistCodec.encode(aliceCustomBlacklist))
+            .putString("notify_tone_im", "chime")
+            .putFloat("avatar_hover_z_agni", 0.25f)
+            .apply()
+
+        val _ = prefs.removeSavedAccount(Grid.AGNI.key, "Alice Resident")
+
+        // Target account's canonical and legacy keys are purged.
+        assertFalse(sp.contains(agniAliceCanonicalAoKey))
+        assertFalse(sp.contains(agniAliceLegacyAoKey))
+        assertFalse(sp.contains(agniAliceCanonicalBlKey))
+        assertFalse(sp.contains(agniAliceLegacyBlKey))
+        assertEquals(AoProfile(), prefs.loadAoProfile(agniAliceScope, agniAliceLegacy))
+        assertTrue(prefs.loadAssetBlacklist(agniAliceScope, agniAliceLegacy).isEmpty())
+
+        // Other resident on same grid and same resident on custom grid remain intact.
+        assertTrue(sp.contains(agniBobLegacyAoKey))
+        assertTrue(sp.contains(agniBobLegacyBlKey))
+        assertTrue(sp.contains(customAliceCanonicalAoKey))
+        assertTrue(sp.contains(customAliceLegacyAoKey))
+        assertTrue(sp.contains(customAliceCanonicalBlKey))
+        assertTrue(sp.contains(customAliceLegacyBlKey))
+        assertEquals(bobAgniAo, prefs.loadAoProfile(agniBobScope))
+        assertEquals(bobAgniBlacklist, prefs.loadAssetBlacklist(agniBobScope))
+        assertEquals(aliceCustomAo, prefs.loadAoProfile(customAliceScope))
+        assertEquals(aliceCustomBlacklist, prefs.loadAssetBlacklist(customAliceScope))
+
+        // Non-account-scoped keys remain untouched.
+        assertEquals("chime", sp.getString("notify_tone_im", null))
+        assertEquals(0.25f, sp.getFloat("avatar_hover_z_agni", 0f))
+
+        // Removing the custom grid account purges its canonical and legacy keys without affecting Bob on Agni.
+        val _ = prefs.removeSavedAccount(customGrid.key, "Alice Resident")
+        assertFalse(sp.contains(customAliceCanonicalAoKey))
+        assertFalse(sp.contains(customAliceLegacyAoKey))
+        assertFalse(sp.contains(customAliceCanonicalBlKey))
+        assertFalse(sp.contains(customAliceLegacyBlKey))
+        assertEquals(AoProfile(), prefs.loadAoProfile(customAliceScope, customAliceLegacy))
+        assertTrue(prefs.loadAssetBlacklist(customAliceScope, customAliceLegacy).isEmpty())
+        assertEquals(bobAgniAo, prefs.loadAoProfile(agniBobScope))
+        assertEquals(bobAgniBlacklist, prefs.loadAssetBlacklist(agniBobScope))
     }
 }

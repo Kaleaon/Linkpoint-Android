@@ -290,7 +290,6 @@
     <string name="group_members_loading">Caricamento elenco membri…</string>
     <string name="group_membership_default_title">Appartenenza al gruppo</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Silenzia o sospendi la chat di gruppo</string>
     <string name="group_mute_chip_label">Silenzia</string>
     <string name="group_mute_option_15m">Sospendi per 15 min</string>
     <string name="group_mute_option_1h">Sospendi per 1 ora</string>
@@ -796,6 +795,7 @@
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
     <string name="outfits_item_added">Aggiunto %1$s</string>
+    <string name="outfits_item_badge_in_trash">Nel cestino</string>
     <string name="outfits_item_detached">Scollegato %1$s</string>
     <string name="outfits_item_remove_from_outfit">Rimuovi dall\'outfit</string>
     <string name="outfits_item_remove_from_outfit_failed">Impossibile rimuovere %1$s dall\'outfit</string>

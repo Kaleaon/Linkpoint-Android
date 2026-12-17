@@ -105,10 +105,10 @@ class StereoPcmRingBuffer(
         val toWrite = minOf(alignedRequest, freeSamples)
         val writePos = (w % capacitySamples).toInt()
         val firstChunk = minOf(toWrite, capacitySamples - writePos)
-        System.arraycopy(pcm, offset, buffer, writePos, firstChunk)
+        pcm.copyInto(buffer, destinationOffset = writePos, startIndex = offset, endIndex = offset + firstChunk)
         val secondChunk = toWrite - firstChunk
         if (secondChunk > 0) {
-            System.arraycopy(pcm, offset + firstChunk, buffer, 0, secondChunk)
+            pcm.copyInto(buffer, destinationOffset = 0, startIndex = offset + firstChunk, endIndex = offset + firstChunk + secondChunk)
         }
         writeSampleIndex.set(w + toWrite.toLong())
 
@@ -140,10 +140,10 @@ class StereoPcmRingBuffer(
         val toRead = minOf(alignedRequest, available)
         val readPos = (r % capacitySamples).toInt()
         val firstChunk = minOf(toRead, capacitySamples - readPos)
-        System.arraycopy(buffer, readPos, dest, offset, firstChunk)
+        buffer.copyInto(dest, destinationOffset = offset, startIndex = readPos, endIndex = readPos + firstChunk)
         val secondChunk = toRead - firstChunk
         if (secondChunk > 0) {
-            System.arraycopy(buffer, 0, dest, offset + firstChunk, secondChunk)
+            buffer.copyInto(dest, destinationOffset = offset + firstChunk, startIndex = 0, endIndex = secondChunk)
         }
         readSampleIndex.set(r + toRead.toLong())
         return toRead
