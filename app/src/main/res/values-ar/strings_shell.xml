@@ -596,13 +596,17 @@
     <string name="shell_login_aero_glass_grid_access">Aero Glass · الوصول إلى الشبكة</string>
     <string name="shell_login_agree_tos_checkbox">أوافق على شروط الخدمة الخاصة بالشبكة التي أسجّل الدخول إليها</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 أو secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">قد لا يزال الجهاز السابق يغلق جلسته. انتظر لحظة أو سجّل الخروج هناك ثم أعد محاولة تسجيل الدخول.</string>
+    <string name="shell_login_already_logged_in_retry">إعادة محاولة تسجيل الدخول</string>
     <string name="shell_login_avatar_name">اسم الأفاتار</string>
     <string name="shell_login_back_cd">رجوع</string>
     <string name="shell_login_before_logging_in_read_the">وقبل الدخول، يُقرأ مصطلحات الخدمة التي نشرها %1$s على موقعها الشبكي.</string>
     <string name="shell_login_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. أدخل كلمة المرور يدوياً أو حاول مجدداً.</string>
     <string name="shell_login_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
+    <string name="shell_login_biometric_not_found">لم يتم العثور على كلمة مرور محفوظة لهذا الحساب. أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_subtitle">تحقق من هويتك لملء كلمة المرور المحفوظة لـ %1$s</string>
     <string name="shell_login_biometric_title">فتح الحساب المحفوظ</string>
+    <string name="shell_login_biometric_unavailable">الفتح بالقياسات الحيوية غير متاح. أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_blocker_accept_grid_tos">اقبل شروط خدمة %1$s لتسجيل الدخول.</string>
     <string name="shell_login_blocker_accept_tos">اقبل شروط خدمة الشبكة لتسجيل الدخول.</string>
     <string name="shell_login_blocker_enter_mfa_code">أدخل الرمز من تطبيق المصادقة للتحقق وتسجيل الدخول.</string>
@@ -630,6 +634,9 @@
     <string name="shell_login_grid">الشبكة</string>
     <string name="shell_login_grid_authentication_terminal">// محطة مصادقة الشبكة</string>
     <string name="shell_login_grid_label_optional">بطاقة تعريف (اختيارية)</string>
+    <string name="shell_login_handoff_banner_local">التسليم جاهز — سيطلب تسجيل الدخول من جهازك الآخر على شبكة Wi-Fi هذه تسجيل الخروج بسلاسة أولاً.</string>
+    <string name="shell_login_handoff_banner_region">جارٍ متابعة التسليم إلى %1$s (علامة التبويب %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_home">البيت</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>

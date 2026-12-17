@@ -283,7 +283,7 @@ fun Modifier.frutigerAeroGloss(
     frutigerAeroGloss(
         base = tint,
         accent = cs.primary,
-        highlight = if (lp.isLight) Color.White else cs.onSurface,
+        highlight = lp.specularHighlight,
         cornerRadius = cornerRadius,
         glassEnabled = glassEnabled,
     )
@@ -362,16 +362,19 @@ fun Modifier.macAquaGel(
 }
 
 /**
- * Convenience overload for [macAquaGel] with a single [tint] color and crisp white specular highlight.
+ * Convenience overload for [macAquaGel] with a single [tint] color and semantic specular highlight.
  */
 fun Modifier.macAquaGel(
     tint: Color,
     cornerRadius: Dp = 999.dp,
-): Modifier = macAquaGel(
-    base = tint,
-    highlight = Color.White,
-    cornerRadius = cornerRadius,
-)
+): Modifier = composed {
+    val lp = LocalLinkpoint.current
+    macAquaGel(
+        base = tint,
+        highlight = lp.specularHighlight,
+        cornerRadius = cornerRadius,
+    )
+}
 
 /**
  * Authentic Windows 95 / 98 and Winamp Classic chiseled 3D double-bevel border.
@@ -380,34 +383,42 @@ fun Modifier.macAquaGel(
  */
 fun Modifier.bevel3DFrame(
     sunken: Boolean = false,
-    lightEdge: Color = Color.White.copy(alpha = 0.72f),
-    darkEdge: Color = Color.Black.copy(alpha = 0.58f),
-    innerLight: Color = Color.White.copy(alpha = 0.34f),
-    innerDark: Color = Color.Black.copy(alpha = 0.28f),
+    lightEdge: Color? = null,
+    darkEdge: Color? = null,
+    innerLight: Color? = null,
+    innerDark: Color? = null,
     doubleBevel: Boolean = true,
     strokeWidth: Dp = 1.25.dp,
-): Modifier = drawWithContent {
-    drawContent()
-    val stroke = strokeWidth.toPx()
-    val topLeftOuter = if (sunken) darkEdge else lightEdge
-    val bottomRightOuter = if (sunken) lightEdge else darkEdge
-    val topLeftInner = if (sunken) innerDark else innerLight
-    val bottomRightInner = if (sunken) innerLight else innerDark
+): Modifier = composed {
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)
+    val resolvedDarkEdge = darkEdge ?: cs.scrim.copy(alpha = 0.58f)
+    val resolvedInnerLight = innerLight ?: lp.specularHighlight.copy(alpha = 0.34f)
+    val resolvedInnerDark = innerDark ?: cs.scrim.copy(alpha = 0.28f)
+    drawWithContent {
+        drawContent()
+        val stroke = strokeWidth.toPx()
+        val topLeftOuter = if (sunken) resolvedDarkEdge else resolvedLightEdge
+        val bottomRightOuter = if (sunken) resolvedLightEdge else resolvedDarkEdge
+        val topLeftInner = if (sunken) resolvedInnerDark else resolvedInnerLight
+        val bottomRightInner = if (sunken) resolvedInnerLight else resolvedInnerDark
 
-    val w = size.width
-    val h = size.height
-    // Outer 1px bevel
-    drawLine(topLeftOuter, Offset(0f, stroke / 2f), Offset(w, stroke / 2f), strokeWidth = stroke)
-    drawLine(topLeftOuter, Offset(stroke / 2f, 0f), Offset(stroke / 2f, h), strokeWidth = stroke)
-    drawLine(bottomRightOuter, Offset(0f, h - stroke / 2f), Offset(w, h - stroke / 2f), strokeWidth = stroke)
-    drawLine(bottomRightOuter, Offset(w - stroke / 2f, 0f), Offset(w - stroke / 2f, h), strokeWidth = stroke)
+        val w = size.width
+        val h = size.height
+        // Outer 1px bevel
+        drawLine(topLeftOuter, Offset(0f, stroke / 2f), Offset(w, stroke / 2f), strokeWidth = stroke)
+        drawLine(topLeftOuter, Offset(stroke / 2f, 0f), Offset(stroke / 2f, h), strokeWidth = stroke)
+        drawLine(bottomRightOuter, Offset(0f, h - stroke / 2f), Offset(w, h - stroke / 2f), strokeWidth = stroke)
+        drawLine(bottomRightOuter, Offset(w - stroke / 2f, 0f), Offset(w - stroke / 2f, h), strokeWidth = stroke)
 
-    if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
-        val o = stroke * 1.15f
-        drawLine(topLeftInner, Offset(o, o + stroke / 2f), Offset(w - o, o + stroke / 2f), strokeWidth = stroke)
-        drawLine(topLeftInner, Offset(o + stroke / 2f, o), Offset(o + stroke / 2f, h - o), strokeWidth = stroke)
-        drawLine(bottomRightInner, Offset(o, h - o - stroke / 2f), Offset(w - o, h - o - stroke / 2f), strokeWidth = stroke)
-        drawLine(bottomRightInner, Offset(w - o - stroke / 2f, o), Offset(w - o - stroke / 2f, h - o), strokeWidth = stroke)
+        if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+            val o = stroke * 1.15f
+            drawLine(topLeftInner, Offset(o, o + stroke / 2f), Offset(w - o, o + stroke / 2f), strokeWidth = stroke)
+            drawLine(topLeftInner, Offset(o + stroke / 2f, o), Offset(o + stroke / 2f, h - o), strokeWidth = stroke)
+            drawLine(bottomRightInner, Offset(o, h - o - stroke / 2f), Offset(w - o, h - o - stroke / 2f), strokeWidth = stroke)
+            drawLine(bottomRightInner, Offset(w - o - stroke / 2f, o), Offset(w - o - stroke / 2f, h - o), strokeWidth = stroke)
+        }
     }
 }
 
@@ -672,7 +683,7 @@ fun MacAquaTrafficLights(
                 modifier = Modifier
                     .size(12.dp)
                     .clip(CircleShape)
-                    .macAquaGel(base = color, highlight = Color.White, cornerRadius = 6.dp),
+                    .macAquaGel(base = color, highlight = lp.specularHighlight, cornerRadius = 6.dp),
             )
         }
     }
@@ -693,7 +704,7 @@ fun Modifier.themedLiquidGlass(
     liquidGlassSurface(
         tint = cs.surfaceContainerHigh.copy(alpha = alpha),
         accent = cs.primary,
-        highlight = if (lp.isLight) Color.White else cs.onSurface,
+        highlight = lp.specularHighlight,
         cornerRadius = cornerRadius,
         isLight = lp.isLight,
         refractionStrength = refractionStrength,

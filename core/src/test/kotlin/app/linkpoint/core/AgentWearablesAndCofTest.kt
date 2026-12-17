@@ -1,5 +1,8 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.UdpInventoryDataSource
+import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -28,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +39,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -1472,6 +1477,156 @@ class AgentWearablesAndCofTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun cofSyncAddItemsFailsAndInvokesOnSyncFailureOnUdpRejectionOrMissingRefreshedLink() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shirt = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "UDP Test Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHIRT.code,
+        )
+        val initialFolders = mapOf(
+            rootId to InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+            cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+        )
+
+        fun buildCoordinator(
+            inventoryFlow: MutableStateFlow<InventoryState>,
+            linkResult: suspend () -> String?,
+            onRefresh: suspend (UUID) -> Unit,
+            failures: MutableList<Pair<String, Throwable?>>,
+        ): CofSyncCoordinator {
+            val sender = object : UdpInventoryPacketSender {
+                override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {}
+                override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {}
+                override fun moveFolder(folderId: UUID, targetFolderId: UUID) {}
+                override fun removeFolder(folderId: UUID) {}
+                override fun purgeFolder(folderId: UUID) {}
+                override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) {}
+                override fun removeItem(itemId: UUID) {}
+                override suspend fun linkItem(
+                    folderId: UUID,
+                    targetId: UUID,
+                    assetType: Int,
+                    invType: Int,
+                    name: String,
+                    description: String,
+                ): String? = linkResult()
+            }
+            val repo = InventoryRepository(
+                aisClient = null,
+                udpDataSource = UdpInventoryDataSource(packetSender = sender),
+            )
+            return CofSyncCoordinator(
+                currentCofId = { cofId },
+                inventoryFlow = inventoryFlow,
+                fetchFolder = onRefresh,
+                refreshFolder = onRefresh,
+                repositoryProvider = { repo },
+                onSyncFailure = { message, cause -> failures += message to cause },
+                canFetchCof = { true },
+            )
+        }
+
+        // 1) Explicit UDP rejection throws IOException -> syncAddItems returns false and invokes onSyncFailure.
+        run {
+            val inventoryFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    folders = initialFolders,
+                    items = mapOf(rootId to listOf(shirt), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val failures = mutableListOf<Pair<String, Throwable?>>()
+            val coordinator = buildCoordinator(
+                inventoryFlow = inventoryFlow,
+                linkResult = { throw IOException("Simulator rejected inventory link for ${shirt.id}") },
+                onRefresh = {},
+                failures = failures,
+            )
+
+            val ok = coordinator.syncAddItems(listOf(shirt))
+            assertFalse("syncAddItems must return false on UDP rejection", ok)
+            assertEquals(1, failures.size)
+            assertTrue("Expected IOException cause on UDP rejection", failures.single().second is IOException)
+            assertFalse("COF must be marked stale after UDP rejection", cofId in inventoryFlow.value.loaded)
+        }
+
+        // 2) Dropped UDP reply (null) + folder refresh returns empty COF -> syncAddItems returns false and invokes onSyncFailure.
+        run {
+            val inventoryFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    folders = initialFolders,
+                    items = mapOf(rootId to listOf(shirt), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val failures = mutableListOf<Pair<String, Throwable?>>()
+            val refreshCalls = AtomicInteger(0)
+            val coordinator = buildCoordinator(
+                inventoryFlow = inventoryFlow,
+                linkResult = { null },
+                onRefresh = { refreshCalls.incrementAndGet() },
+                failures = failures,
+            )
+
+            val ok = coordinator.syncAddItems(listOf(shirt))
+            assertFalse("syncAddItems must return false when unconfirmed UDP link is absent after COF refresh", ok)
+            assertEquals(1, refreshCalls.get())
+            assertEquals(1, failures.size)
+            assertTrue("Expected IOException cause when refreshed COF is missing link", failures.single().second is IOException)
+            assertFalse("COF must be marked stale when unconfirmed UDP link is missing", cofId in inventoryFlow.value.loaded)
+        }
+
+        // 3) Dropped UDP reply (null) + folder refresh returns the newly created link -> syncAddItems returns true.
+        run {
+            val inventoryFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    folders = initialFolders,
+                    items = mapOf(rootId to listOf(shirt), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val failures = mutableListOf<Pair<String, Throwable?>>()
+            val refreshCalls = AtomicInteger(0)
+            val reconciledLink = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = cofId,
+                name = shirt.name,
+                assetType = ViewerSession.AT_LINK,
+                invType = 18,
+                description = "",
+                assetId = shirt.id,
+                flags = shirt.flags,
+            )
+            val coordinator = buildCoordinator(
+                inventoryFlow = inventoryFlow,
+                linkResult = { null },
+                onRefresh = {
+                    refreshCalls.incrementAndGet()
+                    inventoryFlow.value = inventoryFlow.value.copy(
+                        items = inventoryFlow.value.items + (cofId to listOf(reconciledLink)),
+                    )
+                },
+                failures = failures,
+            )
+
+            val ok = coordinator.syncAddItems(listOf(shirt))
+            assertTrue("syncAddItems must return true when forced COF refresh confirms the UDP link", ok)
+            assertEquals(1, refreshCalls.get())
+            assertTrue("No sync failure should be reported when refreshed COF contains the link", failures.isEmpty())
         }
     }
 }

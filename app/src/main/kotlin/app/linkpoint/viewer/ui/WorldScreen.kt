@@ -123,6 +123,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -264,7 +265,6 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
-import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
@@ -290,6 +290,8 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
+import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -473,6 +475,8 @@ fun WorldScreen(
                 detectedGlesMinor = glesMinor,
                 detectedVulkanCapability = vulkanCapability,
                 audioPcmTapProvider = host.worldAudioPcmTapProvider,
+                multiHudState = host.multiHudState,
+                onHudStateMutated = host::onMultiHudStateMutated,
             ).also { (engine, _) ->
                 engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                     host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -487,18 +491,6 @@ fun WorldScreen(
                 )
                 if (previous != null && previous !== engine) {
                     engine.cameraRig.copyFrom(previous.cameraRig)
-                    val activeRawTransform = previous.displayedHudId
-                        ?.let { previous.hudLayoutSnapshots()[it] }
-                        ?: HudLayoutTransform()
-                    engine.restoreHudLayout(
-                        displayedHudId = previous.displayedHudId,
-                        scaleFactor = activeRawTransform.scaleFactor,
-                        offsetX = activeRawTransform.offsetX,
-                        offsetY = activeRawTransform.offsetY,
-                        visibleHudIds = previous.visibleHudIds,
-                        layouts = previous.hudLayoutSnapshots(),
-                        knownWornHudIds = previous.wornHuds.map { it.localId },
-                    )
                     engine.hudEditLayoutMode = previous.hudEditLayoutMode
                     engine.renderDebugFilter = previous.renderDebugFilter
                 }
@@ -2803,24 +2795,24 @@ fun WorldScreen(
         val metadata = currentSnapshotMetadata()
         scope.launch {
             try {
-                // Allow the static scrim to compose before flipping the 6 cubemap camera directions (WCAG 2.3.1).
-                delay(32)
                 val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
                 val faceSize = tierDefaults.panoramaFaceSizePx
                 val outWidth = tierDefaults.panoramaOutputWidth
                 val outHeight = tierDefaults.panoramaOutputHeight
                 val origin = renderer.currentEyePosition()
-                val poses = renderer.cameraRig.cubemapPoses(origin)
-                val captured = ArrayList<Bitmap>(6)
-                for (pose in poses) {
-                    renderer.cubemapPoseOverride = pose
-                    delay(80) // allow Filament to draw 2+ clean frames at this face pose
-                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
-                        ?: break
-                    captured += bmp
-                }
-                renderer.cubemapPoseOverride = null
-                if (captured.size == 6) {
+                val captured = captureCubemapFaces(
+                    renderer = renderer,
+                    origin = origin,
+                    perFaceTimeoutMs = CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
+                    scrimDelayMs = CubemapCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS,
+                    captureFace = {
+                        SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
+                    },
+                    recycleFace = { bmp ->
+                        if (!bmp.isRecycled) bmp.recycle()
+                    },
+                )
+                if (captured != null && captured.size == 6) {
                     captureStatus = "Stitching 360° equirectangular JPEG…"
                     val stitched = SnapshotCapture.stitch360PanoramaBitmap(
                         faces = captured.toTypedArray(),
@@ -2849,7 +2841,6 @@ fun WorldScreen(
                         captureStatus = "360° stitch failed"
                     }
                 } else {
-                    captured.forEach { it.recycle() }
                     performHaptic(HapticEffect.REJECT)
                     captureStatus = "360° capture interrupted"
                 }
@@ -6339,9 +6330,11 @@ internal fun BoxScope.WorldMinimapHud(
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.session.nearby.collectAsState()
-    val agentPos by host.session.agentPosition.collectAsState()
-    val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
-    val cameraYawRad by cameraYawFlow.collectAsState()
+    val agentPosState = host.session.agentPosition.collectAsState()
+    val selfPosState = remember(agentPosState) {
+        derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
+    }
+    val cameraYawRadState = cameraYawFlow.collectAsState()
     val region by host.session.region.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
@@ -6385,9 +6378,9 @@ internal fun BoxScope.WorldMinimapHud(
     }
     WorldMinimapOverlay(
         state = miniMapState,
-        selfPos = selfPosVec,
+        selfPosState = selfPosState,
         selfId = host.session.selfId,
-        cameraYawRad = cameraYawRad,
+        cameraYawRadState = cameraYawRadState,
         nearbyAvatars = nearbyAvatars,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
@@ -6410,7 +6403,8 @@ internal fun BoxScope.WorldMinimapHud(
         },
         onLongPressTeleport = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
-                host.session.teleportLocal(x, y, selfPosVec.z)
+                val liveZ = (agentPosState.value ?: Vec3(128f, 128f, 25f)).z
+                host.session.teleportLocal(x, y, liveZ)
             }
         },
         onTeleportToAvatar = { pip ->

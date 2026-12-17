@@ -1494,7 +1494,7 @@ class SharedHudCoordinatorTest {
         assertEquals(listOf(1811L), controls.visibleHudIds)
         assertFalse(1812L in controls.visibleHudIds)
 
-        // Genuine detach of HUD B in destination region clears its manual-hide memory.
+        // Temporary detach of HUD B during an outfit swap retains its durable AttachItem manual-hide override.
         scene.clear()
         scene.putForTest(
             SimObject(
@@ -1509,7 +1509,7 @@ class SharedHudCoordinatorTest {
         controls.updateWornHuds(destAvatarId)
         assertEquals(listOf(1811L), controls.visibleHudIds)
 
-        // Re-wearing HUD B auto-shows it again.
+        // Re-wearing HUD B keeps its durable manual-hide state until the resident explicitly shows it again.
         scene.putForTest(
             SimObject(
                 localId = 1813L,
@@ -1521,6 +1521,8 @@ class SharedHudCoordinatorTest {
             ),
         )
         controls.updateWornHuds(destAvatarId)
+        assertEquals(listOf(1811L), controls.visibleHudIds)
+        controls.setHudVisible(1813L, true)
         assertEquals(listOf(1811L, 1813L), controls.visibleHudIds)
     }
 

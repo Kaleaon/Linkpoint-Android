@@ -460,7 +460,8 @@ internal class GlesTextureCache(
     fun peekResident(
         id: UUID,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
-    ): GlesTexture? = coordinator.peekResident(id, TextureColorSpace.LINEAR, usage)
+        allowCompactRgb565: Boolean = true,
+    ): GlesTexture? = coordinator.peekResident(id, TextureColorSpace.LINEAR, usage, allowCompactRgb565)
 
     /** True when this texture is already resident on GL at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
