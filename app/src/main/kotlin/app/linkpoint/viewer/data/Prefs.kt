@@ -1470,9 +1470,9 @@ class Prefs(
 
     /**
      * Purges ephemeral per-grid session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `recent_teleports_*`) for [gridCacheKey] only
-     * (covering both canonical and legacy key variants) while preserving shared app preferences,
-     * credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`) for
+     * [gridCacheKey] only (covering both canonical and legacy key variants) while preserving
+     * shared app preferences, credentials, ToS flags, and user-authored settings.
      */
     fun clearGridSessionCaches(gridCacheKey: String) {
         val customGrids = loadCustomGrids()
@@ -1500,6 +1500,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
@@ -1542,8 +1543,9 @@ class Prefs(
 
     /**
      * Purges ephemeral session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `recent_teleports_*`) across ALL grids while
-     * preserving shared app preferences, credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`)
+     * across ALL grids while preserving shared app preferences, credentials, ToS flags, and
+     * user-authored settings.
      */
     fun clearAllGridSessionCaches() {
         val keysToRemove = sp.all.keys.filter { storedKey ->
@@ -1554,6 +1556,7 @@ class Prefs(
                 storedKey.startsWith("mute_crc_") ||
                 storedKey.startsWith("notifications_") ||
                 storedKey.startsWith("cached_favorites_") ||
+                storedKey.startsWith(KEY_OUTFIT_METADATA_PREFIX) ||
                 storedKey.startsWith("recent_teleports_")
         }
         if (keysToRemove.isEmpty()) return
@@ -2085,6 +2088,13 @@ class Prefs(
     var auroraProgressiveAvatarStreaming: Boolean
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
+
+    /** Stylized loading silhouette & feet-up reveal presentation mode for streaming avatars. */
+    var auroraAvatarLoadingSilhouetteMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode
+        get() = app.linkpoint.core.env.AvatarLoadingSilhouetteMode.fromPrefKey(
+            sp.getString("aurora_avatar_loading_silhouette_mode", null),
+        )
+        set(v) = sp.edit { putString("aurora_avatar_loading_silhouette_mode", v.prefKey) }
 
     /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID, scoped per grid. */
     fun avatarHoverHeight(avatarId: UUID, gridScope: String = activeGridCacheKey): Float {

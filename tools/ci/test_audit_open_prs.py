@@ -96,6 +96,16 @@ class RecordingClient:
     def disable_auto_merge(self, pull_request_id: str) -> None:
         self.calls.append(("disable_auto_merge", pull_request_id))
 
+    def merge_pull_request(
+        self,
+        pull_request_id: str,
+        merge_method: str,
+        expected_head_oid: str,
+    ) -> None:
+        self.calls.append(
+            ("merge_pull_request", pull_request_id, merge_method, expected_head_oid)
+        )
+
 
 class RulesetConfigTest(unittest.TestCase):
     def test_loads_required_checks_and_merge_method_from_repo_ruleset(self) -> None:
@@ -288,12 +298,14 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(decision.failing_checks, ())
         self.assertEqual(decision.pending_checks, ())
 
-    def test_clean_status_pr_is_queue_eligible_without_enabling_auto_merge(self) -> None:
+    def test_clean_status_pr_is_queue_eligible_and_triggers_guarded_direct_merge(self) -> None:
         pr = make_pr(mergeable="MERGEABLE", merge_state_status="CLEAN", behind_by=0)
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
         self.assertEqual(decision.classification, "queue-eligible")
         self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_disable_auto_merge)
+        self.assertTrue(decision.should_direct_merge)
         self.assertEqual(decision.desired_labels, frozenset())
         self.assertEqual(decision.failing_checks, ())
         self.assertEqual(decision.pending_checks, ())
@@ -301,8 +313,19 @@ class ClassificationTest(unittest.TestCase):
         comment = audit.render_triage_comment(decision, pr)
         self.assertIn("#### Merge Queue Ready", comment)
         self.assertIn("CLEAN", comment)
-        self.assertIn("direct merge", comment)
-        self.assertIn("without auto-merge enrollment", comment)
+        self.assertIn("guarded direct merge", comment)
+
+    def test_direct_merge_blocked_when_in_merge_queue_or_draft_or_missing_head_oid(self) -> None:
+        for label, overrides in (
+            ("in_merge_queue", {"merge_state_status": "CLEAN", "in_merge_queue": True}),
+            ("draft", {"merge_state_status": "CLEAN", "is_draft": True}),
+            ("missing_head_oid", {"merge_state_status": "CLEAN", "head_ref_oid": ""}),
+            ("behind_not_clean", {"merge_state_status": "BEHIND"}),
+        ):
+            with self.subTest(case=label):
+                pr = make_pr(**overrides)
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertFalse(decision.should_direct_merge)
 
     def test_conflicting_pr_gets_merge_conflict_label_and_never_auto_merges(self) -> None:
         pr = make_pr(
@@ -355,7 +378,7 @@ class ClassificationTest(unittest.TestCase):
             decision.failing_checks, ("verify / Verify Gate",)
         )
 
-    def test_pending_or_missing_required_check_blocks_auto_merge(self) -> None:
+    def test_pending_or_missing_required_check_enables_eager_auto_merge(self) -> None:
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
@@ -371,11 +394,99 @@ class ClassificationTest(unittest.TestCase):
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
         self.assertEqual(decision.classification, "waiting")
-        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_disable_auto_merge)
+        self.assertFalse(decision.should_direct_merge)
         self.assertEqual(
             set(decision.pending_checks),
             {"verify / Sensitive Path Gate", "OpenSim Live Gate"},
         )
+
+    def test_eager_auto_merge_blocked_when_clean_draft_excluded_conflicting_or_incomplete(self) -> None:
+        pending_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+        )
+        scenarios = (
+            ("merge_state_clean", {"merge_state_status": "CLEAN", "check_contexts": pending_checks}),
+            ("is_draft", {"is_draft": True, "check_contexts": pending_checks}),
+            ("cross_repo_fork", {"is_cross_repository": True, "check_contexts": pending_checks}),
+            (
+                "protected_path",
+                {
+                    "changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",),
+                    "check_contexts": pending_checks,
+                },
+            ),
+            ("conflicting", {"mergeable": "CONFLICTING", "merge_state_status": "DIRTY", "check_contexts": pending_checks}),
+            ("unknown_mergeability", {"mergeable": "UNKNOWN", "merge_state_status": "UNKNOWN", "check_contexts": pending_checks}),
+            ("unresolved_thread", {"unresolved_thread_count": 1, "check_contexts": pending_checks}),
+            (
+                "blocking_review",
+                {
+                    "review_decision": "CHANGES_REQUESTED",
+                    "latest_reviews": (
+                        audit.PullRequestReview(author_login="reviewer1", state="CHANGES_REQUESTED"),
+                    ),
+                    "check_contexts": pending_checks,
+                },
+            ),
+            ("files_incomplete", {"files_complete": False, "check_contexts": pending_checks}),
+            ("threads_incomplete", {"threads_complete": False, "check_contexts": pending_checks}),
+            ("reviews_incomplete", {"reviews_complete": False, "check_contexts": pending_checks}),
+            ("check_contexts_incomplete", {"check_contexts_complete": False, "check_contexts": pending_checks}),
+        )
+        for label, overrides in scenarios:
+            with self.subTest(case=label):
+                pr = make_pr(**overrides)
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+
+    def test_auto_merge_preserved_when_clean_pr_waits_only_for_pending_checks(self) -> None:
+        pending_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+        )
+        pr = make_pr(
+            auto_merge_enabled=True,
+            merge_state_status="BLOCKED",
+            check_contexts=pending_checks,
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_disable_auto_merge)
+        self.assertFalse(decision.should_direct_merge)
+
+    def test_auto_merge_revoked_on_failing_check_unresolved_thread_or_incomplete_metadata(self) -> None:
+        failing_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:20:00Z",
+            }
+            if c["name"] == "verify / Verify Gate"
+            else c
+            for c in make_passing_checks()
+        )
+        scenarios = (
+            ("failing_check", {"check_contexts": failing_checks}),
+            ("unresolved_thread", {"unresolved_thread_count": 1}),
+            ("files_incomplete", {"files_complete": False}),
+            ("threads_incomplete", {"threads_complete": False}),
+            ("reviews_incomplete", {"reviews_complete": False}),
+            ("check_contexts_incomplete", {"check_contexts_complete": False}),
+            ("external_fork", {"is_cross_repository": True}),
+        )
+        for label, overrides in scenarios:
+            with self.subTest(case=label):
+                pr = make_pr(auto_merge_enabled=True, **overrides)
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertTrue(decision.should_disable_auto_merge)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
 
     def test_latest_rerun_passing_overrides_earlier_failure(self) -> None:
         checks = list(make_passing_checks())
@@ -788,7 +899,7 @@ class IdempotentActionsTest(unittest.TestCase):
             ],
         )
 
-    def test_clean_status_pr_clears_stale_managed_labels_without_enabling_auto_merge(self) -> None:
+    def test_clean_status_pr_clears_stale_managed_labels_and_performs_guarded_direct_merge(self) -> None:
         client = RecordingClient()
         pr = make_pr(
             merge_state_status="CLEAN",
@@ -805,13 +916,15 @@ class IdempotentActionsTest(unittest.TestCase):
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["classification"], "queue-eligible")
-        self.assertEqual(results[0]["auto_merge_action"], "none")
+        self.assertEqual(results[0]["auto_merge_action"], "direct-merge")
         self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertTrue(results[0]["direct_merge"])
         self.assertEqual(
             client.calls,
             [
                 ("remove_label", 101, audit.LABEL_MERGE_CONFLICT),
                 ("remove_label", 101, audit.LABEL_STALE_BRANCH),
+                ("merge_pull_request", "PR_kwDO_test_1", "MERGE", pr.head_ref_oid),
             ],
         )
 
@@ -901,7 +1014,7 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertIn("queue-eligible", client3.calls[1][2])
         self.assertIn("auto-merge is enabled for Merge Queue", client3.calls[1][2])
 
-        # Fourth pass when PR is already CLEAN -> updates existing comment #555 in place, removes label, skips auto-merge
+        # Fourth pass when PR is already CLEAN -> updates existing comment #555 in place, removes label, performs direct merge
         pr_resolved_clean = make_pr(
             mergeable="MERGEABLE",
             merge_state_status="CLEAN",
@@ -925,11 +1038,15 @@ class IdempotentActionsTest(unittest.TestCase):
         )
         self.assertEqual(
             [c[0] for c in client4.calls],
-            ["remove_label", "update_comment"],
+            ["remove_label", "update_comment", "merge_pull_request"],
         )
         self.assertEqual(client4.calls[1][1], 555)
         self.assertIn("queue-eligible", client4.calls[1][2])
-        self.assertIn("direct merge", client4.calls[1][2])
+        self.assertIn("guarded direct merge", client4.calls[1][2])
+        self.assertEqual(
+            client4.calls[2],
+            ("merge_pull_request", pr_resolved_clean.node_id, "MERGE", pr_resolved_clean.head_ref_oid),
+        )
 
     def test_dry_run_makes_zero_mutating_api_calls(self) -> None:
         client = RecordingClient()
@@ -1337,6 +1454,281 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertIn("| #102 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |", summary)
         self.assertIn("| #103 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |", summary)
 
+    def test_direct_merge_handles_expected_rejections_gracefully_and_continues_remaining_prs(self) -> None:
+        rejection_cases = (
+            (
+                "head_sha_mismatch",
+                audit.GitHubGraphQLError(
+                    [{"type": "UNPROCESSABLE", "message": "Head branch was modified. Review and try the merge again."}]
+                ),
+                "head SHA mismatch",
+            ),
+            (
+                "branch_protection",
+                audit.GitHubGraphQLError(
+                    [{"type": "FORBIDDEN", "message": "Branch protection rule prevents merging without required status check"}]
+                ),
+                "branch protection rejection",
+            ),
+            (
+                "already_merged",
+                audit.GitHubGraphQLError(
+                    [{"type": "UNPROCESSABLE", "message": "Pull request was already merged"}]
+                ),
+                "already merged",
+            ),
+        )
+        for label, exc_to_raise, expected_reason in rejection_cases:
+            with self.subTest(case=label):
+                class RejectFirstMergeClient(RecordingClient):
+                    def merge_pull_request(
+                        self,
+                        pull_request_id: str,
+                        merge_method: str,
+                        expected_head_oid: str,
+                    ) -> None:
+                        self.calls.append(
+                            ("merge_pull_request", pull_request_id, merge_method, expected_head_oid)
+                        )
+                        if pull_request_id == "PR_101":
+                            raise exc_to_raise
+
+                client = RejectFirstMergeClient()
+                pr1 = make_pr(number=101, node_id="PR_101", merge_state_status="CLEAN", behind_by=0)
+                pr2 = make_pr(number=102, node_id="PR_102", merge_state_status="CLEAN", behind_by=0)
+                stderr_buf = io.StringIO()
+                with redirect_stderr(stderr_buf):
+                    results = audit.audit_pull_requests(
+                        client=client,
+                        pull_requests=[pr1, pr2],
+                        required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                        merge_method="MERGE",
+                        dry_run=False,
+                    )
+
+                self.assertEqual([r["number"] for r in results], [101, 102])
+                self.assertEqual(results[0]["auto_merge_action"], "skip-merge")
+                self.assertFalse(results[0]["direct_merge"])
+                self.assertIsNone(results[0]["error"])
+                self.assertEqual(
+                    results[0]["actions"],
+                    [f"skip direct merge (MERGE): {expected_reason}"],
+                )
+                self.assertEqual(results[1]["auto_merge_action"], "direct-merge")
+                self.assertTrue(results[1]["direct_merge"])
+                self.assertIsNone(results[1]["error"])
+                self.assertEqual(
+                    client.calls,
+                    [
+                        ("merge_pull_request", "PR_101", "MERGE", pr1.head_ref_oid),
+                        ("merge_pull_request", "PR_102", "MERGE", pr2.head_ref_oid),
+                    ],
+                )
+                self.assertIn("PR #101", stderr_buf.getvalue())
+                self.assertIn(expected_reason, stderr_buf.getvalue())
+
+                summary = audit.format_step_summary(results, dry_run=False)
+                self.assertIn(f"| #101 | `queue-eligible` | 0 | `skip-merge` | — | skip direct merge (MERGE): {expected_reason} |", summary)
+                self.assertIn(f"| #102 | `queue-eligible` | 0 | `direct-merge` | — | direct merge (MERGE, head={pr2.head_ref_oid[:12]}) |", summary)
+
+    def test_unexpected_graphql_error_during_direct_merge_raises(self) -> None:
+        class ForbiddenMergeClient(RecordingClient):
+            def merge_pull_request(
+                self,
+                pull_request_id: str,
+                merge_method: str,
+                expected_head_oid: str,
+            ) -> None:
+                raise audit.GitHubGraphQLError(
+                    [{"type": "FORBIDDEN", "message": "Resource not accessible by integration"}]
+                )
+
+        pr = make_pr(number=101, node_id="PR_101", merge_state_status="CLEAN", behind_by=0)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+        plan = audit.plan_actions(pr, decision)
+        with self.assertRaises(audit.GitHubGraphQLError):
+            audit.apply_actions(
+                client=ForbiddenMergeClient(),
+                pr=pr,
+                plan=plan,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=ForbiddenMergeClient(),
+                pull_requests=[pr],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+        self.assertEqual(len(results), 1)
+        self.assertIn("FORBIDDEN", results[0]["error"])
+        self.assertFalse(results[0]["direct_merge"])
+        self.assertNotEqual(results[0]["auto_merge_action"], "skip-merge")
+
+    def test_dry_run_makes_zero_mutating_calls_for_direct_merge_and_eager_auto_merge(self) -> None:
+        client = RecordingClient()
+        pr_clean = make_pr(
+            number=101,
+            node_id="PR_101",
+            merge_state_status="CLEAN",
+            behind_by=0,
+        )
+        pending_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+        )
+        pr_pending = make_pr(
+            number=102,
+            node_id="PR_102",
+            merge_state_status="BLOCKED",
+            check_contexts=pending_checks,
+            behind_by=1,
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_clean, pr_pending],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=True,
+        )
+        self.assertEqual(client.calls, [])
+        self.assertEqual(results[0]["auto_merge_action"], "direct-merge")
+        self.assertTrue(results[0]["direct_merge"])
+        self.assertEqual(
+            results[0]["actions"],
+            [f"[dry-run] direct merge (MERGE, head={pr_clean.head_ref_oid[:12]})"],
+        )
+        self.assertEqual(results[1]["classification"], "waiting")
+        self.assertEqual(results[1]["auto_merge_action"], "enable")
+        self.assertTrue(results[1]["enable_auto_merge"])
+        self.assertEqual(
+            results[1]["actions"],
+            ["[dry-run] enable auto-merge (MERGE)"],
+        )
+
+        summary = audit.format_step_summary(results, dry_run=True)
+        self.assertIn("## PR Conflict & Merge Queue Audit (Dry-Run)", summary)
+        self.assertIn(f"| #101 | `queue-eligible` | 0 | `direct-merge` | — | [dry-run] direct merge (MERGE, head={pr_clean.head_ref_oid[:12]}) |", summary)
+        self.assertIn("| #102 | `waiting` | 1 | `enable` | — | [dry-run] enable auto-merge (MERGE) |", summary)
+
+    def test_comment_churn_suppressed_when_only_behind_by_changes(self) -> None:
+        pr_initial = make_pr(
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=5,
+            labels=(audit.LABEL_MERGE_CONFLICT,),
+            conflicting_files=("app/src/main/res/values/strings.xml",),
+        )
+        initial_decision = audit.classify_pr(pr_initial, audit.DEFAULT_REQUIRED_CHECKS)
+        initial_body = audit.render_triage_comment(initial_decision, pr_initial)
+
+        # Only behind_by changes (5 -> 12, still non-stale, same classification & reasons) -> zero update_comment calls
+        pr_drifted = make_pr(
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=12,
+            labels=(audit.LABEL_MERGE_CONFLICT,),
+            conflicting_files=("app/src/main/res/values/strings.xml",),
+            comments=(
+                audit.ExistingComment(
+                    database_id=555,
+                    body=initial_body,
+                    author_login="github-actions",
+                ),
+            ),
+        )
+        client_no_churn = RecordingClient()
+        audit.audit_pull_requests(
+            client=client_no_churn,
+            pull_requests=[pr_drifted],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+        self.assertEqual(client_no_churn.calls, [])
+
+        # Crossing stale threshold (12 -> 25, is_stale flips False -> True) -> MUST update comment and add stale label
+        pr_now_stale = make_pr(
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=25,
+            labels=(audit.LABEL_MERGE_CONFLICT,),
+            conflicting_files=("app/src/main/res/values/strings.xml",),
+            comments=(
+                audit.ExistingComment(
+                    database_id=555,
+                    body=initial_body,
+                    author_login="github-actions",
+                ),
+            ),
+        )
+        client_stale_transition = RecordingClient()
+        audit.audit_pull_requests(
+            client=client_stale_transition,
+            pull_requests=[pr_now_stale],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+        update_calls = [c for c in client_stale_transition.calls if c[0] == "update_comment"]
+        self.assertEqual(len(update_calls), 1)
+        stale_body = update_calls[0][2]
+        self.assertIn("(stale)", stale_body)
+
+        # Further drift while already stale (25 -> 40, is_stale stays True) -> zero update_comment calls
+        pr_still_stale = make_pr(
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=40,
+            labels=(audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH),
+            conflicting_files=("app/src/main/res/values/strings.xml",),
+            comments=(
+                audit.ExistingComment(
+                    database_id=555,
+                    body=stale_body,
+                    author_login="github-actions",
+                ),
+            ),
+        )
+        client_still_stale = RecordingClient()
+        audit.audit_pull_requests(
+            client=client_still_stale,
+            pull_requests=[pr_still_stale],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+        self.assertEqual(client_still_stale.calls, [])
+
+        # Changing conflicting_files reason list -> MUST update comment
+        pr_new_conflict = make_pr(
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=41,
+            labels=(audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH),
+            conflicting_files=("app/src/main/res/values/strings.xml", "README.md"),
+            comments=(
+                audit.ExistingComment(
+                    database_id=555,
+                    body=stale_body,
+                    author_login="github-actions",
+                ),
+            ),
+        )
+        client_reason_change = RecordingClient()
+        audit.audit_pull_requests(
+            client=client_reason_change,
+            pull_requests=[pr_new_conflict],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+        self.assertEqual([c[0] for c in client_reason_change.calls], ["update_comment"])
+        self.assertIn("`README.md`", client_reason_change.calls[0][2])
+
 
 class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
     def _make_open_pr_node(
@@ -1703,6 +2095,39 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
         self.assertEqual(client.patched_comment_ids, [9001])
         self.assertEqual(client.enabled_auto_merge_ids, ["PR_node_201", "PR_node_202"])
         self.assertTrue(all(item["error"] is None for item in results))
+
+    def test_merge_pull_request_sends_graphql_mutation_with_expected_head_oid(self) -> None:
+        recorded: list[tuple[str, dict[str, Any]]] = []
+
+        class StubMergeClient(audit.GitHubClient):
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                recorded.append((query, variables))
+                return {
+                    "mergePullRequest": {
+                        "pullRequest": {
+                            "number": 101,
+                            "merged": True,
+                            "mergeCommit": {"oid": "3333333333333333333333333333333333333333"},
+                        }
+                    }
+                }
+
+        client = StubMergeClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        client.merge_pull_request(
+            "PR_kwDO_test_1",
+            "MERGE",
+            "2222222222222222222222222222222222222222",
+        )
+        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[0][0], audit.MERGE_PULL_REQUEST_MUTATION)
+        self.assertEqual(
+            recorded[0][1],
+            {
+                "pullRequestId": "PR_kwDO_test_1",
+                "mergeMethod": "MERGE",
+                "expectedHeadOid": "2222222222222222222222222222222222222222",
+            },
+        )
 
 
 class GitMergeTreeConflictParserTest(unittest.TestCase):

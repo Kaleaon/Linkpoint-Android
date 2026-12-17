@@ -953,6 +953,10 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
                     modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
                 )
+                AvatarLoadingSilhouetteSection(
+                    selectedMode = auroraSettings.avatarLoadingSilhouetteMode,
+                    onSelectMode = host::setAuroraAvatarLoadingSilhouetteMode,
+                )
             }
 
             GraphicsSettingsTab.LIGHTING -> {
@@ -1379,6 +1383,58 @@ internal fun GraphicsSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_save_preset_input"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AvatarLoadingSilhouetteSection(
+    selectedMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode,
+    onSelectMode: (app.linkpoint.core.env.AvatarLoadingSilhouetteMode) -> Unit,
+) {
+    val layout = LocalLinkpointLayout.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = SettingsThemeStyle.formatTitle(
+                stringResource(R.string.settings_graphics_avatar_silhouette_title),
+                layout,
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ThemedRadioRow(
+                title = stringResource(R.string.settings_graphics_avatar_silhouette_fresnel_title),
+                summary = stringResource(R.string.settings_graphics_avatar_silhouette_fresnel_summary),
+                selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL) },
+                modifier = Modifier.testTag(
+                    "settings_avatar_silhouette_${app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL.prefKey}",
+                ),
+            )
+            ThemedRadioRow(
+                title = stringResource(R.string.settings_graphics_avatar_silhouette_simple_title),
+                summary = stringResource(R.string.settings_graphics_avatar_silhouette_simple_summary),
+                selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE,
+                onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE) },
+                modifier = Modifier.testTag(
+                    "settings_avatar_silhouette_${app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE.prefKey}",
+                ),
+            )
+            ThemedRadioRow(
+                title = stringResource(R.string.settings_graphics_avatar_silhouette_off_title),
+                summary = stringResource(R.string.settings_graphics_avatar_silhouette_off_summary),
+                selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF,
+                onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF) },
+                modifier = Modifier.testTag(
+                    "settings_avatar_silhouette_${app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF.prefKey}",
+                ),
             )
         }
     }

@@ -70,6 +70,10 @@ class ViewerHostTeardownAndCacheClearTest {
             itemId = itemId,
             fallbackName = "Old Item",
         )
+        host.pendingBuildStudioEdit.value = PendingBuildStudioEditRequest(
+            requestId = 2L,
+            localId = 9001L,
+        )
         host.pendingEepEditorSettingsItem.value = InventoryItem(
             id = itemId,
             parentId = folderId,
@@ -87,6 +91,7 @@ class ViewerHostTeardownAndCacheClearTest {
         assertNull(host.imTarget.value)
         assertNull(host.lastCapturedSnapshot.value)
         assertNull(host.pendingInventoryReveal.value)
+        assertNull(host.pendingBuildStudioEdit.value)
         assertNull(host.pendingEepEditorSettingsItem.value)
         assertFalse(host.pendingOpenEepEditor.value)
         assertNull(host.focusCameraTarget.value)

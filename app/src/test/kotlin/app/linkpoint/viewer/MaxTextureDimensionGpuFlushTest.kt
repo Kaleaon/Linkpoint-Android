@@ -172,7 +172,11 @@ class MaxTextureDimensionGpuFlushTest {
     ) : FakeWorldRenderEngine(backend) {
         val flushCalls = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
 
-        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) {
             flushCalls.add(flushTextures to flushGeometry)
         }
     }

@@ -372,6 +372,36 @@ class SharedViewportPickCoordinator(
         )?.copy(screenX = xPx, screenY = yPx)
     }
 
+    /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the region heightmap. */
+    fun pickTerrainAtScreen(
+        xPx: Float,
+        yPx: Float,
+        widthPx: Int,
+        heightPx: Int,
+    ): Vec3? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        val stereoEyes = resolveStereoEyes(widthPx)
+        val eyeMap = cameraRig.resolveEyeViewport(
+            xPx = xPx,
+            yPx = yPx,
+            viewWidth = widthPx,
+            viewHeight = heightPx,
+            stereoEnabled = isStereoPreviewEnabled(),
+            monoPose = lastCameraPoseProvider(),
+            stereoEyes = stereoEyes,
+        )
+        val ray = WorldPicker.screenToRay(
+            normX = eyeMap.normX,
+            normY = eyeMap.normY,
+            eye = eyeMap.pose.eye,
+            lookAt = eyeMap.pose.center,
+            upHint = eyeMap.pose.up,
+            fovYDegrees = fovDegreesProvider(),
+            aspect = eyeMap.aspect,
+        )
+        return heightmapProvider()?.raycast(ray)?.worldPoint
+    }
+
     /** Cast a picking ray straight through the center reticle (Mouselook / Gamepad interact). */
     fun pickCenter(
         viewportWidth: Int,

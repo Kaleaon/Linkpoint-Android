@@ -302,6 +302,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?
     fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = null
+    fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = null
     fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? = null
     fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean = false
     fun pickDiagnosticCenter(): Boolean
@@ -346,6 +347,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(flushTextures: Boolean = true, flushGeometry: Boolean = true)
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
     fun destroy()
 }
