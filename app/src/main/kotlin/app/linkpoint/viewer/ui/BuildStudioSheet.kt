@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
@@ -93,9 +95,13 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
+import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
@@ -136,8 +142,12 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -156,15 +166,223 @@ enum class BuildStudioTab(
 internal enum class BuildEditKind {
     TRANSFORM,
     SHAPE,
+    TEXTURE,
+    FEATURES,
+    OBJECT_FLAGS,
+    OBJECT_SALE,
 }
+
+internal data class BuildTextureSnapshot(
+    val default: FaceAppearance,
+    val explicitFaces: Map<Int, FaceAppearance>,
+) {
+    fun toTextureEntry(): TextureEntry = TextureEntry(default, explicitFaces)
+
+    companion object {
+        fun from(te: TextureEntry?): BuildTextureSnapshot {
+            val entry = te ?: TextureEntry(
+                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            )
+            val faceMap = entry.explicitFaces.associateWith { entry.face(it) }
+            return BuildTextureSnapshot(default = entry.default, explicitFaces = faceMap)
+        }
+    }
+}
+
+internal data class BuildFeaturesSnapshot(
+    val light: LightParams?,
+    val lightImage: LightImageParams?,
+    val flexible: FlexibleParams?,
+    val physicsData: ObjectPhysicsData?,
+) {
+    companion object {
+        fun from(obj: SimObject): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
+            light = obj.light,
+            lightImage = obj.lightImage,
+            flexible = obj.flexible,
+            physicsData = obj.physicsData ?: ObjectPhysicsData(),
+        )
+    }
+}
+
+internal data class BuildObjectFlagsSnapshot(
+    val physics: Boolean,
+    val temporary: Boolean,
+    val phantom: Boolean,
+    val castShadows: Boolean,
+) {
+    companion object {
+        fun fromUpdateFlags(updateFlags: Long): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
+            physics = (updateFlags and 0x00000001L) != 0L,
+            temporary = (updateFlags and 0x00000010L) != 0L,
+            phantom = (updateFlags and 0x00000400L) != 0L,
+            castShadows = (updateFlags and 0x00800000L) != 0L,
+        )
+    }
+}
+
+internal data class BuildSaleSnapshot(
+    val saleType: Int,
+    val salePrice: Int,
+)
 
 internal data class BuildObjectSnapshot(
     val position: Vec3,
     val rotationEulerDeg: Vec3,
     val scale: Vec3,
     val params: PrimParams,
+    val texture: BuildTextureSnapshot,
+    val features: BuildFeaturesSnapshot,
+    val flags: BuildObjectFlagsSnapshot,
+    val sale: BuildSaleSnapshot,
     val kind: BuildEditKind,
 )
+
+private class BuildStudioExtendedFields(
+    initialFlags: BuildObjectFlagsSnapshot,
+    initialSaleType: Int,
+    initialSalePrice: Int,
+    initialTexture: BuildTextureSnapshot,
+    initialFeatures: BuildFeaturesSnapshot,
+    initialSnapshot: BuildObjectSnapshot?,
+) {
+    var historyRevision by mutableIntStateOf(0)
+    var physics by mutableStateOf(initialFlags.physics)
+    var phantom by mutableStateOf(initialFlags.phantom)
+    var temporary by mutableStateOf(initialFlags.temporary)
+    var castShadows by mutableStateOf(initialFlags.castShadows)
+    var saleType by mutableIntStateOf(initialSaleType)
+    var salePrice by mutableStateOf(initialSalePrice.toString())
+    var textureSnapshot by mutableStateOf(initialTexture)
+    var featuresSnapshot by mutableStateOf(initialFeatures)
+    var lastAppliedSnapshot by mutableStateOf(initialSnapshot)
+
+    fun currentFlags(): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
+        physics = physics,
+        temporary = temporary,
+        phantom = phantom,
+        castShadows = castShadows,
+    )
+
+    fun applyExtended(snapshot: BuildObjectSnapshot) {
+        physics = snapshot.flags.physics
+        temporary = snapshot.flags.temporary
+        phantom = snapshot.flags.phantom
+        castShadows = snapshot.flags.castShadows
+        saleType = snapshot.sale.saleType
+        salePrice = snapshot.sale.salePrice.toString()
+        textureSnapshot = snapshot.texture
+        featuresSnapshot = snapshot.features
+        lastAppliedSnapshot = snapshot
+    }
+
+    fun recordTransition(
+        history: EditHistoryStack<BuildObjectSnapshot>?,
+        baselineObject: SimObject?,
+        initialEuler: Vec3,
+        shapeParams: PrimParams,
+        kind: BuildEditKind,
+        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
+        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+    ) {
+        val base = lastAppliedSnapshot ?: baselineObject?.let { obj ->
+            BuildObjectSnapshot(
+                position = obj.position,
+                rotationEulerDeg = initialEuler,
+                scale = obj.scale,
+                params = shapeParams,
+                texture = textureSnapshot,
+                features = featuresSnapshot,
+                flags = currentFlags(),
+                sale = BuildSaleSnapshot(
+                    saleType = saleType,
+                    salePrice = salePrice.toIntOrNull() ?: 0,
+                ),
+                kind = kind,
+            )
+        } ?: return
+        val preSnapshot = beforeTransform(base).copy(kind = kind)
+        val postSnapshot = afterTransform(preSnapshot).copy(kind = kind)
+        history?.recordTransition(preSnapshot, postSnapshot)
+        lastAppliedSnapshot = postSnapshot
+        historyRevision += 1
+    }
+}
+
+private fun replayBuildSnapshotToSimulator(
+    session: ViewerSession,
+    localId: Long,
+    replayKind: BuildEditKind,
+    from: BuildObjectSnapshot,
+    target: BuildObjectSnapshot,
+    disconnectedMsg: String,
+    onDisconnected: (String) -> Unit,
+): Boolean = runConnectedSessionAction(
+    session = session,
+    disconnectedMessage = disconnectedMsg,
+    onDisconnected = onDisconnected,
+) {
+    when (replayKind) {
+        BuildEditKind.TRANSFORM -> {
+            val packedRot = Quat.fromEulerDegrees(
+                xDeg = target.rotationEulerDeg.x,
+                yDeg = target.rotationEulerDeg.y,
+                zDeg = target.rotationEulerDeg.z,
+            ).toPackedXyz()
+            session.editObjectTransform(
+                localId = localId,
+                position = target.position,
+                rotationXyz = packedRot,
+                scale = target.scale,
+            )
+        }
+
+        BuildEditKind.SHAPE -> {
+            session.updateObjectShape(localId, target.params)
+        }
+
+        BuildEditKind.TEXTURE -> {
+            session.updateObjectTextureEntry(localId, target.texture.toTextureEntry())
+        }
+
+        BuildEditKind.OBJECT_FLAGS -> {
+            session.updateObjectFlags(
+                localId = localId,
+                usePhysics = target.flags.physics,
+                isTemporary = target.flags.temporary,
+                isPhantom = target.flags.phantom,
+                castShadows = target.flags.castShadows,
+            )
+        }
+
+        BuildEditKind.OBJECT_SALE -> {
+            session.updateObjectSale(
+                localId = localId,
+                saleType = target.sale.saleType,
+                salePrice = target.sale.salePrice,
+            )
+        }
+
+        BuildEditKind.FEATURES -> {
+            if (from.features.light != target.features.light) {
+                session.updateObjectLight(localId, target.features.light)
+            }
+            if (from.features.lightImage != target.features.lightImage) {
+                session.updateObjectLightImage(localId, target.features.lightImage)
+            }
+            if (from.features.flexible != target.features.flexible) {
+                session.updateObjectFlexible(localId, target.features.flexible)
+            }
+            if (from.features.physicsData != target.features.physicsData) {
+                session.updateObjectPhysics(
+                    localId,
+                    target.features.physicsData ?: ObjectPhysicsData(),
+                )
+            }
+        }
+    }
+}
 
 private data class BuildTransformErrors(
     val px: String? = null,
@@ -211,26 +429,86 @@ internal fun nudgeAxisDecimal(
 internal fun filterAddToTaskInventoryCandidates(
     inventoryState: InventoryState,
     query: String,
+    limit: Int = 80,
 ): List<InventoryItem> {
-    val all =
-        inventoryState.items.values
-            .flatten()
-            .filterNot {
-                it.isLink ||
-                    inventoryState.isItemInTrash(it) ||
-                    inventoryState.isLibraryItem(it)
-            }
+    if (limit <= 0 || inventoryState.items.isEmpty()) return emptyList()
     val q = query.trim()
-    val filtered =
-        if (q.isEmpty()) {
-            all
-        } else {
-            all.filter {
-                it.name.contains(q, ignoreCase = true) ||
-                    InventoryActionLogic.assetTypeLabel(it.assetType).contains(q, ignoreCase = true)
+    val hasQuery = q.isNotEmpty()
+    val trashId = inventoryState.trashFolderId()
+    val heap = PriorityQueue(limit, InventoryActionLogic.REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+    var heapSize = 0
+    var worst: InventoryItem? = null
+    var worstFirstAsciiLower = -1
+
+    for ((folderId, folderItems) in inventoryState.items.entries) {
+        if (folderId == trashId ||
+            inventoryState.isFolderInTrash(folderId) ||
+            inventoryState.isLibraryFolder(folderId)
+        ) {
+            continue
+        }
+        val isKnownPersonalFolder = folderId in inventoryState.folders
+        val folderSize = folderItems.size
+        for (i in 0 until folderSize) {
+            val item = folderItems[i]
+            if (item.isLink) continue
+            if (!isKnownPersonalFolder || item.parentId != folderId) {
+                if (inventoryState.isItemInTrash(item) || inventoryState.isLibraryItem(item)) continue
+            }
+            val itemName = item.name
+            if (hasQuery &&
+                !itemName.contains(q, ignoreCase = true) &&
+                !InventoryActionLogic.assetTypeLabel(item.assetType).contains(q, ignoreCase = true)
+            ) {
+                continue
+            }
+            if (heapSize < limit) {
+                val _ = heap.add(item)
+                heapSize++
+                if (heapSize == limit) {
+                    val root = heap.peek()
+                    worst = root
+                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                }
+            } else {
+                val currentWorst = worst ?: continue
+                if (worstFirstAsciiLower >= 0 && itemName.isNotEmpty()) {
+                    val c0 = itemName[0].code
+                    if (c0 < 128) {
+                        val itemLower0 = if (c0 in 65..90) c0 + 32 else c0
+                        if (itemLower0 > worstFirstAsciiLower) continue
+                    }
+                }
+                if (InventoryActionLogic.compareCaseInsensitive(itemName, currentWorst.name) < 0) {
+                    val _ = heap.poll()
+                    val _ = heap.add(item)
+                    val root = heap.peek()
+                    worst = root
+                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                }
             }
         }
-    return filtered.sortedBy { it.name.lowercase() }.take(80)
+    }
+    if (heapSize == 0) return emptyList()
+    val result = ArrayList<InventoryItem>(heapSize)
+    val _ = result.addAll(heap)
+    if (result.size > 1) {
+        result.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+    }
+    return result
+}
+
+internal suspend fun filterAddToTaskInventoryCandidatesOffMainThread(
+    inventoryState: InventoryState,
+    query: String,
+    limit: Int = 80,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+): List<InventoryItem> = withContext(dispatcher) {
+    filterAddToTaskInventoryCandidates(
+        inventoryState = inventoryState,
+        query = query,
+        limit = limit,
+    )
 }
 
 internal fun canMutateTaskContents(
@@ -307,6 +585,7 @@ fun BuildStudioSheet(
     onToggleMultiSelect: (Boolean) -> Unit = {},
     onToggleEditLinked: (Boolean) -> Unit = {},
     onSelectObject: (SimObject) -> Unit = {},
+    onSelectTab: (BuildStudioTab) -> Unit = {},
     onLinkSelected: () -> Unit = {},
     onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
@@ -321,15 +600,46 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val undoAppliedMsg = stringResource(R.string.world_build_undo_applied)
-    val redoAppliedMsg = stringResource(R.string.world_build_redo_applied)
+    val editKindLabels = mapOf(
+        BuildEditKind.TRANSFORM to stringResource(R.string.world_build_edit_kind_transform),
+        BuildEditKind.SHAPE to stringResource(R.string.world_build_edit_kind_shape),
+        BuildEditKind.TEXTURE to stringResource(R.string.world_build_edit_kind_texture),
+        BuildEditKind.FEATURES to stringResource(R.string.world_build_edit_kind_features),
+        BuildEditKind.OBJECT_FLAGS to stringResource(R.string.world_build_edit_kind_object_flags),
+        BuildEditKind.OBJECT_SALE to stringResource(R.string.world_build_edit_kind_object_sale),
+    )
+    val undoAppliedByKind = editKindLabels.mapValues { (_, label) ->
+        stringResource(R.string.world_build_undo_kind_applied, label)
+    }
+    val redoAppliedByKind = editKindLabels.mapValues { (_, label) ->
+        stringResource(R.string.world_build_redo_kind_applied, label)
+    }
     val propsMap by session.objectProperties.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
     val taskInventoryStates by session.taskInventoryStates.collectAsState()
     val scriptStatusMap by session.scriptRunningStates.collectAsState()
     val inventoryState by session.inventory.collectAsState()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val capabilities by session.capabilities.collectAsState()
     val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+
+    var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
+    var hasLoadedAssetNames by remember { mutableStateOf(false) }
+    LaunchedEffect(inventoryState) {
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedAssetNames,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        assetDisplayNames = BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
+            state = inventoryState,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedAssetNames = true
+    }
 
     val liveSelectedObject =
         remember(selectedObject, sceneStructuralRevision) {
@@ -380,9 +690,26 @@ fun BuildStudioSheet(
             )
         }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    LaunchedEffect(selectedObject?.localId, initialTab) {
-        val target = if (initialTab in availableTabs) initialTab else availableTabs.first()
-        host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, target.name.lowercase())
+    val hasSelectedObject = selectedObject != null
+    var lastAppliedInitialTab by remember { mutableStateOf<BuildStudioTab?>(null) }
+    var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(initialTab, hasSelectedObject) {
+        val target = when {
+            !hasSelectedObject -> BuildStudioTab.CREATE
+
+            lastAppliedInitialTab != initialTab || lastHasSelectedObject == false ->
+                if (initialTab in availableTabs) initialTab else availableTabs.first()
+
+            else -> null
+        }
+        lastAppliedInitialTab = initialTab
+        lastHasSelectedObject = hasSelectedObject
+        if (target != null) {
+            host.subViews.select(
+                app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                target.name.lowercase(),
+            )
+        }
     }
     val activeBuildId = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD]
     val activeTab =
@@ -481,60 +808,170 @@ fun BuildStudioSheet(
         }
     }
 
-    val initialEuler = remember(selectedObject?.localId, selectedObject?.rotation) {
-        selectedObject?.rotation?.toEulerDegrees() ?: Vec3.ZERO
+    val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
+    val activeHistory = selectedObject?.let { obj ->
+        historyByObject.getOrPut(obj.localId) { EditHistoryStack() }
     }
+    val baselineObject = liveSelectedObject ?: selectedObject
+    val initialEuler = remember(selectedObject?.localId, baselineObject?.rotation) {
+        baselineObject?.rotation?.toEulerDegrees() ?: Vec3.ZERO
+    }
+    val restoredSnapshot = remember(selectedObject?.localId) { activeHistory?.current }
     var px by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.x ?: 0f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.position?.x ?: baselineObject?.position?.x ?: 0f,
+                decimals = 3,
+            ),
+        )
     }
     var py by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.y ?: 0f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.position?.y ?: baselineObject?.position?.y ?: 0f,
+                decimals = 3,
+            ),
+        )
     }
     var pz by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.z ?: 0f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.position?.z ?: baselineObject?.position?.z ?: 0f,
+                decimals = 3,
+            ),
+        )
     }
     var sx by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.x ?: 0.5f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.scale?.x ?: baselineObject?.scale?.x ?: 0.5f,
+                decimals = 3,
+            ),
+        )
     }
     var sy by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.y ?: 0.5f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.scale?.y ?: baselineObject?.scale?.y ?: 0.5f,
+                decimals = 3,
+            ),
+        )
     }
     var sz by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.z ?: 0.5f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.scale?.z ?: baselineObject?.scale?.z ?: 0.5f,
+                decimals = 3,
+            ),
+        )
     }
     var rx by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.x, decimals = 1))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.rotationEulerDeg?.x ?: initialEuler.x,
+                decimals = 1,
+            ),
+        )
     }
     var ry by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.y, decimals = 1))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.rotationEulerDeg?.y ?: initialEuler.y,
+                decimals = 1,
+            ),
+        )
     }
     var rz by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.z, decimals = 1))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.rotationEulerDeg?.z ?: initialEuler.z,
+                decimals = 1,
+            ),
+        )
     }
     var transformErrors by remember(selectedObject?.localId) { mutableStateOf(BuildTransformErrors()) }
     var shapeParams by remember(selectedObject?.localId) {
-        mutableStateOf(selectedObject?.params ?: PrimParams())
+        mutableStateOf(restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams())
     }
-    var lastAppliedSnapshot by remember(selectedObject?.localId) {
-        mutableStateOf(
-            selectedObject?.let { obj ->
+    val extendedFields = remember(selectedObject?.localId) {
+        val initialFlags =
+            restoredSnapshot?.flags ?: BuildObjectFlagsSnapshot.fromUpdateFlags(baselineObject?.updateFlags ?: 0L)
+        val initialSaleType = inspectInfo?.saleType ?: restoredSnapshot?.sale?.saleType ?: 0
+        val initialSalePrice = inspectInfo?.salePrice ?: restoredSnapshot?.sale?.salePrice ?: 0
+        val initialTexture = restoredSnapshot?.texture ?: BuildTextureSnapshot.from(baselineObject?.textures)
+        val initialFeatures =
+            restoredSnapshot?.features
+                ?: baselineObject?.let { BuildFeaturesSnapshot.from(it) }
+                ?: BuildFeaturesSnapshot(null, null, null, ObjectPhysicsData())
+        val initialSnapshot =
+            restoredSnapshot ?: baselineObject?.let { obj ->
                 BuildObjectSnapshot(
                     position = obj.position,
                     rotationEulerDeg = obj.rotation.toEulerDegrees(),
                     scale = obj.scale,
                     params = obj.params,
+                    texture = initialTexture,
+                    features = initialFeatures,
+                    flags = initialFlags,
+                    sale = BuildSaleSnapshot(
+                        saleType = initialSaleType,
+                        salePrice = initialSalePrice,
+                    ),
                     kind = BuildEditKind.TRANSFORM,
                 )
-            },
+            }
+        BuildStudioExtendedFields(
+            initialFlags = initialFlags,
+            initialSaleType = initialSaleType,
+            initialSalePrice = initialSalePrice,
+            initialTexture = initialTexture,
+            initialFeatures = initialFeatures,
+            initialSnapshot = initialSnapshot,
         )
     }
-    val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
-    var historyRevision by remember(selectedObject?.localId) { mutableIntStateOf(0) }
-    val activeHistory = selectedObject?.let { obj ->
-        historyByObject.getOrPut(obj.localId) { EditHistoryStack() }
+    LaunchedEffect(selectedObject?.localId, inspectInfo?.saleType, inspectInfo?.salePrice) {
+        if (inspectInfo != null && activeHistory?.canUndo != true && activeHistory?.canRedo != true) {
+            extendedFields.saleType = inspectInfo.saleType
+            extendedFields.salePrice = inspectInfo.salePrice.toString()
+            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
+                sale = BuildSaleSnapshot(
+                    saleType = inspectInfo.saleType,
+                    salePrice = inspectInfo.salePrice,
+                ),
+            )
+        }
     }
+    val historyRevision = extendedFields.historyRevision
     val canUndoBuild = remember(activeHistory, historyRevision) { activeHistory?.canUndo == true }
     val canRedoBuild = remember(activeHistory, historyRevision) { activeHistory?.canRedo == true }
+    val nextUndoKind = remember(activeHistory, historyRevision) {
+        if (activeHistory?.canUndo == true) activeHistory.current?.kind else null
+    }
+    val nextRedoKind = remember(activeHistory, historyRevision) {
+        activeHistory?.nextRedo?.kind
+    }
+    val undoContentDesc = nextUndoKind?.let { kind ->
+        stringResource(R.string.world_build_undo_kind_cd, editKindLabels.getValue(kind))
+    } ?: stringResource(R.string.shell_undo_action)
+    val redoContentDesc = nextRedoKind?.let { kind ->
+        stringResource(R.string.world_build_redo_kind_cd, editKindLabels.getValue(kind))
+    } ?: stringResource(R.string.shell_redo_action)
+
+    fun recordEditTransition(
+        kind: BuildEditKind,
+        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
+        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+    ) {
+        extendedFields.recordTransition(
+            history = activeHistory,
+            baselineObject = baselineObject,
+            initialEuler = initialEuler,
+            shapeParams = shapeParams,
+            kind = kind,
+            beforeTransform = beforeTransform,
+            afterTransform = afterTransform,
+        )
+    }
 
     fun applySnapshotToFields(snapshot: BuildObjectSnapshot) {
         px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
@@ -548,40 +985,7 @@ fun BuildStudioSheet(
         rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
         transformErrors = BuildTransformErrors()
         shapeParams = snapshot.params
-        lastAppliedSnapshot = snapshot
-    }
-
-    fun replaySnapshotToSimulator(
-        localId: Long,
-        replayKind: BuildEditKind,
-        target: BuildObjectSnapshot,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMsg,
-        onDisconnected = {
-            performHaptic(HapticEffect.REJECT)
-            setStatus(it, isError = true)
-        },
-    ) {
-        when (replayKind) {
-            BuildEditKind.TRANSFORM -> {
-                val packedRot = Quat.fromEulerDegrees(
-                    xDeg = target.rotationEulerDeg.x,
-                    yDeg = target.rotationEulerDeg.y,
-                    zDeg = target.rotationEulerDeg.z,
-                ).toPackedXyz()
-                session.editObjectTransform(
-                    localId = localId,
-                    position = target.position,
-                    rotationXyz = packedRot,
-                    scale = target.scale,
-                )
-            }
-
-            BuildEditKind.SHAPE -> {
-                session.updateObjectShape(localId, target.params)
-            }
-        }
+        extendedFields.applyExtended(snapshot)
     }
 
     fun handleBuildUndo() {
@@ -595,10 +999,22 @@ fun BuildStudioSheet(
         }
         val leaving = history.current ?: return
         val target = history.undo() ?: return
-        if (replaySnapshotToSimulator(obj.localId, leaving.kind, target)) {
+        if (replayBuildSnapshotToSimulator(
+                session = session,
+                localId = obj.localId,
+                replayKind = leaving.kind,
+                from = leaving,
+                target = target,
+                disconnectedMsg = disconnectedMsg,
+                onDisconnected = {
+                    performHaptic(HapticEffect.REJECT)
+                    setStatus(it, isError = true)
+                },
+            )
+        ) {
             applySnapshotToFields(target)
-            historyRevision += 1
-            setStatus(undoAppliedMsg)
+            extendedFields.historyRevision += 1
+            setStatus(undoAppliedByKind.getValue(leaving.kind))
         } else {
             val _ = history.redo()
         }
@@ -613,11 +1029,24 @@ fun BuildStudioSheet(
             setStatus(disconnectedMsg, isError = true)
             return
         }
+        val from = history.current ?: return
         val target = history.redo() ?: return
-        if (replaySnapshotToSimulator(obj.localId, target.kind, target)) {
+        if (replayBuildSnapshotToSimulator(
+                session = session,
+                localId = obj.localId,
+                replayKind = target.kind,
+                from = from,
+                target = target,
+                disconnectedMsg = disconnectedMsg,
+                onDisconnected = {
+                    performHaptic(HapticEffect.REJECT)
+                    setStatus(it, isError = true)
+                },
+            )
+        ) {
             applySnapshotToFields(target)
-            historyRevision += 1
-            setStatus(redoAppliedMsg)
+            extendedFields.historyRevision += 1
+            setStatus(redoAppliedByKind.getValue(target.kind))
         } else {
             val _ = history.undo()
         }
@@ -666,6 +1095,8 @@ fun BuildStudioSheet(
                 onRedo = ::handleBuildRedo,
                 undoTestTag = "build_studio_undo_button",
                 redoTestTag = "build_studio_redo_button",
+                undoContentDescription = undoContentDesc,
+                redoContentDescription = redoContentDesc,
             )
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
@@ -921,6 +1352,7 @@ fun BuildStudioSheet(
                 selectedId = activeTab.name.lowercase(),
                 onSelect = { id ->
                     host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
+                    availableTabs.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(onSelectTab)
                 },
                 scrollable = true,
                 testTagProvider = { entry -> "build_tab_${entry.id}" },
@@ -1089,30 +1521,6 @@ fun BuildStudioSheet(
                         val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
                         val fixInvalidNumbersStatus =
                             stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
-
-                        var physics by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00000001L) != 0L)
-                        }
-                        var phantom by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00000400L) != 0L)
-                        }
-                        var temporary by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00000010L) != 0L)
-                        }
-                        var castShadows by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00800000L) != 0L)
-                        }
-                        var saleType by remember(selectedObject.localId, inspectInfo?.saleType) {
-                            mutableIntStateOf(inspectInfo?.saleType ?: 0)
-                        }
-                        var salePrice by remember(selectedObject.localId, inspectInfo?.salePrice) {
-                            mutableStateOf(
-                                (
-                                    inspectInfo?.salePrice
-                                        ?: 0
-                                    ).toString(),
-                            )
-                        }
 
                         ThemedTextField(
                             value = name,
@@ -1417,23 +1825,13 @@ fun BuildStudioSheet(
                                         )
                                     }
                                 ) {
-                                    val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
-                                        position = selectedObject.position,
-                                        rotationEulerDeg = initialEuler,
-                                        scale = selectedObject.scale,
-                                        params = shapeParams,
-                                        kind = BuildEditKind.TRANSFORM,
-                                    )
-                                    val preSnapshot = base.copy(kind = BuildEditKind.TRANSFORM)
-                                    val postSnapshot = base.copy(
-                                        position = targetPos,
-                                        rotationEulerDeg = targetEuler,
-                                        scale = targetScale,
-                                        kind = BuildEditKind.TRANSFORM,
-                                    )
-                                    activeHistory?.recordTransition(preSnapshot, postSnapshot)
-                                    lastAppliedSnapshot = postSnapshot
-                                    historyRevision += 1
+                                    recordEditTransition(BuildEditKind.TRANSFORM) { base ->
+                                        base.copy(
+                                            position = targetPos,
+                                            rotationEulerDeg = targetEuler,
+                                            scale = targetScale,
+                                        )
+                                    }
                                     setStatus("Applied transform & rotation")
                                 }
                             },
@@ -1526,6 +1924,7 @@ fun BuildStudioSheet(
                                         app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
                                         BuildStudioTab.PERMISSIONS.name.lowercase(),
                                     )
+                                    onSelectTab(BuildStudioTab.PERMISSIONS)
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1540,7 +1939,12 @@ fun BuildStudioSheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            FlagToggle("Physical", physics, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Physical",
+                                checked = extendedFields.physics,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_physical"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1549,16 +1953,28 @@ fun BuildStudioSheet(
                                         session.updateObjectFlags(
                                             selectedObject.localId,
                                             next,
-                                            temporary,
-                                            phantom,
-                                            castShadows,
+                                            extendedFields.temporary,
+                                            extendedFields.phantom,
+                                            extendedFields.castShadows,
                                         )
                                     }
                                 ) {
-                                    physics = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.physics = next
+                                    val nextFlags = prevFlags.copy(physics = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
-                            FlagToggle("Phantom", phantom, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Phantom",
+                                checked = extendedFields.phantom,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_phantom"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1566,17 +1982,29 @@ fun BuildStudioSheet(
                                     ) {
                                         session.updateObjectFlags(
                                             selectedObject.localId,
-                                            physics,
-                                            temporary,
+                                            extendedFields.physics,
+                                            extendedFields.temporary,
                                             next,
-                                            castShadows,
+                                            extendedFields.castShadows,
                                         )
                                     }
                                 ) {
-                                    phantom = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.phantom = next
+                                    val nextFlags = prevFlags.copy(phantom = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
-                            FlagToggle("Temporary", temporary, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Temporary",
+                                checked = extendedFields.temporary,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_temporary"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1584,17 +2012,29 @@ fun BuildStudioSheet(
                                     ) {
                                         session.updateObjectFlags(
                                             selectedObject.localId,
-                                            physics,
+                                            extendedFields.physics,
                                             next,
-                                            phantom,
-                                            castShadows,
+                                            extendedFields.phantom,
+                                            extendedFields.castShadows,
                                         )
                                     }
                                 ) {
-                                    temporary = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.temporary = next
+                                    val nextFlags = prevFlags.copy(temporary = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
-                            FlagToggle("Shadows", castShadows, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Shadows",
+                                checked = extendedFields.castShadows,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_shadows"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1602,14 +2042,21 @@ fun BuildStudioSheet(
                                     ) {
                                         session.updateObjectFlags(
                                             selectedObject.localId,
-                                            physics,
-                                            temporary,
-                                            phantom,
+                                            extendedFields.physics,
+                                            extendedFields.temporary,
+                                            extendedFields.phantom,
                                             next,
                                         )
                                     }
                                 ) {
-                                    castShadows = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.castShadows = next
+                                    val nextFlags = prevFlags.copy(castShadows = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
                         }
@@ -1623,8 +2070,8 @@ fun BuildStudioSheet(
                                 3 to "Contents",
                             ).forEach { (code, lbl) ->
                                 ThemedChip(
-                                    selected = saleType == code,
-                                    onClick = { saleType = code },
+                                    selected = extendedFields.saleType == code,
+                                    onClick = { extendedFields.saleType = code },
                                     label = { Text(lbl) },
                                 )
                             }
@@ -1634,10 +2081,10 @@ fun BuildStudioSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedTextField(
-                                value = salePrice,
-                                onValueChange = { salePrice = it.filter(Char::isDigit).take(7) },
+                                value = extendedFields.salePrice,
+                                onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
                                 label = { Text(stringResource(R.string.world_build_studio_price_l)) },
-                                enabled = saleType > 0,
+                                enabled = extendedFields.saleType > 0,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
@@ -1645,6 +2092,7 @@ fun BuildStudioSheet(
                             ThemedButton(
                                 enabled = isConnected,
                                 onClick = {
+                                    val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
                                     if (runConnectedSessionAction(
                                             session = session,
                                             disconnectedMessage = disconnectedMsg,
@@ -1652,11 +2100,18 @@ fun BuildStudioSheet(
                                         ) {
                                             session.updateObjectSale(
                                                 selectedObject.localId,
-                                                saleType,
-                                                salePrice.toIntOrNull() ?: 0,
+                                                extendedFields.saleType,
+                                                nextPrice,
                                             )
                                         }
                                     ) {
+                                        val nextSale = BuildSaleSnapshot(
+                                            saleType = extendedFields.saleType,
+                                            salePrice = nextPrice,
+                                        )
+                                        recordEditTransition(BuildEditKind.OBJECT_SALE) { base ->
+                                            base.copy(sale = nextSale)
+                                        }
                                         setStatus("Updated sale settings")
                                     }
                                 },
@@ -1863,21 +2318,9 @@ fun BuildStudioSheet(
                                                 session.updateObjectShape(selectedObject.localId, nextParams)
                                             }
                                         ) {
-                                            val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
-                                                position = selectedObject.position,
-                                                rotationEulerDeg = initialEuler,
-                                                scale = selectedObject.scale,
-                                                params = shapeParams,
-                                                kind = BuildEditKind.SHAPE,
-                                            )
-                                            val preSnapshot = base.copy(kind = BuildEditKind.SHAPE)
-                                            val postSnapshot = base.copy(
-                                                params = nextParams,
-                                                kind = BuildEditKind.SHAPE,
-                                            )
-                                            activeHistory?.recordTransition(preSnapshot, postSnapshot)
-                                            lastAppliedSnapshot = postSnapshot
-                                            historyRevision += 1
+                                            recordEditTransition(BuildEditKind.SHAPE) { base ->
+                                                base.copy(params = nextParams)
+                                            }
                                             shapeParams = nextParams
                                             setStatus("Changed shape to ${preset.label}")
                                         }
@@ -1930,21 +2373,9 @@ fun BuildStudioSheet(
                                         session.updateObjectShape(selectedObject.localId, shapeParams)
                                     }
                                 ) {
-                                    val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
-                                        position = selectedObject.position,
-                                        rotationEulerDeg = initialEuler,
-                                        scale = selectedObject.scale,
-                                        params = selectedObject.params,
-                                        kind = BuildEditKind.SHAPE,
-                                    )
-                                    val preSnapshot = base.copy(kind = BuildEditKind.SHAPE)
-                                    val postSnapshot = base.copy(
-                                        params = shapeParams,
-                                        kind = BuildEditKind.SHAPE,
-                                    )
-                                    activeHistory?.recordTransition(preSnapshot, postSnapshot)
-                                    lastAppliedSnapshot = postSnapshot
-                                    historyRevision += 1
+                                    recordEditTransition(BuildEditKind.SHAPE) { base ->
+                                        base.copy(params = shapeParams)
+                                    }
                                     setStatus("Sent shape update")
                                 }
                             },
@@ -1955,598 +2386,52 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.TEXTURE -> {
                     if (selectedObject != null) {
-                        var sceneVersion by remember(
-                            selectedObject.localId,
-                        ) { mutableLongStateOf(session.scene.version) }
-                        LaunchedEffect(selectedObject.localId, activeTab) {
-                            while (activeTab == BuildStudioTab.TEXTURE) {
-                                val currentVersion = session.scene.version
-                                if (currentVersion != sceneVersion) {
-                                    sceneVersion = currentVersion
-                                }
-                                delay(250L)
-                            }
-                        }
-                        val liveObject =
-                            remember(selectedObject, sceneVersion) {
-                                session.scene.get(selectedObject.localId) ?: selectedObject
-                            }
-                        val faceCount =
-                            remember(
-                                liveObject.localId,
-                                liveObject.params,
-                                liveObject.sculpt,
-                                liveObject.materialIds,
-                                liveObject.textures,
-                                sceneVersion,
-                            ) {
-                                val meshFaces =
-                                    liveObject.sculpt
-                                        ?.takeIf { it.kind == SculptKind.MESH }
-                                        ?.let {
-                                            host.meshes
-                                                .peek(it.assetId)
-                                                ?.faces
-                                                ?.size
-                                        }
-                                liveObject.resolvedFaceCount(meshFaces)
-                            }
-                        val te =
-                            liveObject.textures ?: TextureEntry(
-                                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                                emptyMap(),
-                            )
-                        var faceIdx by remember(
-                            liveObject.localId,
-                            initialFaceIndex,
-                        ) { mutableIntStateOf(initialFaceIndex) }
-                        LaunchedEffect(liveObject.localId, faceCount) {
-                            if (faceIdx >= faceCount) {
-                                faceIdx = -1
-                            }
-                        }
-                        var textureMode by remember(liveObject.localId) { mutableStateOf(TextureEditMode.LEGACY) }
-                        val curFace =
-                            remember(liveObject.localId, faceIdx, te) {
-                                if (faceIdx < 0) te.default else te.face(faceIdx)
-                            }
-                        var texUuidStr by remember(
-                            faceIdx,
-                            liveObject.localId,
-                        ) { mutableStateOf(curFace.textureId.toString()) }
-                        var pickedLegacyTexName by remember(
-                            faceIdx,
-                            liveObject.localId,
-                        ) { mutableStateOf<String?>(null) }
-                        var showLegacyManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-                        var legacyTexUuidError by remember(
-                            faceIdx,
-                            liveObject.localId,
-                        ) { mutableStateOf<String?>(null) }
-                        var repU by remember(
-                            faceIdx,
-                            liveObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatU, decimals = 2)) }
-                        var repV by remember(
-                            faceIdx,
-                            liveObject.localId,
-                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatV, decimals = 2)) }
-                        var repUError by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
-                        var repVError by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
-                        var offU by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetU) }
-                        var offV by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetV) }
-                        var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation) {
-                            mutableFloatStateOf(BuildStudioTextureLogic.radiansToNormalizedDegrees(curFace.rotation))
-                        }
-                        var glow by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.glow) }
-                        var fullbright by remember(faceIdx, liveObject.localId) { mutableStateOf(curFace.fullbright) }
-                        var texGen by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.texGen) }
-                        var shininess by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.shininess) }
-                        var bumpiness by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.bumpiness) }
-                        var bumpinessMenuExpanded by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-                        var tintR by remember(faceIdx, liveObject.localId) {
-                            mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f)
-                        }
-                        var tintG by remember(faceIdx, liveObject.localId) {
-                            mutableFloatStateOf(curFace.color.getOrNull(1) ?: 1f)
-                        }
-                        var tintB by remember(faceIdx, liveObject.localId) {
-                            mutableFloatStateOf(curFace.color.getOrNull(2) ?: 1f)
-                        }
-                        var alpha by remember(faceIdx, liveObject.localId) {
-                            mutableFloatStateOf(curFace.color.getOrNull(3) ?: 1f)
-                        }
-
-                        val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
-                        val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
-                        val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
-                        val fixInvalidNumbersStatus =
-                            stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
-                        val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
-                        val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedSectionTitle("Target Face")
-                            Text(
-                                text =
-                                if (faceIdx < 0) {
-                                    stringResource(R.string.world_build_studio_all_faces_count, faceCount)
-                                } else {
-                                    stringResource(R.string.world_build_studio_face_selected, faceIdx)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
-                                modifier = Modifier.testTag("build_target_face_summary"),
-                            )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ThemedChip(
-                                selected = faceIdx < 0,
-                                onClick = { faceIdx = -1 },
-                                label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
-                            )
-                            for (f in 0 until faceCount) {
-                                ThemedChip(
-                                    selected = faceIdx == f,
-                                    onClick = { faceIdx = f },
-                                    label = { Text(stringResource(R.string.world_build_studio_f, f)) },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minWidth = 48.dp,
-                                            minHeight = 48.dp,
-                                        ).testTag("build_face_$f"),
+                        BuildStudioTextureTab(
+                            host = host,
+                            selectedObject = selectedObject,
+                            isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
+                            initialFaceIndex = initialFaceIndex,
+                            extendedFields = extendedFields,
+                            historyRevision = historyRevision,
+                            copiedFace = copiedFace,
+                            onCopiedFaceChange = { copiedFace = it },
+                            capabilities = capabilities,
+                            assetDisplayNames = assetDisplayNames,
+                            isConnected = isConnected,
+                            disconnectedMsg = disconnectedMsg,
+                            onOpenAssetPicker = { assetType, title, onPicked ->
+                                activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                            },
+                            onRecordTextureEdit = { prevTex, nextTex ->
+                                recordEditTransition(
+                                    kind = BuildEditKind.TEXTURE,
+                                    beforeTransform = { it.copy(texture = prevTex) },
+                                    afterTransform = { it.copy(texture = nextTex) },
                                 )
-                            }
-                        }
-
-                        TextureModeToggle(
-                            mode = textureMode,
-                            onModeChange = { textureMode = it },
+                            },
+                            onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
-
-                        when (textureMode) {
-                            TextureEditMode.LEGACY -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    ThemedButton(
-                                        onClick = {
-                                            val sourceFace = curFace.copy(
-                                                textureId = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr) ?: curFace.textureId,
-                                                color = floatArrayOf(tintR, tintG, tintB, alpha),
-                                                repeatU = LocaleFormatters.parseDecimalFloat(repU) ?: curFace.repeatU,
-                                                repeatV = LocaleFormatters.parseDecimalFloat(repV) ?: curFace.repeatV,
-                                                glow = glow,
-                                                offsetU = offU,
-                                                offsetV = offV,
-                                                rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
-                                                fullbright = fullbright,
-                                                bumpiness = bumpiness,
-                                                shininess = shininess,
-                                                texGen = texGen,
-                                            )
-                                            copiedFace = BuildStudioTextureLogic.copyFaceParameters(sourceFace)
-                                            setStatus(faceCopiedStatus, isError = false)
-                                        },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("build_copy_face"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.ContentCopy,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.world_build_studio_copy_face),
-                                            modifier = Modifier.padding(start = 6.dp),
-                                        )
-                                    }
-                                    ThemedButton(
-                                        enabled = copiedFace != null,
-                                        onClick = {
-                                            val clipboard = copiedFace ?: return@ThemedButton
-                                            val pasted = BuildStudioTextureLogic.pasteFaceParameters(curFace, clipboard)
-                                            texUuidStr = pasted.textureId.toString()
-                                            pickedLegacyTexName = null
-                                            legacyTexUuidError = null
-                                            repU = LocaleFormatters.formatDecimal(pasted.repeatU, decimals = 2)
-                                            repV = LocaleFormatters.formatDecimal(pasted.repeatV, decimals = 2)
-                                            repUError = null
-                                            repVError = null
-                                            offU = pasted.offsetU
-                                            offV = pasted.offsetV
-                                            rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(pasted.rotation)
-                                            glow = pasted.glow
-                                            fullbright = pasted.fullbright
-                                            tintR = pasted.color.getOrNull(0) ?: 1f
-                                            tintG = pasted.color.getOrNull(1) ?: 1f
-                                            tintB = pasted.color.getOrNull(2) ?: 1f
-                                            alpha = pasted.color.getOrNull(3) ?: 1f
-                                            texGen = pasted.texGen
-                                            shininess = pasted.shininess
-                                            bumpiness = pasted.bumpiness
-                                            setStatus(facePastedStatus, isError = false)
-                                        },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("build_paste_face"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.ContentPaste,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.world_build_studio_paste_face),
-                                            modifier = Modifier.padding(start = 6.dp),
-                                        )
-                                    }
-                                }
-                                val resolvedLegacyName =
-                                    remember(inventoryState, texUuidStr, pickedLegacyTexName) {
-                                        pickedLegacyTexName
-                                            ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                                                inventoryState,
-                                                BuildStudioTextureLogic.parseRequiredUuid(texUuidStr),
-                                            )
-                                    }
-                                Surface(
-                                    color = cs.surfaceContainerHigh,
-                                    shape = MaterialTheme.shapes.small,
-                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                                    modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Image,
-                                                contentDescription = null,
-                                                tint = cs.primary,
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text =
-                                                    resolvedLegacyName
-                                                        ?: if (texUuidStr.isBlank()) {
-                                                            stringResource(
-                                                                R.string.world_build_studio_no_asset_selected,
-                                                            )
-                                                        } else {
-                                                            stringResource(R.string.world_build_studio_custom_uuid)
-                                                        },
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = cs.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.testTag("build_legacy_tex_name"),
-                                                )
-                                                ThemedButton(
-                                                    onClick = { showLegacyManualUuid = !showLegacyManualUuid },
-                                                    variant = ThemedButtonVariant.TEXT,
-                                                    modifier =
-                                                    Modifier
-                                                        .defaultMinSize(minHeight = 48.dp)
-                                                        .testTag("build_legacy_manual_uuid_toggle"),
-                                                ) {
-                                                    Text(
-                                                        stringResource(
-                                                            if (showLegacyManualUuid) {
-                                                                R.string.world_build_studio_hide_uuid
-                                                            } else {
-                                                                R.string.world_build_studio_manual_uuid
-                                                            },
-                                                        ),
-                                                    )
-                                                }
-                                            }
-                                            ThemedButton(
-                                                onClick = {
-                                                    activeAssetPicker =
-                                                        AssetPickerRequest(
-                                                            assetType = InventoryActionLogic.ASSET_TEXTURE,
-                                                            title = pickTextureTitle,
-                                                            onPicked = { assetId, itemName ->
-                                                                texUuidStr = assetId.toString()
-                                                                pickedLegacyTexName = itemName
-                                                                legacyTexUuidError = null
-                                                            },
-                                                        )
-                                                },
-                                                variant = ThemedButtonVariant.OUTLINED,
-                                                modifier =
-                                                Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("build_legacy_tex_browse"),
-                                            ) {
-                                                Text(stringResource(R.string.world_build_studio_browse))
-                                            }
-                                        }
-
-                                        if (showLegacyManualUuid || legacyTexUuidError != null) {
-                                            ThemedTextField(
-                                                value = texUuidStr,
-                                                onValueChange = {
-                                                    texUuidStr = it.trim()
-                                                    pickedLegacyTexName = null
-                                                    legacyTexUuidError = null
-                                                },
-                                                label = {
-                                                    Text(
-                                                        stringResource(R.string.world_build_studio_texture_uuid),
-                                                    )
-                                                },
-                                                isError = legacyTexUuidError != null,
-                                                errorMessage = legacyTexUuidError,
-                                                singleLine = true,
-                                                modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .worldTextInputFocus(host.worldInput)
-                                                    .testTag("build_legacy_tex_uuid"),
-                                            )
-                                        }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ThemedTextField(
-                                        repU,
-                                        {
-                                            repU = it
-                                            repUError = null
-                                        },
-                                        label = {
-                                            Text(stringResource(R.string.world_build_studio_repeat_u))
-                                        },
-                                        isError = repUError != null,
-                                        errorMessage = repUError,
-                                        singleLine = true,
-                                        keyboardOptions =
-                                        KeyboardOptions(
-                                            keyboardType = KeyboardType.Decimal,
-                                        ),
-                                        modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .worldTextInputFocus(host.worldInput)
-                                            .testTag("build_repeat_u"),
-                                    )
-                                    ThemedTextField(
-                                        repV,
-                                        {
-                                            repV = it
-                                            repVError = null
-                                        },
-                                        label = {
-                                            Text(stringResource(R.string.world_build_studio_repeat_v))
-                                        },
-                                        isError = repVError != null,
-                                        errorMessage = repVError,
-                                        singleLine = true,
-                                        keyboardOptions =
-                                        KeyboardOptions(
-                                            keyboardType = KeyboardType.Decimal,
-                                        ),
-                                        modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .worldTextInputFocus(host.worldInput)
-                                            .testTag("build_repeat_v"),
-                                    )
-                                    ThemedButton(
-                                        onClick = {
-                                            texUuidStr = FaceAppearance.BLANK_ID.toString()
-                                            pickedLegacyTexName = "Blank Texture"
-                                            legacyTexUuidError = null
-                                        },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                    ) { Text(stringResource(R.string.world_build_studio_blank)) }
-                                }
-                                ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
-                                ShapeSlider("Offset V", offV, -1f..1f) { offV = it }
-                                ThemedLabeledSlider(
-                                    label = stringResource(R.string.world_build_studio_rotation),
-                                    value = rotationDeg.coerceIn(-180f, 180f),
-                                    onValueChange = { rotationDeg = it },
-                                    valueRange = -180f..180f,
-                                    unit = SliderValueUnit.DEGREES,
-                                    modifier = Modifier.testTag("build_legacy_rotation"),
-                                )
-                                ShapeSlider("Glow", glow, 0f..1f) { glow = it }
-                                ShapeSlider("Red", tintR, 0f..1f) { tintR = it }
-                                ShapeSlider("Green", tintG, 0f..1f) { tintG = it }
-                                ShapeSlider("Blue", tintB, 0f..1f) { tintB = it }
-                                ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
-                                FlagToggle("Fullbright", fullbright) { fullbright = it }
-                                ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    for (option in LegacyMappingOption.entries) {
-                                        ThemedChip(
-                                            selected = (texGen and FaceAppearance.TEM_TEX_GEN_MASK) == option.wireValue,
-                                            onClick = { texGen = option.wireValue },
-                                            label = { Text(stringResource(option.labelRes)) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("build_legacy_mapping_${option.testTagSuffix}"),
-                                        )
-                                    }
-                                }
-                                ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    for (option in LegacyShininessOption.entries) {
-                                        ThemedChip(
-                                            selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
-                                            onClick = { shininess = option.wireValue },
-                                            label = { Text(stringResource(option.labelRes)) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("build_legacy_shininess_${option.testTagSuffix}"),
-                                        )
-                                    }
-                                }
-                                ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
-                                    val bumpLabel = if (selectedBumpOption != null) {
-                                        stringResource(selectedBumpOption.labelRes)
-                                    } else {
-                                        stringResource(
-                                            R.string.world_build_studio_bumpiness_custom,
-                                            bumpiness and FaceAppearance.TEM_BUMP_MASK,
-                                        )
-                                    }
-                                    ThemedButton(
-                                        onClick = { bumpinessMenuExpanded = true },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("build_legacy_bumpiness_selector"),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(text = bumpLabel)
-                                            Icon(
-                                                imageVector = Icons.Filled.ArrowDropDown,
-                                                contentDescription = null,
-                                            )
-                                        }
-                                    }
-                                    DropdownMenu(
-                                        expanded = bumpinessMenuExpanded,
-                                        onDismissRequest = { bumpinessMenuExpanded = false },
-                                    ) {
-                                        for (option in LegacyBumpinessOption.entries) {
-                                            ThemedDropdownMenuItem(
-                                                text = { Text(stringResource(option.labelRes)) },
-                                                onClick = {
-                                                    bumpiness = option.wireValue
-                                                    bumpinessMenuExpanded = false
-                                                },
-                                                modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
-                                            )
-                                        }
-                                    }
-                                }
-                                ThemedButton(
-                                    enabled = isConnected,
-                                    onClick = {
-                                        val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
-                                        val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
-                                        val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
-                                        repUError = if (parsedRepU == null) invalidNumberMsg else null
-                                        repVError = if (parsedRepV == null) invalidNumberMsg else null
-                                        if (parsedTex == null) {
-                                            legacyTexUuidError = invalidUuidMsg
-                                            showLegacyManualUuid = true
-                                            setStatus("Invalid Texture UUID. $invalidUuidMsg", isError = true)
-                                            return@ThemedButton
-                                        }
-                                        legacyTexUuidError = null
-                                        if (parsedRepU == null || parsedRepV == null) {
-                                            setStatus(fixInvalidNumbersStatus, isError = true)
-                                            return@ThemedButton
-                                        }
-                                        val updatedFace =
-                                            curFace.copy(
-                                                textureId = parsedTex,
-                                                color = floatArrayOf(tintR, tintG, tintB, alpha),
-                                                repeatU = parsedRepU,
-                                                repeatV = parsedRepV,
-                                                glow = glow,
-                                                offsetU = offU,
-                                                offsetV = offV,
-                                                rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
-                                                fullbright = fullbright,
-                                                bumpiness = bumpiness,
-                                                shininess = shininess,
-                                                texGen = texGen,
-                                            )
-                                        val updatedTe =
-                                            BuildStudioTextureLogic.applyLegacyFaceToEntry(
-                                                entry = te,
-                                                faceIdx = faceIdx,
-                                                updatedFace = updatedFace,
-                                            )
-                                        if (runConnectedSessionAction(
-                                                session = session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { setStatus(it, isError = true) },
-                                            ) {
-                                                session.updateObjectTextureEntry(liveObject.localId, updatedTe)
-                                            }
-                                        ) {
-                                            setStatus("Updated texture & appearance", isError = false)
-                                        }
-                                    },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("build_apply_texture"),
-                                ) { Text(stringResource(R.string.world_build_studio_apply_texture_color)) }
-                            }
-
-                            TextureEditMode.PBR -> {
-                                BuildStudioPbrSection(
-                                    host = host,
-                                    liveObject = liveObject,
-                                    faceIdx = faceIdx,
-                                    faceCount = faceCount,
-                                    sceneVersion = sceneVersion,
-                                    capabilities = capabilities,
-                                    inventoryState = inventoryState,
-                                    isConnected = isConnected,
-                                    disconnectedMsg = disconnectedMsg,
-                                    onOpenAssetPicker = { assetType, title, onPicked ->
-                                        activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
-                                    },
-                                    onStatus = { msg, isError -> setStatus(msg, isError) },
-                                    onSceneVersionRefresh = { sceneVersion = session.scene.version },
-                                )
-                            }
-                        }
                     }
                 }
 
                 BuildStudioTab.FEATURES -> {
                     if (selectedObject != null) {
+                        val baseObj = liveSelectedObject ?: selectedObject
+                        val currentFeatures = extendedFields.featuresSnapshot
+                        val effectiveFeaturesObject = remember(baseObj, currentFeatures) {
+                            baseObj.copy(
+                                light = currentFeatures.light,
+                                lightImage = currentFeatures.lightImage,
+                                hasFlexible = currentFeatures.flexible != null,
+                                flexible = currentFeatures.flexible,
+                                physicsData = currentFeatures.physicsData,
+                            )
+                        }
                         BuildStudioFeaturesTab(
                             host = host,
-                            selectedObject = selectedObject,
+                            selectedObject = effectiveFeaturesObject,
                             inspectInfo = inspectInfo,
-                            inventoryState = inventoryState,
+                            assetDisplayNames = assetDisplayNames,
                             capabilities = capabilities,
                             isConnected = isConnected,
                             disconnectedMsg = disconnectedMsg,
@@ -2554,6 +2439,14 @@ fun BuildStudioSheet(
                                 activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
                             },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
+                            onRecordFeatureEdit = { beforeFeatures, afterFeatures ->
+                                extendedFields.featuresSnapshot = afterFeatures
+                                recordEditTransition(
+                                    kind = BuildEditKind.FEATURES,
+                                    beforeTransform = { it.copy(features = beforeFeatures) },
+                                    afterTransform = { it.copy(features = afterFeatures) },
+                                )
+                            },
                         )
                     }
                 }
@@ -2713,10 +2606,27 @@ fun BuildStudioSheet(
     if (showAddItemDialog && selectedObject != null) {
         var filter by remember { mutableStateOf("") }
         val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
-        val candidates =
-            remember(inventoryState, filter) {
-                filterAddToTaskInventoryCandidates(inventoryState, filter)
+        var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+        var hasLoadedCandidates by remember { mutableStateOf(false) }
+        var lastCandidatesQuery by remember { mutableStateOf(filter) }
+        LaunchedEffect(inventoryState, filter) {
+            val queryChanged = filter != lastCandidatesQuery
+            lastCandidatesQuery = filter
+            val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+                queryChanged = queryChanged,
+                isCrawling = crawlProgress.isCrawling,
+                hasPreviousResult = hasLoadedCandidates,
+            )
+            if (debounceMs > 0L) {
+                delay(debounceMs)
             }
+            candidates = filterAddToTaskInventoryCandidatesOffMainThread(
+                inventoryState = inventoryState,
+                query = filter,
+                dispatcher = Dispatchers.Default,
+            )
+            hasLoadedCandidates = true
+        }
         ThemedDialog(
             title = stringResource(R.string.world_build_studio_add_item_title),
             onDismissRequest = { showAddItemDialog = false },
@@ -3244,6 +3154,7 @@ private fun AxisNudgeStackedChrome(
 private fun FlagToggle(
     label: String,
     checked: Boolean,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -3252,6 +3163,7 @@ private fun FlagToggle(
         checked = checked,
         enabled = enabled,
         onCheckedChange = onCheckedChange,
+        modifier = modifier,
     )
 }
 
@@ -3388,6 +3300,10 @@ internal fun BuildStudioContentsTab(
     }
     val runningLabel = stringResource(R.string.world_build_studio_script_status_running)
     val stoppedLabel = stringResource(R.string.world_build_studio_script_status_stopped)
+    val checkingLabel = stringResource(R.string.world_build_studio_script_status_checking)
+    val unknownLabel = stringResource(R.string.world_build_studio_script_status_unknown)
+    val checkingContentDesc = stringResource(R.string.world_build_studio_script_status_checking_cd)
+    val unknownContentDesc = stringResource(R.string.world_build_studio_script_status_unknown_cd)
     val runScriptContentDesc = stringResource(R.string.world_build_studio_script_run)
     val stopScriptContentDesc = stringResource(R.string.world_build_studio_script_stop)
     val resetScriptContentDesc = stringResource(R.string.world_build_studio_script_reset)
@@ -3771,10 +3687,11 @@ internal fun BuildStudioContentsTab(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val runSuffix =
-                                    runStatus
-                                        ?.let { " · " + if (it.running) runningLabel else stoppedLabel }
-                                        .orEmpty()
+                                val runSuffix = when {
+                                    !item.isScript -> ""
+                                    runStatus == null -> " · " + if (isConnected) checkingLabel else unknownLabel
+                                    else -> " · " + if (runStatus.running) runningLabel else stoppedLabel
+                                }
                                 Text(
                                     "${item.typeLabel}$runSuffix",
                                     style = MaterialTheme.typography.labelSmall,
@@ -3788,10 +3705,12 @@ internal fun BuildStudioContentsTab(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (item.isScript) {
+                                val isStatusKnown = runStatus != null
                                 val isScriptRunning = runStatus?.running == true
                                 ThemedIconButton(
-                                    enabled = isConnected && objId != null,
+                                    enabled = isConnected && objId != null && isStatusKnown,
                                     onClick = {
+                                        if (!isStatusKnown) return@ThemedIconButton
                                         val targetObjectId = objId ?: return@ThemedIconButton
                                         val nextRunning = !isScriptRunning
                                         if (runConnectedSessionAction(
@@ -3816,13 +3735,21 @@ internal fun BuildStudioContentsTab(
                                         ).testTag("contents_script_toggle_running"),
                                 ) {
                                     Icon(
-                                        imageVector = if (isScriptRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                                        contentDescription = if (isScriptRunning) {
-                                            stopScriptContentDesc
-                                        } else {
-                                            runScriptContentDesc
+                                        imageVector = when {
+                                            !isStatusKnown -> Icons.Filled.HourglassEmpty
+                                            isScriptRunning -> Icons.Filled.Stop
+                                            else -> Icons.Filled.PlayArrow
                                         },
-                                        tint = if (isScriptRunning) cs.error else cs.primary,
+                                        contentDescription = when {
+                                            !isStatusKnown -> if (isConnected) checkingContentDesc else unknownContentDesc
+                                            isScriptRunning -> stopScriptContentDesc
+                                            else -> runScriptContentDesc
+                                        },
+                                        tint = when {
+                                            !isStatusKnown -> cs.onSurfaceVariant
+                                            isScriptRunning -> cs.error
+                                            else -> cs.primary
+                                        },
                                     )
                                 }
                                 ThemedIconButton(
@@ -4060,6 +3987,614 @@ private fun BuildStudioStatusBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BuildStudioTextureTab(
+    host: ViewerHost,
+    selectedObject: SimObject,
+    isTextureTabActive: Boolean,
+    initialFaceIndex: Int,
+    extendedFields: BuildStudioExtendedFields,
+    historyRevision: Int,
+    copiedFace: CopiedFaceParameters?,
+    onCopiedFaceChange: (CopiedFaceParameters?) -> Unit,
+    capabilities: Map<String, String>,
+    assetDisplayNames: Map<UUID, String>,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val session = host.session
+    val cs = MaterialTheme.colorScheme
+    var sceneVersion by remember(
+        selectedObject.localId,
+    ) { mutableLongStateOf(session.scene.version) }
+    LaunchedEffect(selectedObject.localId, isTextureTabActive) {
+        while (isTextureTabActive) {
+            val currentVersion = session.scene.version
+            if (currentVersion != sceneVersion) {
+                sceneVersion = currentVersion
+            }
+            delay(250L)
+        }
+    }
+    val liveObject =
+        remember(selectedObject, sceneVersion) {
+            session.scene.get(selectedObject.localId) ?: selectedObject
+        }
+    val faceCount =
+        remember(
+            liveObject.localId,
+            liveObject.params,
+            liveObject.sculpt,
+            liveObject.materialIds,
+            liveObject.textures,
+            sceneVersion,
+        ) {
+            val meshFaces =
+                liveObject.sculpt
+                    ?.takeIf { it.kind == SculptKind.MESH }
+                    ?.let {
+                        host.meshes
+                            .peek(it.assetId)
+                            ?.faces
+                            ?.size
+                    }
+            liveObject.resolvedFaceCount(meshFaces)
+        }
+    val te = remember(extendedFields.textureSnapshot) {
+        extendedFields.textureSnapshot.toTextureEntry()
+    }
+    var faceIdx by remember(
+        liveObject.localId,
+        initialFaceIndex,
+    ) { mutableIntStateOf(initialFaceIndex) }
+    LaunchedEffect(liveObject.localId, faceCount) {
+        if (faceIdx >= faceCount) {
+            faceIdx = -1
+        }
+    }
+    var textureMode by remember(liveObject.localId) { mutableStateOf(TextureEditMode.LEGACY) }
+    val curFace =
+        remember(liveObject.localId, faceIdx, te) {
+            if (faceIdx < 0) te.default else te.face(faceIdx)
+        }
+    var texUuidStr by remember(
+        faceIdx,
+        liveObject.localId,
+        historyRevision,
+    ) { mutableStateOf(curFace.textureId.toString()) }
+    var pickedLegacyTexName by remember(
+        faceIdx,
+        liveObject.localId,
+        historyRevision,
+    ) { mutableStateOf<String?>(null) }
+    var showLegacyManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
+    var legacyTexUuidError by remember(
+        faceIdx,
+        liveObject.localId,
+        historyRevision,
+    ) { mutableStateOf<String?>(null) }
+    var repU by remember(
+        faceIdx,
+        liveObject.localId,
+        historyRevision,
+    ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatU, decimals = 2)) }
+    var repV by remember(
+        faceIdx,
+        liveObject.localId,
+        historyRevision,
+    ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatV, decimals = 2)) }
+    var repUError by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf<String?>(null) }
+    var repVError by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf<String?>(null) }
+    var offU by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.offsetU) }
+    var offV by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.offsetV) }
+    var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation, historyRevision) {
+        mutableFloatStateOf(BuildStudioTextureLogic.radiansToNormalizedDegrees(curFace.rotation))
+    }
+    var glow by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.glow) }
+    var fullbright by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf(curFace.fullbright) }
+    var texGen by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.texGen) }
+    var shininess by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.shininess) }
+    var bumpiness by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.bumpiness) }
+    var bumpinessMenuExpanded by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf(false) }
+    var tintR by remember(faceIdx, liveObject.localId, historyRevision) {
+        mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f)
+    }
+    var tintG by remember(faceIdx, liveObject.localId, historyRevision) {
+        mutableFloatStateOf(curFace.color.getOrNull(1) ?: 1f)
+    }
+    var tintB by remember(faceIdx, liveObject.localId, historyRevision) {
+        mutableFloatStateOf(curFace.color.getOrNull(2) ?: 1f)
+    }
+    var alpha by remember(faceIdx, liveObject.localId, historyRevision) {
+        mutableFloatStateOf(curFace.color.getOrNull(3) ?: 1f)
+    }
+
+    val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
+    val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
+    val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
+    val fixInvalidNumbersStatus =
+        stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
+    val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
+    val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle("Target Face")
+        Text(
+            text =
+            if (faceIdx < 0) {
+                stringResource(R.string.world_build_studio_all_faces_count, faceCount)
+            } else {
+                stringResource(R.string.world_build_studio_face_selected, faceIdx)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.primary,
+            modifier = Modifier.testTag("build_target_face_summary"),
+        )
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedChip(
+            selected = faceIdx < 0,
+            onClick = { faceIdx = -1 },
+            label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
+        )
+        for (f in 0 until faceCount) {
+            ThemedChip(
+                selected = faceIdx == f,
+                onClick = { faceIdx = f },
+                label = { Text(stringResource(R.string.world_build_studio_f, f)) },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ).testTag("build_face_$f"),
+            )
+        }
+    }
+
+    TextureModeToggle(
+        mode = textureMode,
+        onModeChange = { textureMode = it },
+    )
+
+    when (textureMode) {
+        TextureEditMode.LEGACY -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        val sourceFace = curFace.copy(
+                            textureId = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr) ?: curFace.textureId,
+                            color = floatArrayOf(tintR, tintG, tintB, alpha),
+                            repeatU = LocaleFormatters.parseDecimalFloat(repU) ?: curFace.repeatU,
+                            repeatV = LocaleFormatters.parseDecimalFloat(repV) ?: curFace.repeatV,
+                            glow = glow,
+                            offsetU = offU,
+                            offsetV = offV,
+                            rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
+                            fullbright = fullbright,
+                            bumpiness = bumpiness,
+                            shininess = shininess,
+                            texGen = texGen,
+                        )
+                        onCopiedFaceChange(BuildStudioTextureLogic.copyFaceParameters(sourceFace))
+                        onStatus(faceCopiedStatus, false)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_copy_face"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_build_studio_copy_face),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                ThemedButton(
+                    enabled = copiedFace != null,
+                    onClick = {
+                        val clipboard = copiedFace ?: return@ThemedButton
+                        val pasted = BuildStudioTextureLogic.pasteFaceParameters(curFace, clipboard)
+                        texUuidStr = pasted.textureId.toString()
+                        pickedLegacyTexName = null
+                        legacyTexUuidError = null
+                        repU = LocaleFormatters.formatDecimal(pasted.repeatU, decimals = 2)
+                        repV = LocaleFormatters.formatDecimal(pasted.repeatV, decimals = 2)
+                        repUError = null
+                        repVError = null
+                        offU = pasted.offsetU
+                        offV = pasted.offsetV
+                        rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(pasted.rotation)
+                        glow = pasted.glow
+                        fullbright = pasted.fullbright
+                        tintR = pasted.color.getOrNull(0) ?: 1f
+                        tintG = pasted.color.getOrNull(1) ?: 1f
+                        tintB = pasted.color.getOrNull(2) ?: 1f
+                        alpha = pasted.color.getOrNull(3) ?: 1f
+                        texGen = pasted.texGen
+                        shininess = pasted.shininess
+                        bumpiness = pasted.bumpiness
+                        onStatus(facePastedStatus, false)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_paste_face"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentPaste,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_build_studio_paste_face),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+            val resolvedLegacyName =
+                remember(assetDisplayNames, texUuidStr, pickedLegacyTexName) {
+                    pickedLegacyTexName
+                        ?: BuildStudioTextureLogic.resolveAssetDisplayName(
+                            assetDisplayNames,
+                            BuildStudioTextureLogic.parseRequiredUuid(texUuidStr),
+                        )
+                }
+            Surface(
+                color = cs.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.small,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Image,
+                            contentDescription = null,
+                            tint = cs.primary,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text =
+                                resolvedLegacyName
+                                    ?: if (texUuidStr.isBlank()) {
+                                        stringResource(
+                                            R.string.world_build_studio_no_asset_selected,
+                                        )
+                                    } else {
+                                        stringResource(R.string.world_build_studio_custom_uuid)
+                                    },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("build_legacy_tex_name"),
+                            )
+                            ThemedButton(
+                                onClick = { showLegacyManualUuid = !showLegacyManualUuid },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("build_legacy_manual_uuid_toggle"),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (showLegacyManualUuid) {
+                                            R.string.world_build_studio_hide_uuid
+                                        } else {
+                                            R.string.world_build_studio_manual_uuid
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                        ThemedButton(
+                            onClick = {
+                                onOpenAssetPicker(
+                                    InventoryActionLogic.ASSET_TEXTURE,
+                                    pickTextureTitle,
+                                ) { assetId, itemName ->
+                                    texUuidStr = assetId.toString()
+                                    pickedLegacyTexName = itemName
+                                    legacyTexUuidError = null
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_legacy_tex_browse"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_browse))
+                        }
+                    }
+
+                    if (showLegacyManualUuid || legacyTexUuidError != null) {
+                        ThemedTextField(
+                            value = texUuidStr,
+                            onValueChange = {
+                                texUuidStr = it.trim()
+                                pickedLegacyTexName = null
+                                legacyTexUuidError = null
+                            },
+                            label = {
+                                Text(
+                                    stringResource(R.string.world_build_studio_texture_uuid),
+                                )
+                            },
+                            isError = legacyTexUuidError != null,
+                            errorMessage = legacyTexUuidError,
+                            singleLine = true,
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("build_legacy_tex_uuid"),
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemedTextField(
+                    repU,
+                    {
+                        repU = it
+                        repUError = null
+                    },
+                    label = {
+                        Text(stringResource(R.string.world_build_studio_repeat_u))
+                    },
+                    isError = repUError != null,
+                    errorMessage = repUError,
+                    singleLine = true,
+                    keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                    ),
+                    modifier =
+                    Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("build_repeat_u"),
+                )
+                ThemedTextField(
+                    repV,
+                    {
+                        repV = it
+                        repVError = null
+                    },
+                    label = {
+                        Text(stringResource(R.string.world_build_studio_repeat_v))
+                    },
+                    isError = repVError != null,
+                    errorMessage = repVError,
+                    singleLine = true,
+                    keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                    ),
+                    modifier =
+                    Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("build_repeat_v"),
+                )
+                ThemedButton(
+                    onClick = {
+                        texUuidStr = FaceAppearance.BLANK_ID.toString()
+                        pickedLegacyTexName = "Blank Texture"
+                        legacyTexUuidError = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) { Text(stringResource(R.string.world_build_studio_blank)) }
+            }
+            ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
+            ShapeSlider("Offset V", offV, -1f..1f) { offV = it }
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_build_studio_rotation),
+                value = rotationDeg.coerceIn(-180f, 180f),
+                onValueChange = { rotationDeg = it },
+                valueRange = -180f..180f,
+                unit = SliderValueUnit.DEGREES,
+                modifier = Modifier.testTag("build_legacy_rotation"),
+            )
+            ShapeSlider("Glow", glow, 0f..1f) { glow = it }
+            ShapeSlider("Red", tintR, 0f..1f) { tintR = it }
+            ShapeSlider("Green", tintG, 0f..1f) { tintG = it }
+            ShapeSlider("Blue", tintB, 0f..1f) { tintB = it }
+            ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
+            FlagToggle("Fullbright", fullbright) { fullbright = it }
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (option in LegacyMappingOption.entries) {
+                    ThemedChip(
+                        selected = (texGen and FaceAppearance.TEM_TEX_GEN_MASK) == option.wireValue,
+                        onClick = { texGen = option.wireValue },
+                        label = { Text(stringResource(option.labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_legacy_mapping_${option.testTagSuffix}"),
+                    )
+                }
+            }
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (option in LegacyShininessOption.entries) {
+                    ThemedChip(
+                        selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
+                        onClick = { shininess = option.wireValue },
+                        label = { Text(stringResource(option.labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_legacy_shininess_${option.testTagSuffix}"),
+                    )
+                }
+            }
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
+                val bumpLabel = if (selectedBumpOption != null) {
+                    stringResource(selectedBumpOption.labelRes)
+                } else {
+                    stringResource(
+                        R.string.world_build_studio_bumpiness_custom,
+                        bumpiness and FaceAppearance.TEM_BUMP_MASK,
+                    )
+                }
+                ThemedButton(
+                    onClick = { bumpinessMenuExpanded = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_legacy_bumpiness_selector"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = bumpLabel)
+                        Icon(
+                            imageVector = Icons.Filled.ArrowDropDown,
+                            contentDescription = null,
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = bumpinessMenuExpanded,
+                    onDismissRequest = { bumpinessMenuExpanded = false },
+                ) {
+                    for (option in LegacyBumpinessOption.entries) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(option.labelRes)) },
+                            onClick = {
+                                bumpiness = option.wireValue
+                                bumpinessMenuExpanded = false
+                            },
+                            modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
+                        )
+                    }
+                }
+            }
+            ThemedButton(
+                enabled = isConnected,
+                onClick = {
+                    val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
+                    val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
+                    val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
+                    repUError = if (parsedRepU == null) invalidNumberMsg else null
+                    repVError = if (parsedRepV == null) invalidNumberMsg else null
+                    if (parsedTex == null) {
+                        legacyTexUuidError = invalidUuidMsg
+                        showLegacyManualUuid = true
+                        onStatus("Invalid Texture UUID. $invalidUuidMsg", true)
+                        return@ThemedButton
+                    }
+                    legacyTexUuidError = null
+                    if (parsedRepU == null || parsedRepV == null) {
+                        onStatus(fixInvalidNumbersStatus, true)
+                        return@ThemedButton
+                    }
+                    val updatedFace =
+                        curFace.copy(
+                            textureId = parsedTex,
+                            color = floatArrayOf(tintR, tintG, tintB, alpha),
+                            repeatU = parsedRepU,
+                            repeatV = parsedRepV,
+                            glow = glow,
+                            offsetU = offU,
+                            offsetV = offV,
+                            rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
+                            fullbright = fullbright,
+                            bumpiness = bumpiness,
+                            shininess = shininess,
+                            texGen = texGen,
+                        )
+                    val updatedTe =
+                        BuildStudioTextureLogic.applyLegacyFaceToEntry(
+                            entry = te,
+                            faceIdx = faceIdx,
+                            updatedFace = updatedFace,
+                        )
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { onStatus(it, true) },
+                        ) {
+                            session.updateObjectTextureEntry(liveObject.localId, updatedTe)
+                        }
+                    ) {
+                        val prevTex = extendedFields.textureSnapshot
+                        val nextTex = BuildTextureSnapshot.from(updatedTe)
+                        extendedFields.textureSnapshot = nextTex
+                        onRecordTextureEdit(prevTex, nextTex)
+                        onStatus("Updated texture & appearance", false)
+                    }
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minHeight = 48.dp,
+                    ).testTag("build_apply_texture"),
+            ) { Text(stringResource(R.string.world_build_studio_apply_texture_color)) }
+        }
+
+        TextureEditMode.PBR -> {
+            BuildStudioPbrSection(
+                host = host,
+                liveObject = liveObject,
+                faceIdx = faceIdx,
+                faceCount = faceCount,
+                sceneVersion = sceneVersion,
+                capabilities = capabilities,
+                assetDisplayNames = assetDisplayNames,
+                isConnected = isConnected,
+                disconnectedMsg = disconnectedMsg,
+                onOpenAssetPicker = onOpenAssetPicker,
+                onStatus = onStatus,
+                onSceneVersionRefresh = { sceneVersion = session.scene.version },
+            )
+        }
+    }
+}
+
 @Composable
 private fun BuildStudioPbrSection(
     host: ViewerHost,
@@ -4068,7 +4603,7 @@ private fun BuildStudioPbrSection(
     faceCount: Int,
     sceneVersion: Long,
     capabilities: Map<String, String>,
-    inventoryState: InventoryState,
+    assetDisplayNames: Map<UUID, String>,
     isConnected: Boolean,
     disconnectedMsg: String,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
@@ -4386,10 +4921,10 @@ private fun BuildStudioPbrSection(
             }
 
             val resolvedBaseName =
-                remember(inventoryState, baseMatUuidStr, pickedBaseMatName) {
+                remember(assetDisplayNames, baseMatUuidStr, pickedBaseMatName) {
                     pickedBaseMatName
                         ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                            inventoryState,
+                            assetDisplayNames,
                             BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr),
                         )
                 }
@@ -4702,7 +5237,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texBaseColorStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texBaseColorStr = assetId.toString()
@@ -4729,7 +5264,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texMetallicRoughnessStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texMetallicRoughnessStr = assetId.toString()
@@ -4756,7 +5291,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texNormalStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texNormalStr = assetId.toString()
@@ -4783,7 +5318,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texEmissiveStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texEmissiveStr = assetId.toString()
@@ -4904,7 +5439,7 @@ private fun PbrTextureSlotRow(
     onValueChange: (String) -> Unit,
     enabled: Boolean,
     host: ViewerHost,
-    inventoryState: InventoryState,
+    assetDisplayNames: Map<UUID, String>,
     onBrowse: (onPickedName: (String) -> Unit) -> Unit,
     onApply: () -> Unit,
     onClear: () -> Unit,
@@ -4917,10 +5452,10 @@ private fun PbrTextureSlotRow(
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
 
     val displayName =
-        remember(inventoryState, value, pickedName) {
+        remember(assetDisplayNames, value, pickedName) {
             pickedName
                 ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                    inventoryState,
+                    assetDisplayNames,
                     BuildStudioTextureLogic.parseRequiredUuid(value),
                 )
         }

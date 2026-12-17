@@ -1053,7 +1053,7 @@ fun AssetUploadScreen(
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: "Current Folder"
         } else {
-            inventory.folders.values.firstOrNull { it.typeDefault == kind.defaultFolderType }?.name
+            inventory.personalSystemFolder(kind.defaultFolderType)?.name
                 ?: kind.defaultFolderLabel
         }
     }
@@ -1664,8 +1664,8 @@ fun AssetUploadScreen(
                     )
                 },
                 modifier = Modifier
-                    .fillMaxSize()
                     .widthIn(max = if (isWide) 1160.dp else 720.dp)
+                    .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
                 Column(

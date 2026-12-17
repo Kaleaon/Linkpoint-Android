@@ -646,7 +646,7 @@ internal fun resolvePersonalUnpackFallbackFolderId(
         (trashId == null || !inventory.isInSubtree(preferredFallbackId, trashId))
     if (preferredWritable) return preferredFallbackId
     return inventory.receivedItemsFolderId()
-        ?: inventory.folders.values.firstOrNull { it.typeDefault == 6 && !inventory.isLibraryFolder(it.id) }?.id
+        ?: inventory.personalSystemFolderId(6)
         ?: inventory.rootId
         ?: preferredFallbackId
 }

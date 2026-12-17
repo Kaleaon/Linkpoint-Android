@@ -257,6 +257,7 @@ class SoundExplorerAndBlacklistUiTest {
             soundId: UUID,
             volume: Float,
             onCompleted: () -> Unit,
+            onFailed: () -> Unit,
         ): Boolean {
             val _ = activeTokens.add(token)
             return true
@@ -283,9 +284,8 @@ class SoundExplorerAndBlacklistUiTest {
         audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
         host.systemAudioPolicyGate.invalidateCachedState()
         host.systemAudioPolicyGate.warmUpAsync()
-        var attempts = 0
-        while (!host.systemAudioPolicyGate.allowsTonePreview() && attempts++ < 200) {
-            Thread.sleep(10L)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.systemAudioPolicyGate.allowsTonePreview()
         }
         assertTrue(host.systemAudioPolicyGate.allowsTonePreview())
         host.onActivityStarted()

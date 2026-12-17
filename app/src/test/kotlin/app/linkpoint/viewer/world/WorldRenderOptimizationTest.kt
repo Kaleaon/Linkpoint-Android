@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import org.junit.Assert.assertEquals
@@ -3017,6 +3018,147 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveQualityPostOptions enables motion vectors with 0_08f feedback for TAA and falls back to 0_12f when unavailable`() {
+        val taaSupported = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = true,
+            stereoActive = false,
+        )
+        assertTrue("TAA with feature level >= 1 and mono view should enable motion vectors", taaSupported.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS,
+            taaSupported.taaFeedback,
+            1e-4f,
+        )
+
+        val taaUnsupportedFeatureLevel = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = false,
+            stereoActive = false,
+        )
+        assertTrue("TAA itself remains enabled when motion vectors are unsupported", taaUnsupportedFeatureLevel.taaEnabled)
+        assertFalse("Feature level < 1 must disable motion vectors", taaUnsupportedFeatureLevel.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            taaUnsupportedFeatureLevel.taaFeedback,
+            1e-4f,
+        )
+        assertTrue(
+            "Changing motionVectorsSupported must break profile equality for dirty tracking",
+            taaSupported != taaUnsupportedFeatureLevel,
+        )
+
+        val taaStereo = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = true,
+            stereoActive = true,
+        )
+        assertTrue("TAA remains enabled in stereo preview", taaStereo.taaEnabled)
+        assertFalse("Stereo mode must disable motion vectors", taaStereo.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            taaStereo.taaFeedback,
+            1e-4f,
+        )
+        assertTrue(
+            "Toggling stereoActive must break profile equality for dirty tracking",
+            taaSupported != taaStereo,
+        )
+
+        val taaNoPost = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = false,
+            dynamicSkyIbl = true,
+            postProcessingActive = false,
+            motionVectorsSupported = true,
+            stereoActive = false,
+        )
+        assertFalse(taaNoPost.taaEnabled)
+        assertFalse(taaNoPost.taaMotionVectorsEnabled)
+        assertEquals(4, taaNoPost.msaaSampleCount)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            taaNoPost.taaFeedback,
+            1e-4f,
+        )
+
+        for (mode in listOf(AntiAliasingMode.NONE, AntiAliasingMode.FXAA, AntiAliasingMode.MSAA_4X)) {
+            val nonTaa = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = mode,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                motionVectorsSupported = true,
+                stereoActive = false,
+            )
+            assertFalse("$mode must keep motion vectors disabled", nonTaa.taaMotionVectorsEnabled)
+            assertEquals(
+                WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+                nonTaa.taaFeedback,
+                1e-4f,
+            )
+        }
+
+        val throttledProfiles = listOf(
+            "batterySaver" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                batterySaverEnabled = true,
+                motionVectorsSupported = true,
+            ),
+            "thermalThrottling" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                thermalThrottling = true,
+                motionVectorsSupported = true,
+            ),
+            "gpuOverloaded" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                gpuOverloaded = true,
+                motionVectorsSupported = true,
+            ),
+            "CONSTRAINED" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                motionVectorsSupported = true,
+            ),
+        )
+        for ((label, profile) in throttledProfiles) {
+            assertFalse("$label must disable TAA", profile.taaEnabled)
+            assertFalse("$label must disable motion vectors", profile.taaMotionVectorsEnabled)
+            assertEquals(
+                WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+                profile.taaFeedback,
+                1e-4f,
+            )
+        }
+    }
+
+    @Test
     fun `resolveSsctLightDirection negates and normalizes active sun and moon vectors`() {
         val overhead = resolveSsctLightDirection(floatArrayOf(0f, 0f, 1f))
         assertEquals(0f, overhead[0], 1e-6f)
@@ -3102,6 +3244,261 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `isBlendShaderPath recognizes prim_blend_highlight alongside standard blend shaders`() {
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_blend"))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_lit_blend"))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_blend_highlight"))
+
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_lit"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_lit_mask"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_mask"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_mirror"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("hidden"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("hidden_water_prim"))
+    }
+
+    @Test
+    fun `shouldRebindForBlendTierChange skips prim_blend_highlight on allowLitBlend transitions`() {
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+                appliedShaderPath = "prim_blend_highlight",
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = false,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_blend_highlight",
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+                appliedShaderPath = "prim_lit_blend",
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = false,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_blend",
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_lit_blend",
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+                appliedShaderPath = "prim_lit",
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldHighlightTransparentFace unifies eligibility across opaque, masked, NONE, PBR blend, and hidden faces`() {
+        // Highlight disabled, HUD, and mirror probes never highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = false,
+                faceAlpha = 0.5f,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                hud = true,
+                faceAlpha = 0.5f,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                isMirror = true,
+                faceAlpha = 0.5f,
+            ),
+        )
+
+        // Plain opaque prim does not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = false,
+            ),
+        )
+
+        // Alpha-masked foliage (glTF PBR MASK and legacy MASK) with alpha-channel texture does not highlight when lit.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                pbrAlphaMode = AlphaMode.MASK,
+                fullbright = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                legacyAlphaMode = LegacyAlphaMode.MASK,
+                fullbright = false,
+            ),
+        )
+        // Fullbright MASK routes to UNLIT_MASK (prim_mask) in Filament, so it does not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                pbrAlphaMode = AlphaMode.MASK,
+                fullbright = true,
+            ),
+        )
+
+        // AlphaMode.OPAQUE and LegacyAlphaMode.NONE / EMISSIVE ignore texture alpha and do not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                pbrAlphaMode = AlphaMode.OPAQUE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                legacyAlphaMode = LegacyAlphaMode.NONE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                legacyAlphaMode = LegacyAlphaMode.EMISSIVE,
+            ),
+        )
+
+        // Clear-alpha BoM skin stays opaque and does not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                isBom = true,
+                textureHasAlpha = true,
+                textureFullyTransparent = true,
+            ),
+        )
+
+        // Blended PBR glass with faceAlpha == 1f and no texture alpha still highlights consistently.
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = false,
+                pbrAlphaMode = AlphaMode.BLEND,
+            ),
+        )
+
+        // Translucent faceAlpha < 0.99f, alpha-bearing prim texture, and hidden faces all highlight.
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 0.5f,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                isInvisibleTexture = true,
+                faceAlpha = 1.0f,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                textureFullyTransparent = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveEntityBlendRenderState assigns transparent priority and water caster masks across highlight toggles`() {
+        // Hidden-only or translucent-only entity with Highlight Transparent enabled.
+        val highlightedAll = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("prim_blend_highlight", "prim_blend_highlight"),
+            isMirror = false,
+        )
+        assertTrue(highlightedAll.hasBlend)
+        assertTrue(highlightedAll.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES, highlightedAll.priority)
+        assertEquals(WaterRenderLayers.NON_CASTER_LAYER_VALUES, highlightedAll.waterLayerMaskValues)
+
+        // Disabling Highlight Transparent on a hidden-only entity restores opaque priority and caster mask.
+        val hiddenDisabled = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("hidden", "hidden"),
+            isMirror = false,
+        )
+        assertFalse(hiddenDisabled.hasBlend)
+        assertFalse(hiddenDisabled.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, hiddenDisabled.priority)
+        assertEquals(WaterRenderLayers.CASTER_LAYER_VALUES, hiddenDisabled.waterLayerMaskValues)
+
+        // Mixed opaque + highlighted entity uses transparent priority but remains a water caster.
+        val mixed = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("prim_lit", "prim_blend_highlight"),
+            isMirror = false,
+        )
+        assertTrue(mixed.hasBlend)
+        assertFalse(mixed.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES, mixed.priority)
+        assertEquals(WaterRenderLayers.CASTER_LAYER_VALUES, mixed.waterLayerMaskValues)
+
+        // Mirror reflection probes preserve their dedicated mirror layer ownership.
+        val mirror = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("prim_blend_highlight"),
+            isMirror = true,
+        )
+        assertTrue(mirror.hasBlend)
+        assertTrue(mirror.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES, mirror.priority)
+        assertNull(mirror.waterLayerMaskValues)
+
+        // Empty shader paths default to opaque world priority and caster layer.
+        val empty = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = emptyArray(),
+            isMirror = false,
+        )
+        assertFalse(empty.hasBlend)
+        assertFalse(empty.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, empty.priority)
+        assertEquals(WaterRenderLayers.CASTER_LAYER_VALUES, empty.waterLayerMaskValues)
+    }
+
+    @Test
     fun `live maxTextureDimension preserves LOW for customized 256px snapshots and matches HIGH through ULTRA at 1024px`() {
         val lowExact = GraphicsPreset.LOW.toSnapshot()
         assertEquals(GraphicsPreset.LOW, WorldRenderOptimization.matchingPreset(lowExact))
@@ -3143,6 +3540,81 @@ class WorldRenderOptimizationTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun `resolveWorldViewAntiAliasing propagates motion vectors and feedback and clamps them when throttled`() {
+        val unthrottledTaa = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = true,
+            stereoActive = false,
+        )
+        val resolvedSupported = resolveWorldViewAntiAliasing(
+            profile = unthrottledTaa,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(resolvedSupported.taaEnabled)
+        assertTrue(resolvedSupported.taaMotionVectorsEnabled)
+        assertFalse(resolvedSupported.fxaaEnabled)
+        assertFalse(resolvedSupported.msaaEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS,
+            resolvedSupported.taaFeedback,
+            1e-4f,
+        )
+
+        val fallbackProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = false,
+            stereoActive = false,
+        )
+        val resolvedFallback = resolveWorldViewAntiAliasing(
+            profile = fallbackProfile,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(resolvedFallback.taaEnabled)
+        assertFalse(resolvedFallback.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            resolvedFallback.taaFeedback,
+            1e-4f,
+        )
+
+        val clampedByPower = resolveWorldViewAntiAliasing(
+            profile = unthrottledTaa,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertFalse(clampedByPower.taaEnabled)
+        assertFalse(clampedByPower.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            clampedByPower.taaFeedback,
+            1e-4f,
+        )
+
+        val clampedByTier = resolveWorldViewAntiAliasing(
+            profile = unthrottledTaa,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(clampedByTier.taaEnabled)
+        assertFalse(clampedByTier.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            clampedByTier.taaFeedback,
+            1e-4f,
+        )
     }
 
     @Test
