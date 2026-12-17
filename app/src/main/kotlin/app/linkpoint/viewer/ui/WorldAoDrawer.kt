@@ -278,10 +278,7 @@ fun WorldAoDrawer(
                         importError = null
                         notecardFolderState = AsyncLoadState.Idle
                         showNotecardPicker = true
-                        val notecardFolder =
-                            inv.folders.values.firstOrNull {
-                                it.typeDefault == InventoryActionLogic.ASSET_NOTECARD
-                            }
+                        val notecardFolder = inv.personalSystemFolder(InventoryActionLogic.ASSET_NOTECARD)
                         if (notecardFolder != null && notecardFolder.id !in inv.loaded) {
                             loadNotecardFolder(notecardFolder.id)
                         }
@@ -394,7 +391,7 @@ fun WorldAoDrawer(
                         animSearch = ""
                         animFolderState = AsyncLoadState.Idle
                         showAnimPicker = true
-                        val animFolder = inv.folders.values.firstOrNull { it.typeDefault == 20 }
+                        val animFolder = inv.personalSystemFolder(20)
                         if (animFolder != null && animFolder.id !in inv.loaded) {
                             loadAnimFolder(animFolder.id)
                         }
@@ -569,7 +566,7 @@ fun WorldAoDrawer(
                         .worldTextInputFocus(host.worldInput)
                         .testTag("ao_anim_picker_search"),
                 )
-                val animFolder = inv.folders.values.firstOrNull { it.typeDefault == 20 }
+                val animFolder = inv.personalSystemFolder(20)
                 val animPickerState = resolveInventoryPickerLoadState(animFolderState, filtered)
                 LinkpointAsyncStateContainer(
                     state = animPickerState,
@@ -641,6 +638,7 @@ fun WorldAoDrawer(
                     showNotecardPicker = false
                 }
             },
+            canDismiss = !importingNotecard,
             modifier = Modifier.testTag("ao_notecard_picker_dialog"),
             scrollableBody = false,
             confirmButton = {
@@ -680,10 +678,7 @@ fun WorldAoDrawer(
                         color = cs.error,
                     )
                 }
-                val notecardFolder =
-                    inv.folders.values.firstOrNull {
-                        it.typeDefault == InventoryActionLogic.ASSET_NOTECARD
-                    }
+                val notecardFolder = inv.personalSystemFolder(InventoryActionLogic.ASSET_NOTECARD)
                 val notecardPickerState = resolveInventoryPickerLoadState(notecardFolderState, filteredNotecards)
                 LinkpointAsyncStateContainer(
                     state = notecardPickerState,

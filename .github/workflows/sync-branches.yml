@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: sync-branches-${{ github.workflow }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   sync-branches:
@@ -91,6 +91,8 @@ jobs:
         env:
           SOURCE_SHA: ${{ github.sha }}
           DRY_RUN: ${{ inputs.dry_run || false }}
+          LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}
+          TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}
         run: |
           set -euo pipefail
           STAGE_DIR="${RUNNER_TEMP}/sync-staging"

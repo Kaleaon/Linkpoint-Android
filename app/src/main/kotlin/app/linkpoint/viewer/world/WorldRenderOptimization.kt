@@ -6,12 +6,14 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.WaterRenderLayers
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -1357,6 +1359,139 @@ object WorldRenderOptimization {
     }
 
     /**
+     * Resolved Filament entity render priority and water-reflection caster layer mask derived
+     * from an entity's per-face shader paths.
+     */
+    data class EntityBlendRenderState(
+        val hasBlend: Boolean,
+        val allBlend: Boolean,
+        val priority: Int,
+        /** Water reflection layer-mask values, or `null` when mirror layer ownership must be preserved. */
+        val waterLayerMaskValues: Int?,
+    )
+
+    const val SHADER_PATH_PRIM_BLEND = "prim_blend"
+    const val SHADER_PATH_PRIM_LIT_BLEND = "prim_lit_blend"
+    const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
+
+    /**
+     * Whether [path] is a Filament alpha-blended shader path, including the unlit Highlight
+     * Transparent diagnostic shader `"prim_blend_highlight"`.
+     */
+    fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
+        path == SHADER_PATH_PRIM_LIT_BLEND ||
+        path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
+
+    /**
+     * Whether a Battery Saver / budget-tier `allowLitBlend` transition should trigger a material
+     * rebind for a face currently bound with [appliedShaderPath]. Faces already using the unlit
+     * `"prim_blend_highlight"` path do not depend on `allowLitBlend`.
+     */
+    fun shouldRebindForBlendTierChange(
+        appliedLitBlendAllowed: Boolean,
+        allowLitBlend: Boolean,
+        appliedShaderPath: String,
+    ): Boolean = appliedLitBlendAllowed != allowLitBlend &&
+        appliedShaderPath != SHADER_PATH_PRIM_BLEND_HIGHLIGHT &&
+        isBlendShaderPath(appliedShaderPath)
+
+    /**
+     * Compute Filament entity render priority and water reflection caster layer-mask values from
+     * the entity's applied per-face shader paths. Mirror reflection probes keep their dedicated
+     * mirror layer ownership (`waterLayerMaskValues == null`).
+     */
+    fun resolveEntityBlendRenderState(
+        shaderPaths: Array<String>,
+        isMirror: Boolean = false,
+    ): EntityBlendRenderState {
+        var hasBlend = false
+        var allBlend = shaderPaths.isNotEmpty()
+        for (path in shaderPaths) {
+            if (isBlendShaderPath(path)) {
+                hasBlend = true
+            } else {
+                allBlend = false
+            }
+        }
+        val priority = if (hasBlend) {
+            FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
+        } else {
+            FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
+        }
+        val waterLayerMaskValues = when {
+            isMirror -> null
+            allBlend -> WaterRenderLayers.NON_CASTER_LAYER_VALUES
+            else -> WaterRenderLayers.CASTER_LAYER_VALUES
+        }
+        return EntityBlendRenderState(
+            hasBlend = hasBlend,
+            allBlend = allBlend,
+            priority = priority,
+            waterLayerMaskValues = waterLayerMaskValues,
+        )
+    }
+
+    /**
+     * Unified pure-Kotlin highlight predicate for Filament's Highlight Transparent debug pass.
+     *
+     * Used by both the cache check and bind step in [WorldRenderer.refreshTextures] so both sides
+     * resolve blend and hidden eligibility identically through [AlphaResolver.resolve] and
+     * [selectFilamentFaceShader] without per-frame material churn.
+     */
+    fun shouldHighlightTransparentFace(
+        highlightTransparent: Boolean,
+        hud: Boolean = false,
+        isMirror: Boolean = false,
+        isInvisibleTexture: Boolean = false,
+        faceAlpha: Float = 1f,
+        isBom: Boolean = false,
+        textureHasAlpha: Boolean = false,
+        textureFullyTransparent: Boolean = false,
+        pbrAlphaMode: AlphaMode? = null,
+        pbrAlphaCutoff: Float = 0.5f,
+        legacyAlphaMode: LegacyAlphaMode? = null,
+        legacyAlphaCutoff: Float = 0f,
+        fullbright: Boolean = false,
+        glow: Float = 0f,
+        allowLitBlend: Boolean = true,
+    ): Boolean {
+        if (!highlightTransparent || hud || isMirror) return false
+        if (faceAlpha < 0.99f) return true
+        val resolvedAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = isInvisibleTexture,
+            faceAlpha = faceAlpha,
+            isBom = isBom,
+            textureHasAlpha = textureHasAlpha,
+            textureFullyTransparent = textureFullyTransparent,
+            pbrAlphaMode = pbrAlphaMode,
+            pbrAlphaCutoff = pbrAlphaCutoff,
+            legacyAlphaMode = legacyAlphaMode,
+            legacyAlphaCutoff = legacyAlphaCutoff,
+        )
+        return when (
+            selectFilamentFaceShader(
+                resolvedAlpha = resolvedAlpha,
+                fullbright = fullbright,
+                glow = glow,
+                hud = false,
+                allowLitBlend = allowLitBlend,
+            )
+        ) {
+            FilamentFaceShader.HIDDEN,
+            FilamentFaceShader.BLEND_LIT,
+            FilamentFaceShader.UNLIT_BLEND,
+            -> true
+
+            FilamentFaceShader.OPAQUE_LIT,
+            FilamentFaceShader.MASKED_LIT,
+            FilamentFaceShader.UNLIT_OPAQUE,
+            FilamentFaceShader.UNLIT_MASK,
+            -> false
+        }
+    }
+
+    /**
      * Whether a non-HUD prim or attachment face should be completely hidden (discarded via
      * masked `INVISIBLE_APPEARANCE`) rather than drawn opaque or alpha-blended. Delegates to
      * [AlphaResolver.shouldHideTransparentFace].
@@ -1380,12 +1515,6 @@ object WorldRenderOptimization {
     )
 
     /**
-     * Whether [path] is one of the alpha-blended prim shader paths (`prim_blend` or
-     * `prim_lit_blend`) affected by `allowLitBlend` tier switches and Highlight Transparent.
-     */
-    fun isBlendShaderPath(path: String): Boolean = path == "prim_blend" || path == "prim_lit_blend"
-
-    /**
      * Pre-texture-lookup highlight and blend-tier evaluation for a face in
      * `WorldRenderer.refreshTextures`.
      */
@@ -1400,10 +1529,10 @@ object WorldRenderOptimization {
      *
      * - [EarlyRefreshFaceGuard.wantEarlyHighlight] is `true` when [highlightTransparent] is enabled
      *   and the face is statically hidden, semi-transparent (`faceAlpha < 0.99f`), currently using
-     *   a blend shader path, or already highlighted (`appliedHighlightTransparent` covers
-     *   `"prim_blend_highlight"`, which is not a blend shader path while highlighted).
-     * - [EarlyRefreshFaceGuard.blendTierChanged] is `true` when the face currently uses a blend
-     *   shader path and [appliedLitBlendAllowed] differs from [allowLitBlend].
+     *   a blend shader path (including `"prim_blend_highlight"`), or already highlighted.
+     * - [EarlyRefreshFaceGuard.blendTierChanged] delegates to [shouldRebindForBlendTierChange] so
+     *   `"prim_blend"` and `"prim_lit_blend"` rebind on `allowLitBlend` transitions while
+     *   `"prim_blend_highlight"` and non-blend paths do not.
      */
     fun evaluateEarlyRefreshFaceGuard(
         highlightTransparent: Boolean,
@@ -1414,14 +1543,17 @@ object WorldRenderOptimization {
         appliedLitBlendAllowed: Boolean,
         allowLitBlend: Boolean,
     ): EarlyRefreshFaceGuard {
-        val isBlendPath = isBlendShaderPath(appliedShaderPath)
         val wantEarlyHighlight = highlightTransparent && (
             staticHidden ||
                 faceAlpha < 0.99f ||
-                isBlendPath ||
+                isBlendShaderPath(appliedShaderPath) ||
                 appliedHighlightTransparent
             )
-        val blendTierChanged = isBlendPath && appliedLitBlendAllowed != allowLitBlend
+        val blendTierChanged = shouldRebindForBlendTierChange(
+            appliedLitBlendAllowed = appliedLitBlendAllowed,
+            allowLitBlend = allowLitBlend,
+            appliedShaderPath = appliedShaderPath,
+        )
         return EarlyRefreshFaceGuard(
             wantEarlyHighlight = wantEarlyHighlight,
             blendTierChanged = blendTierChanged,

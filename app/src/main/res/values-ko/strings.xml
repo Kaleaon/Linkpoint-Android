@@ -227,6 +227,8 @@
         <item quantity="other">일시 중지 %1$d분</item>
     </plurals>
     <string name="group_mute_status_until_relog">재로그인까지</string>
+    <string name="group_notice_attachment_picker_close_cd">첨부 파일 선택기 닫기</string>
+    <string name="group_notice_attachment_picker_title">인벤토리 항목 첨부</string>
     <string name="group_post_notice_attachment_label">Inventory 부착 (선택 사항)</string>
     <string name="group_post_notice_attachment_none">ᄋᄋᄋ</string>
     <string name="group_post_notice_body">메시지</string>
@@ -470,6 +472,19 @@
     <string name="inventory_settings_use_shared">공유 환경 사용</string>
     <string name="inventory_settings_use_shared_desc">로컬 재정의를 지우고 지역/구획 조명을 복원합니다</string>
     <string name="inventory_share_action_short">공유</string>
+    <string name="inventory_share_blocked_current_outfit_folder">현재 의상 폴더는 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_current_outfit_item">현재 의상에 있는 항목은 직접 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_folder_contains_links">인벤토리 링크가 포함된 폴더는 직접 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">양도 불가능한 항목이 포함된 폴더는 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_folder_generic">이 폴더는 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_item_generic">이 항목은 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_library_folder">라이브러리 폴더는 직접 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_library_item">라이브러리 항목은 직접 공유할 수 없습니다. 먼저 인벤토리로 복사하세요.</string>
+    <string name="inventory_share_blocked_link_item">인벤토리 링크는 직접 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_non_transferable_item">이 항목은 양도할 수 없습니다.</string>
+    <string name="inventory_share_blocked_system_folder">시스템 폴더는 공유할 수 없습니다.</string>
+    <string name="inventory_share_blocked_trash_folder">공유하기 전에 이 폴더를 휴지통에서 꺼내세요.</string>
+    <string name="inventory_share_blocked_trash_item">공유하기 전에 이 항목을 휴지통에서 꺼내세요.</string>
     <string name="inventory_share_clear_search_cd">검색 지우기</string>
     <string name="inventory_share_dialog_title">공유 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">이름 또는 UUID로 디렉터리 검색…</string>
@@ -486,6 +501,7 @@
     <string name="inventory_share_picker_folder_confirm_action">폴더 공유</string>
     <string name="inventory_share_picker_folder_confirm_body">\"%1$s\" 폴더와 그 내용을 %2$s님에게 보낼까요?</string>
     <string name="inventory_share_picker_folder_confirm_title">폴더를 공유할까요?</string>
+    <string name="inventory_share_picker_folder_fallback">폴더</string>
     <string name="inventory_share_picker_folder_load_failed">폴더 내용을 불러오지 못했습니다. 다시 시도하세요.</string>
     <string name="inventory_share_picker_folder_share_cd">%1$s 폴더 공유</string>
     <string name="inventory_share_picker_invalid_recipient">인벤토리를 받을 다른 주민을 선택하세요.</string>
@@ -630,6 +646,13 @@
     <string name="offline_grid_oar_working">OAR 아카이브 처리 중…</string>
     <string name="offline_grid_password">비밀번호</string>
     <string name="offline_grid_reset_password_btn">비밀번호 재설정</string>
+    <string name="outfits_action_blocked_by_rlva">RLVa에 의해 작업이 제한되었습니다.</string>
+    <string name="outfits_action_failed">의상 작업에 실패했습니다.</string>
+    <string name="outfits_action_mandatory_body_part">필수 %1$s 항목은 대체 없이 제거할 수 없습니다.</string>
+    <string name="outfits_action_mandatory_body_part_generic">필수 신체 부위는 대체 없이 제거할 수 없습니다.</string>
+    <string name="outfits_action_not_connected">Second Life에 연결되어 있지 않습니다. 의상을 변경하려면 먼저 연결하세요.</string>
+    <string name="outfits_action_not_worn">항목이 현재 착용 중이 아닙니다.</string>
+    <string name="outfits_action_unsupported_item">이 항목 유형은 착용, 부착 또는 레즈할 수 없습니다.</string>
     <string name="outfits_active_badge">활성</string>
     <string name="outfits_collapse_contents_cd">의상 구성 숨기기</string>
     <string name="outfits_detach_all">모두 분리</string>
@@ -638,9 +661,13 @@
     <string name="outfits_detach_all_fallback_success">부착물을 분리했습니다</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <string name="outfits_item_added">%1$s 추가됨</string>
+    <string name="outfits_item_detached">%1$s 분리됨</string>
     <string name="outfits_item_remove_from_outfit">의상에서 제거</string>
     <string name="outfits_item_remove_from_outfit_failed">의상에서 %1$s을(를) 제거할 수 없습니다</string>
     <string name="outfits_item_removed_from_outfit">의상에서 %1$s을(를) 제거했습니다</string>
+    <string name="outfits_item_took_off">%1$s 벗음</string>
+    <string name="outfits_item_wearing">%1$s 착용 중</string>
     <string name="outfits_load_contents_failed">의상 구성을 불러오지 못했습니다.</string>
     <string name="outfits_loading_contents">의상 구성 불러오는 중…</string>
     <string name="outfits_no_matching_saved">검색과 일치하는 저장된 의상이 없습니다.</string>
@@ -693,6 +720,8 @@
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
     <string name="phototools_status_upload_failed">업로드 실패: %1$s</string>
+    <string name="phototools_video_audio_mute">음소거</string>
+    <string name="phototools_video_audio_world">월드 오디오</string>
     <string name="phototools_video_block_battery_saver">배터리 절약 모드가 활성화된 동안 동영상 녹화가 비활성화됩니다</string>
     <string name="phototools_video_block_conserve_budget">렌더러가 절전 모드인 동안 동영상 녹화가 비활성화됩니다</string>
     <string name="phototools_video_block_constrained_device">리소스가 제한된 기기에서는 동영상 녹화가 비활성화됩니다</string>
@@ -700,7 +729,8 @@
     <string name="phototools_video_block_insufficient_storage">동영상 녹화를 시작하기에 여유 캐시 저장 공간이 부족합니다</string>
     <string name="phototools_video_block_low_graphics_preset">낮음 그래픽 프리셋에서는 동영상 녹화가 비활성화됩니다</string>
     <string name="phototools_video_block_thermal_throttling">기기가 발열 제한 상태인 동안 동영상 녹화가 비활성화됩니다</string>
-    <string name="phototools_video_fps_note">HUD 없는 H.264 MP4 · 최대 30 fps</string>
+    <string name="phototools_video_fps_note">HUD 없는 H.264 MP4 · 최대 30 fps · 월드 오디오</string>
+    <string name="phototools_video_fps_note_muted">HUD 없는 H.264 MP4 · 최대 30 fps · 음소거됨</string>
     <string name="phototools_video_record">클립 녹화</string>
     <string name="phototools_video_share_chooser">동영상 클립 공유</string>
     <string name="phototools_video_share_clip">클립 공유</string>

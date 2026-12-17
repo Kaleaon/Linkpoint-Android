@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +19,7 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -177,5 +181,29 @@ class ContactSetsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("friend_alias_clear_button").performClick()
         assertNull(savedAlias)
+    }
+
+    @Test
+    fun swatchCheckTintMeetsWcagAaContrastForAllPaletteColorsInLightAndDarkSchemes() {
+        val schemes = listOf(
+            "light" to lightColorScheme(),
+            "dark" to darkColorScheme(),
+        )
+        for ((schemeName, scheme) in schemes) {
+            for (argb in ContactSets.PALETTE_COLORS) {
+                val swatchColor = Color(argb)
+                val tint = contactSetSwatchCheckTint(
+                    swatchColor = swatchColor,
+                    preferred = scheme.onPrimary,
+                    alternate = scheme.onSurface,
+                )
+                val ratio = ColorContrast.contrastRatio(tint, swatchColor)
+                assertTrue(
+                    "Expected >= ${ColorContrast.WCAG_AA_TEXT}:1 contrast for swatch 0x${argb.toString(16)} " +
+                        "in $schemeName scheme, got $ratio",
+                    ratio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
     }
 }

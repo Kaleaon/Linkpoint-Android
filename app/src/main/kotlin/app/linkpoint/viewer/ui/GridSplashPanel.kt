@@ -106,7 +106,7 @@ internal fun shouldBlockSplashSubresource(
     if (sanitized.isEmpty()) return true
     val host = runCatching { URI(sanitized).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: return true
     return try {
-        val _ = endpointPolicy.resolveAndValidate(host)
+        val _ = endpointPolicy.resolveAndValidate(host, allowTrustedGridPrivateProxy = true)
         false
     } catch (e: CancellationException) {
         throw e
