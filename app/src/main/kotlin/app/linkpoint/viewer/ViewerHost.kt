@@ -5499,26 +5499,27 @@ class ViewerHost(
                 withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
                 try {
                     backgroundCache.resetPendingWrites()
+                    val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
+                    val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
+                    val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+                    val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
                     val result = caches.configureLocation(
                         newRootDir = newRoot,
                         isExternal = effectiveExternal,
                         clearOldLocation = true,
-                        onTargetPrepared = {
-                            streamingCache.clearStreamingCache()
-                            streamingCache.clearDownloadsExtraCache()
+                        onBeforeDeleteOldRoot = { nextGridRoot ->
+                            inventorySoundPreview.stop()
+                            soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
+                            streamingCache.reconfigure(
+                                newRootDir = nextGridRoot,
+                                newStreamingLimitBytes = streamingLimitBytes,
+                                newDownloadsLimitBytes = downloadsLimitBytes,
+                                newStreamingEnabled = streamingEnabled,
+                                newDownloadsEnabled = downloadsEnabled,
+                            )
                         },
                     )
                     prefs.cacheLocationExternal = effectiveExternal
-                    val activeGridRoot = caches.rootDirectory()
-                    inventorySoundPreview.stop()
-                    soundController.switchCacheDirectory(File(activeGridRoot, "sound_stage"))
-                    streamingCache.reconfigure(
-                        newRootDir = activeGridRoot,
-                        newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-                        newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                        newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
-                        newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
-                    )
                     if (result.cleanupWarnings.isEmpty()) {
                         successMessage
                     } else {
