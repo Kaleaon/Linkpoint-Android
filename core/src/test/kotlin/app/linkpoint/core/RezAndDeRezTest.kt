@@ -1125,4 +1125,320 @@ class RezAndDeRezTest {
             sim.close()
         }
     }
+
+    private fun parseRezObjectCreatorOwnerAndCrc(body: ByteArray): Triple<UUID, UUID, Long> {
+        val r = WireReader(body)
+        val _ = r.uuid() // AgentID
+        val _ = r.uuid() // SessionID
+        val _ = r.uuid() // AgentData.GroupID
+        val _ = r.uuid() // FromTaskID
+        val _ = r.u8() // BypassRaycast
+        val _ = r.vec3() // RayStart
+        val _ = r.vec3() // RayEnd
+        val _ = r.uuid() // RayTargetID
+        val _ = r.u8() // RayEndIsIntersection
+        val _ = r.u8() // RezSelected
+        val _ = r.u8() // RemoveItem
+        val _ = r.u32() // ItemFlags
+        val _ = r.u32() // RezData.GroupMask
+        val _ = r.u32() // RezData.EveryoneMask
+        val _ = r.u32() // RezData.NextOwnerMask
+        val _ = r.uuid() // ItemID
+        val _ = r.uuid() // FolderID
+        val creatorId = r.uuid()
+        val ownerId = r.uuid()
+        val _ = r.uuid() // InventoryData.GroupID
+        val _ = r.u32() // BaseMask
+        val _ = r.u32() // OwnerMask
+        val _ = r.u32() // GroupMask
+        val _ = r.u32() // EveryoneMask
+        val _ = r.u32() // NextOwnerMask
+        val _ = r.bool() // GroupOwned
+        val _ = r.uuid() // TransactionID
+        val _ = r.u8() // Type
+        val _ = r.u8() // InvType
+        val _ = r.u32() // Flags
+        val _ = r.u8() // SaleType
+        val _ = r.s32() // SalePrice
+        val _ = r.str1() // Name
+        val _ = r.str1() // Description
+        val _ = r.s32() // CreationDate
+        val crc = r.u32()
+        assertEquals(0, r.remaining)
+        return Triple(creatorId, ownerId, crc)
+    }
+
+    @Test
+    fun rezObjectIgnoresStaleNonZeroCrc32AndRecomputesWithNullUuidSubstitution() {
+        val agentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val sessionId = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
+        val creatorId = UUID.fromString("22222222-3333-4444-8555-666666666666")
+        val ownerId = UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val itemId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val assetId = UUID.fromString("dddddddd-4444-4444-8444-444444444444")
+        val itemGroupId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val staleCrc = 0xDEADBEEFL
+
+        // Non-null creator/owner with a stale non-zero crc32 must still compute fresh CRC32.
+        val outExplicit = Messages.rezObject(
+            agentId = agentId,
+            sessionId = sessionId,
+            itemId = itemId,
+            folderId = objectsId,
+            assetId = assetId,
+            rayStart = Vec3(128f, 128f, 25.5f),
+            rayEnd = Vec3(130f, 128f, 25f),
+            name = "Moved Box",
+            itemGroupId = itemGroupId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            creationDate = 1712345678,
+            crc32 = staleCrc,
+        )
+        val expectedExplicitCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = objectsId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            lastOwnerId = Messages.NULL_UUID,
+            groupId = itemGroupId,
+            baseMask = 0x7FFFFFFFL,
+            ownerMask = 0x7FFFFFFFL,
+            everyoneMask = 0L,
+            groupMask = 0L,
+            nextOwnerMask = 0x7FFFFFFFL,
+            assetId = assetId,
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            salePrice = 0,
+            saleType = 0,
+            creationDate = 1712345678,
+        )
+        assertNotEquals(staleCrc, expectedExplicitCrc)
+        val (wireCreator, wireOwner, wireCrc) = parseRezObjectCreatorOwnerAndCrc(outExplicit.body)
+        assertEquals(creatorId, wireCreator)
+        assertEquals(ownerId, wireOwner)
+        assertEquals(expectedExplicitCrc, wireCrc)
+
+        // NULL_UUID creator/owner with a non-zero stale crc32 must substitute agentId and recompute CRC32.
+        val outNullUuids = Messages.rezObject(
+            agentId = agentId,
+            sessionId = sessionId,
+            itemId = itemId,
+            folderId = objectsId,
+            assetId = assetId,
+            rayStart = Vec3(128f, 128f, 25.5f),
+            rayEnd = Vec3(130f, 128f, 25f),
+            name = "Null Creator Box",
+            itemGroupId = itemGroupId,
+            creatorId = Messages.NULL_UUID,
+            ownerId = Messages.NULL_UUID,
+            creationDate = 1712345678,
+            crc32 = staleCrc,
+        )
+        val expectedSubstitutedCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = objectsId,
+            creatorId = agentId,
+            ownerId = agentId,
+            lastOwnerId = Messages.NULL_UUID,
+            groupId = itemGroupId,
+            baseMask = 0x7FFFFFFFL,
+            ownerMask = 0x7FFFFFFFL,
+            everyoneMask = 0L,
+            groupMask = 0L,
+            nextOwnerMask = 0x7FFFFFFFL,
+            assetId = assetId,
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            salePrice = 0,
+            saleType = 0,
+            creationDate = 1712345678,
+        )
+        assertNotEquals(staleCrc, expectedSubstitutedCrc)
+        val (subCreator, subOwner, subCrc) = parseRezObjectCreatorOwnerAndCrc(outNullUuids.body)
+        assertEquals(agentId, subCreator)
+        assertEquals(agentId, subOwner)
+        assertEquals(expectedSubstitutedCrc, subCrc)
+    }
+
+    @Test
+    fun moveCopyAndNullUuidRezRefreshCachedCrc32AndEmitFreshWireCrc32() = runBlocking {
+        val sim = FakeSim()
+        val crateItemId = UUID.fromString("aaaaaaaa-1010-4010-8010-111111111111")
+        val crateAssetId = UUID.fromString("bbbbbbbb-2020-4020-8020-222222222222")
+        val copiedCrateId = UUID.fromString("cccccccc-3030-4030-8030-333333333333")
+        val nullUuidItemId = UUID.fromString("dddddddd-4040-4040-8040-444444444444")
+        val nullUuidAssetId = UUID.fromString("eeeeeeee-5050-4050-8050-555555555555")
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                )
+
+                "http://sim.test/fetch" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to objectsId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to crateItemId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Wooden Crate",
+                                            "desc" to "Original",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to crateAssetId,
+                                            "flags" to 0,
+                                            "created_at" to 1712345678,
+                                            "permissions" to mapOf(
+                                                "creator_id" to sim.agent,
+                                                "owner_id" to sim.agent,
+                                                "group_id" to Messages.NULL_UUID,
+                                                "is_owner_group" to false,
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x7FFFFFFF,
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x7FFFFFFF,
+                                            ),
+                                        ),
+                                        mapOf(
+                                            "item_id" to nullUuidItemId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Legacy Box",
+                                            "desc" to "Null creator/owner",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to nullUuidAssetId,
+                                            "flags" to 0,
+                                            "created_at" to 1712345679,
+                                            "permissions" to mapOf(
+                                                "creator_id" to Messages.NULL_UUID,
+                                                "owner_id" to Messages.NULL_UUID,
+                                                "group_id" to Messages.NULL_UUID,
+                                                "is_owner_group" to false,
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x7FFFFFFF,
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x7FFFFFFF,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+            session.fetchInventoryFolder(objectsId)
+
+            val originalCrate = session.inventory.value.findItem(crateItemId)!!
+            val originalCrc = originalCrate.crc32
+            assertEquals(originalCrate.computeCrc32(), originalCrc)
+
+            // 1. Move item to another folder and verify cached crc32 refreshes and RezObject uses it.
+            session.moveInventoryItemAsync(crateItemId, outfitFolderId, "Moved Crate")
+            val movedCrate = session.inventory.value.findItem(crateItemId)!!
+            assertEquals(outfitFolderId, movedCrate.parentId)
+            assertEquals(movedCrate.computeCrc32(), movedCrate.crc32)
+            assertNotEquals(originalCrc, movedCrate.crc32)
+
+            sim.packets.clear()
+            assertTrue(session.rezInventoryItemResult(movedCrate) is OutfitActionResult.Success)
+            val movedRezPkt = sim.awaitState(what = "RezObject after move") { f ->
+                f.packets.firstOrNull { it.first == Msg.RezObject }
+            }
+            val (_, _, movedWireCrc) = parseRezObjectCreatorOwnerAndCrc(movedRezPkt.second)
+            assertEquals(movedCrate.computeCrc32(), movedWireCrc)
+
+            // 2. Copy item back to Objects and verify copied item's cached crc32 refreshes and RezObject uses it.
+            sim.packets.clear()
+            val copyResponder = scope.launch {
+                val copyPkt = sim.awaitState(what = "CopyInventoryItem") { f ->
+                    f.packets.firstOrNull { it.first == Msg.CopyInventoryItem }
+                }
+                val r = WireReader(copyPkt.second)
+                val _ = r.uuid() // agentId
+                val _ = r.uuid() // sessionId
+                val _ = r.u8() // count
+                val callbackId = r.u32()
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = Messages.NULL_UUID,
+                        callbackId = callbackId,
+                        item = movedCrate.copy(
+                            id = copiedCrateId,
+                            parentId = objectsId,
+                            name = "Copied Crate",
+                        ).withRecomputedCrc32(),
+                    ),
+                )
+            }
+            val returnedCopyId = session.copyInventoryItemAsync(crateItemId, objectsId, "Copied Crate")
+            copyResponder.join()
+            assertEquals(copiedCrateId, returnedCopyId)
+            val copiedCrate = session.inventory.value.findItem(copiedCrateId)!!
+            assertEquals(copiedCrate.computeCrc32(), copiedCrate.crc32)
+            assertNotEquals(movedCrate.crc32, copiedCrate.crc32)
+
+            sim.packets.clear()
+            assertTrue(session.rezInventoryItemResult(copiedCrate) is OutfitActionResult.Success)
+            val copiedRezPkt = sim.awaitState(what = "RezObject after copy") { f ->
+                f.packets.firstOrNull { it.first == Msg.RezObject }
+            }
+            val (_, _, copiedWireCrc) = parseRezObjectCreatorOwnerAndCrc(copiedRezPkt.second)
+            assertEquals(copiedCrate.computeCrc32(), copiedWireCrc)
+
+            // 3. Rez an item with NULL_UUID creator/owner and non-zero cached crc32.
+            val nullUuidItem = session.inventory.value.findItem(nullUuidItemId)!!
+            assertNotEquals(0L, nullUuidItem.crc32)
+            sim.packets.clear()
+            assertTrue(session.rezInventoryItemResult(nullUuidItem) is OutfitActionResult.Success)
+            val nullRezPkt = sim.awaitState(what = "RezObject with null creator/owner") { f ->
+                f.packets.firstOrNull { it.first == Msg.RezObject }
+            }
+            val (subCreator, subOwner, subWireCrc) = parseRezObjectCreatorOwnerAndCrc(nullRezPkt.second)
+            assertEquals(sim.agent, subCreator)
+            assertEquals(sim.agent, subOwner)
+            val expectedNullSubCrc = nullUuidItem.copy(creatorId = sim.agent, ownerId = sim.agent).computeCrc32()
+            assertNotEquals(nullUuidItem.crc32, expectedNullSubCrc)
+            assertEquals(expectedNullSubCrc, subWireCrc)
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
 }
