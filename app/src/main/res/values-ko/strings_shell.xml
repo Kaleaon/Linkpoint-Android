@@ -580,6 +580,7 @@
     <string name="shell_login_tab_sign_in">로그인</string>
     <string name="shell_login_tab_splash_destinations">시작 화면 및 목적지</string>
     <string name="shell_login_unlock_saved_password">저장된 비밀번호 잠금 해제</string>
+    <string name="shell_login_use_saved_login">저장된 로그인 사용</string>
     <string name="shell_login_verify_and_log_in">확인 및 로그인</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 데모</string>
     <string name="shell_login_world_display_name">표시 이름</string>

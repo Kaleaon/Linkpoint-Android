@@ -228,7 +228,12 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.LoginCredentialCodec
+import app.linkpoint.viewer.security.LoginCredentialGateway
+import app.linkpoint.viewer.security.LoginCredentialPolicy
+import app.linkpoint.viewer.security.PendingCredentialSave
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.DeviceHardwareTier
@@ -749,6 +754,7 @@ class ViewerHost(
     private val httpOverride: Http? = null,
     initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    credentialGatewayOverride: LoginCredentialGateway? = null,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -1498,6 +1504,38 @@ class ViewerHost(
         notificationPresentation.dismissWebLinkCaution(markRead = markRead)
     }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+
+    /** Testable Jetpack Credential Manager gateway; overridable in JVM/Robolectric tests. */
+    @Volatile
+    var credentialGateway: LoginCredentialGateway = credentialGatewayOverride ?: AndroidLoginCredentialGateway()
+
+    @Volatile
+    internal var credentialAutoPromptAttemptedThisSession: Boolean = false
+        private set
+
+    @Volatile
+    internal var credentialPromptDismissedThisSession: Boolean = false
+        private set
+
+    internal fun markCredentialAutoPromptAttempted() {
+        credentialAutoPromptAttemptedThisSession = true
+    }
+
+    internal fun markCredentialPromptDismissed() {
+        credentialAutoPromptAttemptedThisSession = true
+        credentialPromptDismissedThisSession = true
+    }
+
+    private val _pendingCredentialSave = MutableStateFlow<PendingCredentialSave?>(null)
+
+    /** One-shot request emitted after a successful remote login with a manually entered/edited password. */
+    val pendingCredentialSave: StateFlow<PendingCredentialSave?> = _pendingCredentialSave.asStateFlow()
+
+    fun consumePendingCredentialSave(id: String? = null) {
+        if (id == null || _pendingCredentialSave.value?.id == id) {
+            _pendingCredentialSave.value = null
+        }
+    }
 
     /**
      * In-memory login credential draft preserved across Activity recreation (e.g. locale changes).
@@ -4456,6 +4494,7 @@ class ViewerHost(
         savePassword: Boolean = prefs.savePasswordEnabled,
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
         isAutoReconnect: Boolean = false,
+        passwordEditedManually: Boolean = false,
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
@@ -4574,6 +4613,22 @@ class ViewerHost(
                         prefs.savePassword(grid.key, name, password)
                     } else {
                         prefs.clearSavedPassword(grid.key, name)
+                    }
+                    if (LoginCredentialPolicy.shouldOfferSave(
+                            gridKey = grid.key,
+                            residentName = name,
+                            password = password,
+                            passwordEditedManually = passwordEditedManually,
+                            isAutoReconnect = isAutoReconnect,
+                        )
+                    ) {
+                        val trimmedName = name.trim()
+                        _pendingCredentialSave.value = PendingCredentialSave(
+                            id = LoginCredentialCodec.formatIdentifier(trimmedName, grid.key),
+                            gridKey = LoginCredentialCodec.normalizeGridKey(grid.key),
+                            residentName = trimmedName,
+                            password = password,
+                        )
                     }
                 }
                 if (remember && name.trim().isNotEmpty()) {

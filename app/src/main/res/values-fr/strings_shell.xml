@@ -602,6 +602,7 @@
     <string name="shell_login_tab_sign_in">Connexion</string>
     <string name="shell_login_tab_splash_destinations">Accueil et destinations</string>
     <string name="shell_login_unlock_saved_password">Déverrouiller le mot de passe enregistré</string>
+    <string name="shell_login_use_saved_login">Utiliser une connexion enregistrée</string>
     <string name="shell_login_verify_and_log_in">Vérifier et se connecter</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // PLATINE LINKPOINT</string>
     <string name="shell_login_world_display_name">Nom d\'affichage</string>
