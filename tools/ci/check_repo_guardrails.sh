@@ -55,6 +55,8 @@
 #      keeps top-level permissions at contents: read, pins every external action by
 #      40-character SHA, defaults dry_run to true, restricts execution to
 #      refs/heads/main, and targets the ruleset-admin environment for live apply.
+#  18. Rejects secret/credential template placeholders under pr_review in
+#      .revyl/config.yaml via tools/ci/check_revyl_config.py.
 
 set -euo pipefail
 
@@ -75,6 +77,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_import_build_budget.py"
+    "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -252,6 +255,7 @@ print(
 fi
 
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 

@@ -32,6 +32,7 @@ SNAPSHOT_DIRS = (
 
 FIXTURE_FILES = (
     ".coderabbit.yaml",
+    ".revyl/config.yaml",
     "AGENTS.md",
     "README.md",
     "app/build.gradle.kts",
@@ -2295,6 +2296,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ruleset-sync.yml: top-level permissions must be {contents: read}", result.stderr)
+
+    def test_fails_when_revyl_pr_review_contains_secret_placeholder(self) -> None:
+        fixture = self._create_repo_fixture()
+        revyl_cfg = fixture / ".revyl/config.yaml"
+        content = revyl_cfg.read_text(encoding="utf-8")
+        mutated = content + "            Use {{global.TEST_PASSWORD}} to sign in.\n"
+        revyl_cfg.write_text(mutated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_revyl_config error:", result.stderr)
+        self.assertIn("{{global.TEST_PASSWORD}}", result.stderr)
 
 
 class _SynchronizedTestResult:
