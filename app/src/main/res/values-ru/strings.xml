@@ -316,6 +316,7 @@
     <string name="group_post_notice_no_items">Сначала откройте Инвентарь, чтобы загрузить предметы для вложения.</string>
     <string name="group_post_notice_pick_attachment">Выбрать предмет</string>
     <string name="group_post_notice_send">Отправить уведомление</string>
+    <string name="group_post_notice_send_failed">Не удалось отправить уведомление группы.</string>
     <string name="group_post_notice_subject">Тема</string>
     <string name="group_post_notice_title">Отправить уведомление группы</string>
     <string name="group_pref_mute_chat">Отключить звук группового чата</string>

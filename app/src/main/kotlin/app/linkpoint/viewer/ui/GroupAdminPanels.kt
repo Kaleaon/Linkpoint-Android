@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -73,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /** Descriptor pairing a [GroupPowers] bit with its localized label resource. */
@@ -702,8 +705,11 @@ internal fun BanResidentDialog(
     val invalidMsg = stringResource(R.string.group_ban_add_invalid)
     val protectedMsg = stringResource(R.string.group_ban_add_self_or_owner)
 
-    val candidates = remember(query, knownNames, protectedIds) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val candidates = remember(query, knownNames, protectedIds, activeLocaleTags, defaultLocale) {
         val q = query.trim().lowercase()
+        val nameComparator = LocaleFormatters.stringComparator(locale = defaultLocale)
         knownNames.entries
             .asSequence()
             .filter { (id, name) ->
@@ -712,7 +718,10 @@ internal fun BanResidentDialog(
                     name.isNotBlank() &&
                     (q.isEmpty() || name.lowercase().contains(q) || id.toString().lowercase().contains(q))
             }
-            .sortedBy { it.value.lowercase() }
+            .sortedWith(
+                compareBy<Map.Entry<UUID, String>, String>(nameComparator) { it.value }
+                    .thenBy { it.key },
+            )
             .take(8)
             .toList()
     }

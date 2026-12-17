@@ -310,6 +310,7 @@
     <string name="group_post_notice_no_items">첫 번째 Inventory를 사용하여 첨부 가능한 항목을로드하십시오.</string>
     <string name="group_post_notice_pick_attachment">제품 선택</string>
     <string name="group_post_notice_send">공지사항</string>
+    <string name="group_post_notice_send_failed">그룹 공지를 보내지 못했습니다.</string>
     <string name="group_post_notice_subject">제목</string>
     <string name="group_post_notice_title">포스트 그룹 공지</string>
     <string name="group_pref_mute_chat">그룹 채팅 음소거</string>

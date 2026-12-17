@@ -731,12 +731,22 @@ fun InventoryScreen(
         filter = filterState,
         selectedAssetTypes = selectedAssetTypes,
     )
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     val currentFolderItems = if (libraryMissing) null else inv.items[current]
-    val browseFolders = remember(inv.folders, current, isBrowseMode, libraryMissing) {
-        if (isBrowseMode && !libraryMissing) InventoryActionLogic.directChildren(inv, current) else emptyList()
+    val browseFolders = remember(inv.folders, current, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
+        if (isBrowseMode && !libraryMissing) {
+            InventoryActionLogic.directChildren(inv, current)
+        } else {
+            emptyList()
+        }
     }
-    val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode, libraryMissing) {
-        if (isBrowseMode && !libraryMissing) InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder) else emptyList()
+    val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
+        if (isBrowseMode && !libraryMissing) {
+            InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder, locale = defaultLocale)
+        } else {
+            emptyList()
+        }
     }
     var asyncVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
     var lastAsyncQuery by remember { mutableStateOf(filterQuery) }
@@ -752,6 +762,8 @@ fun InventoryScreen(
         minCreationDateSec,
         sortOrder,
         knownNames,
+        activeLocaleTags,
+        defaultLocale,
     ) {
         if (isBrowseMode) {
             asyncVisible = null
@@ -780,6 +792,7 @@ fun InventoryScreen(
             sortOrder = sortOrder,
             knownNames = knownNames,
             dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
         )
     }
     val libraryUnloadedFolderCount = remember(inv, isLibraryTab) {
@@ -5576,17 +5589,22 @@ fun GroupsScreen(host: ViewerHost) {
             val expanded = expandedNoticeId
             if (expanded == null) groupLiveNotices else groupLiveNotices.filterNot { it.id == expanded }
         }
+        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val defaultLocale = Locale.getDefault()
         val filteredArchivedNotices = remember(
             archivedNotices,
             noticeSearch,
             noticeAttachmentsOnly,
             noticeSortMode,
+            activeLocaleTags,
+            defaultLocale,
         ) {
             GroupNoticeSortFilter.filterAndSort(
                 notices = archivedNotices,
                 query = noticeSearch,
                 attachmentsOnly = noticeAttachmentsOnly,
                 sortMode = noticeSortMode,
+                locale = defaultLocale,
             )
         }
         val filteredMembers = remember(membersState.members, knownNames, memberSearch, selectedRoleFilter) {
@@ -7491,7 +7509,7 @@ private fun PostGroupNoticeDialog(
     PostGroupNoticeDialogContent(
         inv = inv,
         onSendNotice = { subject, body, attachment ->
-            val _ = runCatching {
+            runCatching {
                 host.session.sendGroupNotice(
                     groupId = group.id,
                     subject = subject,
@@ -7515,7 +7533,7 @@ private fun PostGroupNoticeDialog(
 @Composable
 internal fun PostGroupNoticeDialogContent(
     inv: InventoryState,
-    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Unit,
+    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Result<Unit>,
     onDismiss: () -> Unit,
     attachmentPickerSheet: @Composable (
         onSelectItem: (InventoryItem) -> Unit,
@@ -7533,6 +7551,7 @@ internal fun PostGroupNoticeDialogContent(
     var pickerExpanded by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
+    val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val cs = MaterialTheme.colorScheme
 
     ThemedDialog(
@@ -7546,8 +7565,13 @@ internal fun PostGroupNoticeDialogContent(
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else {
-                        onSendNotice(subject, body, selectedItem)
-                        onDismiss()
+                        validationError = null
+                        onSendNotice(subject, body, selectedItem).fold(
+                            onSuccess = { onDismiss() },
+                            onFailure = { error ->
+                                validationError = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: sendFailedMsg
+                            },
+                        )
                     }
                 },
                 modifier = Modifier
@@ -7584,7 +7608,10 @@ internal fun PostGroupNoticeDialogContent(
             )
             ThemedTextField(
                 value = body,
-                onValueChange = { body = it },
+                onValueChange = {
+                    body = it
+                    validationError = null
+                },
                 label = { Text(stringResource(R.string.group_post_notice_body)) },
                 minLines = 3,
                 maxLines = 6,
@@ -7622,7 +7649,10 @@ internal fun PostGroupNoticeDialogContent(
                 )
                 if (selectedItem != null) {
                     ThemedButton(
-                        onClick = { selectedItem = null },
+                        onClick = {
+                            selectedItem = null
+                            validationError = null
+                        },
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -7656,6 +7686,7 @@ internal fun PostGroupNoticeDialogContent(
                     text = validationError.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
+                    modifier = Modifier.testTag("group_post_notice_error"),
                 )
             }
         }
@@ -7665,6 +7696,7 @@ internal fun PostGroupNoticeDialogContent(
         attachmentPickerSheet(
             { item ->
                 selectedItem = item
+                validationError = null
                 pickerExpanded = false
             },
             { pickerExpanded = false },

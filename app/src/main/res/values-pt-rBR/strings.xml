@@ -314,6 +314,7 @@
     <string name="group_post_notice_no_items">Primeiro, abra o Inventário para carregar itens anexáveis.</string>
     <string name="group_post_notice_pick_attachment">Escolha o Item</string>
     <string name="group_post_notice_send">Enviar aviso.</string>
+    <string name="group_post_notice_send_failed">Falha ao enviar o aviso do grupo.</string>
     <string name="group_post_notice_subject">Assunto</string>
     <string name="group_post_notice_title">Aviso do Grupo Postal</string>
     <string name="group_pref_mute_chat">Silenciar chat de grupo</string>
