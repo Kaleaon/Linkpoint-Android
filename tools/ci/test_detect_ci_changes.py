@@ -47,6 +47,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": True,
             },
         )
@@ -66,6 +67,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -85,6 +87,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": True,
             },
         )
@@ -143,6 +146,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": True,
             },
         )
@@ -162,6 +166,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": True,
             },
         )
@@ -181,6 +186,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -210,6 +216,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
+                "import_build": False,
                 "opensim": True,
             },
         )
@@ -238,6 +245,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": True,
             },
         )
@@ -257,6 +265,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -276,6 +285,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -295,6 +305,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -314,6 +325,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": True,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -333,6 +345,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -352,6 +365,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -371,6 +385,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": True,
                 "app_build": True,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -446,6 +461,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["app"], flags)
                 self.assertTrue(flags["app_build"], flags)
                 self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertTrue(flags["import_build"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
     def test_wall_clock_polling_baseline_triggers_core_mockgrid_and_app_only(self) -> None:
@@ -474,6 +490,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "import_build": False,
                 "opensim": False,
             },
         )
@@ -499,6 +516,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["app"])
                 self.assertTrue(flags["app_build"])
                 self.assertTrue(flags["app_instrumentation"])
+                self.assertTrue(flags["import_build"])
                 if path in (
                     "gradle/libs.versions.toml",
                     ".github/workflows/ci.yml",
@@ -514,6 +532,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(sdk_flags["app"])
         self.assertTrue(sdk_flags["app_build"])
         self.assertTrue(sdk_flags["app_instrumentation"])
+        self.assertTrue(sdk_flags["import_build"])
         self.assertFalse(sdk_flags["filament_matc"])
         self.assertFalse(sdk_flags["jvm_gradle"])
 
@@ -522,14 +541,85 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(matc_flags["filament_matc"])
         self.assertTrue(matc_flags["app_build"])
         self.assertFalse(matc_flags["app_instrumentation"])
+        self.assertFalse(matc_flags["import_build"])
         self.assertFalse(matc_flags["jvm_gradle"])
 
         gmd_flags = detector.classify_changed_files([".github/actions/setup-android-gmd/action.yml"])
         self.assertTrue(gmd_flags["app_instrumentation"])
         self.assertFalse(gmd_flags["app"])
         self.assertFalse(gmd_flags["app_build"])
+        self.assertFalse(gmd_flags["import_build"])
         self.assertFalse(gmd_flags["filament_matc"])
         self.assertFalse(gmd_flags["jvm_gradle"])
+
+    def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
+        for path in (
+            "tools/ci/import_build_manifest.py",
+            "tools/ci/export_sync_branches.py",
+            ".github/workflows/sync-branches.yml",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "spotless": False,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": False,
+                        "jvm_tests": False,
+                        "app": False,
+                        "filament_matc": False,
+                        "app_build": False,
+                        "app_instrumentation": False,
+                        "import_build": True,
+                        "opensim": False,
+                    },
+                )
+
+    def test_import_build_flag_matches_gradle_config_and_skips_unrelated_paths(self) -> None:
+        import_build_paths = [
+            "settings.gradle.kts",
+            "build.gradle.kts",
+            "core/build.gradle.kts",
+            "app/build.gradle.kts",
+            "gradle/libs.versions.toml",
+            "gradlew",
+            "gradle.properties",
+            "tools/ci/import_build_manifest.py",
+            "tools/ci/export_sync_branches.py",
+            ".github/workflows/sync-branches.yml",
+            ".github/actions/setup-android-sdk/action.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/reusable-verify.yml",
+            "tools/ci/detect_ci_changes.py",
+        ]
+        for path in import_build_paths:
+            with self.subTest(import_build_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["import_build"], f"Expected import_build=True for {path}")
+
+        non_import_build_paths = [
+            "docs/IMPORT-BUILD.md",
+            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt",
+            "tools/ci/report_junit.py",
+            "tools/ci/check_pinned_actions.sh",
+        ]
+        for path in non_import_build_paths:
+            with self.subTest(non_import_build_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["import_build"], f"Expected import_build=False for {path}")
+
+    def test_format_job_summary_for_import_build_compile(self) -> None:
+        enabled_flags = detector.classify_changed_files(["tools/ci/import_build_manifest.py"])
+        enabled_msg = detector.format_job_summary("import-build-compile", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("Exporting slim import-build tree", enabled_msg)
+
+        skipped_flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
+        skipped_msg = detector.format_job_summary("import-build-compile", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("skipping slim import-build compile check", skipped_msg)
 
 
 class DetectFlagsGitIntegrationTest(unittest.TestCase):
@@ -591,6 +681,7 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertEqual(outputs["app"], "true")
         self.assertEqual(outputs["app_build"], "false")
         self.assertEqual(outputs["app_instrumentation"], "false")
+        self.assertEqual(outputs["import_build"], "false")
         self.assertEqual(outputs["core"], "false")
         self.assertEqual(outputs["mockgrid"], "false")
         self.assertEqual(outputs["filament_matc"], "false")
@@ -1664,6 +1755,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIsInstance(jobs, dict)
 
         gradle_steps: list[tuple[str, str, str]] = []
+        gradle_no_daemon_by_job: dict[str, int] = {}
         junit_steps: list[tuple[str, str, str]] = []
         release_lint_step: dict[str, object] | None = None
 
@@ -1679,19 +1771,42 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                         step_if,
                         f"Gradle step {job_id!r} / {step_name!r} must not use always() in its if condition",
                     )
+                    if "--no-daemon" in step_run:
+                        gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + step_run.count("./gradlew")
                 if "report_junit.py" in step_run:
                     junit_steps.append((job_id, step_name, step_if))
-                if job_id == "app-test-and-lint" and step_name == "Run Android Release Lint":
+                if job_id == "app-lint-release" and step_name == "Run Android Release Lint":
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-test-and-lint")
+        for job_id, count in gradle_no_daemon_by_job.items():
+            self.assertEqual(
+                count,
+                1,
+                f"Job {job_id!r} must not invoke ./gradlew with --no-daemon more than once (found {count})",
+            )
+
+        app_test_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-test-and-lint"].get("steps", []))
+        self.assertIn(":app:testDebugUnitTest", app_test_runs)
+        self.assertIn(":app:lintDebug", app_test_runs)
+        self.assertNotIn(":app:lintRelease", app_test_runs)
+
+        core_runs = "\n".join(str(step.get("run") or "") for step in jobs["core-and-mockgrid"].get("steps", []))
+        self.assertIn("spotlessCheck", core_runs)
+        self.assertIn(":core:test", core_runs)
+        self.assertIn(":mockgrid:test", core_runs)
+        self.assertNotIn("--no-configuration-cache", core_runs)
+
+        self.assertIn("app-lint-release", jobs, "Expected dedicated parallel 'app-lint-release' job in reusable-verify.yml")
+        self.assertEqual(jobs["app-lint-release"].get("if"), "needs.preflight.outputs.app == 'true'")
+        self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
         self.assertIn(":app:lintRelease", str(release_lint_step.get("run") or ""))
-        release_lint_if = str(release_lint_step.get("if") or "")
-        self.assertIn("!cancelled()", release_lint_if)
-        self.assertNotIn("always()", release_lint_if)
-        self.assertIn("steps.app-tests.outcome != 'skipped'", release_lint_if)
+
+        verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
+        self.assertIn("app-lint-release", verify_gate_needs)
+        verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
+        self.assertIn('check_job "app-lint-release"', verify_gate_runs)
 
         self.assertEqual(len(junit_steps), 3, f"Expected 3 JUnit report steps in reusable-verify.yml, got {junit_steps}")
         for job_id, step_name, step_if in junit_steps:
@@ -1717,6 +1832,34 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             verify_gate_if,
             "verify-gate job must not use always()",
         )
+
+        preflight_outputs = jobs.get("preflight", {}).get("outputs", {})
+        self.assertEqual(
+            preflight_outputs.get("import_build"),
+            "${{ steps.changes.outputs.import_build }}",
+        )
+        import_build_job = jobs.get("import-build-compile")
+        self.assertIsInstance(import_build_job, dict)
+        assert isinstance(import_build_job, dict)
+        self.assertEqual(import_build_job.get("needs"), ["preflight"])
+        self.assertEqual(
+            import_build_job.get("if"),
+            "needs.preflight.outputs.import_build == 'true'",
+        )
+        import_steps = import_build_job.get("steps", [])
+        import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
+        self.assertIn("tools/ci/export_sync_branches.py", import_runs)
+        self.assertIn("--max-import-files 999", import_runs)
+        self.assertIn(":core:compileKotlin", import_runs)
+        self.assertIn(":app:compileDebugKotlin", import_runs)
+        self.assertIn("--dependency-verification=strict", import_runs)
+
+        verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
+        self.assertIn("import-build-compile", verify_gate_needs)
+        verify_gate_run = "\n".join(
+            str(step.get("run") or "") for step in jobs.get("verify-gate", {}).get("steps", [])
+        )
+        self.assertIn('check_job "import-build-compile"', verify_gate_run)
 
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):

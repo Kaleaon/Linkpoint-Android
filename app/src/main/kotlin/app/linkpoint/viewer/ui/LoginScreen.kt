@@ -88,9 +88,9 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
@@ -109,6 +109,7 @@ import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -324,7 +325,7 @@ fun LoginScreen(host: ViewerHost) {
                                 val filledAccountKey = "${resolved.gridKey}|${resolved.residentName}"
                                 credentialManagerFilledAccountKey = filledAccountKey
                                 gridKey = resolved.gridKey
-                                prefs.gridKey = resolved.gridKey
+                                host.selectActiveGrid(resolved.gridKey)
                                 name = resolved.residentName
                                 password = result.password
                                 passwordEditedManually = false
@@ -700,7 +701,7 @@ fun LoginScreen(host: ViewerHost) {
                                 showDisconnectChatSheet = false
                             }
                             gridKey = account.gridKey
-                            prefs.gridKey = account.gridKey
+                            host.selectActiveGrid(account.gridKey)
                             name = account.residentName
                             compactPane = CompactLoginPane.SIGN_IN
                             selectedDest = item.destination
@@ -1303,6 +1304,18 @@ fun LoginScreen(host: ViewerHost) {
                         is PendingShortcutAction.TeleportLandmark ->
                             stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
 
+                        is PendingShortcutAction.TeleportLocation ->
+                            stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                        is PendingShortcutAction.EquipOutfit ->
+                            stringResource(R.string.inbound_share_login_ready_outfit, shortcut.outfitName)
+
+                        is PendingShortcutAction.OpenFriendIm ->
+                            stringResource(R.string.inbound_share_login_ready_friend_im, shortcut.friendName)
+
+                        is PendingShortcutAction.OpenFriendProfile ->
+                            stringResource(R.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
+
                         null -> null
                     }
 
@@ -1478,53 +1491,57 @@ fun LoginScreen(host: ViewerHost) {
                                         color = cs.error,
                                     )
                                     Text(
-                                        text = notice.formattedDetail(),
+                                        text = notice.typedReason.formatLocalized(notice.regionName),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = cs.onSurface,
                                         modifier = Modifier.linkpointAssertiveAlert(),
                                     )
                                 }
                             }
-                            if (bannerActions.showDismiss) ThemedIconButton(
-                                onClick = { host.dismissDisconnectNotice() },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("login_disconnect_dismiss"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
-                                    tint = cs.onSurfaceVariant,
-                                )
+                            if (bannerActions.showDismiss) {
+                                ThemedIconButton(
+                                    onClick = { host.dismissDisconnectNotice() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("login_disconnect_dismiss"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
-                        if (bannerActions.showReconnect) ThemedButton(
-                            onClick = {
-                                host.login(
-                                    grid,
-                                    name,
-                                    password,
-                                    rememberMe,
-                                    "last",
-                                    mfa,
-                                    savePassword,
-                                    effectiveTosAccepted,
-                                    passwordEditedManually = passwordEditedManually,
+                        if (bannerActions.showReconnect) {
+                            ThemedButton(
+                                onClick = {
+                                    host.login(
+                                        grid,
+                                        name,
+                                        password,
+                                        rememberMe,
+                                        "last",
+                                        mfa,
+                                        savePassword,
+                                        effectiveTosAccepted,
+                                        passwordEditedManually = passwordEditedManually,
+                                    )
+                                },
+                                enabled = canReconnect,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("login_disconnect_reconnect"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                            },
-                            enabled = canReconnect,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("login_disconnect_reconnect"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(reconnectLabel)
+                                Spacer(Modifier.width(8.dp))
+                                Text(reconnectLabel)
+                            }
                         }
                         if (bannerActions.showAcknowledge) {
                             ThemedButton(
@@ -1617,7 +1634,7 @@ fun LoginScreen(host: ViewerHost) {
                                                 showDisconnectChatSheet = false
                                             }
                                             gridKey = account.gridKey
-                                            prefs.gridKey = account.gridKey
+                                            host.selectActiveGrid(account.gridKey)
                                             name = account.residentName
                                             credentialManagerFilledAccountKey = null
                                             passwordEditedManually = false
@@ -1715,7 +1732,7 @@ fun LoginScreen(host: ViewerHost) {
                                     selectedFavoriteName = null
                                 }
                                 gridKey = g.key
-                                prefs.gridKey = g.key
+                                host.selectActiveGrid(g.key)
                                 menu = false
                             },
                         )
@@ -1768,7 +1785,7 @@ fun LoginScreen(host: ViewerHost) {
                                         selectedFavoriteName = null
                                     }
                                     gridKey = g.key
-                                    prefs.gridKey = g.key
+                                    host.selectActiveGrid(g.key)
                                     menu = false
                                 },
                                 modifier = Modifier.testTag("login_custom_grid_${g.key}"),
@@ -1959,7 +1976,7 @@ fun LoginScreen(host: ViewerHost) {
                 }
                 if (needsMfa != null) {
                     Text(
-                        text = needsMfa.message,
+                        text = needsMfa.typedReason?.formatLocalized() ?: needsMfa.message,
                         color = if (needsMfa.rejectedCode) cs.error else cs.tertiary,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
@@ -2297,7 +2314,10 @@ fun LoginScreen(host: ViewerHost) {
                                 selectedDest = parsed
                                 if (parsed != null) {
                                     start = parsed.toStartLocationUri()
-                                    SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
+                                    SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
                                 }
                                 startMenu = false
                             },
@@ -2320,7 +2340,10 @@ fun LoginScreen(host: ViewerHost) {
                                 selectedDest = dest
                                 if (dest != null) {
                                     start = dest.toStartLocationUri()
-                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { gridKey = it }
+                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { resolvedKey ->
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
                                     qrScanNotice = "Destination set: ${dest.toDisplayLabel()}"
                                 }
                             }
@@ -2402,7 +2425,12 @@ fun LoginScreen(host: ViewerHost) {
                             selectedDest = parsed
                             if (parsed != null) {
                                 start = parsed.toStartLocationUri()
-                                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
+                                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
+                                    if (resolvedKey != gridKey) {
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
+                                }
                             }
                         },
                         label = { Text(stringResource(R.string.shell_login_region_region_x_y_z)) },
@@ -2599,7 +2627,7 @@ fun LoginScreen(host: ViewerHost) {
                                             .size(20.dp),
                                     )
                                     Text(
-                                        text = u.message,
+                                        text = u.typedReason?.formatLocalized() ?: u.message,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = cs.onErrorContainer,
                                     )
@@ -2804,128 +2832,13 @@ fun LoginScreen(host: ViewerHost) {
             }
         }
 
-        val look = LocalLinkpointLook.current
-        val glassEnabled = LocalGlassEffectsEnabled.current
-        when (look.look.card) {
-            CardStyle.FLAT -> {
-                Column(
-                    modifier = containerMod.padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = formContent,
-                )
-            }
-
-            CardStyle.RULE -> {
-                Row(modifier = containerMod.height(IntrinsicSize.Min)) {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .background(cs.primary),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-
-            CardStyle.FROSTED -> {
-                if (glassEnabled) {
-                    Box(
-                        modifier = containerMod.themedLiquidGlass(
-                            cornerRadius = 28.dp,
-                            alpha = 0.84f,
-                            refractionStrength = 1.0f,
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            content = formContent,
-                        )
-                    }
-                } else {
-                    Surface(
-                        modifier = containerMod,
-                        shape = look.cardShape,
-                        color = look.cardSurface.copy(alpha = 1f),
-                        contentColor = look.cardContentColor,
-                        border = look.cardBorder,
-                        shadowElevation = look.cardElevation,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            content = formContent,
-                        )
-                    }
-                }
-            }
-
-            CardStyle.GLOSS -> {
-                val glossMod = if (glassEnabled) {
-                    containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
-                } else {
-                    containerMod
-                }
-                Surface(
-                    modifier = glossMod,
-                    shape = look.cardShape,
-                    color = if (glassEnabled) Color.Transparent else look.cardSurface,
-                    contentColor = look.cardContentColor,
-                    border = if (glassEnabled) null else look.cardBorder,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-
-            CardStyle.BEVEL -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = look.cardShape,
-                    color = look.cardSurface,
-                    contentColor = look.cardContentColor,
-                    border = look.cardBorder,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-
-            CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
-                val decoratedMod = when (layout.navChrome) {
-                    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
-                    else -> containerMod
-                }
-                val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
-                Surface(
-                    modifier = decoratedMod,
-                    shape = look.cardShape,
-                    color = look.cardSurface,
-                    contentColor = look.cardContentColor,
-                    border = if (isBeveled) null else look.cardBorder,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-        }
+        LoginCardShell(
+            layout = layout,
+            look = LocalLinkpointLook.current,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+            containerMod = containerMod,
+            formContent = formContent,
+        )
     }
     BoxWithConstraints(
         modifier = Modifier
@@ -3326,5 +3239,159 @@ fun LoginScreen(host: ViewerHost) {
             confirmTestTag = "login_remove_account_confirm",
             dismissTestTag = "login_remove_account_dismiss",
         )
+    }
+}
+
+@Composable
+private fun LoginCardShell(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+    glassEnabled: Boolean,
+    containerMod: Modifier,
+    formContent: @Composable ColumnScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    when (look.look.card) {
+        CardStyle.FLAT -> {
+            Column(
+                modifier = containerMod.padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = formContent,
+            )
+        }
+
+        CardStyle.RULE -> {
+            Row(modifier = containerMod.height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(cs.primary),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.FROSTED -> {
+            if (glassEnabled) {
+                Box(
+                    modifier = containerMod.themedLiquidGlass(
+                        cornerRadius = 28.dp,
+                        alpha = 0.84f,
+                        refractionStrength = 1.0f,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            } else {
+                Surface(
+                    modifier = containerMod,
+                    shape = look.cardShape,
+                    color = look.cardSurface.copy(alpha = 1f),
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    shadowElevation = look.cardElevation,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+        }
+
+        CardStyle.GLOSS -> {
+            val glossMod = if (glassEnabled) {
+                containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
+            } else {
+                containerMod
+            }
+            Surface(
+                modifier = glossMod,
+                shape = look.cardShape,
+                color = if (glassEnabled) Color.Transparent else look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (glassEnabled) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BEVEL -> {
+            val isSharp = LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WIN95_CLASSIC
+            val bevelMod = if (isSharp) {
+                containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+            } else {
+                containerMod
+            }
+            Surface(
+                modifier = bevelMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (isSharp) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.CRT -> {
+            Surface(
+                modifier = containerMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+            val decoratedMod = when (layout.navChrome) {
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+                else -> containerMod
+            }
+            val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
+            Surface(
+                modifier = decoratedMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (isBeveled) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
     }
 }

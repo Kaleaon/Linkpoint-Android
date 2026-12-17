@@ -32,6 +32,7 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -338,5 +339,71 @@ class GraphicsSettingsTierComposeRobolectricTest {
         assertEquals(AntiAliasingMode.MSAA_4X, host.antiAliasingMode.value)
         assertEquals(SsaoQuality.MEDIUM, host.ssaoQuality.value)
         assertTrue(host.ssrEnabled.value)
+    }
+
+    @Test
+    fun pbrMaterialsToggleUpdatesPreferenceOnVulkan12AndAutoDisablesOnVulkanBelow12() {
+        val host = createHostForTier("graphics_pbr_toggle_vulkan_policy", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            vulkanCapability = VulkanCapabilityInfo(
+                supported = true,
+                major = 1,
+                minor = 2,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = 33,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val pbrSwitch = composeRule.onNodeWithTag("settings_pbr_materials_toggle")
+        val _ = pbrSwitch.performScrollTo()
+        val _ = pbrSwitch.assertIsEnabled()
+        val _ = pbrSwitch.assertIsOn()
+
+        // User toggles PBR off on Vulkan 1.2+ -> persists to host and Prefs.
+        val _ = pbrSwitch.performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.pbrMaterialsEnabled.value)
+        val _ = pbrSwitch.assertIsOff()
+
+        // User toggles PBR back on.
+        val _ = pbrSwitch.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.pbrMaterialsEnabled.value)
+        val _ = pbrSwitch.assertIsOn()
+
+        // Simulate Samsung A53B Vulkan 1.1.2 capability -> auto-disabled with badge and version label,
+        // without mutating stored user preference.
+        composeRule.runOnUiThread {
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                vulkanCapability = VulkanCapabilityInfo(
+                    supported = true,
+                    major = 1,
+                    minor = 1,
+                    patch = 2,
+                    hardwareLevel = 1,
+                    sdkInt = 33,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = pbrSwitch.assertIsNotEnabled()
+        val _ = pbrSwitch.assertIsOff()
+        val _ = pbrSwitch.assertTextContains("Vulkan < 1.2", substring = true)
+        val _ = pbrSwitch.assertTextContains("Vulkan 1.1.2", substring = true)
+        assertTrue("Auto-disable on Vulkan < 1.2 must not mutate stored user preference", host.pbrMaterialsEnabled.value)
     }
 }

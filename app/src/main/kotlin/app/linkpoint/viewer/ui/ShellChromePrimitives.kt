@@ -83,6 +83,8 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
@@ -92,15 +94,19 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.roundToInt
 
 internal const val SHELL_LARGE_FONT_SCALE_THRESHOLD: Float = 1.3f
 internal val SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD: Dp = 360.dp
 internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
+internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
+internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
 
 /**
  * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
@@ -181,6 +187,60 @@ internal fun rememberAdaptiveRailWidth(
         largeTypeEnabled = largeTypeEnabled,
     )
 }
+
+/**
+ * Maps a layout pack's declared [LpPackGeometry.dockRailWidthDp] into the wide navigation rail
+ * band while preserving exact standards contracts (such as LCARS `76.dp`) verbatim and keeping
+ * desktop side-dock budgets (`260dp-328dp`) within `[SHELL_PACK_RAIL_MIN_WIDTH, SHELL_PACK_RAIL_MAX_BASE_WIDTH]`.
+ */
+internal fun resolvePackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
+    val declared = packGeometry.dockRailWidthDp
+    if (declared <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH.value.toInt()) {
+        return declared.dp.coerceIn(SHELL_PACK_RAIL_MIN_WIDTH, SHELL_ADAPTIVE_RAIL_MAX_WIDTH)
+    }
+    return (declared / 3f).roundToInt().dp.coerceIn(
+        SHELL_PACK_RAIL_MIN_WIDTH,
+        SHELL_PACK_RAIL_MAX_BASE_WIDTH,
+    )
+}
+
+/**
+ * Resolves the adaptive wide navigation rail width for [packGeometry], honoring both the pack's
+ * geometry contract and font-scale / viewport caps via [rememberAdaptiveRailWidth].
+ */
+@Composable
+internal fun rememberPackRailWidth(
+    packGeometry: LpPackGeometry,
+    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+    maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
+): Dp = rememberAdaptiveRailWidth(
+    baseWidth = resolvePackRailBaseWidth(packGeometry),
+    maxWidth = maxWidth,
+    maxViewportFraction = maxViewportFraction,
+)
+
+/**
+ * Resolves shell chrome elevation from [shadowPolicy] and [cardElevation].
+ * Flat (`ShadowPolicy.NONE`) and beveled (`ShadowPolicy.BEVEL`) packs suppress drop shadows (`0.dp`),
+ * while elevated packs apply their resolved [cardElevation].
+ */
+internal fun resolveShellChromeElevation(
+    shadowPolicy: ShadowPolicy,
+    cardElevation: Dp,
+): Dp = when (shadowPolicy) {
+    ShadowPolicy.NONE -> 0.dp
+    ShadowPolicy.BEVEL -> 0.dp
+    ShadowPolicy.ELEVATED -> cardElevation
+}
+
+/**
+ * Resolves a structural chrome divider/rule stroke width from [borderWidth], falling back to
+ * [fallback] when a pack declares `0.dp` panel borders.
+ */
+internal fun resolveShellRuleWidth(
+    borderWidth: Dp,
+    fallback: Dp = 1.dp,
+): Dp = if (borderWidth > 0.dp) borderWidth else fallback
 
 /**
  * Scope provided to callers of the container-form [AdaptiveCompactNavBar] overload, allowing
@@ -445,6 +505,7 @@ internal data class ShellChromeState(
     val dockedDestination: NavDestination? = null,
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
+    val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -710,6 +771,7 @@ internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(W
 internal fun ScrollableShellRail(
     modifier: Modifier = Modifier,
     baseWidth: Dp? = null,
+    packGeometry: LpPackGeometry? = null,
     applySystemBarPadding: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(
         vertical = (LocalLinkpointLayout.current.spacingUnit * 0.5f).coerceIn(0.dp, 8.dp),
@@ -720,8 +782,9 @@ internal fun ScrollableShellRail(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val adaptiveWidthModifier = if (baseWidth != null) {
-        Modifier.width(rememberAdaptiveRailWidth(baseWidth))
+    val resolvedBaseWidth = packGeometry?.let(::resolvePackRailBaseWidth) ?: baseWidth
+    val adaptiveWidthModifier = if (resolvedBaseWidth != null) {
+        Modifier.width(rememberAdaptiveRailWidth(resolvedBaseWidth))
     } else {
         Modifier
     }

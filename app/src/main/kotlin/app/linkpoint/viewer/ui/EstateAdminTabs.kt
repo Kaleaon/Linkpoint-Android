@@ -18,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +40,7 @@ import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -48,10 +48,12 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
 
@@ -128,8 +130,15 @@ fun EstateAdminTabs(
     var agentLimitText by remember(region?.maxAgents) {
         mutableStateOf((region?.maxAgents ?: 40).coerceAtLeast(1).toString())
     }
-    var objectBonusText by remember(region?.objectBonusFactor) {
-        mutableStateOf(String.format(Locale.ROOT, "%.2f", region?.objectBonusFactor ?: 1.0f))
+    val currentLocale = Locale.getDefault()
+    var objectBonusText by remember(region?.objectBonusFactor, currentLocale) {
+        mutableStateOf(
+            LocaleFormatters.formatTrimmedDecimal(
+                value = (region?.objectBonusFactor ?: 1.0f).toDouble(),
+                maxDecimals = 2,
+                locale = currentLocale,
+            ),
+        )
     }
 
     // Debug tab draft state synced to live RegionInfo.
@@ -166,11 +175,9 @@ fun EstateAdminTabs(
 
         ThemedTabRow(
             selectedTabIndex = activeTab.ordinal,
-            containerColor = cs.surfaceContainerLow,
-            contentColor = cs.primary,
         ) {
             EstateAdminTab.entries.forEach { tab ->
-                Tab(
+                ThemedTab(
                     selected = activeTab == tab,
                     onClick = { activeTab = tab },
                     modifier = Modifier
@@ -494,7 +501,7 @@ fun EstateAdminTabs(
                             )
                             ThemedTextField(
                                 value = objectBonusText,
-                                onValueChange = { objectBonusText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
+                                onValueChange = { objectBonusText = filterObjectBonusInput(it) },
                                 label = { Text(stringResource(R.string.settings_estate_admin_region_object_bonus)) },
                                 singleLine = true,
                                 enabled = canEdit,
@@ -508,7 +515,7 @@ fun EstateAdminTabs(
                         ThemedButton(
                             onClick = {
                                 val limit = agentLimitText.toIntOrNull()?.coerceIn(1, 200) ?: 40
-                                val bonus = objectBonusText.toFloatOrNull()?.coerceIn(0f, 10f) ?: 1.0f
+                                val bonus = LocaleFormatters.parseDecimalFloat(objectBonusText)?.coerceIn(0f, 10f) ?: 1.0f
                                 val access = region?.access ?: 13
                                 if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
                                         host.session.setRegionInfo(
@@ -896,4 +903,28 @@ private fun buildEstateFlags(
     setBit(RegionFlags.DENY_ANONYMOUS, denyAnonymous)
     setBit(RegionFlags.DENY_AGEUNVERIFIED, denyAgeUnverified)
     return flags
+}
+
+internal fun filterObjectBonusInput(
+    raw: String,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val localeDecimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    var seenSeparator = false
+    return buildString(raw.length.coerceAtMost(6)) {
+        for (ch in raw) {
+            if (length >= 6) break
+            if (LocaleFormatters.isDirectionalMark(ch)) continue
+            when {
+                Character.digit(ch, 10) >= 0 -> append(ch)
+
+                ch == '.' || ch == ',' || ch == '\u066B' || ch == localeDecimalSeparator -> {
+                    if (!seenSeparator) {
+                        seenSeparator = true
+                        append(ch)
+                    }
+                }
+            }
+        }
+    }
 }

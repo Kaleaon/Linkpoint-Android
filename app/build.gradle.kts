@@ -1,7 +1,11 @@
+import com.sun.management.OperatingSystemMXBean
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
@@ -13,14 +17,22 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val hasLocalTestSuites =
+    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
+        !hasLocalTestSuites
 val hasCoreTestFixtures =
-    rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory
+val hasAndroidTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/androidTest").asFile.isDirectory
+val hasAnyUnitTestSources = hasAppTestSources || hasAppBenchmarkTestSources
 val nativeTexcompTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp")
 val hasNativeTexcompTestSource =
     !isImportBuild && nativeTexcompTestSource.asFile.isFile
@@ -32,10 +44,33 @@ val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materi
 val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
 val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
-    !isImportBuild &&
-        filamentMaterialsSourceDir.asFile.isDirectory &&
+    filamentMaterialsSourceDir.asFile.isDirectory &&
         compileMaterialsScript.asFile.isFile &&
         matcSha256Manifest.asFile.isFile
+
+// Keep Robolectric unit test workers inside an 8 GB container memory budget
+// alongside the Gradle (-Xmx3584m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
+// containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
+// alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
+// worker fork on memory-constrained hosts while allowing explicit override via
+// -Plinkpoint.appTestMaxParallelForks=<N>.
+val containerTotalMemoryBytes =
+    (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)
+        ?.totalMemorySize
+        ?: 0L
+val isMemoryConstrainedHost =
+    containerTotalMemoryBytes in 1L..(10L * 1024L * 1024L * 1024L)
+val appTestMaxParallelForks =
+    providers
+        .gradleProperty("linkpoint.appTestMaxParallelForks")
+        .map(String::toInt)
+        .orNull
+        ?.coerceAtLeast(1)
+        ?: if (isMemoryConstrainedHost) {
+            1
+        } else {
+            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        }
 
 @org.gradle.api.tasks.CacheableTask
 abstract class CompileFilamentMaterialsTask
@@ -184,15 +219,21 @@ class GeneratedMaterialsDirArgProvider(
 }
 
 val robolectricSdk =
-    configurations.create("robolectricSdk") {
-        isCanBeConsumed = false
-        isCanBeResolved = true
+    if (hasAnyUnitTestSources) {
+        configurations.create("robolectricSdk") {
+            isCanBeConsumed = false
+            isCanBeResolved = true
+        }
+    } else {
+        null
     }
 
 val prepareRobolectricDependencies =
-    tasks.register<Sync>("prepareRobolectricDependencies") {
-        from(robolectricSdk)
-        into(layout.buildDirectory.dir("robolectric-deps"))
+    robolectricSdk?.let { sdkConfig ->
+        tasks.register<Sync>("prepareRobolectricDependencies") {
+            from(sdkConfig)
+            into(layout.buildDirectory.dir("robolectric-deps"))
+        }
     }
 
 class RobolectricOfflineArgProvider(
@@ -310,7 +351,17 @@ android {
         }
     }
 
+    val localDebugKeystore = rootProject.layout.projectDirectory.file("debug.keystore").asFile
+
     signingConfigs {
+        if (localDebugKeystore.isFile) {
+            getByName("debug") {
+                storeFile = localDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = rootProject.file(releaseKeystorePath!!)
@@ -320,6 +371,28 @@ android {
             }
         }
     }
+
+    val explicitDebugAbis =
+        providers
+            .gradleProperty("linkpoint.debugAbis")
+            .orNull
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() }
+    val injectedBuildAbi =
+        providers
+            .gradleProperty("android.injected.build.abi")
+            .orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    val debugAbis =
+        explicitDebugAbis
+            ?: if (injectedBuildAbi == null) {
+                listOf("arm64-v8a", "x86_64")
+            } else {
+                emptyList()
+            }
 
     buildTypes {
         debug {
@@ -338,6 +411,16 @@ android {
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
+            if (debugAbis.isNotEmpty()) {
+                ndk {
+                    // Restrict debug/import native CMake (OpenJPEG, texcomp, voice APM) builds
+                    // to modern 64-bit device & emulator ABIs by default instead of compiling
+                    // all 4 NDK ABIs. Override with -Plinkpoint.debugAbis=<abi1,abi2>; Android
+                    // Studio single-ABI deploys (android.injected.build.abi) pass through untouched.
+                    //noinspection ChromeOsAbiSupport
+                    abiFilters += debugAbis
+                }
+            }
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
@@ -423,20 +506,19 @@ android {
         unitTests.all { test ->
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
-            test.maxHeapSize = "2g"
-            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-            test.timeout.set(Duration.ofMinutes(5))
-            test.dependsOn(prepareRobolectricDependencies)
-            test.jvmArgumentProviders.add(
-                RobolectricOfflineArgProvider(
-                    prepareRobolectricDependencies.map { it.destinationDir },
-                ),
+            test.maxHeapSize = "1536m"
+            test.maxParallelForks = appTestMaxParallelForks
+            test.jvmArgs(
+                "-XX:MaxMetaspaceSize=512m",
+                "-XX:+UseG1GC",
+                "-XX:SoftRefLRUPolicyMSPerMB=50",
             )
-            compileFilamentMaterials?.let { compileTask ->
-                test.dependsOn(compileTask)
+            test.timeout.set(Duration.ofMinutes(if (appTestMaxParallelForks == 1) 10 else 5))
+            prepareRobolectricDependencies?.let { robolectricTask ->
+                test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
-                    GeneratedMaterialsDirArgProvider(
-                        compileTask.flatMap { it.outputDir }.map { it.asFile },
+                    RobolectricOfflineArgProvider(
+                        robolectricTask.map { it.destinationDir },
                     ),
                 )
             }
@@ -448,17 +530,19 @@ android {
                 showStackTraces = true
             }
         }
-        managedDevices {
-            localDevices {
-                create("pixel6Api34Atd") {
-                    device = "Pixel 6"
-                    apiLevel = 34
-                    systemImageSource = "aosp-atd"
-                    // Explicit ABI: without it the AGP 9.5 managed-device setup
-                    // task queries an unset testedAbi provider and dies with
-                    // MissingValueException before the emulator even starts
-                    // (Publish #588-#590), blocking every release.
-                    testedAbi = "x86_64"
+        if (hasAndroidTestSources) {
+            managedDevices {
+                localDevices {
+                    create("pixel6Api34Atd") {
+                        device = "Pixel 6"
+                        apiLevel = 34
+                        systemImageSource = "aosp-atd"
+                        // Explicit ABI: without it the AGP 9.5 managed-device setup
+                        // task queries an unset testedAbi provider and dies with
+                        // MissingValueException before the emulator even starts
+                        // (Publish #588-#590), blocking every release.
+                        testedAbi = "x86_64"
+                    }
                 }
             }
         }
@@ -475,6 +559,23 @@ android {
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
     }
+}
+
+if (isImportBuild) {
+    tasks.matching { it.name.startsWith("lint") }.configureEach {
+        enabled = false
+    }
+}
+
+abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
+
+val lintAnalysisLimiter =
+    gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
+        maxParallelUsages.set(1)
+    }
+
+tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
+    usesService(lintAnalysisLimiter)
 }
 
 abstract class StampReleaseManifestTask : DefaultTask() {
@@ -563,6 +664,11 @@ dependencies {
     implementation(libs.compose.icons.extended)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
+    implementation(libs.androidx.appsearch)
+    implementation(libs.androidx.appsearch.platform.storage)
+    implementation(libs.androidx.appsearch.local.storage)
+    annotationProcessor(libs.androidx.appsearch.compiler)
+    implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
@@ -592,34 +698,40 @@ dependencies {
     implementation(libs.camerax.view)
     implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
-    if (hasCoreTestFixtures) {
-        testImplementation(testFixtures(project(":core")))
+    if (hasAnyUnitTestSources) {
+        testImplementation(libs.junit)
+        testImplementation(libs.kotlinx.coroutines.test)
+        if (hasCoreTestFixtures) {
+            testImplementation(testFixtures(project(":core")))
+        }
+        testImplementation(platform(libs.compose.bom))
+        testImplementation(libs.robolectric)
+        testImplementation(libs.androidx.test.core.ktx)
+        testImplementation(libs.androidx.test.ext.junit)
+        testImplementation(libs.compose.ui.test.junit4)
+        "robolectricSdk"(libs.robolectric.android.all)
+        // Real org.json for JVM unit tests (android.jar's copy is a stub that
+        // returns defaults); the app itself uses the platform's org.json.
+        testImplementation(libs.org.json)
     }
-    testImplementation(platform(libs.compose.bom))
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.core.ktx)
-    testImplementation(libs.androidx.test.ext.junit)
-    testImplementation(libs.compose.ui.test.junit4)
-    robolectricSdk(libs.robolectric.android.all)
-    // Real org.json for JVM unit tests (android.jar's copy is a stub that
-    // returns defaults); the app itself uses the platform's org.json.
-    testImplementation(libs.org.json)
-    debugImplementation(platform(libs.compose.bom))
-    debugImplementation(libs.compose.ui.test.manifest)
-    androidTestImplementation(platform(libs.compose.bom))
-    androidTestImplementation(libs.junit)
-    androidTestImplementation(libs.kotlinx.coroutines.test)
-    androidTestImplementation(libs.androidx.test.core.ktx)
-    androidTestImplementation(libs.androidx.test.ext.junit)
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.androidx.test.rules)
-    androidTestImplementation(libs.compose.ui.test.junit4)
-    // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
-    // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
-    androidTestImplementation(libs.androidx.work.runtime) {
-        isTransitive = false
+    if (hasAnyUnitTestSources || hasAndroidTestSources) {
+        debugImplementation(platform(libs.compose.bom))
+        debugImplementation(libs.compose.ui.test.manifest)
+    }
+    if (hasAndroidTestSources) {
+        androidTestImplementation(platform(libs.compose.bom))
+        androidTestImplementation(libs.junit)
+        androidTestImplementation(libs.kotlinx.coroutines.test)
+        androidTestImplementation(libs.androidx.test.core.ktx)
+        androidTestImplementation(libs.androidx.test.ext.junit)
+        androidTestImplementation(libs.androidx.test.runner)
+        androidTestImplementation(libs.androidx.test.rules)
+        androidTestImplementation(libs.compose.ui.test.junit4)
+        // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
+        // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
+        androidTestImplementation(libs.androidx.work.runtime) {
+            isTransitive = false
+        }
     }
 }
 
@@ -777,7 +889,12 @@ internal object DesignTokenCodegen {
             val cornerProfile = layout["cornerProfile"] as String
             val densityProfile = layout["densityProfile"] as String
             val motionProfile = layout["motionProfile"] as String
-            val shadowPolicy = layout["shadowPolicy"] as String
+            val shadowPolicy = requireNotNull(layout["shadowPolicy"] as? String) {
+                "Missing required 'shadowPolicy' on layout '$constName' in canonical-tokens.json"
+            }
+            require(shadowPolicy in setOf("NONE", "BEVEL", "ELEVATED")) {
+                "Invalid 'shadowPolicy' '$shadowPolicy' on layout '$constName' in canonical-tokens.json; expected NONE, BEVEL, or ELEVATED"
+            }
             val look = layout["look"] as Map<String, Any?>
             val lookHead = look["head"] as String
             val lookCard = look["card"] as String
@@ -1308,25 +1425,33 @@ val generatedPalettesKt =
     )
 
 val generateDesignTokens =
-    tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
-        group = "design tokens"
-        description =
-            "Generates immutable Kotlin canonical layout pack and palette catalogs " +
-            "from canonical-tokens.json."
-        snapshotFile.set(canonicalTokensSnapshot)
-        layoutPacksOutputFile.set(generatedLayoutPacksKt)
-        palettesOutputFile.set(generatedPalettesKt)
+    if (!isImportBuild) {
+        tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
+            group = "design tokens"
+            description =
+                "Generates immutable Kotlin canonical layout pack and palette catalogs " +
+                "from canonical-tokens.json."
+            snapshotFile.set(canonicalTokensSnapshot)
+            layoutPacksOutputFile.set(generatedLayoutPacksKt)
+            palettesOutputFile.set(generatedPalettesKt)
+        }
+    } else {
+        null
     }
 
 val verifyDesignTokensParity =
-    tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
-        group = "verification"
-        description = "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json."
-        snapshotFile.set(canonicalTokensSnapshot)
-        layoutPacksFile.set(generatedLayoutPacksKt)
-        palettesFile.set(generatedPalettesKt)
-        reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
-        mustRunAfter(generateDesignTokens)
+    if (!isImportBuild) {
+        tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
+            group = "verification"
+            description = "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json."
+            snapshotFile.set(canonicalTokensSnapshot)
+            layoutPacksFile.set(generatedLayoutPacksKt)
+            palettesFile.set(generatedPalettesKt)
+            reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
+            generateDesignTokens?.let { mustRunAfter(it) }
+        }
+    } else {
+        null
     }
 
 val testNativeTexcomp =
@@ -1378,7 +1503,7 @@ val testNativeJ2k =
     }
 
 tasks.named("check") {
-    dependsOn(verifyDesignTokensParity)
+    verifyDesignTokensParity?.let { dependsOn(it) }
     testNativeTexcomp?.let { dependsOn(it) }
     testNativeJ2k?.let { dependsOn(it) }
 }
@@ -1392,12 +1517,14 @@ if (hasAppBenchmarkTestSources) {
         maxHeapSize = "2g"
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
-        dependsOn(prepareRobolectricDependencies)
-        jvmArgumentProviders.add(
-            RobolectricOfflineArgProvider(
-                prepareRobolectricDependencies.map { it.destinationDir },
-            ),
-        )
+        prepareRobolectricDependencies?.let { robolectricTask ->
+            dependsOn(robolectricTask)
+            jvmArgumentProviders.add(
+                RobolectricOfflineArgProvider(
+                    robolectricTask.map { it.destinationDir },
+                ),
+            )
+        }
         testLogging {
             events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
             exceptionFormat = TestExceptionFormat.FULL
