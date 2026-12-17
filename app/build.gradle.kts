@@ -1,3 +1,4 @@
+import com.sun.management.OperatingSystemMXBean
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -5,6 +6,7 @@ import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
@@ -475,6 +477,13 @@ android {
         }
     }
 
+    // Keep Robolectric unit test workers inside an 8 GB container memory budget
+    // alongside the Gradle (-Xmx3584m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
+    // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
+    // alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
+    // worker fork on memory-constrained hosts (evaluated at execution time so
+    // host CPU/RAM values are not baked into the configuration cache) while
+    // allowing explicit override via -Plinkpoint.appTestMaxParallelForks=<N>.
     val appTestMaxParallelForks =
         providers
             .gradleProperty("linkpoint.appTestMaxParallelForks")
@@ -490,15 +499,31 @@ android {
             val configuredMaxForks = appTestMaxParallelForks.orNull
             if (configuredMaxForks != null) {
                 test.maxParallelForks = configuredMaxForks
+                test.timeout.set(Duration.ofMinutes(if (configuredMaxForks == 1) 10 else 5))
             } else {
                 test.doFirst(
                     org.gradle.api.Action<Task> {
+                        val containerTotalMemoryBytes =
+                            (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)
+                                ?.totalMemorySize
+                                ?: 0L
+                        val isMemoryConstrainedHost =
+                            containerTotalMemoryBytes in 1L..(10L * 1024L * 1024L * 1024L)
                         (this as Test).maxParallelForks =
-                            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+                            if (isMemoryConstrainedHost) {
+                                1
+                            } else {
+                                (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+                            }
                     },
                 )
+                test.timeout.set(Duration.ofMinutes(10))
             }
-            test.timeout.set(Duration.ofMinutes(5))
+            test.jvmArgs(
+                "-XX:MaxMetaspaceSize=512m",
+                "-XX:+UseG1GC",
+                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            )
             prepareRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
