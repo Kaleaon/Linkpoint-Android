@@ -279,18 +279,16 @@ class ThemedModalChromeContractTest {
         val circleShapeArgRegex = Regex("""\bshape\s*=\s*CircleShape\b""")
         val circleShapeTokenRegex = Regex("""\bCircleShape\b""")
 
-        // Legitimately circular visual elements (map pins, circular radar markers, radial pie menu)
+        // Legitimately circular visual elements (map pins, circular radar markers)
         // and out-of-scope legacy surfaces. Avatars, swatches, and pack-gated decorators in
         // VoiceUi.kt, components/ThemedToolChrome.kt, and SettingsThemeStyle.kt use clip/border
         // modifiers rather than structural control shape overrides.
         val circularClickableSurfaceAllowlist = setOf(
             "MapScreen.kt",
-            "WorldRadialPieMenu.kt",
         )
         val circularSurfaceAllowlist = setOf(
             "BuyLandModal.kt",
             "MapScreen.kt",
-            "OutfitLookbookSheet.kt",
             "PeopleScreens.kt",
         )
 

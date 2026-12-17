@@ -60,8 +60,8 @@ data class RenderDebugFilter(
     val showSkyAurora: Boolean = true,
     val showGodRays: Boolean = true,
     val showFilamentBloom: Boolean = true,
-    /** Filament built-in Y-up View.FogOptions (off by default for Z-up world space). */
-    val showFilamentViewFog: Boolean = false,
+    /** Filament built-in View.FogOptions configured for Z-up-safe flat distance fog (enabled by default). */
+    val showFilamentViewFog: Boolean = true,
     val enableDynamicResolution: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
@@ -146,7 +146,7 @@ data class RenderDebugFilter(
             !showSkyAurora ||
             !showGodRays ||
             !showFilamentBloom ||
-            showFilamentViewFog ||
+            !showFilamentViewFog ||
             !enableDynamicResolution ||
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null ||
@@ -598,7 +598,7 @@ object SceneDiagnosticsAnalyzer {
 
         for (f in faces) {
             val isDrawnFace = !f.hidden && f.shaderPath != "not_drawn"
-            if (isDrawnFace && f.shaderPath == "prim_blend") {
+            if (isDrawnFace && (f.shaderPath == "prim_blend" || f.shaderPath == "prim_blend_2pass")) {
                 labels += SceneDiagnosticLabel.UNLIT_ALPHA_BLEND
             }
             if (isDrawnFace && f.alpha <= 0.01f && f.pbrAlphaMode != "OPAQUE") {
@@ -607,7 +607,14 @@ object SceneDiagnosticsAnalyzer {
             if (f.pbrAlphaMode != null) labels += SceneDiagnosticLabel.PBR_MATERIAL
             if (f.isInvisibleTexUuid) labels += SceneDiagnosticLabel.INVISIBLE_TEX_UUID
             if (isDrawnFace &&
-                (f.shaderPath == "prim" || f.shaderPath == "prim_blend" || f.shaderPath == "prim_lit" || f.shaderPath == "prim_lit_blend") &&
+                (
+                    f.shaderPath == "prim" ||
+                        f.shaderPath == "prim_blend" ||
+                        f.shaderPath == "prim_blend_2pass" ||
+                        f.shaderPath == "prim_lit" ||
+                        f.shaderPath == "prim_lit_blend" ||
+                        f.shaderPath == "prim_lit_blend_2pass"
+                    ) &&
                 f.textureId == null &&
                 f.colorR > 0.90f && f.colorG > 0.90f && f.colorB > 0.90f && f.alpha > 0.25f
             ) {

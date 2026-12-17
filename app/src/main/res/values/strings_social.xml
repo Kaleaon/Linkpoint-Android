@@ -866,6 +866,7 @@
     <string name="social_voice_resume_audio_cd">Voice audio paused by another app. Tap to resume voice audio.</string>
     <string name="social_voice_route_bluetooth">Bluetooth Headset</string>
     <string name="social_voice_route_earpiece">Earpiece</string>
+    <string name="social_voice_route_hearing_aid">Hearing Aid</string>
     <string name="social_voice_route_speaker">Speaker</string>
     <string name="social_voice_route_usb_headset">USB Headset</string>
     <string name="social_voice_route_wired_headset">Wired Headset</string>

@@ -10,7 +10,6 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -203,22 +202,19 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = drainQueuedPackets()
 
         val requestTpBtn = composeRule.onNodeWithTag("profile_request_tp_btn")
-        val _ = requestTpBtn.performScrollTo()
         val _ = requestTpBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
 
         val inviteBtn = composeRule.onNodeWithTag("profile_invite_group_btn")
-        val _ = inviteBtn.performScrollTo()
         val _ = inviteBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
 
         val addFriendBtn = composeRule.onNodeWithTag("profile_add_friend_btn")
-        val _ = addFriendBtn.performScrollTo()
         val _ = addFriendBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
 
         composeRule.onNodeWithTag("profile_find_on_map_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_friend_controls_btn").assertDoesNotExist()
 
         // Tap Request TP and confirm inline feedback + UDP packet sent
-        val _ = requestTpBtn.performScrollTo().performClick()
+        val _ = requestTpBtn.performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_status_text")
             .assertIsDisplayed()
@@ -295,11 +291,9 @@ class ProfileSocialActionsComposeRobolectricTest {
         // Friend profile hides Add Friend and shows Find on Map (disabled without MAP right) + Friend Controls
         composeRule.onNodeWithTag("profile_add_friend_btn").assertDoesNotExist()
         val findBtn = composeRule.onNodeWithTag("profile_find_on_map_btn")
-        val _ = findBtn.performScrollTo()
         val _ = findBtn.assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
 
         val controlsBtn = composeRule.onNodeWithTag("profile_friend_controls_btn")
-        val _ = controlsBtn.performScrollTo()
         val _ = controlsBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
 
         // Offline friend WITH MAP right still keeps Find on Map disabled
@@ -308,7 +302,7 @@ class ProfileSocialActionsComposeRobolectricTest {
             listOf(friendWithoutMap.copy(online = false, rightsHas = FriendRights.ONLINE or FriendRights.MAP)),
         )
         composeRule.waitForIdle()
-        val _ = findBtn.performScrollTo().assertIsNotEnabled()
+        val _ = findBtn.assertIsNotEnabled()
 
         // Online friend WITH MAP right enables Find on Map and switches to Map tab + tracks friend
         seedFriends(
@@ -316,7 +310,7 @@ class ProfileSocialActionsComposeRobolectricTest {
             listOf(friendWithoutMap.copy(online = true, rightsHas = FriendRights.ONLINE or FriendRights.MAP)),
         )
         composeRule.waitForIdle()
-        val _ = findBtn.performScrollTo().assertIsEnabled().performClick()
+        val _ = findBtn.assertIsEnabled().performClick()
         composeRule.waitForIdle()
 
         assertTrue("Find on Map must dismiss profile dialog", dismissed)
@@ -352,7 +346,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Open Friend Controls sheet
-        val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_friend_controls_dialog").assertIsDisplayed()
 
@@ -409,7 +403,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_status_text")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.social_profile_friend_removed, "Aria Resident"))
-        val _ = composeRule.onNodeWithTag("profile_add_friend_btn").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_add_friend_btn").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_find_on_map_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_friend_controls_btn").assertDoesNotExist()
     }
@@ -478,7 +472,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = drainQueuedPackets()
 
         // Open Invite to Group dialog
-        val _ = composeRule.onNodeWithTag("profile_invite_group_btn").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("profile_invite_group_btn").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_group_invite_dialog").assertIsDisplayed()
 
@@ -559,7 +553,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("profile_invite_group_btn").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("profile_invite_group_btn").performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("profile_group_invite_empty")
@@ -593,11 +587,11 @@ class ProfileSocialActionsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("profile_offer_tp_btn").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("profile_request_tp_btn").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("profile_invite_group_btn").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("profile_find_on_map_btn").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("profile_block_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_offer_tp_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_request_tp_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_invite_group_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_find_on_map_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_block_btn").assertIsNotEnabled()
 
         // Groups tab invite button is also disabled while disconnected
         val _ = composeRule.onNodeWithTag("profile_tab_groups").performClick()
@@ -605,7 +599,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_groups_invite_btn").assertIsNotEnabled()
 
         // Friend Controls sheet opens read-only with all mutating controls disabled
-        val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_friend_right_online_$residentId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_friend_right_map_$residentId").assertIsNotEnabled()

@@ -73,7 +73,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -158,6 +158,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -232,8 +233,16 @@ internal fun ContactsScreen(host: ViewerHost) {
             }
 
             else -> {
+                val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                val defaultLocale = java.util.Locale.getDefault()
+                val sortedContacts = remember(contacts, activeLocaleTags, defaultLocale) {
+                    contacts.sortedWith(
+                        compareBy<Contact, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.name }
+                            .thenBy { it.id },
+                    )
+                }
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
+                    items(sortedContacts, key = { it.id }) { c ->
                         val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
                         val blocked = contactUuid != null && contactUuid in mutedIds
                         val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
