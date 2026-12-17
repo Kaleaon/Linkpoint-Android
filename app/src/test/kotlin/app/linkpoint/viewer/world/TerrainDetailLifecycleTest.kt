@@ -3,15 +3,12 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.TextureData
-import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
-import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
-import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -19,10 +16,6 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.gles.handleGlesTerrainDetailTextureDestroy
 import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
 import app.linkpoint.viewer.world.gles.resolveGlesTerrainDetailTextureIds
-import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
-import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
-import app.linkpoint.viewer.world.shared.SharedTextureEntry
-import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -82,182 +75,173 @@ class TerrainDetailLifecycleTest {
 
     @Test
     fun filamentDetailSlotsResetOnRegionTeleportAndNullId() {
-        val white = FakeTex("white")
-        val texA = FakeTex("A")
-        val texE = FakeTex("E")
-        val applied = BooleanArray(4)
-        val boundTex = arrayOfNulls<FakeTex>(4)
-        val ids = arrayOfNulls<UUID>(4)
-        val isPreview = BooleanArray(4)
-        val samplerBindings = Array<FakeTex>(4) { white }
+        val sliceA = ByteArray(16) { 0x11 }
+        val sliceE = ByteArray(16) { 0x55 }
+        val state = TerrainPbrLayerState()
+        val uploadedSlices = arrayOfNulls<ByteArray>(4)
         val unboundIds = mutableListOf<UUID>()
         var detailUseUpdates = 0
 
-        val cache = mutableMapOf<UUID, Pair<FakeTex, Boolean>>(
-            uuidA to (texA to false),
+        val cache = mutableMapOf<UUID, ByteArray>(
+            uuidA to sliceA,
         )
 
         fun tick(slotIds: List<UUID>) {
-            reconcileTerrainDetailSlots(
+            val info = TerrainInfo(
                 detailTextureIds = slotIds,
-                detailApplied = applied,
-                detailTex = boundTex,
-                detailIds = ids,
-                detailIsPreview = isPreview,
-                fallbackTexture = white,
-                resolveTexture = { cache[it] },
-                bindSlot = { slot, texture -> samplerBindings[slot] = texture },
+                startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+                heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            )
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                requestMaterial = {},
+                peekMaterial = { null },
+                resolveDetailSlice = { cache[it] },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { null },
+                uploadDetailSlice = { slot, rgba -> uploadedSlices[slot] = rgba },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
                 updateDetailUse = { detailUseUpdates++ },
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
                 onUnbindTexture = { unboundIds.add(it) },
             )
         }
 
-        // Initial region binds slot 0.
+        // Initial region uploads slice 0.
         tick(listOf(uuidA, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID))
-        assertTrue(applied[0])
-        assertSame(texA, boundTex[0])
-        assertSame(texA, samplerBindings[0])
-        assertEquals(uuidA, ids[0])
-        assertFalse(isPreview[0])
+        assertTrue(state.detailApplied[0])
+        assertSame(sliceA, uploadedSlices[0])
+        assertEquals(uuidA, state.detailIds[0])
         assertEquals(1, detailUseUpdates)
         assertTrue(unboundIds.isEmpty())
 
         // Region teleport: slot 0 changes to uuidE which is still downloading (not in cache yet).
         tick(listOf(uuidE, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID))
-        assertFalse("Old region texture must be cleared while new UUID downloads", applied[0])
-        assertNull(boundTex[0])
-        assertSame("Sampler must reset to fallback white texture", white, samplerBindings[0])
-        assertEquals(uuidE, ids[0])
+        assertFalse("Old region texture must be cleared while new UUID downloads", state.detailApplied[0])
+        assertEquals(uuidE, state.detailIds[0])
         assertEquals(2, detailUseUpdates)
         assertEquals(listOf(uuidA), unboundIds)
 
-        // New region texture finishes uploading.
-        cache[uuidE] = texE to false
+        // New region texture finishes decoding and uploads into slice 0.
+        cache[uuidE] = sliceE
         tick(listOf(uuidE, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID))
-        assertTrue(applied[0])
-        assertSame(texE, boundTex[0])
-        assertSame(texE, samplerBindings[0])
-        assertEquals(uuidE, ids[0])
+        assertTrue(state.detailApplied[0])
+        assertSame(sliceE, uploadedSlices[0])
+        assertEquals(uuidE, state.detailIds[0])
         assertEquals(3, detailUseUpdates)
         assertEquals(listOf(uuidA), unboundIds)
 
-        // Slot becomes NULL_ID -> resets to fallback.
+        // Slot becomes NULL_ID -> resets to fallback color.
         tick(listOf(FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID))
-        assertFalse(applied[0])
-        assertNull(boundTex[0])
-        assertSame(white, samplerBindings[0])
-        assertNull(ids[0])
-        assertFalse(isPreview[0])
+        assertFalse(state.detailApplied[0])
+        assertNull(state.detailIds[0])
         assertEquals(4, detailUseUpdates)
         assertEquals(listOf(uuidA, uuidE), unboundIds)
     }
 
     @Test
-    fun filamentDetailSlotsPromotePreviewMipsAndHandleEviction() {
-        val white = FakeTex("white")
-        val previewA = FakeTex("A_preview")
-        val fullA = FakeTex("A_full")
-        val previewB = FakeTex("B_preview")
-        val fullB = FakeTex("B_full")
-        val applied = BooleanArray(4)
-        val boundTex = arrayOfNulls<FakeTex>(4)
-        val ids = arrayOfNulls<UUID>(4)
-        val isPreview = BooleanArray(4)
-        val samplerBindings = Array<FakeTex>(4) { white }
+    fun filamentDetailArraySlicesSkipRedundantLookupsAndReuploadAfterRelease() {
+        val sliceA = ByteArray(16) { 0x11 }
+        val sliceB = ByteArray(16) { 0x22 }
+        val state = TerrainPbrLayerState()
+        val uploadedSlots = mutableListOf<Int>()
         val lookups = mutableListOf<UUID>()
 
-        val cache = mutableMapOf<UUID, Pair<FakeTex, Boolean>>(
-            uuidA to (previewA to true),
-            uuidB to (previewB to true),
+        val cache = mutableMapOf<UUID, ByteArray>(
+            uuidA to sliceA,
+            uuidB to sliceB,
         )
 
         fun tick(slotIds: List<UUID>) {
-            reconcileTerrainDetailSlots(
+            val info = TerrainInfo(
                 detailTextureIds = slotIds,
-                detailApplied = applied,
-                detailTex = boundTex,
-                detailIds = ids,
-                detailIsPreview = isPreview,
-                fallbackTexture = white,
-                resolveTexture = { id ->
+                startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+                heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            )
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                requestMaterial = {},
+                peekMaterial = { null },
+                resolveDetailSlice = { id ->
                     lookups.add(id)
                     cache[id]
                 },
-                bindSlot = { slot, texture -> samplerBindings[slot] = texture },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { null },
+                uploadDetailSlice = { slot, _ -> uploadedSlots.add(slot) },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
                 updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
             )
         }
 
-        // Bind preview mips on slots 0, 1, and 2 (slots 1 and 2 share uuidB).
+        // Upload slices on slots 0, 1, and 2 (slots 1 and 2 share uuidB).
         val slots = listOf(uuidA, uuidB, uuidB, FaceAppearance.NULL_ID)
         tick(slots)
-        assertTrue(applied[0] && isPreview[0])
-        assertTrue(applied[1] && isPreview[1])
-        assertTrue(applied[2] && isPreview[2])
-        assertSame(previewA, samplerBindings[0])
-        assertSame(previewB, samplerBindings[1])
-        assertSame(previewB, samplerBindings[2])
+        assertTrue(state.detailApplied[0])
+        assertTrue(state.detailApplied[1])
+        assertTrue(state.detailApplied[2])
+        assertFalse(state.detailApplied[3])
+        assertEquals(listOf(0, 1, 2), uploadedSlots)
 
-        // Promote slot 0 via polling when cache upgrades uuidA to full-res.
-        cache[uuidA] = fullA to false
-        tick(slots)
-        assertSame(fullA, boundTex[0])
-        assertSame(fullA, samplerBindings[0])
-        assertFalse("Promoted slot must clear preview flag", isPreview[0])
-
-        // Promote slots 1 & 2 via onBeforeDestroyTexture replacement callback.
-        handleTerrainDetailTextureDestroy(
-            oldTexture = previewB,
-            replacement = fullB,
-            detailApplied = applied,
-            detailTex = boundTex,
-            detailIds = ids,
-            detailIsPreview = isPreview,
-            fallbackTexture = white,
-            bindSlot = { slot, texture -> samplerBindings[slot] = texture },
-            updateDetailUse = {},
-        )
-        assertSame(fullB, boundTex[1])
-        assertSame(fullB, boundTex[2])
-        assertSame(fullB, samplerBindings[1])
-        assertSame(fullB, samplerBindings[2])
-        assertTrue(applied[1] && applied[2])
-        assertFalse(isPreview[1] || isPreview[2])
-        assertEquals(uuidB, ids[1])
-        assertEquals(uuidB, ids[2])
-
-        // All three slots are now full-res; next tick must not query cache at all.
+        // All three slots are now uploaded; next tick must not query slice cache at all.
         lookups.clear()
+        uploadedSlots.clear()
         tick(slots)
-        assertTrue("Full-res bound slots should skip cache lookup", lookups.isEmpty())
+        assertTrue("Uploaded detail slices should skip cache lookup", lookups.isEmpty())
+        assertTrue(uploadedSlots.isEmpty())
 
-        // Evict fullA (replacement == null) -> slot 0 clears to white and null UUID.
-        cache.remove(uuidA)
-        handleTerrainDetailTextureDestroy(
-            oldTexture = fullA,
-            replacement = null,
-            detailApplied = applied,
-            detailTex = boundTex,
-            detailIds = ids,
-            detailIsPreview = isPreview,
-            fallbackTexture = white,
-            bindSlot = { slot, texture -> samplerBindings[slot] = texture },
-            updateDetailUse = {},
+        // Releasing the detail array clears detailApplied so the next tick re-uploads cleanly.
+        releaseTerrainPbrArrays(
+            state = state,
+            normalArray = null,
+            mrArray = null,
+            rebindNormalDefault = {},
+            rebindMrDefault = {},
+            resetNormalUse = {},
+            resetMrUse = {},
+            retireTexture = {},
+            detailArray = FakeTex("detail_array"),
+            rebindDetailDefault = {},
+            resetDetailUse = {},
         )
-        assertFalse(applied[0])
-        assertNull(boundTex[0])
-        assertNull(ids[0])
-        assertFalse(isPreview[0])
-        assertSame(white, samplerBindings[0])
+        assertFalse(state.detailApplied[0])
+        assertFalse(state.detailApplied[1])
+        assertFalse(state.detailApplied[2])
 
-        // Re-uploading uuidA rebinds slot 0 on the next tick.
-        val reloadedA = FakeTex("A_reloaded")
-        cache[uuidA] = reloadedA to false
         tick(slots)
-        assertTrue(applied[0])
-        assertSame(reloadedA, boundTex[0])
-        assertSame(reloadedA, samplerBindings[0])
-        assertEquals(uuidA, ids[0])
+        assertEquals(listOf(0, 1, 2), uploadedSlots)
+        assertTrue(state.detailApplied[0] && state.detailApplied[1] && state.detailApplied[2])
     }
 
     @Test
@@ -402,118 +386,17 @@ class TerrainDetailLifecycleTest {
     }
 
     @Test
-    fun filamentDetailTexturesUseSrgbAndShareSingleCoordinatorUploadWithLitPrims() {
+    fun filamentDetailTexturesUseSrgbColorSpace() {
         assertEquals(TextureColorSpace.SRGB, TERRAIN_DETAIL_COLOR_SPACE)
-
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val pool = SharedRenderResourcePool()
-        try {
-            val dummyHttp = object : Http {
-                override suspend fun get(
-                    url: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): HttpResponse = HttpResponse(404, ByteArray(0))
-
-                override suspend fun post(
-                    url: String,
-                    body: ByteArray,
-                    contentType: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): HttpResponse = HttpResponse(404, ByteArray(0))
-            }
-            val uploads = mutableListOf<Pair<UUID, TextureColorSpace>>()
-            val backend = object : TextureCacheBackend<FakeTex> {
-                override fun isPreviewMip(texture: FakeTex): Boolean = false
-                override fun targetMaxDimension(texture: FakeTex): Int = 16
-                override fun supportsFormat(format: TexturePixelFormat): Boolean = format == TexturePixelFormat.RGBA8
-                override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
-                override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): FakeTex = upload(id, data, entry, TextureColorSpace.LINEAR, allowCompactRgb565 = true)
-
-                override fun upload(
-                    id: UUID,
-                    data: TextureData,
-                    entry: SharedTextureEntry?,
-                    colorSpace: TextureColorSpace,
-                    allowCompactRgb565: Boolean,
-                ): FakeTex {
-                    uploads += id to colorSpace
-                    return FakeTex("${id}_${colorSpace}_${uploads.size}")
-                }
-
-                override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): FakeTex = FakeTex("media")
-
-                override fun uploadMediaSubRect(texture: FakeTex, frame: MediaFrame) = Unit
-                override fun destroyPromotedPreview(id: UUID, oldTexture: FakeTex, replacement: FakeTex) = Unit
-                override fun destroyReplacedMedia(id: UUID, oldTexture: FakeTex, replacement: FakeTex) = Unit
-                override fun destroyPrunedMedia(id: UUID, oldTexture: FakeTex) = Unit
-                override fun destroyEvictedTexture(id: UUID, oldTexture: FakeTex) = Unit
-                override fun destroyOnTeardown(texture: FakeTex) = Unit
-            }
-
-            val fetcher = TextureFetcher(dummyHttp, scope, { null })
-            val coordinator = SharedTextureCacheCoordinator(
-                fetcher = fetcher,
-                sharedPool = pool,
-                backend = backend,
-                maxUploadsPerFrame = 8,
-                maxUploadTimeBudgetNs = 0L,
-            )
-
-            val sharedData = TextureData(
-                width = 16,
-                height = 16,
-                hasAlpha = false,
-                levels = listOf(ByteArray(16 * 16 * 4) { 0x80.toByte() }),
-                isFullyTransparent = false,
-                isPreviewMip = false,
-            )
-            pool.putTexture(uuidA, sharedData)
-
-            val white = FakeTex("white")
-            val applied = BooleanArray(4)
-            val boundTex = arrayOfNulls<FakeTex>(4)
-            val ids = arrayOfNulls<UUID>(4)
-            val isPreview = BooleanArray(4)
-            val samplerBindings = Array(4) { white }
-
-            coordinator.beginFrameBudget()
-            reconcileTerrainDetailSlots(
-                detailTextureIds = listOf(uuidA, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID),
-                detailApplied = applied,
-                detailTex = boundTex,
-                detailIds = ids,
-                detailIsPreview = isPreview,
-                fallbackTexture = white,
-                resolveTexture = { id ->
-                    coordinator.get(id, colorSpace = TERRAIN_DETAIL_COLOR_SPACE)?.let { it to false }
-                },
-                bindSlot = { slot, texture -> samplerBindings[slot] = texture },
-                updateDetailUse = {},
-            )
-
-            val litPrimHandle = coordinator.get(uuidA, colorSpace = TextureColorSpace.SRGB)
-            assertNotNull("Lit prim lookup must resolve shared SRGB handle", litPrimHandle)
-            assertSame("Terrain detail and lit prim must share the exact same SRGB GPU texture", boundTex[0], litPrimHandle)
-            assertEquals("Shared texture must upload only once in SRGB color space", listOf(uuidA to TextureColorSpace.SRGB), uploads)
-            coordinator.destroy()
-        } finally {
-            scope.cancel()
-        }
     }
 
     @Test
     fun filamentPbrLayersReconcileMaterialsTrackActiveTexturesAndHandleEviction() {
         assertEquals(TextureColorSpace.LINEAR, TERRAIN_PBR_DATA_COLOR_SPACE)
 
-        val white = FakeTex("white")
-        val pbrBase0 = FakeTex("pbr_base_0")
-        val pbrBase0Full = FakeTex("pbr_base_0_full")
-        val legacy1 = FakeTex("legacy_1")
-        val legacy3 = FakeTex("legacy_3")
+        val pbrBase0 = ByteArray(16) { 0x31 }
+        val legacy1 = ByteArray(16) { 0x32 }
+        val legacy3 = ByteArray(16) { 0x34 }
 
         val mat0Id = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001")
         val mat1Id = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002")
@@ -523,8 +406,10 @@ class TerrainDetailLifecycleTest {
         val baseTex0Id = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001")
         val normalTex0Id = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002")
         val mrTex0Id = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000003")
+        val emissiveTex0Id = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000004")
         val normalSlice0 = ByteArray(16) { 0x7F }
         val mrSlice0 = ByteArray(16) { 0x40 }
+        val emissiveSlice0 = ByteArray(16) { 0x60 }
 
         val mat0 = GltfMaterial(
             baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
@@ -532,11 +417,14 @@ class TerrainDetailLifecycleTest {
             roughnessFactor = 0.55f,
             normalScale = 1.3f,
             occlusionStrength = 0.8f,
+            emissive = floatArrayOf(0.5f, 0.25f, 0.1f),
+            emissiveStrength = 2.0f,
             textures = mapOf(
                 TextureSlot.BASE_COLOR to baseTex0Id,
                 TextureSlot.NORMAL to normalTex0Id,
                 TextureSlot.METALLIC_ROUGHNESS to mrTex0Id,
                 TextureSlot.OCCLUSION to mrTex0Id,
+                TextureSlot.EMISSIVE to emissiveTex0Id,
             ),
             transforms = mapOf(
                 TextureSlot.BASE_COLOR to TextureTransform(0.1f, 0.2f, 2f, 2f, 0.5f),
@@ -555,24 +443,27 @@ class TerrainDetailLifecycleTest {
             mat2Id to mat2,
         )
         val requestedMaterials = mutableListOf<UUID>()
-        val gpuBaseCache = mutableMapOf<UUID, Pair<FakeTex, Boolean>>(
-            baseTex0Id to (pbrBase0 to true),
-            uuidB to (legacy1 to false),
-            uuidD to (legacy3 to false),
+        val detailSlices = mutableMapOf<UUID, ByteArray>(
+            baseTex0Id to pbrBase0,
+            uuidB to legacy1,
+            uuidD to legacy3,
         )
         val normalSlices = mutableMapOf<UUID, ByteArray>(normalTex0Id to normalSlice0)
         val mrSlices = mutableMapOf<UUID, ByteArray>(mrTex0Id to mrSlice0)
+        val emissiveSlices = mutableMapOf<UUID, ByteArray>(emissiveTex0Id to emissiveSlice0)
 
-        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
-        val boundDetails = Array(4) { white }
+        val state = TerrainPbrLayerState()
+        val uploadedDetails = arrayOfNulls<ByteArray>(4)
         val uploadedNormals = mutableListOf<Int>()
         val uploadedMrs = mutableListOf<Int>()
+        val uploadedEmissives = mutableListOf<Int>()
         val lastRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
         val lastMetallic = FloatArray(4) { TERRAIN_LEGACY_METALLIC }
         val lastNormalScale = FloatArray(4) { 1f }
         val lastOcclusion = FloatArray(4) { 0f }
         val lastFallbacks = Array(4) { FloatArray(3) }
         val lastBaseFactors = Array(4) { floatArrayOf(1f, 1f, 1f) }
+        val lastEmissiveFactors = Array(4) { floatArrayOf(0f, 0f, 0f) }
         val lastBaseXforms = Array(4) { TerrainAffineTransform.IDENTITY }
         val unboundIds = mutableListOf<UUID>()
 
@@ -580,13 +471,12 @@ class TerrainDetailLifecycleTest {
             reconcileTerrainPbrLayers(
                 info = info,
                 state = state,
-                fallbackTexture = white,
                 requestMaterial = { requestedMaterials += it },
                 peekMaterial = { materials[it] },
-                resolveBaseColorTexture = { gpuBaseCache[it] },
+                resolveDetailSlice = { detailSlices[it] },
                 resolveNormalSlice = { normalSlices[it] },
                 resolveMrSlice = { mrSlices[it] },
-                bindDetailSlot = { slot, tex -> boundDetails[slot] = tex },
+                uploadDetailSlice = { slot, slice -> uploadedDetails[slot] = slice },
                 uploadNormalSlice = { slot, _ -> uploadedNormals += slot },
                 uploadMrSlice = { slot, _ -> uploadedMrs += slot },
                 updateDetailUse = {},
@@ -605,6 +495,9 @@ class TerrainDetailLifecycleTest {
                 updateMrTransform = { _, _ -> },
                 updateMrOffsets = {},
                 onUnbindTexture = { unboundIds += it },
+                resolveEmissiveSlice = { emissiveSlices[it] },
+                uploadEmissiveSlice = { slot, _ -> uploadedEmissives += slot },
+                updateEmissiveFactor = { slot, r, g, b -> lastEmissiveFactors[slot] = floatArrayOf(r, g, b) },
             )
         }
 
@@ -627,16 +520,19 @@ class TerrainDetailLifecycleTest {
         assertEquals(listOf(mat0Id, mat1Id, mat2Id), requestedMaterials)
 
         // Layer 0: full PBR active.
-        assertSame(pbrBase0, boundDetails[0])
+        assertSame(pbrBase0, uploadedDetails[0])
         assertTrue(state.normalApplied[0])
         assertTrue(state.mrApplied[0])
+        assertTrue(state.emissiveApplied[0])
         assertEquals(listOf(0), uploadedNormals)
         assertEquals(listOf(0), uploadedMrs)
+        assertEquals(listOf(0), uploadedEmissives)
         assertEquals(0.55f, lastRoughness[0], 1e-6f)
         assertEquals(0.25f, lastMetallic[0], 1e-6f)
         assertEquals(1.3f, lastNormalScale[0], 1e-6f)
         assertEquals(0.8f, lastOcclusion[0], 1e-6f)
         assertArrayEquals(floatArrayOf(0.8f, 0.7f, 0.6f), lastBaseFactors[0], 1e-6f)
+        assertArrayEquals(floatArrayOf(1.0f, 0.5f, 0.2f), lastEmissiveFactors[0], 1e-6f)
         assertEquals(4f * cos(0.5).toFloat(), lastBaseXforms[0].m00, 1e-5f)
         assertEquals(4f * sin(0.5).toFloat(), lastBaseXforms[0].m01, 1e-5f)
         assertEquals(-4f * sin(0.5).toFloat(), lastBaseXforms[0].m10, 1e-5f)
@@ -645,9 +541,10 @@ class TerrainDetailLifecycleTest {
         assertEquals(0.2f, lastBaseXforms[0].offsetV, 1e-6f)
 
         // Layer 1: mat1Id still pending -> falls back to legacy detail texture uuidB and matte defaults.
-        assertSame(legacy1, boundDetails[1])
+        assertSame(legacy1, uploadedDetails[1])
         assertFalse(state.normalApplied[1])
         assertFalse(state.mrApplied[1])
+        assertFalse(state.emissiveApplied[1])
         assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[1], 1e-6f)
         assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[1], 1e-6f)
 
@@ -658,32 +555,16 @@ class TerrainDetailLifecycleTest {
         assertEquals(0.9f, lastMetallic[2], 1e-6f)
 
         // Layer 3: legacy layer -> preserves legacy detail texture and matte defaults.
-        assertSame(legacy3, boundDetails[3])
+        assertSame(legacy3, uploadedDetails[3])
         assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[3], 1e-6f)
         assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[3], 1e-6f)
 
-        // Active texture collector includes ALL bound PBR channels (baseColor, normal, MR) + legacy slots.
+        // Active texture collector includes ALL bound PBR channels (baseColor, normal, MR, emissive) + legacy slots.
         val active = LinkedHashSet<UUID>()
         state.collectActiveTextures(active)
-        assertEquals(setOf(baseTex0Id, normalTex0Id, mrTex0Id, uuidB, uuidD), active)
+        assertEquals(setOf(baseTex0Id, normalTex0Id, mrTex0Id, emissiveTex0Id, uuidB, uuidD), active)
 
-        // Texture destruction promotes preview pbrBase0 -> pbrBase0Full cleanly.
-        handleTerrainDetailTextureDestroy(
-            oldTexture = pbrBase0,
-            replacement = pbrBase0Full,
-            detailApplied = state.detailApplied,
-            detailTex = state.detailTex,
-            detailIds = state.detailIds,
-            detailIsPreview = state.detailIsPreview,
-            fallbackTexture = white,
-            bindSlot = { slot, tex -> boundDetails[slot] = tex },
-            updateDetailUse = {},
-        )
-        assertSame(pbrBase0Full, boundDetails[0])
-        assertSame(pbrBase0Full, state.detailTex[0])
-        assertFalse(state.detailIsPreview[0])
-
-        // Estate manager updates layer 0 to a new pending material -> touches old normal/MR/base textures cleanly.
+        // Estate manager updates layer 0 to a new pending material -> unbinds old normal/MR/base/emissive textures cleanly.
         val updatedInfo = TerrainInfo(
             detailTextureIds = info.detailTextureIds,
             startHeights = info.startHeights,
@@ -694,14 +575,15 @@ class TerrainDetailLifecycleTest {
         assertTrue(mat0UpdatedId in requestedMaterials)
         assertFalse(state.normalApplied[0])
         assertFalse(state.mrApplied[0])
+        assertFalse(state.emissiveApplied[0])
         assertTrue(normalTex0Id in unboundIds)
         assertTrue(mrTex0Id in unboundIds)
         assertTrue(baseTex0Id in unboundIds)
+        assertTrue(emissiveTex0Id in unboundIds)
     }
 
     @Test
     fun filamentPbrTerrainOcclusionDistinguishesNonOrmPackedOrmAndSeparateSlices() {
-        val white = FakeTex("white")
         val matNonOrmId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000001")
         val matPackedId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000002")
         val matSeparateId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000003")
@@ -754,7 +636,7 @@ class TerrainDetailLifecycleTest {
             ),
         )
 
-        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val state = TerrainPbrLayerState()
         val uploadedOccSlots = mutableListOf<Int>()
         val lastOccUse = FloatArray(4)
         val lastOccStrength = FloatArray(4)
@@ -765,13 +647,12 @@ class TerrainDetailLifecycleTest {
             reconcileTerrainPbrLayers(
                 info = info,
                 state = state,
-                fallbackTexture = white,
                 requestMaterial = {},
                 peekMaterial = { materials[it] },
-                resolveBaseColorTexture = { null },
+                resolveDetailSlice = { null },
                 resolveNormalSlice = { null },
                 resolveMrSlice = { mrSlices[it] },
-                bindDetailSlot = { _, _ -> },
+                uploadDetailSlice = { _, _ -> },
                 uploadNormalSlice = { _, _ -> },
                 uploadMrSlice = { _, _ -> },
                 updateDetailUse = {},
@@ -1012,8 +893,6 @@ class TerrainDetailLifecycleTest {
 
     @Test
     fun terrainPbrLayerStateClearAllForcesMaterialAndSliceReResolutionOnNextTick() {
-        val white = FakeTex("white")
-        val baseTex = FakeTex("base_0")
         val matId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000001")
         val baseTexId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000002")
         val normalTexId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000003")
@@ -1036,24 +915,23 @@ class TerrainDetailLifecycleTest {
             materialIds = listOf(matId, null, null, null),
         )
 
-        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val state = TerrainPbrLayerState()
         val requestedMaterials = mutableListOf<UUID>()
         val unboundIds = mutableListOf<UUID>()
         var normalUploads = 0
         var mrUploads = 0
-        var detailBinds = 0
+        var detailUploads = 0
 
         fun tick() {
             reconcileTerrainPbrLayers(
                 info = info,
                 state = state,
-                fallbackTexture = white,
                 requestMaterial = { requestedMaterials += it },
                 peekMaterial = { if (it == matId) mat else null },
-                resolveBaseColorTexture = { if (it == baseTexId) baseTex to false else null },
+                resolveDetailSlice = { if (it == baseTexId) ByteArray(16) { 0x33 } else null },
                 resolveNormalSlice = { if (it == normalTexId) ByteArray(16) { 0x7F } else null },
                 resolveMrSlice = { if (it == mrTexId) ByteArray(16) { 0x40 } else null },
-                bindDetailSlot = { _, _ -> detailBinds++ },
+                uploadDetailSlice = { _, _ -> detailUploads++ },
                 uploadNormalSlice = { _, _ -> normalUploads++ },
                 uploadMrSlice = { _, _ -> mrUploads++ },
                 updateDetailUse = {},
@@ -1077,7 +955,7 @@ class TerrainDetailLifecycleTest {
 
         tick()
         assertEquals(listOf(matId), requestedMaterials)
-        assertEquals(1, detailBinds)
+        assertEquals(1, detailUploads)
         assertEquals(1, normalUploads)
         assertEquals(1, mrUploads)
         assertTrue(state.detailApplied[0] && state.normalApplied[0] && state.mrApplied[0])
@@ -1096,7 +974,7 @@ class TerrainDetailLifecycleTest {
         // Next tick must re-request the material and re-upload detail, normal, and MR layers.
         tick()
         assertEquals(listOf(matId, matId), requestedMaterials)
-        assertEquals(2, detailBinds)
+        assertEquals(2, detailUploads)
         assertEquals(2, normalUploads)
         assertEquals(2, mrUploads)
         assertTrue(state.detailApplied[0] && state.normalApplied[0] && state.mrApplied[0])
@@ -1218,11 +1096,14 @@ class TerrainDetailLifecycleTest {
 
     @Test
     fun releaseTerrainPbrArraysUnbindsBeforeDeferredRetirementAndReuploadsCleanly() {
-        val white = FakeTex("white")
+        val defaultDetail = FakeTex("default_detail")
         val defaultNormal = FakeTex("default_normal")
         val defaultMr = FakeTex("default_mr")
+        val defaultEmissive = FakeTex("default_emissive")
+        var boundDetail = FakeTex("detail_array_512")
         var boundNormal = FakeTex("normal_array_512")
         var boundMr = FakeTex("mr_array_512")
+        var boundEmissive = FakeTex("emissive_array_512")
         val events = mutableListOf<String>()
         val destroyed = mutableListOf<FakeTex>()
         val deferredQueue = DeferredTextureDestroyQueue<FakeTex>(
@@ -1231,15 +1112,20 @@ class TerrainDetailLifecycleTest {
             destroy = { destroyed += it },
         )
 
-        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val state = TerrainPbrLayerState()
         val matIds = List(4) { UUID.fromString("aaaaaaaa-1111-0000-0000-00000000000${it + 1}") }
+        val baseIds = List(4) { UUID.fromString("dddddddd-1111-0000-0000-00000000000${it + 1}") }
         val normalIds = List(4) { UUID.fromString("bbbbbbbb-1111-0000-0000-00000000000${it + 1}") }
         val mrIds = List(4) { UUID.fromString("cccccccc-1111-0000-0000-00000000000${it + 1}") }
+        val emissiveIds = List(4) { UUID.fromString("eeeeeeee-1111-0000-0000-00000000000${it + 1}") }
         val mats = matIds.indices.associate { i ->
             matIds[i] to GltfMaterial(
+                emissive = floatArrayOf(1f, 1f, 1f),
                 textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseIds[i],
                     TextureSlot.NORMAL to normalIds[i],
                     TextureSlot.METALLIC_ROUGHNESS to mrIds[i],
+                    TextureSlot.EMISSIVE to emissiveIds[i],
                 ),
             )
         }
@@ -1251,24 +1137,32 @@ class TerrainDetailLifecycleTest {
             materialIds = matIds,
         )
 
+        var detailMipGens = 0
         var normalMipGens = 0
         var mrMipGens = 0
+        var emissiveMipGens = 0
+        var uploadedDetailSlots = 0
         var uploadedNormalSlots = 0
         var uploadedMrSlots = 0
+        var uploadedEmissiveSlots = 0
 
         fun updatePass() {
+            var detailDirty = false
             var normalDirty = false
             var mrDirty = false
+            var emissiveDirty = false
             reconcileTerrainPbrLayers(
                 info = info,
                 state = state,
-                fallbackTexture = white,
                 requestMaterial = {},
                 peekMaterial = { mats[it] },
-                resolveBaseColorTexture = { null },
+                resolveDetailSlice = { slice },
                 resolveNormalSlice = { slice },
                 resolveMrSlice = { slice },
-                bindDetailSlot = { _, _ -> },
+                uploadDetailSlice = { _, _ ->
+                    uploadedDetailSlots++
+                    detailDirty = true
+                },
                 uploadNormalSlice = { _, _ ->
                     uploadedNormalSlots++
                     normalDirty = true
@@ -1292,23 +1186,38 @@ class TerrainDetailLifecycleTest {
                 updateNormalOffsets = {},
                 updateMrTransform = { _, _ -> },
                 updateMrOffsets = {},
+                resolveEmissiveSlice = { slice },
+                uploadEmissiveSlice = { _, _ ->
+                    uploadedEmissiveSlots++
+                    emissiveDirty = true
+                },
             )
+            if (detailDirty) detailMipGens++
             if (normalDirty) normalMipGens++
             if (mrDirty) mrMipGens++
+            if (emissiveDirty) emissiveMipGens++
         }
 
         // Uploading all 4 layers in one pass coalesces mipmap generation to once per array.
         updatePass()
+        assertEquals(4, uploadedDetailSlots)
         assertEquals(4, uploadedNormalSlots)
         assertEquals(4, uploadedMrSlots)
+        assertEquals(4, uploadedEmissiveSlots)
+        assertEquals("Detail array mipmaps must coalesce to 1 call per pass", 1, detailMipGens)
         assertEquals("Normal array mipmaps must coalesce to 1 call per pass", 1, normalMipGens)
         assertEquals("MR array mipmaps must coalesce to 1 call per pass", 1, mrMipGens)
+        assertEquals("Emissive array mipmaps must coalesce to 1 call per pass", 1, emissiveMipGens)
+        assertTrue(state.detailApplied.all { it })
         assertTrue(state.normalApplied.all { it })
         assertTrue(state.mrApplied.all { it })
+        assertTrue(state.emissiveApplied.all { it })
 
         // Aggressive trim / tier resize unbinds defaults & resets use uniforms BEFORE retiring arrays.
+        val oldDetail = boundDetail
         val oldNormal = boundNormal
         val oldMr = boundMr
+        val oldEmissive = boundEmissive
         releaseTerrainPbrArrays(
             state = state,
             normalArray = oldNormal,
@@ -1327,45 +1236,74 @@ class TerrainDetailLifecycleTest {
                 events += "retire_${tex.label}"
                 val _ = deferredQueue.enqueue(tex)
             },
+            detailArray = oldDetail,
+            rebindDetailDefault = {
+                boundDetail = defaultDetail
+                events += "rebind_detail"
+            },
+            resetDetailUse = { events += "reset_detail_use" },
+            emissiveArray = oldEmissive,
+            rebindEmissiveDefault = {
+                boundEmissive = defaultEmissive
+                events += "rebind_emissive"
+            },
+            resetEmissiveUse = { events += "reset_emissive_use" },
         )
+        assertSame(defaultDetail, boundDetail)
         assertSame(defaultNormal, boundNormal)
         assertSame(defaultMr, boundMr)
+        assertSame(defaultEmissive, boundEmissive)
+        assertTrue(state.detailApplied.none { it })
         assertTrue(state.normalApplied.none { it })
         assertTrue(state.mrApplied.none { it })
+        assertTrue(state.emissiveApplied.none { it })
         assertEquals(
             listOf(
+                "rebind_detail",
                 "rebind_normal",
                 "rebind_mr",
+                "rebind_emissive",
+                "reset_detail_use",
                 "reset_normal_use",
                 "reset_mr_use",
+                "reset_emissive_use",
+                "retire_detail_array_512",
                 "retire_normal_array_512",
                 "retire_mr_array_512",
+                "retire_emissive_array_512",
             ),
             events,
         )
-        assertEquals(2, deferredQueue.pendingCount)
+        assertEquals(4, deferredQueue.pendingCount)
         assertTrue(destroyed.isEmpty())
 
         // Subsequent updateDetail cleanly re-uploads all 4 active slices with coalesced mipmaps.
+        uploadedDetailSlots = 0
         uploadedNormalSlots = 0
         uploadedMrSlots = 0
+        uploadedEmissiveSlots = 0
         updatePass()
+        assertEquals(4, uploadedDetailSlots)
         assertEquals(4, uploadedNormalSlots)
         assertEquals(4, uploadedMrSlots)
+        assertEquals(4, uploadedEmissiveSlots)
+        assertEquals(2, detailMipGens)
         assertEquals(2, normalMipGens)
         assertEquals(2, mrMipGens)
+        assertEquals(2, emissiveMipGens)
+        assertTrue(state.detailApplied.all { it })
         assertTrue(state.normalApplied.all { it })
         assertTrue(state.mrApplied.all { it })
+        assertTrue(state.emissiveApplied.all { it })
 
         // Deferred flush destroys only the retired old arrays.
-        assertEquals(2, deferredQueue.flushAll())
-        assertEquals(listOf(oldNormal, oldMr), destroyed)
+        assertEquals(4, deferredQueue.flushAll())
+        assertEquals(listOf(oldDetail, oldNormal, oldMr, oldEmissive), destroyed)
     }
 
     @Test
     fun reconcileTerrainPbrLayersRetriesUnresolvedMaterialUntilCapabilityReady() {
-        val white = FakeTex("white")
-        val pbrBase = FakeTex("pbr_base")
+        val pbrBase = ByteArray(16) { 0x42 }
         val matId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000001")
         val baseTexId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000002")
         val mat = GltfMaterial(
@@ -1378,8 +1316,8 @@ class TerrainDetailLifecycleTest {
         var capabilityReady = false
         val cache = mutableMapOf<UUID, GltfMaterial>()
         var requestCount = 0
-        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
-        val boundDetails = Array(4) { white }
+        val state = TerrainPbrLayerState()
+        val uploadedDetails = arrayOfNulls<ByteArray>(4)
         val lastRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
 
         val info = TerrainInfo(
@@ -1393,7 +1331,6 @@ class TerrainDetailLifecycleTest {
             reconcileTerrainPbrLayers(
                 info = info,
                 state = state,
-                fallbackTexture = white,
                 requestMaterial = { id ->
                     requestCount++
                     if (capabilityReady && id == matId) {
@@ -1401,10 +1338,10 @@ class TerrainDetailLifecycleTest {
                     }
                 },
                 peekMaterial = { cache[it] },
-                resolveBaseColorTexture = { id -> if (id == baseTexId) pbrBase to false else null },
+                resolveDetailSlice = { id -> if (id == baseTexId) pbrBase else null },
                 resolveNormalSlice = { null },
                 resolveMrSlice = { null },
-                bindDetailSlot = { slot, tex -> boundDetails[slot] = tex },
+                uploadDetailSlice = { slot, slice -> uploadedDetails[slot] = slice },
                 uploadNormalSlice = { _, _ -> },
                 uploadMrSlice = { _, _ -> },
                 updateDetailUse = {},
@@ -1437,7 +1374,7 @@ class TerrainDetailLifecycleTest {
         tick()
         assertEquals(3, requestCount)
         assertSame(mat, state.resolvedMaterials[0])
-        assertSame(pbrBase, boundDetails[0])
+        assertSame(pbrBase, uploadedDetails[0])
         assertEquals(0.35f, lastRoughness[0], 1e-6f)
 
         // Once resolved, subsequent frames must not keep re-requesting the cached material.
@@ -1607,9 +1544,8 @@ class TerrainDetailLifecycleTest {
 
     @Test
     fun reconcileTerrainPbrLayersFallsBackToLegacyDiffuseWhenPbrDisabled() {
-        val white = FakeTex("white")
-        val legacyDiffuse = FakeTex("legacy_diffuse")
-        val pbrBase = FakeTex("pbr_base")
+        val legacyDiffuse = ByteArray(16) { 0x11 }
+        val pbrBase = ByteArray(16) { 0x22 }
         val matId = UUID.fromString("ffffffff-0000-0000-0000-000000000001")
         val baseTexId = UUID.fromString("ffffffff-0000-0000-0000-000000000002")
         val mat = GltfMaterial(
@@ -1619,8 +1555,8 @@ class TerrainDetailLifecycleTest {
             textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
         )
 
-        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
-        val boundDetails = Array(4) { white }
+        val state = TerrainPbrLayerState()
+        val uploadedDetails = arrayOfNulls<ByteArray>(4)
         val lastRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
         val lastMetallic = FloatArray(4) { TERRAIN_LEGACY_METALLIC }
         var requestedCount = 0
@@ -1636,19 +1572,18 @@ class TerrainDetailLifecycleTest {
             reconcileTerrainPbrLayers(
                 info = info,
                 state = state,
-                fallbackTexture = white,
                 requestMaterial = { requestedCount++ },
                 peekMaterial = { if (it == matId) mat else null },
-                resolveBaseColorTexture = { id ->
+                resolveDetailSlice = { id ->
                     when (id) {
-                        uuidA -> legacyDiffuse to false
-                        baseTexId -> pbrBase to false
+                        uuidA -> legacyDiffuse
+                        baseTexId -> pbrBase
                         else -> null
                     }
                 },
                 resolveNormalSlice = { null },
                 resolveMrSlice = { null },
-                bindDetailSlot = { slot, tex -> boundDetails[slot] = tex },
+                uploadDetailSlice = { slot, slice -> uploadedDetails[slot] = slice },
                 uploadNormalSlice = { _, _ -> },
                 uploadMrSlice = { _, _ -> },
                 updateDetailUse = {},
@@ -1670,11 +1605,11 @@ class TerrainDetailLifecycleTest {
             )
         }
 
-        // Disabled from startup -> skips PBR material requests and binds legacy diffuse texture.
+        // Disabled from startup -> skips PBR material requests and uploads legacy diffuse slice.
         tick(pbrEnabled = false)
         assertEquals(0, requestedCount)
         assertNull(state.activeMaterialIds[0])
-        assertSame(legacyDiffuse, boundDetails[0])
+        assertSame(legacyDiffuse, uploadedDetails[0])
         assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[0], 1e-6f)
         assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[0], 1e-6f)
 
@@ -1682,7 +1617,7 @@ class TerrainDetailLifecycleTest {
         tick(pbrEnabled = true)
         assertEquals(1, requestedCount)
         assertEquals(matId, state.activeMaterialIds[0])
-        assertSame(pbrBase, boundDetails[0])
+        assertSame(pbrBase, uploadedDetails[0])
         assertEquals(0.25f, lastRoughness[0], 1e-6f)
         assertEquals(0.75f, lastMetallic[0], 1e-6f)
 
@@ -1690,7 +1625,7 @@ class TerrainDetailLifecycleTest {
         tick(pbrEnabled = false)
         assertEquals(1, requestedCount)
         assertNull(state.activeMaterialIds[0])
-        assertSame(legacyDiffuse, boundDetails[0])
+        assertSame(legacyDiffuse, uploadedDetails[0])
         assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[0], 1e-6f)
         assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[0], 1e-6f)
     }

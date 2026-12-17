@@ -1,11 +1,8 @@
 package app.linkpoint.viewer.audio
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.Ringtone
 import android.media.RingtoneManager
-import androidx.core.net.toUri
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -300,11 +297,9 @@ class NotificationTonePreviewController internal constructor(
     }
 
     private class AndroidTonePreviewPlayerBridge(
-        private val appContext: Context,
+        appContext: Context,
     ) : TonePreviewPlayerBridge {
-        private val bridgeLock = Any()
-        private val ringtones = LinkedHashMap<Long, Ringtone>()
-        private val canceledTokens = LinkedHashSet<Long>()
+        private val player = ManagedAndroidRingtonePlayer(appContext)
 
         override fun play(
             token: Long,
@@ -315,90 +310,21 @@ class NotificationTonePreviewController internal constructor(
             token: Long,
             uriString: String?,
             ringtoneType: Int,
-        ): Boolean {
-            val canceledBeforeCreate = synchronized(bridgeLock) {
-                canceledTokens.remove(token)
-            }
-            if (canceledBeforeCreate) return false
-            val defaultUri = runCatching {
-                RingtoneManager.getDefaultUri(ringtoneType)
-            }.getOrNull() ?: runCatching {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            }.getOrNull()
-            val requestedUri = uriString?.takeIf { it.isNotBlank() }?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
-            val ringtone = runCatching {
-                requestedUri?.let { RingtoneManager.getRingtone(appContext, it) }
-            }.getOrNull() ?: runCatching {
-                defaultUri?.let { RingtoneManager.getRingtone(appContext, it) }
-            }.getOrNull() ?: return false
+        ): Boolean = player.play(
+            token = token,
+            uriString = uriString,
+            ringtoneType = ringtoneType,
+            looping = false,
+            reuseExistingToken = false,
+        )
 
-            val usage = if (ringtoneType == RingtoneManager.TYPE_RINGTONE) {
-                AudioAttributes.USAGE_NOTIFICATION_RINGTONE
-            } else {
-                AudioAttributes.USAGE_NOTIFICATION
-            }
-            ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(usage)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            val canceledDuringCreate = synchronized(bridgeLock) {
-                if (canceledTokens.remove(token)) {
-                    true
-                } else {
-                    val _ = ringtones.put(token, ringtone)
-                    false
-                }
-            }
-            if (canceledDuringCreate) {
-                val _ = runCatching { ringtone.stop() }
-                return false
-            }
-            try {
-                ringtone.play()
-            } catch (t: Throwable) {
-                synchronized(bridgeLock) {
-                    if (ringtones[token] === ringtone) {
-                        val _ = ringtones.remove(token)
-                    }
-                }
-                throw t
-            }
-            val removedDuringPlay = synchronized(bridgeLock) { ringtones[token] !== ringtone }
-            if (removedDuringPlay) {
-                val _ = runCatching { ringtone.stop() }
-                return false
-            }
-            return true
-        }
+        override fun stop(token: Long) = player.stop(token)
 
-        override fun stop(token: Long) {
-            val ringtone = synchronized(bridgeLock) {
-                val existing = ringtones.remove(token)
-                if (existing == null) {
-                    val _ = canceledTokens.add(token)
-                    while (canceledTokens.size > MAX_CANCELED_TOKENS) {
-                        val oldest = canceledTokens.iterator().next()
-                        val _ = canceledTokens.remove(oldest)
-                    }
-                }
-                existing
-            } ?: return
-            if (ringtone.isPlaying) {
-                ringtone.stop()
-            }
-        }
-
-        override fun isPlaying(token: Long): Boolean {
-            val ringtone = synchronized(bridgeLock) { ringtones[token] } ?: return false
-            return ringtone.isPlaying
-        }
+        override fun isPlaying(token: Long): Boolean = player.isPlaying(token)
     }
 
     companion object {
         internal const val DEFAULT_COMPLETION_POLL_INTERVAL_MS: Long = 200L
         internal const val DEFAULT_MAX_PREVIEW_DURATION_MS: Long = 10_000L
-        private const val MAX_CANCELED_TOKENS: Int = 32
     }
 }

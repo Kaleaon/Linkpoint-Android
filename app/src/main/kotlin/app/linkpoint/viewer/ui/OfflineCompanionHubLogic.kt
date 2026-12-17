@@ -10,6 +10,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -202,6 +203,21 @@ internal object OfflineCompanionHubLogic {
             item.title.lowercase(Locale.ROOT).contains(q) ||
                 item.regionName.lowercase(Locale.ROOT).contains(q) ||
                 item.coordinatesLabel.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    fun filterOutfits(
+        entries: List<OfflineOutfitEntry>,
+        query: String,
+        pinnedOnly: Boolean,
+        fallbackTitle: String,
+    ): List<OfflineOutfitEntry> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        return entries.filter { entry ->
+            if (pinnedOnly && !entry.isPinned) return@filter false
+            if (q.isEmpty()) return@filter true
+            val effectiveTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
+            effectiveTitle.lowercase(Locale.ROOT).contains(q)
         }
     }
 

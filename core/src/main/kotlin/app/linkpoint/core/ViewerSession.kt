@@ -150,6 +150,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sqrt
 import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
@@ -337,7 +340,7 @@ internal class SynchronizedLruSet<E>(
 
     val size: Int get() = synchronized(lock) { map.size }
 
-    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, true) == null }
 
     fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
 
@@ -374,7 +377,7 @@ data class ViewerTime(
     companion object {
         /** Sun phase (radians) as a clock hour, from the viewer's debug formula (llviewermessage.cpp:3751): 0 rad = 06:00, pi/2 = 12:00, pi = 18:00, 3pi/2 = 00:00. */
         fun sunPhaseToHours(phase: Float): Double {
-            val twoPi = 2.0 * Math.PI
+            val twoPi = 2.0 * PI
             return (((phase / twoPi + 0.25) % 1.0 + 1.0) % 1.0) * 24.0
         }
     }
@@ -494,6 +497,11 @@ class ViewerSession(
     internal val currentMaxRetainedGroupChatSessions: Int get() = effectiveMaxRetainedGroupChatSessions
     internal val currentMaxRetainedConferenceChatSessions: Int get() = effectiveMaxRetainedConferenceChatSessions
     internal val currentMaxTotalGroupAndConferenceChatEntries: Int get() = effectiveMaxTotalGroupAndConferenceChatEntries
+    internal val currentServerDmInitialPrefetchThreads: Int get() = tierDefaults.serverDmInitialPrefetchThreads
+    internal val currentServerDmPageLimit: Int get() = tierDefaults.serverDmPageLimit
+    internal val currentServerDmMaxRetainedPeers: Int get() = tierDefaults.serverDmMaxRetainedPeers
+    internal val currentServerDmMaxMessagesPerPeer: Int get() = tierDefaults.serverDmMaxMessagesPerPeer
+    internal val currentServerDmMaxTotalMessages: Int get() = tierDefaults.serverDmMaxTotalMessages
     internal val currentTaskInventoryCacheCap: Int get() = taskInventoriesBacking.capacity
     internal val currentMapBlocksCacheCap: Int get() = mapBlocksBacking.capacity
     internal val currentMapItemsCacheCap: Int get() = mapItemsBacking.capacity
@@ -624,6 +632,8 @@ class ViewerSession(
                 mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
             }
         }
+
+        trimServerDmHistoryToCaps(defaults)
     }
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = (
         circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
@@ -682,6 +692,8 @@ class ViewerSession(
     private val _serverDmSyncEnabled = MutableStateFlow(true)
     val serverDmSyncEnabled: StateFlow<Boolean> = _serverDmSyncEnabled.asStateFlow()
 
+    private val serverDmCacheLock = Any()
+    private val serverDmHistoryBacking = LinkedHashMap<UUID, List<ServerDmMessage>>()
     private val _serverDmHistory = MutableStateFlow<Map<UUID, List<ServerDmMessage>>>(emptyMap())
     val serverDmHistory: StateFlow<Map<UUID, List<ServerDmMessage>>> = _serverDmHistory.asStateFlow()
 
@@ -696,6 +708,11 @@ class ViewerSession(
     private val serverDmJobLock = Any()
     private var serverDmHistoryJob: Job? = null
     private val serverDmPageJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
+
+    internal val serverDmCursorCount: Int get() = serverDmCursors.size
+    internal val serverDmTerminalPeerCount: Int get() = serverDmTerminalPeers.size
+    internal fun hasServerDmCursor(peerId: UUID): Boolean = serverDmCursors.containsKey(peerId)
+    internal fun isServerDmTerminalPeer(peerId: UUID): Boolean = peerId in serverDmTerminalPeers
 
     /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
     internal enum class TeleportProtocolStage {
@@ -1330,6 +1347,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
+    internal val wearablesSynced: StateFlow<Boolean> = _wearablesSynced.asStateFlow()
     private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val pendingLayerOrderMutations: MutableSet<Any> = ConcurrentHashMap.newKeySet()
@@ -2258,6 +2276,7 @@ class ViewerSession(
         val protectedGroupIds = if (activeGroup != null) setOf(activeGroup) else emptySet()
         trimGroupRosterCaches(tier, protectedGroupIds)
         groupAdmin.trimCaches(tier, protectedGroupIds)
+        trimServerDmCaches(tier)
     }
 
     private fun trimGroupRosterCaches(tier: MemoryTrimTier, protectedGroupIds: Set<UUID>) {
@@ -7676,10 +7695,18 @@ class ViewerSession(
         }
     }
 
-    internal fun configureConnectedForServerDmTest(agentId: UUID, mutedIds: Set<UUID> = emptySet()) {
+    internal fun configureConnectedForServerDmTest(
+        agentId: UUID,
+        mutedIds: Set<UUID> = emptySet(),
+        capabilities: Map<String, String> = emptyMap(),
+    ) {
         agentIdBacking = agentId
         _state.value = ConnectionState.CONNECTED
         _mutedIds.value = mutedIds
+        if (capabilities.isNotEmpty()) {
+            _capabilities.value = capabilities
+            _gridCapabilityProfile.value = _gridCapabilityProfile.value.copy(capabilities = capabilities)
+        }
     }
 
     internal fun launchServerDmHistoryHydration(caps: Map<String, String>) {
@@ -7717,11 +7744,15 @@ class ViewerSession(
         ) ?: return
         if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentIdBacking != me) return
 
+        val defaults = tierDefaults
+        val maxInitialThreads = defaults.serverDmInitialPrefetchThreads.coerceAtLeast(1)
+        val pageLimit = defaults.serverDmPageLimit.coerceIn(1, ServerDmHistoryClient.DEFAULT_PAGE_LIMIT)
+
         val ordered = summaries
             .asSequence()
             .filterNot { isMuted(it.residentId, "", MuteFlags.TEXT_CHAT) }
             .sortedByDescending { it.lastMsgKey }
-            .take(MAX_INITIAL_SERVER_DM_THREADS)
+            .take(maxInitialThreads)
             .toList()
         if (ordered.isEmpty()) return
 
@@ -7740,7 +7771,7 @@ class ViewerSession(
                                 agentId = me,
                                 residentId = summary.residentId,
                                 beforeMsgId = null,
-                                limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+                                limit = pageLimit,
                                 endpointPolicy = endpointPolicy,
                                 maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
                             )
@@ -7755,7 +7786,8 @@ class ViewerSession(
         }
         if (!_serverDmSyncEnabled.value || _state.value != ConnectionState.CONNECTED || agentIdBacking != me) return
         if (fetchedPages.isNotEmpty()) {
-            applyServerDmHistoryPages(me, fetchedPages)
+            // Apply oldest-to-newest so the most recent conversation lands at the MRU end.
+            applyServerDmHistoryPages(me, fetchedPages.asReversed())
         }
     }
 
@@ -7766,7 +7798,16 @@ class ViewerSession(
     fun ensureServerDmThreadLoaded(residentId: UUID) {
         if (!_serverDmSyncEnabled.value) return
         if (_state.value != ConnectionState.CONNECTED) return
-        if (_serverDmHistory.value.containsKey(residentId) || residentId in serverDmTerminalPeers) return
+        val alreadyLoaded = synchronized(serverDmCacheLock) {
+            val existing = serverDmHistoryBacking.remove(residentId)
+            if (existing != null) {
+                serverDmHistoryBacking[residentId] = existing
+                true
+            } else {
+                residentId in serverDmTerminalPeers
+            }
+        }
+        if (alreadyLoaded) return
         requestServerDmPage(residentId = residentId, beforeMsgId = null)
     }
 
@@ -7777,8 +7818,14 @@ class ViewerSession(
     fun requestOlderServerDmPage(residentId: UUID) {
         if (!_serverDmSyncEnabled.value) return
         if (_state.value != ConnectionState.CONNECTED) return
-        if (residentId in serverDmTerminalPeers) return
-        val cursor = serverDmCursors[residentId]
+        val cursor = synchronized(serverDmCacheLock) {
+            if (residentId in serverDmTerminalPeers) return
+            val existing = serverDmHistoryBacking.remove(residentId)
+            if (existing != null) {
+                serverDmHistoryBacking[residentId] = existing
+            }
+            serverDmCursors[residentId]
+        }
         requestServerDmPage(residentId = residentId, beforeMsgId = cursor)
     }
 
@@ -7789,6 +7836,7 @@ class ViewerSession(
         val historyUrl = gridCapabilityProfile.value.capability(Caps.CAP_PERSISTENT_CHAT_HISTORY) ?: return
         if (serverDmPageJobs[residentId]?.isActive == true) return
 
+        val pageLimit = tierDefaults.serverDmPageLimit.coerceIn(1, ServerDmHistoryClient.DEFAULT_PAGE_LIMIT)
         _serverDmLoadingPeers.update { it + residentId }
         val job = scope.launch(Dispatchers.IO) {
             try {
@@ -7798,7 +7846,7 @@ class ViewerSession(
                     agentId = me,
                     residentId = residentId,
                     beforeMsgId = beforeMsgId,
-                    limit = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+                    limit = pageLimit,
                     endpointPolicy = endpointPolicy,
                     maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
                 )
@@ -7817,61 +7865,245 @@ class ViewerSession(
         applyServerDmHistoryPages(me, listOf(page))
     }
 
+    private fun activeInFlightServerDmPeers(): Set<UUID> {
+        if (serverDmPageJobs.isEmpty()) return emptySet()
+        val active = HashSet<UUID>()
+        for ((peerId, job) in serverDmPageJobs) {
+            if (job.isActive) {
+                val _ = active.add(peerId)
+            }
+        }
+        return active
+    }
+
+    private fun enforceServerDmHistoryCapsLocked(
+        maxPeers: Int,
+        maxMessagesPerPeer: Int,
+        maxTotalMessages: Int,
+        protectedPeers: Set<UUID>,
+        evictedPeersOut: MutableSet<UUID>,
+    ): Boolean {
+        var modified = false
+
+        // 1. Enforce per-peer message cap (keep newest messages).
+        val iterator = serverDmHistoryBacking.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val msgs = entry.value
+            if (msgs.size > maxMessagesPerPeer) {
+                val _ = entry.setValue(msgs.takeLast(maxMessagesPerPeer))
+                modified = true
+            }
+        }
+
+        // 2. Enforce peer count LRU cap (prefer evicting non-in-flight peers first).
+        while (serverDmHistoryBacking.size > maxPeers) {
+            val victim = serverDmHistoryBacking.keys.firstOrNull { it !in protectedPeers }
+                ?: serverDmHistoryBacking.keys.firstOrNull()
+                ?: break
+            val _ = serverDmHistoryBacking.remove(victim)
+            val _ = evictedPeersOut.add(victim)
+            modified = true
+        }
+
+        // 3. Enforce total message cap across all retained peers.
+        var totalMessages = serverDmHistoryBacking.values.sumOf { it.size }
+        while (totalMessages > maxTotalMessages && serverDmHistoryBacking.isNotEmpty()) {
+            val nonEmptyCount = serverDmHistoryBacking.values.count { it.isNotEmpty() }
+            if (nonEmptyCount <= 1) {
+                val onlyPeer = serverDmHistoryBacking.entries.firstOrNull { it.value.isNotEmpty() } ?: break
+                val trimmed = onlyPeer.value.takeLast(maxTotalMessages)
+                totalMessages -= (onlyPeer.value.size - trimmed.size)
+                val _ = onlyPeer.setValue(trimmed)
+                modified = true
+                break
+            }
+            val victim = serverDmHistoryBacking.entries
+                .firstOrNull { (peerId, msgs) -> msgs.isNotEmpty() && peerId !in protectedPeers }
+                ?.key
+                ?: serverDmHistoryBacking.entries.firstOrNull { (_, msgs) -> msgs.isNotEmpty() }?.key
+                ?: break
+            val removed = serverDmHistoryBacking.remove(victim) ?: break
+            totalMessages -= removed.size
+            val _ = evictedPeersOut.add(victim)
+            modified = true
+        }
+
+        return modified
+    }
+
+    private fun removeEvictedServerDmCompanionMetadataLocked(evictedPeers: Set<UUID>) {
+        if (evictedPeers.isEmpty()) return
+        for (peerId in evictedPeers) {
+            val _ = serverDmCursors.remove(peerId)
+            val _ = serverDmTerminalPeers.remove(peerId)
+        }
+    }
+
+    private fun trimServerDmHistoryToCaps(defaults: DeviceTierDefaults) {
+        val maxPeers = defaults.serverDmMaxRetainedPeers.coerceAtLeast(1)
+        val maxMessagesPerPeer = defaults.serverDmMaxMessagesPerPeer.coerceAtLeast(1)
+        val maxTotalMessages = defaults.serverDmMaxTotalMessages.coerceAtLeast(1)
+        val protectedPeers = activeInFlightServerDmPeers()
+        synchronized(serverDmCacheLock) {
+            if (serverDmHistoryBacking.isEmpty()) return
+            val evictedPeers = HashSet<UUID>()
+            val changed = enforceServerDmHistoryCapsLocked(
+                maxPeers = maxPeers,
+                maxMessagesPerPeer = maxMessagesPerPeer,
+                maxTotalMessages = maxTotalMessages,
+                protectedPeers = protectedPeers,
+                evictedPeersOut = evictedPeers,
+            )
+            if (evictedPeers.isNotEmpty()) {
+                removeEvictedServerDmCompanionMetadataLocked(evictedPeers)
+                _serverDmHasMore.update { it - evictedPeers }
+            }
+            if (changed) {
+                _serverDmHistory.value = LinkedHashMap(serverDmHistoryBacking)
+            }
+        }
+    }
+
+    private fun trimServerDmCaches(tier: MemoryTrimTier) {
+        val protectedPeers = activeInFlightServerDmPeers()
+        synchronized(serverDmCacheLock) {
+            when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    if (serverDmHistoryBacking.isEmpty()) return
+                    val targetPeers = (serverDmHistoryBacking.size / 2).coerceAtLeast(1)
+                    val evictedPeers = HashSet<UUID>()
+                    while (serverDmHistoryBacking.size > targetPeers) {
+                        val victim = serverDmHistoryBacking.keys.firstOrNull { it !in protectedPeers } ?: break
+                        val _ = serverDmHistoryBacking.remove(victim)
+                        val _ = evictedPeers.add(victim)
+                    }
+                    if (evictedPeers.isNotEmpty()) {
+                        removeEvictedServerDmCompanionMetadataLocked(evictedPeers)
+                        _serverDmHasMore.update { it - evictedPeers }
+                        _serverDmHistory.value = LinkedHashMap(serverDmHistoryBacking)
+                    }
+                }
+
+                MemoryTrimTier.NORMAL -> {
+                    if (serverDmHistoryBacking.isEmpty()) return
+                    val targetPeers = SERVER_DM_NORMAL_TRIM_PEER_FLOOR
+                    val evictedPeers = HashSet<UUID>()
+                    while (serverDmHistoryBacking.size > targetPeers) {
+                        val victim = serverDmHistoryBacking.keys.firstOrNull { it !in protectedPeers } ?: break
+                        val _ = serverDmHistoryBacking.remove(victim)
+                        val _ = evictedPeers.add(victim)
+                    }
+                    if (evictedPeers.isNotEmpty()) {
+                        removeEvictedServerDmCompanionMetadataLocked(evictedPeers)
+                        _serverDmHasMore.update { it - evictedPeers }
+                        _serverDmHistory.value = LinkedHashMap(serverDmHistoryBacking)
+                    }
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> {
+                    val hadAny = serverDmHistoryBacking.isNotEmpty() ||
+                        serverDmCursors.isNotEmpty() ||
+                        serverDmTerminalPeers.isNotEmpty() ||
+                        _serverDmHasMore.value.isNotEmpty()
+                    if (!hadAny) return
+                    serverDmHistoryBacking.clear()
+                    serverDmCursors.clear()
+                    serverDmTerminalPeers.clear()
+                    _serverDmHistory.value = emptyMap()
+                    _serverDmHasMore.value = emptyMap()
+                }
+            }
+        }
+    }
+
     private fun applyServerDmHistoryPages(me: UUID, pages: List<ServerDmHistoryPage>) {
         if (pages.isEmpty()) return
 
-        val hasMoreUpdates = LinkedHashMap<UUID, Boolean>(pages.size)
-        val filteredByPeer = LinkedHashMap<UUID, MutableList<ServerDmMessage>>(pages.size)
+        val filteredPages = ArrayList<Pair<ServerDmHistoryPage, List<ServerDmMessage>>>(pages.size)
         for (page in pages) {
-            val peerId = page.residentId
-            if (page.terminal || page.nextCursor == null) {
-                val _ = serverDmCursors.remove(peerId)
-                val _ = serverDmTerminalPeers.add(peerId)
-                hasMoreUpdates[peerId] = false
-            } else {
-                serverDmCursors[peerId] = page.nextCursor
-                hasMoreUpdates[peerId] = true
-            }
-            val peerRows = filteredByPeer.getOrPut(peerId) { ArrayList(page.messages.size) }
+            val peerRows = ArrayList<ServerDmMessage>(page.messages.size)
             for (row in page.messages) {
                 if (row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)) {
                     val _ = peerRows.add(row)
                 }
             }
+            val _ = filteredPages.add(page to peerRows)
         }
-        _serverDmHasMore.update { it + hasMoreUpdates }
 
-        var mergedByPeer: Map<UUID, List<ServerDmMessage>> = emptyMap()
-        _serverDmHistory.update { current ->
-            val updated = LinkedHashMap<UUID, List<ServerDmMessage>>(current.size + filteredByPeer.size)
-            updated.putAll(current)
-            val batchMerged = LinkedHashMap<UUID, List<ServerDmMessage>>(filteredByPeer.size)
-            for ((peerId, filteredRows) in filteredByPeer) {
-                val existing = updated[peerId].orEmpty()
+        val defaults = tierDefaults
+        val maxPeers = defaults.serverDmMaxRetainedPeers.coerceAtLeast(1)
+        val maxMessagesPerPeer = defaults.serverDmMaxMessagesPerPeer.coerceAtLeast(1)
+        val maxTotalMessages = defaults.serverDmMaxTotalMessages.coerceAtLeast(1)
+        val protectedPeers = activeInFlightServerDmPeers()
+
+        val mergedByPeer: Map<UUID, List<ServerDmMessage>> = synchronized(serverDmCacheLock) {
+            val hasMoreUpdates = LinkedHashMap<UUID, Boolean>(filteredPages.size)
+            val batchMerged = LinkedHashMap<UUID, List<ServerDmMessage>>(filteredPages.size)
+            for ((page, filteredRows) in filteredPages) {
+                val peerId = page.residentId
+                if (page.terminal || page.nextCursor == null) {
+                    val _ = serverDmCursors.remove(peerId)
+                    val _ = serverDmTerminalPeers.add(peerId)
+                    hasMoreUpdates[peerId] = false
+                } else {
+                    serverDmCursors[peerId] = page.nextCursor
+                    val _ = serverDmTerminalPeers.remove(peerId)
+                    hasMoreUpdates[peerId] = true
+                }
+                val existing = serverDmHistoryBacking.remove(peerId).orEmpty()
                 val byMsgId = LinkedHashMap<String, ServerDmMessage>(existing.size + filteredRows.size)
                 for (m in existing) byMsgId[m.msgId] = m
                 for (m in filteredRows) byMsgId[m.msgId] = m
-                val peerMerged = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
-                updated[peerId] = peerMerged
+                val sorted = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
+                val peerMerged = if (sorted.size > maxMessagesPerPeer) sorted.takeLast(maxMessagesPerPeer) else sorted
+                serverDmHistoryBacking[peerId] = peerMerged
                 batchMerged[peerId] = peerMerged
             }
-            mergedByPeer = batchMerged
-            updated
+
+            val evictedPeers = HashSet<UUID>()
+            val _ = enforceServerDmHistoryCapsLocked(
+                maxPeers = maxPeers,
+                maxMessagesPerPeer = maxMessagesPerPeer,
+                maxTotalMessages = maxTotalMessages,
+                protectedPeers = protectedPeers,
+                evictedPeersOut = evictedPeers,
+            )
+            if (evictedPeers.isNotEmpty()) {
+                removeEvictedServerDmCompanionMetadataLocked(evictedPeers)
+                for (evicted in evictedPeers) {
+                    val _ = hasMoreUpdates.remove(evicted)
+                    val _ = batchMerged.remove(evicted)
+                }
+            }
+            for ((peerId, retained) in serverDmHistoryBacking) {
+                if (peerId in batchMerged) {
+                    batchMerged[peerId] = retained
+                }
+            }
+            _serverDmHasMore.update { current ->
+                val base = if (evictedPeers.isEmpty()) current else current - evictedPeers
+                base + hasMoreUpdates
+            }
+            _serverDmHistory.value = LinkedHashMap(serverDmHistoryBacking)
+            batchMerged
         }
 
         // Incrementally merge only the affected peer(s)' incoming page rows into `_chat` so
         // unrelated IM sessions and local chat never enter pairwise deduplication scans, and
         // empty/terminal pages do not emit redundant `_chat` updates.
         val friendsSnapshot = _friends.value
-        val incomingBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(filteredByPeer.size)
-        for ((peerId, filteredRows) in filteredByPeer) {
+        val incomingBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(filteredPages.size)
+        for ((page, filteredRows) in filteredPages) {
             if (filteredRows.isEmpty()) continue
+            val peerId = page.residentId
             val imSession = Messages.imSessionId(me, peerId)
             if (imSession == Messages.NULL_UUID) continue
             val peerMerged = mergedByPeer[peerId].orEmpty()
             val peerName = names[peerId]?.takeIf { it.isNotBlank() }
                 ?: friendsSnapshot.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
                 ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
+                ?: filteredRows.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
             val sessionEntries = incomingBySession.getOrPut(imSession) { ArrayList(filteredRows.size) }
             for (msg in filteredRows) {
                 val outgoing = msg.fromId == me
@@ -7951,10 +8183,13 @@ class ViewerSession(
         }
         serverDmPageJobs.values.forEach { it.cancel() }
         serverDmPageJobs.clear()
-        serverDmCursors.clear()
-        serverDmTerminalPeers.clear()
-        _serverDmHistory.value = emptyMap()
-        _serverDmHasMore.value = emptyMap()
+        synchronized(serverDmCacheLock) {
+            serverDmHistoryBacking.clear()
+            serverDmCursors.clear()
+            serverDmTerminalPeers.clear()
+            _serverDmHistory.value = emptyMap()
+            _serverDmHasMore.value = emptyMap()
+        }
         _serverDmLoadingPeers.value = emptySet()
     }
 
@@ -8218,7 +8453,7 @@ class ViewerSession(
             val id = c.ids.getOrNull(i) ?: continue
             if (id == agentId) continue
             val z = loc[2] * 4
-            val dist = me?.let { Math.sqrt(Math.pow((loc[0] - it[0]).toDouble(), 2.0) + Math.pow((loc[1] - it[1]).toDouble(), 2.0) + Math.pow((z - it[2] * 4).toDouble(), 2.0)) }
+            val dist = me?.let { sqrt((loc[0] - it[0]).toDouble().pow(2.0) + (loc[1] - it[1]).toDouble().pow(2.0) + (z - it[2] * 4).toDouble().pow(2.0)) }
             out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
             if (!names.containsKey(id)) missing += id
         }
@@ -11098,6 +11333,7 @@ class ViewerSession(
         embeddedItems: List<InventoryItem>? = null,
     ): UUID? {
         requireConnected()
+        NotecardParser.requireValidBodyByteLength(plainText)
         val resolved = requireEditableInventoryItem(item, "notecard")
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
@@ -11285,6 +11521,7 @@ class ViewerSession(
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
+        NotecardParser.requireValidBodyByteLength(bodyText)
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
@@ -12988,15 +13225,22 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            renameInventoryFolderAsync(folderId, newName)
-            OutfitActionResult.Success(detail = "Renamed folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not rename folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                renameInventoryFolderAsync(folderId, newName)
+                OutfitActionResult.Success(detail = "Renamed folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -13006,22 +13250,62 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
-            purgeInventoryFolderAsync(folderId)
-            removeInventoryFolderAsync(folderId)
-            if (currentOutfitFolderId() != null) {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
-                }
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
-            OutfitActionResult.Success(detail = "Deleted folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not delete folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+            try {
+                val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
+                purgeInventoryFolderAsync(folderId)
+                removeInventoryFolderAsync(folderId)
+                if (currentOutfitFolderId() != null) {
+                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
+                    }
+                }
+                OutfitActionResult.Success(detail = "Deleted folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
+        }
+    }
+
+    /**
+     * Remove a single item link from a saved outfit folder while holding [outfitMutationMutex],
+     * serializing the deletion with outfit wears, renames, and folder deletions without blocking
+     * concurrent bulk non-outfit deletes in [removeInventoryItemAsync].
+     */
+    suspend fun removeOutfitItemLinkResult(
+        itemId: UUID,
+        folderId: UUID? = null,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        val source = _inventory.value.findItem(itemId)
+        return withOutfitMutationLock(folderId = folderId ?: source?.parentId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                removeInventoryItemAsync(itemId)
+                OutfitActionResult.Success(itemCount = 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove item from outfit"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -14609,7 +14893,7 @@ class ViewerSession(
                     return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
                 }
                 val resolved = resolveLinkedItem(item, inv)
-                if (inv.isItemInTrash(resolved)) {
+                if (inv.isItemOrTargetInTrash(item, resolved)) {
                     val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
                     _notices.tryEmit(ViewerNotice.Error(msg))
                     return OutfitActionResult.Failed(msg)
@@ -20920,6 +21204,69 @@ class ViewerSession(
     fun stopAnimationsAndRevokePermissions(
         permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
     ): AvatarHealthActionResult = avatarHealthCoordinator.stopAnimationsAndRevokePermissions(permissionsMask)
+
+    /** Stop a single active animation on the self avatar via `AgentAnimation` without touching unrelated animations. */
+    fun stopSingleAnimation(animationId: UUID): AvatarHealthActionResult = avatarHealthCoordinator.stopSingleAnimation(animationId)
+
+    /** Stop a single animation and send `RevokePermissions` only for its paired [sourceObjectId]. */
+    fun stopAndRevokeAnimationSource(
+        animationId: UUID,
+        sourceObjectId: UUID?,
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult = avatarHealthCoordinator.stopAndRevokeAnimationSource(
+        animationId = animationId,
+        sourceObjectId = sourceObjectId,
+        permissionsMask = permissionsMask,
+    )
+
+    /** Bounded recent animation history (up to 100 entries, newest-first) for the self avatar. */
+    fun recentSelfAnimations(): List<SceneStore.RecentAnimationEntry> {
+        val id = agentIdBacking ?: return emptyList()
+        return if (id != Messages.NULL_UUID) scene.recentAvatarAnimations(id) else emptyList()
+    }
+
+    /**
+     * Request object properties and avatar names for animation source UUIDs that do not yet have
+     * cached human-readable names. Safe to call while offline (no-op).
+     */
+    fun requestAnimationSourceMetadata(sourceIds: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED || sourceIds.isEmpty()) return
+        val c = circuit ?: return
+        val avatarNameIds = ArrayList<UUID>()
+        for (sourceId in sourceIds) {
+            if (sourceId == Messages.NULL_UUID) continue
+            val sceneObj = scene.findByFullId(sourceId)
+            if (sceneObj != null) {
+                if (sceneObj.isAvatar) {
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    if (objectPropertiesBacking[sourceId]?.name.isNullOrBlank()) {
+                        requestObjectProperties(sceneObj.localId, sourceId)
+                    }
+                    sceneObj.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            } else {
+                val cachedProps = objectPropertiesBacking[sourceId]
+                if (cachedProps == null) {
+                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, sourceId))
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    cachedProps.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            }
+        }
+        if (avatarNameIds.isNotEmpty()) {
+            requestAvatarNames(avatarNameIds)
+        }
+    }
 
     /** Request fresh object updates for all worn attachments on the self avatar. */
     fun refreshWornAttachments(): AvatarHealthActionResult = avatarHealthCoordinator.refreshAttachments()
@@ -29287,29 +29634,31 @@ class ViewerSession(
             )
             return
         }
-        pendingFlyState = enabled
-        pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-        controlFlags = if (enabled) {
-            controlFlags or AgentControl.FLY
-        } else {
-            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+        synchronized(autoPilotLock) {
+            pendingFlyState = enabled
+            pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+            controlFlags = if (enabled) {
+                controlFlags or AgentControl.FLY
+            } else {
+                controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            }
+            _locomotion.update { cur ->
+                cur.copy(
+                    isFlying = enabled,
+                    up = if (enabled) cur.up else 0,
+                    isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
+                    isFalling = if (enabled) false else cur.isFalling,
+                    isPreJumping = if (enabled) false else cur.isPreJumping,
+                    isJumping = if (enabled) false else cur.isJumping,
+                    isLanding = if (enabled) false else cur.isLanding,
+                    isSoftLanding = if (enabled) false else cur.isSoftLanding,
+                    isCrouching = if (enabled) false else cur.isCrouching,
+                    isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
+                )
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = enabled
         }
-        _locomotion.update { cur ->
-            cur.copy(
-                isFlying = enabled,
-                up = if (enabled) cur.up else 0,
-                isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
-                isFalling = if (enabled) false else cur.isFalling,
-                isPreJumping = if (enabled) false else cur.isPreJumping,
-                isJumping = if (enabled) false else cur.isJumping,
-                isLanding = if (enabled) false else cur.isLanding,
-                isSoftLanding = if (enabled) false else cur.isSoftLanding,
-                isCrouching = if (enabled) false else cur.isCrouching,
-                isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
-            )
-        }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = enabled
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -29511,30 +29860,23 @@ class ViewerSession(
     }
 
     private fun clearFlightState(clearPending: Boolean = true) {
-        if (clearPending) {
-            pendingFlyState = null
-            pendingFlyUntilMs = 0L
-        }
-        controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
-        val seated = _isSeated.value
-        _locomotion.update { cur ->
-            if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
-                cur
-            } else {
-                cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+        synchronized(autoPilotLock) {
+            if (clearPending) {
+                pendingFlyState = null
+                pendingFlyUntilMs = 0L
             }
+            controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            val seated = _isSeated.value
+            _locomotion.update { cur ->
+                if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                    cur
+                } else {
+                    cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+                }
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = false
         }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = false
-    }
-
-    private fun applyReconciledFlightState(flying: Boolean) {
-        // Serialize against stepAutoPilot: a step that read wasFlying=true
-        // before a simulator force-land must not re-engage flight (via
-        // setMovement) after the reconcile clears it, e.g. on a no-fly
-        // parcel where Auto-Pilot may preserve airborne flight but must
-        // never re-initiate it.
-        synchronized(autoPilotLock) { applyReconciledFlightStateLocked(flying) }
     }
 
     private fun applyReconciledFlightStateLocked(flying: Boolean) {
@@ -29582,20 +29924,39 @@ class ViewerSession(
         }
     }
 
+    private fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
+        synchronized(autoPilotLock) {
+            val now = monotonicClock()
+            val pending = pendingFlyState
+            if (pending != null) {
+                if (onlyIfPendingExpired) {
+                    if (now >= pendingFlyUntilMs) {
+                        pendingFlyState = null
+                        pendingFlyUntilMs = 0L
+                        applyReconciledFlightStateLocked(simFlying)
+                    }
+                } else if (simFlying == pending || now >= pendingFlyUntilMs) {
+                    pendingFlyState = null
+                    pendingFlyUntilMs = 0L
+                    applyReconciledFlightStateLocked(simFlying)
+                }
+            } else if (!onlyIfPendingExpired) {
+                applyReconciledFlightStateLocked(simFlying)
+            }
+        }
+    }
+
+    private fun reconcileExpiredPendingFlight(selfId: UUID) {
+        if (pendingFlyState == null) return
+        val cachedAnimations = scene.avatarAppearance(selfId)?.animations ?: return
+        val simFlying = AvatarAnimations.inferFlightState(cachedAnimations) ?: return
+        reconcileFlightState(simFlying, onlyIfPendingExpired = true)
+    }
+
     private fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
         val simFlying = AvatarAnimations.inferFlightState(animations)
         if (simFlying != null) {
-            val now = clock()
-            val pending = pendingFlyState
-            if (pending != null) {
-                if (simFlying == pending || now >= pendingFlyUntilMs) {
-                    pendingFlyState = null
-                    pendingFlyUntilMs = 0L
-                    applyReconciledFlightState(simFlying)
-                }
-            } else {
-                applyReconciledFlightState(simFlying)
-            }
+            reconcileFlightState(simFlying, onlyIfPendingExpired = false)
         }
 
         val nextSwimming = computeIsSwimming(
@@ -29704,17 +30065,19 @@ class ViewerSession(
         }
         val scriptCtrl = _scriptControls.value
         val effectiveFly = fly && !_isSeated.value && rlva.canFly()
-        val prevFlying = _isFlying.value
-        if (effectiveFly != prevFlying) {
-            pendingFlyState = effectiveFly
-            pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-            // Locomotion first, isFlying last (see
-            // applyReconciledFlightStateLocked); the full locomotion
-            // snapshot below overwrites this with the same isFlying.
-            _locomotion.update { cur ->
-                if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+        synchronized(autoPilotLock) {
+            val prevFlying = _isFlying.value
+            if (effectiveFly != prevFlying) {
+                pendingFlyState = effectiveFly
+                pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+                // Locomotion first, isFlying last (see
+                // applyReconciledFlightStateLocked); the full locomotion
+                // snapshot below overwrites this with the same isFlying.
+                _locomotion.update { cur ->
+                    if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+                }
+                _isFlying.value = effectiveFly
             }
-            _isFlying.value = effectiveFly
         }
         var f = 0L
         if (forward > 0) {
@@ -30010,6 +30373,8 @@ class ViewerSession(
             if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
                 clearFlightState(clearPending = true)
             }
+        } else {
+            reconcileExpiredPendingFlight(selfId)
         }
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
@@ -30085,8 +30450,11 @@ class ViewerSession(
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6
 
-        /** Maximum recent one-to-one DM threads hydrated automatically on connect from SL 26.5 server history. */
-        internal const val MAX_INITIAL_SERVER_DM_THREADS = 20
+        /** Maximum recent one-to-one DM threads hydrated automatically on connect on STANDARD/HIGH_END tiers. */
+        internal const val MAX_INITIAL_SERVER_DM_THREADS = DeviceTierDefaults.STANDARD_SERVER_DM_INITIAL_PREFETCH_THREADS
+
+        /** Minimal retained peer floor kept during [MemoryTrimTier.NORMAL] server DM trimming. */
+        internal const val SERVER_DM_NORMAL_TRIM_PEER_FLOOR = 1
 
         /** Maximum concurrent `PersistentChatHistoryRequest` HTTP POSTs during initial server DM hydration. */
         internal const val SERVER_DM_FETCH_CONCURRENCY = 4

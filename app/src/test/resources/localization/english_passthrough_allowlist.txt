@@ -124,6 +124,7 @@ string:world_world_objs_fps_mb
 
 [values-pt-rBR]
 string:chat_link_clipboard_link_label
+string:commerce_inventory_shopping_too_bytes_utf_8
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:inventory_properties_sale_original
