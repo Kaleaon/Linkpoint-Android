@@ -313,6 +313,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             dry_run=True,
             external_tests_repo=str(ext_remote),
             external_tests_token="dummy-secret-token",
+            allow_local_external_repo=True,
         )
         self.assertEqual(self._git(ext_remote, "for-each-ref"), "")
 
@@ -324,6 +325,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             source_sha=sha1,
             external_tests_repo=str(ext_remote),
             external_tests_token="",
+            allow_local_external_repo=True,
         )
         self.assertIsNotNone(first["tests-only"])
         self.assertEqual(self._git(ext_remote, "for-each-ref"), "")
@@ -337,6 +339,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             source_sha=sha1,
             external_tests_repo=str(ext_remote),
             external_tests_token="dummy-secret-token",
+            allow_local_external_repo=True,
         )
         self.assertEqual(
             self._git(ext_remote, "rev-parse", "refs/heads/main^{tree}"),
@@ -356,8 +359,11 @@ class ExportSyncBranchesTest(unittest.TestCase):
         export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
         secret_token = "ghp_super_secret_token_never_log_me"
         cli_env = os.environ.copy()
-        cli_env["LINKPOINT_TESTS_REPO"] = str(ext_remote)
+        cli_env["LINKPOINT_TESTS_REPO"] = "Kaleaon/Linkpoint-Android-Tests"
         cli_env["TESTS_REPO_TOKEN"] = secret_token
+        cli_env["GIT_CONFIG_COUNT"] = "1"
+        cli_env["GIT_CONFIG_KEY_0"] = f"url.{ext_remote}.insteadOf"
+        cli_env["GIT_CONFIG_VALUE_0"] = "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"
         proc = subprocess.run(
             [
                 sys.executable,
@@ -524,6 +530,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             dry_run=True,
             external_tests_repo=str(ext_remote),
             external_tests_token="super-secret-token-value",
+            allow_local_external_repo=True,
         )
         self.assertEqual(self._git(ext_remote, "branch", "--list"), "")
 
@@ -535,6 +542,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             source_sha=sha1,
             external_tests_repo=str(ext_remote),
             external_tests_token="",
+            allow_local_external_repo=True,
         )
         self.assertEqual(self._git(ext_remote, "branch", "--list"), "")
 
@@ -546,6 +554,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             source_sha=sha1,
             external_tests_repo=str(ext_remote),
             external_tests_token="super-secret-token-value",
+            allow_local_external_repo=True,
         )
         ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
         self.assertIn("SYNC_MANIFEST.json", ext_files)
@@ -561,6 +570,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 source_sha=sha1,
                 author_name="CI",
                 author_email="ci@example.com",
+                allow_local_path=True,
             )
         self.assertNotIn(secret, str(ctx.exception))
 
@@ -581,8 +591,158 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 source_sha=sha1,
                 external_tests_repo=str(ext_remote),
                 external_tests_token="token-value",
+                allow_local_external_repo=True,
             )
         self.assertEqual(self._git(ext_remote, "branch", "--list"), "")
+
+    def test_resolve_external_repo_url_accepts_valid_github_slugs(self) -> None:
+        valid_cases = [
+            ("Kaleaon/Linkpoint-Android-Tests", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"),
+            ("  Kaleaon/Linkpoint-Android-Tests  ", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"),
+            ("Kaleaon/Linkpoint-Android-Tests.git", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"),
+            ("Kaleaon/Linkpoint-Android-Tests/", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"),
+            ("Kaleaon/Linkpoint-Android-Tests.git/", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"),
+            ("org_1.name/repo-2.test", "https://github.com/org_1.name/repo-2.test.git"),
+        ]
+        for spec, expected in valid_cases:
+            with self.subTest(spec=spec):
+                self.assertEqual(export_sync_branches._resolve_external_repo_url(spec), expected)
+
+        # Explicit local-test-only guard permits local bare repo paths.
+        self.assertEqual(
+            export_sync_branches._resolve_external_repo_url("/tmp/ext.git", allow_local_path=True),
+            "/tmp/ext.git",
+        )
+        self.assertEqual(
+            export_sync_branches._resolve_external_repo_url("file:///tmp/ext.git", allow_local_path=True),
+            "file:///tmp/ext.git",
+        )
+
+    def test_resolve_external_repo_url_rejects_unsafe_and_malformed_specs(self) -> None:
+        invalid_specs = [
+            "",
+            "   ",
+            "http://github.com/Kaleaon/Linkpoint-Android-Tests.git",
+            "http://evil.example.com/owner/repo.git",
+            "https://github.com/Kaleaon/Linkpoint-Android-Tests.git",
+            "https://evil.example.com/owner/repo.git",
+            "ssh://git@github.com/Kaleaon/Linkpoint-Android-Tests.git",
+            "git@github.com:Kaleaon/Linkpoint-Android-Tests.git",
+            "file:///tmp/external-tests.git",
+            "/tmp/external-tests.git",
+            "owner-only",
+            "owner/repo/extra",
+            "owner/repo//",
+            "../repo",
+            "owner/..",
+            "./repo",
+            "owner/.",
+            "owner/a..b",
+            "owner/.git",
+            "owner/repo?foo=bar",
+            "owner/repo#frag",
+            "owner/repo evil",
+        ]
+        for spec in invalid_specs:
+            with self.subTest(spec=spec):
+                with self.assertRaises(export_sync_branches.ExportError):
+                    export_sync_branches._resolve_external_repo_url(spec)
+
+    def test_mirror_rejects_invalid_url_before_running_git_or_askpass(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "invalid-url"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        secret = "ghp_never_exfiltrate_token_12345"
+        unsafe_specs = [
+            "http://evil.example.com/owner/repo.git",
+            "https://evil.example.com/owner/repo.git",
+            "ssh://git@evil.example.com/owner/repo.git",
+            "git@evil.example.com:owner/repo.git",
+            "file:///tmp/ext.git",
+            f"/tmp/{secret}/ext.git",
+            "../traversal",
+            "   ",
+        ]
+        for spec in unsafe_specs:
+            with self.subTest(spec=spec):
+                with (
+                    mock.patch.object(export_sync_branches, "_run_git") as run_git_mock,
+                    mock.patch.object(export_sync_branches.tempfile, "TemporaryDirectory") as tmpdir_mock,
+                ):
+                    with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                        export_sync_branches._mirror_tests_only_to_external_repo(
+                            tests_dir=out_dir / "tests-only",
+                            external_repo=spec,
+                            token=secret,
+                            source_sha=sha1,
+                            author_name="CI",
+                            author_email="ci@example.com",
+                        )
+                    self.assertNotIn(secret, str(ctx.exception))
+                    run_git_mock.assert_not_called()
+                    tmpdir_mock.assert_not_called()
+
+    def test_local_path_guard_never_injects_token_and_cli_rejects_local_and_whitespace(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        ext_remote = Path(self.enterContext(tempfile.TemporaryDirectory())) / "local-guard.git"
+        ext_remote.mkdir()
+        self._git(ext_remote, "init", "--bare", "-b", "main")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "local-guard-staging"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        # When allow_local_path=True is explicitly enabled in tests, no GIT_ASKPASS or token env is set.
+        real_run_git = export_sync_branches._run_git
+        captured_envs: list[dict[str, str] | None] = []
+
+        def record_env(args, cwd, env=None):
+            captured_envs.append(env)
+            return real_run_git(args, cwd=cwd, env=env)
+
+        with mock.patch.object(export_sync_branches, "_run_git", side_effect=record_env):
+            export_sync_branches._mirror_tests_only_to_external_repo(
+                tests_dir=out_dir / "tests-only",
+                external_repo=str(ext_remote),
+                token="ghp_should_not_be_injected_for_local",
+                source_sha=sha1,
+                author_name="CI",
+                author_email="ci@example.com",
+                allow_local_path=True,
+            )
+        self.assertTrue(captured_envs)
+        for env in captured_envs:
+            if env is not None:
+                self.assertNotIn("GIT_ASKPASS", env)
+                self.assertNotIn("LINKPOINT_EXTERNAL_TESTS_TOKEN", env)
+
+        # CLI rejects both local paths and whitespace-only LINKPOINT_TESTS_REPO values.
+        for bad_repo in (str(ext_remote), "http://evil.example.com/a/b", "   "):
+            with self.subTest(bad_repo=bad_repo):
+                cli_env = os.environ.copy()
+                cli_env["LINKPOINT_TESTS_REPO"] = bad_repo
+                cli_env["TESTS_REPO_TOKEN"] = "ghp_cli_secret_token"
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(EXPORT_SCRIPT),
+                        "--source-dir",
+                        str(work),
+                        "--publish-from-staging",
+                        str(out_dir),
+                        "--remote",
+                        "origin",
+                        "--source-sha",
+                        sha1,
+                    ],
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn("ghp_cli_secret_token", proc.stdout)
+                self.assertNotIn("ghp_cli_secret_token", proc.stderr)
 
     def test_sync_workflow_configuration_guardrails(self) -> None:
         self.assertTrue(SYNC_WORKFLOW.is_file(), msg="sync-branches.yml must exist")
