@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -63,6 +66,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureAsset
+import app.linkpoint.core.tools.GestureAuthoringError
+import app.linkpoint.core.tools.GestureAuthoringFailure
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.R
@@ -70,6 +75,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -80,8 +86,17 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.text.Collator
 import java.util.Locale
 import java.util.UUID
+
+/** Typed reason a gesture cannot be edited, mapping directly to a localized string resource. */
+enum class GestureReadOnlyReason(
+    @param:StringRes val messageRes: Int,
+) {
+    LIBRARY_ITEM(R.string.world_gesture_editor_readonly_library),
+    NO_MODIFY_PERMISSION(R.string.world_gesture_editor_readonly_no_modify),
+}
 
 /** Mode for [GestureEditorDialog]: creating a new gesture or editing/inspecting an existing one. */
 sealed interface GestureEditMode {
@@ -92,7 +107,7 @@ sealed interface GestureEditMode {
         val initialAsset: GestureAsset,
         val initiallyActive: Boolean,
         val readOnly: Boolean = false,
-        val readOnlyReason: String? = null,
+        val readOnlyReason: GestureReadOnlyReason? = null,
     ) : GestureEditMode
 }
 
@@ -124,12 +139,12 @@ internal object GestureEditorLogic {
     const val MAX_WAIT_SECONDS = GestureEngine.MAX_WAIT_SECONDS
 
     /**
-     * Returns a user-facing read-only explanation when [item] cannot be saved (Library or no-modify),
+     * Returns a typed read-only reason when [item] cannot be saved (Library or no-modify),
      * or `null` when the resident can edit and upload it.
      */
-    fun resolveReadOnlyReason(item: InventoryItem, isLibraryItem: Boolean): String? = when {
-        isLibraryItem -> "Library gestures are read-only. Copy this gesture to your inventory to edit it."
-        !item.canModify -> "This gesture does not have Modify permission and cannot be edited."
+    fun resolveReadOnlyReason(item: InventoryItem, isLibraryItem: Boolean): GestureReadOnlyReason? = when {
+        isLibraryItem -> GestureReadOnlyReason.LIBRARY_ITEM
+        !item.canModify -> GestureReadOnlyReason.NO_MODIFY_PERMISSION
         else -> null
     }
 
@@ -152,6 +167,7 @@ internal object GestureEditorLogic {
         replaceWith: String,
         steps: List<GestureStep>,
         active: Boolean,
+        defaultNewGestureName: String = DEFAULT_NEW_GESTURE_NAME,
     ): Boolean = when (mode) {
         is GestureEditMode.Edit -> {
             if (mode.readOnly) {
@@ -166,7 +182,7 @@ internal object GestureEditorLogic {
         }
 
         is GestureEditMode.Create -> {
-            name.trim() != DEFAULT_NEW_GESTURE_NAME ||
+            name.trim() != defaultNewGestureName.trim() ||
                 description.isNotBlank() ||
                 trigger.isNotBlank() ||
                 replaceWith.isNotBlank() ||
@@ -260,14 +276,17 @@ internal object GestureEditorLogic {
 
     /**
      * Filter inventory items to [assetType] (`ASSET_ANIMATION` or `ASSET_SOUND`) with a non-null
-     * asset UUID and optional case-insensitive substring [query] on name or description.
+     * asset UUID and optional case-insensitive substring [query] on name or description, sorted
+     * using locale collation order.
      */
     fun filterPickerItems(
         items: Collection<InventoryItem>,
         assetType: Int,
         query: String,
+        locale: Locale = Locale.getDefault(),
     ): List<InventoryItem> {
         val q = query.trim()
+        val collator = Collator.getInstance(locale)
         return items.asSequence()
             .filter { it.assetType == assetType && it.assetId != null && it.assetId != Messages.NULL_UUID }
             .filter { item ->
@@ -275,38 +294,109 @@ internal object GestureEditorLogic {
                     item.name.contains(q, ignoreCase = true) ||
                     item.description.contains(q, ignoreCase = true)
             }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .sortedWith { a, b -> collator.compare(a.name, b.name) }
             .toList()
     }
 
-    fun stepTypeLabel(step: GestureStep): String = when (step) {
-        is GestureStep.Animation -> if (step.stop) "Stop Animation" else "Start Animation"
-        is GestureStep.Sound -> "Sound"
-        is GestureStep.Chat -> "Chat"
-        is GestureStep.Wait -> "Wait"
+    @StringRes
+    fun stepTypeLabelRes(step: GestureStep): Int = when (step) {
+        is GestureStep.Animation -> if (step.stop) {
+            R.string.world_gesture_editor_step_stop_animation
+        } else {
+            R.string.world_gesture_editor_step_start_animation
+        }
+
+        is GestureStep.Sound -> R.string.world_gesture_editor_step_sound
+
+        is GestureStep.Chat -> R.string.world_gesture_editor_step_chat
+
+        is GestureStep.Wait -> R.string.world_gesture_editor_step_wait
     }
 
-    fun stepSummary(step: GestureStep): String = when (step) {
+    fun stepSummary(
+        step: GestureStep,
+        secondsTemplate: String = "%1\$ss",
+        untilAnimationsLabel: String = "Until animations finish",
+        waitCombinerTemplate: String = "%1\$s + %2\$s",
+        locale: Locale = Locale.getDefault(),
+    ): String = when (step) {
         is GestureStep.Animation -> step.name.ifBlank { step.assetId.toString().take(8) }
 
         is GestureStep.Sound -> step.name.ifBlank { step.assetId.toString().take(8) }
 
         is GestureStep.Chat -> step.text.ifBlank { "—" }
 
-        is GestureStep.Wait -> buildString {
-            if (step.waitForTime) {
-                val formatted = String.format(Locale.US, "%.1f", step.waitSeconds.coerceIn(0f, MAX_WAIT_SECONDS))
-                    .trimEnd('0')
-                    .trimEnd('.')
-                append("${formatted}s")
+        is GestureStep.Wait -> {
+            val timePart = if (step.waitForTime) {
+                val formatted = LocaleFormatters.formatTrimmedDecimal(
+                    value = step.waitSeconds.coerceIn(0f, MAX_WAIT_SECONDS).toDouble(),
+                    maxDecimals = 1,
+                    locale = locale,
+                )
+                String.format(locale, secondsTemplate, formatted)
+            } else {
+                null
             }
-            if (step.waitForAnimations) {
-                if (isNotEmpty()) append(" + ")
-                append("Until animations finish")
+            val animPart = if (step.waitForAnimations) untilAnimationsLabel else null
+            when {
+                timePart != null && animPart != null -> String.format(locale, waitCombinerTemplate, timePart, animPart)
+
+                timePart != null -> timePart
+
+                animPart != null -> animPart
+
+                else -> String.format(
+                    locale,
+                    secondsTemplate,
+                    LocaleFormatters.formatTrimmedDecimal(0.0, maxDecimals = 1, locale = locale),
+                )
             }
-            if (isEmpty()) append("0s")
         }
     }
+}
+
+internal fun GestureAuthoringFailure.formatLocalized(context: Context): String = when (error) {
+    GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_readonly)
+
+    GestureAuthoringError.NO_MODIFY_PERMISSION -> context.getString(
+        R.string.world_gesture_editor_error_no_modify,
+        itemName.orEmpty(),
+    )
+
+    GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_folder)
+
+    GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
+
+    GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR -> context.getString(
+        R.string.world_gesture_editor_error_update_request_http,
+        httpStatus ?: 0,
+    )
+
+    GestureAuthoringError.MALFORMED_UPDATE_RESPONSE -> context.getString(R.string.world_gesture_editor_error_malformed_response)
+
+    GestureAuthoringError.UPLOAD_DENIED_BY_REGION -> {
+        val reason = detail?.takeIf { it.isNotBlank() }
+        if (reason != null) {
+            context.getString(R.string.world_gesture_editor_error_upload_denied_detail, reason)
+        } else {
+            context.getString(R.string.world_gesture_editor_error_upload_denied)
+        }
+    }
+
+    GestureAuthoringError.UPLOAD_HTTP_ERROR -> context.getString(
+        R.string.world_gesture_editor_error_upload_http,
+        httpStatus ?: 0,
+    )
+
+    GestureAuthoringError.SAVE_FAILED_STATE -> context.getString(
+        R.string.world_gesture_editor_error_save_state,
+        detail.orEmpty(),
+    )
+
+    GestureAuthoringError.CREATE_TIMEOUT -> context.getString(
+        R.string.world_gesture_editor_error_create_timeout,
+        itemName.orEmpty(),
+    )
 }
 
 /**
@@ -319,6 +409,7 @@ fun GestureEditorLoaderDialog(
     item: InventoryItem,
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
     val activeGestures by host.session.activeGestures.collectAsState()
     val resolved = remember(inv, item) { inv.resolveItem(item) }
@@ -357,7 +448,7 @@ fun GestureEditorLoaderDialog(
                     steps = activeFallback.steps,
                 )
             } else {
-                loadError = "Could not load gesture asset for \"${resolved.name}\"."
+                loadError = ctx.getString(R.string.world_gesture_editor_load_error, resolved.name)
             }
         }
         loading = false
@@ -379,7 +470,7 @@ fun GestureEditorLoaderDialog(
         )
     } else {
         ThemedDialog(
-            title = resolved.name.ifBlank { "Gesture" },
+            title = resolved.name.ifBlank { stringResource(R.string.world_gesture_editor_gesture_fallback_title) },
             onDismissRequest = onDismiss,
             modifier = Modifier.testTag("gesture_editor_load_dialog"),
             confirmButton = {
@@ -416,7 +507,7 @@ fun GestureEditorLoaderDialog(
                                 .fillMaxWidth()
                                 .padding(vertical = 24.dp),
                             layout = LinkpointLoadingLayout.Block,
-                            label = "Loading gesture…",
+                            label = stringResource(R.string.world_gesture_editor_loading),
                         )
                     }
 
@@ -543,16 +634,18 @@ internal fun GestureEditorDialogContent(
     onDismiss: () -> Unit,
     textFieldModifier: () -> Modifier = { Modifier },
 ) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val isCreate = mode is GestureEditMode.Create
     val isReadOnly = mode is GestureEditMode.Edit && mode.readOnly
     val readOnlyReason = (mode as? GestureEditMode.Edit)?.readOnlyReason
+    val defaultNewGestureName = stringResource(R.string.world_gesture_editor_new_gesture)
 
-    var name by remember(mode) {
+    var name by remember(mode, defaultNewGestureName) {
         mutableStateOf(
             when (mode) {
-                is GestureEditMode.Create -> GestureEditorLogic.DEFAULT_NEW_GESTURE_NAME
+                is GestureEditMode.Create -> defaultNewGestureName
                 is GestureEditMode.Edit -> mode.item.name
             },
         )
@@ -612,6 +705,7 @@ internal fun GestureEditorDialogContent(
         replaceWith = replaceWith,
         steps = steps,
         active = active,
+        defaultNewGestureName = defaultNewGestureName,
     )
     val canSave = GestureEditorLogic.canSave(
         mode = mode,
@@ -631,8 +725,13 @@ internal fun GestureEditorDialogContent(
     }
 
     val dialogTitle = when (mode) {
-        is GestureEditMode.Create -> "New Gesture"
-        is GestureEditMode.Edit -> if (isReadOnly) "Inspect: ${mode.item.name}" else "Edit: ${mode.item.name}"
+        is GestureEditMode.Create -> defaultNewGestureName
+
+        is GestureEditMode.Edit -> if (isReadOnly) {
+            stringResource(R.string.world_gesture_editor_title_inspect, mode.item.name)
+        } else {
+            stringResource(R.string.world_gesture_editor_title_edit, mode.item.name)
+        }
     }
 
     ThemedDialog(
@@ -657,7 +756,12 @@ internal fun GestureEditorDialogContent(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: "Failed to save gesture."
+                            error = if (e is GestureAuthoringFailure) {
+                                e.formatLocalized(ctx)
+                            } else {
+                                e.message?.takeIf { it.isNotBlank() }
+                                    ?: ctx.getString(R.string.world_gesture_editor_error_save_failed)
+                            }
                         } finally {
                             saving = false
                         }
@@ -671,14 +775,20 @@ internal fun GestureEditorDialogContent(
                     LinkpointLoadingState(
                         layout = LinkpointLoadingLayout.Inline,
                         size = 16.dp,
-                        label = "Saving gesture…",
+                        label = stringResource(R.string.world_gesture_editor_saving),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_inventory_shopping_too_saving))
                 } else {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isCreate) "Create" else "Save")
+                    Text(
+                        if (isCreate) {
+                            stringResource(R.string.world_gesture_editor_action_create)
+                        } else {
+                            stringResource(R.string.world_gesture_editor_action_save)
+                        },
+                    )
                 }
             }
         },
@@ -697,11 +807,15 @@ internal fun GestureEditorDialogContent(
                                     replaceWith = replaceWith,
                                     steps = steps,
                                 )
-                                onPreview(draft, name.ifBlank { "Preview" })
+                                onPreview(
+                                    draft,
+                                    name.ifBlank { ctx.getString(R.string.world_gesture_editor_preview_fallback_name) },
+                                )
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                error = e.message ?: "Could not preview gesture."
+                                error = e.message?.takeIf { it.isNotBlank() }
+                                    ?: ctx.getString(R.string.world_gesture_editor_error_preview_failed)
                             } finally {
                                 previewing = false
                             }
@@ -714,7 +828,13 @@ internal fun GestureEditorDialogContent(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (previewing) "Playing…" else "Preview")
+                    Text(
+                        if (previewing) {
+                            stringResource(R.string.world_gesture_editor_action_playing)
+                        } else {
+                            stringResource(R.string.world_gesture_editor_action_preview)
+                        },
+                    )
                 }
                 ThemedButton(
                     enabled = !saving,
@@ -757,7 +877,8 @@ internal fun GestureEditorDialogContent(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = readOnlyReason ?: "Read-only gesture.",
+                            text = readOnlyReason?.let { stringResource(it.messageRes) }
+                                ?: stringResource(R.string.world_gesture_editor_readonly_generic),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSecondaryContainer,
                         )
@@ -769,7 +890,7 @@ internal fun GestureEditorDialogContent(
                 ThemedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Gesture name") },
+                    label = { Text(stringResource(R.string.world_gesture_editor_field_name)) },
                     singleLine = true,
                     enabled = fieldsEnabled,
                     modifier = Modifier
@@ -782,7 +903,7 @@ internal fun GestureEditorDialogContent(
             ThemedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Description") },
+                label = { Text(stringResource(R.string.world_gesture_editor_field_description)) },
                 singleLine = true,
                 enabled = fieldsEnabled,
                 modifier = Modifier
@@ -794,7 +915,7 @@ internal fun GestureEditorDialogContent(
             ThemedTextField(
                 value = trigger,
                 onValueChange = { trigger = it },
-                label = { Text("Chat trigger (e.g. /wave)") },
+                label = { Text(stringResource(R.string.world_gesture_editor_field_trigger)) },
                 singleLine = true,
                 enabled = fieldsEnabled,
                 modifier = Modifier
@@ -806,7 +927,7 @@ internal fun GestureEditorDialogContent(
             ThemedTextField(
                 value = replaceWith,
                 onValueChange = { replaceWith = it },
-                label = { Text("Replace trigger with (optional)") },
+                label = { Text(stringResource(R.string.world_gesture_editor_field_replace_with)) },
                 singleLine = true,
                 enabled = fieldsEnabled,
                 modifier = Modifier
@@ -816,8 +937,8 @@ internal fun GestureEditorDialogContent(
             )
 
             ThemedSwitchRow(
-                title = "Active gesture",
-                summary = "Fire automatically when trigger is typed in local chat",
+                title = stringResource(R.string.world_gesture_editor_active_title),
+                summary = stringResource(R.string.world_gesture_editor_active_summary),
                 checked = active,
                 onCheckedChange = { active = it },
                 enabled = fieldsEnabled,
@@ -832,14 +953,22 @@ internal fun GestureEditorDialogContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Steps (${steps.size}/${GestureEditorLogic.MAX_STEPS})",
+                    text = stringResource(
+                        R.string.world_gesture_editor_steps_header,
+                        steps.size,
+                        GestureEditorLogic.MAX_STEPS,
+                    ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("gesture_editor_steps_header"),
                 )
                 if (hasUnsavedEdits && !isReadOnly) {
                     Text(
-                        text = if (isCreate) "Draft" else "Unsaved changes",
+                        text = if (isCreate) {
+                            stringResource(R.string.world_gesture_editor_status_draft)
+                        } else {
+                            stringResource(R.string.world_gesture_editor_status_unsaved)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                         fontWeight = FontWeight.Medium,
@@ -864,7 +993,7 @@ internal fun GestureEditorDialogContent(
                     ) {
                         Icon(Icons.Filled.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Animation")
+                        Text(stringResource(R.string.world_gesture_editor_add_animation))
                     }
                     ThemedButton(
                         enabled = canAddStep,
@@ -876,7 +1005,7 @@ internal fun GestureEditorDialogContent(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Sound")
+                        Text(stringResource(R.string.world_gesture_editor_step_sound))
                     }
                     ThemedButton(
                         enabled = canAddStep,
@@ -888,7 +1017,7 @@ internal fun GestureEditorDialogContent(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Chat")
+                        Text(stringResource(R.string.world_gesture_editor_step_chat))
                     }
                     ThemedButton(
                         enabled = canAddStep,
@@ -900,14 +1029,14 @@ internal fun GestureEditorDialogContent(
                     ) {
                         Icon(Icons.Filled.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Wait")
+                        Text(stringResource(R.string.world_gesture_editor_step_wait))
                     }
                 }
             }
 
             if (steps.isEmpty()) {
                 Text(
-                    text = "No steps yet. Add Animation, Sound, Chat, or Wait steps above.",
+                    text = stringResource(R.string.world_gesture_editor_empty_steps),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag("gesture_editor_empty_steps"),
@@ -975,11 +1104,11 @@ internal fun GestureEditorDialogContent(
     if (showDiscardConfirm) {
         val displayName = when (mode) {
             is GestureEditMode.Edit -> mode.item.name
-            is GestureEditMode.Create -> name.trim().ifBlank { GestureEditorLogic.DEFAULT_NEW_GESTURE_NAME }
+            is GestureEditMode.Create -> name.trim().ifBlank { defaultNewGestureName }
         }
         ConfirmDestructiveDialog(
-            title = "Discard gesture edits?",
-            message = "Unsaved changes to \"$displayName\" will be lost.",
+            title = stringResource(R.string.world_gesture_editor_discard_title),
+            message = stringResource(R.string.world_gesture_editor_discard_message, displayName),
             confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
             dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
             onConfirm = {
@@ -1012,6 +1141,13 @@ private fun GestureStepRow(
         is GestureStep.Chat -> Icons.AutoMirrored.Filled.Chat
         is GestureStep.Wait -> Icons.Filled.HourglassBottom
     }
+    val stepTypeLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(step))
+    val stepSummaryText = GestureEditorLogic.stepSummary(
+        step = step,
+        secondsTemplate = stringResource(R.string.world_gesture_editor_wait_seconds_template),
+        untilAnimationsLabel = stringResource(R.string.world_gesture_editor_wait_until_animations),
+        waitCombinerTemplate = stringResource(R.string.world_gesture_editor_wait_combined_template),
+    )
     Surface(
         shape = MaterialTheme.shapes.small,
         color = cs.surfaceContainerHigh.copy(alpha = 0.6f),
@@ -1033,7 +1169,7 @@ private fun GestureStepRow(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "${index + 1}. ${GestureEditorLogic.stepTypeLabel(step)}",
+                        text = stringResource(R.string.world_gesture_editor_step_numbered_label, index + 1, stepTypeLabel),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         color = cs.onSurface,
@@ -1041,7 +1177,7 @@ private fun GestureStepRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = GestureEditorLogic.stepSummary(step),
+                        text = stepSummaryText,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 2,
@@ -1062,7 +1198,10 @@ private fun GestureStepRow(
                             .minimumInteractiveComponentSize()
                             .testTag("gesture_editor_step_up_$index"),
                     ) {
-                        Icon(Icons.Filled.ArrowUpward, contentDescription = "Move step ${index + 1} up")
+                        Icon(
+                            Icons.Filled.ArrowUpward,
+                            contentDescription = stringResource(R.string.world_gesture_editor_step_move_up_cd, index + 1),
+                        )
                     }
                     ThemedIconButton(
                         onClick = onMoveDown,
@@ -1071,7 +1210,10 @@ private fun GestureStepRow(
                             .minimumInteractiveComponentSize()
                             .testTag("gesture_editor_step_down_$index"),
                     ) {
-                        Icon(Icons.Filled.ArrowDownward, contentDescription = "Move step ${index + 1} down")
+                        Icon(
+                            Icons.Filled.ArrowDownward,
+                            contentDescription = stringResource(R.string.world_gesture_editor_step_move_down_cd, index + 1),
+                        )
                     }
                     ThemedIconButton(
                         onClick = onEdit,
@@ -1080,7 +1222,10 @@ private fun GestureStepRow(
                             .minimumInteractiveComponentSize()
                             .testTag("gesture_editor_step_edit_$index"),
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Edit step ${index + 1}")
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = stringResource(R.string.world_gesture_editor_step_edit_cd, index + 1),
+                        )
                     }
                     ThemedIconButton(
                         onClick = onDelete,
@@ -1091,7 +1236,7 @@ private fun GestureStepRow(
                     ) {
                         Icon(
                             Icons.Filled.Delete,
-                            contentDescription = "Delete step ${index + 1}",
+                            contentDescription = stringResource(R.string.world_gesture_editor_step_delete_cd, index + 1),
                             tint = cs.error,
                         )
                     }
@@ -1111,6 +1256,11 @@ private fun GestureStepEditorDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val isEditing = request.editIndex != null
+    val confirmStepLabel = if (isEditing) {
+        stringResource(R.string.world_gesture_editor_step_action_update)
+    } else {
+        stringResource(R.string.world_gesture_editor_step_action_add)
+    }
 
     when (request.kind) {
         GestureStepKind.ANIMATION -> {
@@ -1127,7 +1277,11 @@ private fun GestureStepEditorDialog(
                 )
             }
             ThemedDialog(
-                title = if (isEditing) "Edit Animation Step" else "Add Animation Step",
+                title = if (isEditing) {
+                    stringResource(R.string.world_gesture_editor_anim_dialog_edit)
+                } else {
+                    stringResource(R.string.world_gesture_editor_anim_dialog_add)
+                },
                 onDismissRequest = onDismiss,
                 modifier = Modifier.testTag("gesture_step_animation_dialog"),
                 confirmButton = {
@@ -1149,7 +1303,7 @@ private fun GestureStepEditorDialog(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isEditing) "Update" else "Add")
+                        Text(confirmStepLabel)
                     }
                 },
                 dismissButton = {
@@ -1167,15 +1321,18 @@ private fun GestureStepEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedSwitchRow(
-                        title = "Stop animation",
-                        summary = "Off starts the animation; On stops it",
+                        title = stringResource(R.string.world_gesture_editor_anim_stop_title),
+                        summary = stringResource(R.string.world_gesture_editor_anim_stop_summary),
                         checked = stopAnim,
                         onCheckedChange = { stopAnim = it },
                         modifier = Modifier.testTag("gesture_step_anim_stop_switch"),
                     )
                     if (selectedAssetId != null) {
                         Text(
-                            text = "Selected: ${selectedName.ifBlank { selectedAssetId.toString() }}",
+                            text = stringResource(
+                                R.string.world_gesture_editor_step_selected,
+                                selectedName.ifBlank { selectedAssetId.toString() },
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
                             maxLines = 1,
@@ -1186,7 +1343,7 @@ private fun GestureStepEditorDialog(
                     ThemedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        label = { Text("Search inventory animations") },
+                        label = { Text(stringResource(R.string.world_gesture_editor_anim_search_label)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         singleLine = true,
                         modifier = Modifier
@@ -1197,7 +1354,7 @@ private fun GestureStepEditorDialog(
                     InventoryAssetPickerList(
                         items = candidates,
                         selectedAssetId = selectedAssetId,
-                        emptyMessage = "No animations found in loaded inventory. Open your Animations folder in Inventory to index them.",
+                        emptyMessage = stringResource(R.string.world_gesture_editor_anim_empty),
                         onSelect = { item ->
                             selectedName = item.name
                             selectedAssetId = item.assetId
@@ -1220,7 +1377,11 @@ private fun GestureStepEditorDialog(
                 )
             }
             ThemedDialog(
-                title = if (isEditing) "Edit Sound Step" else "Add Sound Step",
+                title = if (isEditing) {
+                    stringResource(R.string.world_gesture_editor_sound_dialog_edit)
+                } else {
+                    stringResource(R.string.world_gesture_editor_sound_dialog_add)
+                },
                 onDismissRequest = onDismiss,
                 modifier = Modifier.testTag("gesture_step_sound_dialog"),
                 confirmButton = {
@@ -1241,7 +1402,7 @@ private fun GestureStepEditorDialog(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isEditing) "Update" else "Add")
+                        Text(confirmStepLabel)
                     }
                 },
                 dismissButton = {
@@ -1260,7 +1421,10 @@ private fun GestureStepEditorDialog(
                 ) {
                     if (selectedAssetId != null) {
                         Text(
-                            text = "Selected: ${selectedName.ifBlank { selectedAssetId.toString() }}",
+                            text = stringResource(
+                                R.string.world_gesture_editor_step_selected,
+                                selectedName.ifBlank { selectedAssetId.toString() },
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
                             maxLines = 1,
@@ -1271,7 +1435,7 @@ private fun GestureStepEditorDialog(
                     ThemedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        label = { Text("Search inventory sounds") },
+                        label = { Text(stringResource(R.string.world_gesture_editor_sound_search_label)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         singleLine = true,
                         modifier = Modifier
@@ -1282,7 +1446,7 @@ private fun GestureStepEditorDialog(
                     InventoryAssetPickerList(
                         items = candidates,
                         selectedAssetId = selectedAssetId,
-                        emptyMessage = "No sounds found in loaded inventory. Open your Sounds folder in Inventory to index them.",
+                        emptyMessage = stringResource(R.string.world_gesture_editor_sound_empty),
                         onSelect = { item ->
                             selectedName = item.name
                             selectedAssetId = item.assetId
@@ -1297,7 +1461,11 @@ private fun GestureStepEditorDialog(
             var chatText by remember(request) { mutableStateOf(existing?.text.orEmpty()) }
             val sanitized = GestureEngine.sanitizeSingleLine(chatText)
             ThemedDialog(
-                title = if (isEditing) "Edit Chat Step" else "Add Chat Step",
+                title = if (isEditing) {
+                    stringResource(R.string.world_gesture_editor_chat_dialog_edit)
+                } else {
+                    stringResource(R.string.world_gesture_editor_chat_dialog_add)
+                },
                 onDismissRequest = onDismiss,
                 modifier = Modifier.testTag("gesture_step_chat_dialog"),
                 confirmButton = {
@@ -1308,7 +1476,7 @@ private fun GestureStepEditorDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("gesture_step_confirm_button"),
                     ) {
-                        Text(if (isEditing) "Update" else "Add")
+                        Text(confirmStepLabel)
                     }
                 },
                 dismissButton = {
@@ -1324,7 +1492,7 @@ private fun GestureStepEditorDialog(
                 ThemedTextField(
                     value = chatText,
                     onValueChange = { chatText = it },
-                    label = { Text("Local chat message") },
+                    label = { Text(stringResource(R.string.world_gesture_editor_chat_message_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1341,19 +1509,23 @@ private fun GestureStepEditorDialog(
             var secondsText by remember(request) {
                 mutableStateOf(
                     if (existing != null) {
-                        String.format(Locale.US, "%.1f", existing.waitSeconds.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS))
-                            .trimEnd('0')
-                            .trimEnd('.')
-                            .ifEmpty { "0" }
+                        LocaleFormatters.formatTrimmedDecimal(
+                            value = existing.waitSeconds.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS).toDouble(),
+                            maxDecimals = 1,
+                        )
                     } else {
-                        "1.0"
+                        LocaleFormatters.formatDecimal(1f, decimals = 1)
                     },
                 )
             }
-            val parsedSeconds = secondsText.trim().toFloatOrNull()?.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS)
+            val parsedSeconds = LocaleFormatters.parseDecimalFloat(secondsText)?.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS)
             val canConfirm = (waitForTime && parsedSeconds != null) || waitForAnimations
             ThemedDialog(
-                title = if (isEditing) "Edit Wait Step" else "Add Wait Step",
+                title = if (isEditing) {
+                    stringResource(R.string.world_gesture_editor_wait_dialog_edit)
+                } else {
+                    stringResource(R.string.world_gesture_editor_wait_dialog_add)
+                },
                 onDismissRequest = onDismiss,
                 modifier = Modifier.testTag("gesture_step_wait_dialog"),
                 confirmButton = {
@@ -1373,7 +1545,7 @@ private fun GestureStepEditorDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("gesture_step_confirm_button"),
                     ) {
-                        Text(if (isEditing) "Update" else "Add")
+                        Text(confirmStepLabel)
                     }
                 },
                 dismissButton = {
@@ -1391,8 +1563,8 @@ private fun GestureStepEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedSwitchRow(
-                        title = "Wait for time",
-                        summary = "Pause between 0 and 30 seconds",
+                        title = stringResource(R.string.world_gesture_editor_wait_time_title),
+                        summary = stringResource(R.string.world_gesture_editor_wait_time_summary),
                         checked = waitForTime,
                         onCheckedChange = { waitForTime = it },
                         modifier = Modifier.testTag("gesture_step_wait_time_switch"),
@@ -1401,7 +1573,7 @@ private fun GestureStepEditorDialog(
                         ThemedTextField(
                             value = secondsText,
                             onValueChange = { secondsText = it },
-                            label = { Text("Seconds (0 - 30)") },
+                            label = { Text(stringResource(R.string.world_gesture_editor_wait_seconds_label)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1410,8 +1582,8 @@ private fun GestureStepEditorDialog(
                         )
                     }
                     ThemedSwitchRow(
-                        title = "Wait until animations finish",
-                        summary = "Pause until started animations complete",
+                        title = stringResource(R.string.world_gesture_editor_wait_anim_title),
+                        summary = stringResource(R.string.world_gesture_editor_wait_anim_summary),
                         checked = waitForAnimations,
                         onCheckedChange = { waitForAnimations = it },
                         modifier = Modifier.testTag("gesture_step_wait_anim_switch"),
@@ -1464,7 +1636,7 @@ private fun InventoryAssetPickerList(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = item.name.ifBlank { "Unnamed asset" },
+                            text = item.name.ifBlank { stringResource(R.string.world_gesture_editor_step_unnamed_asset) },
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (selected) cs.onPrimaryContainer else cs.onSurface,
                             maxLines = 1,

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.performTextInput
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.tools.GestureAsset
+import app.linkpoint.core.tools.GestureAuthoringError
+import app.linkpoint.core.tools.GestureAuthoringIoException
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -26,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -223,5 +227,80 @@ class GestureEditorComposeRobolectricTest {
             .assertIsDisplayed()
             .performClick()
         assertTrue("Confirming discard should dismiss the editor", dismissed)
+    }
+
+    @Test
+    fun typedGestureAuthoringErrorRendersLocalizedErrorBanner() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Create(folderId = UUID.randomUUID()),
+                    inventoryItems = emptyList(),
+                    onPreview = { _, _ -> },
+                    onSave = { _, _, _, _ ->
+                        throw GestureAuthoringIoException(
+                            error = GestureAuthoringError.CAPABILITY_UNAVAILABLE,
+                            message = "This region does not advertise UpdateGestureAgentInventory.",
+                        )
+                    },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_editor_error").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_error")
+            .performScrollTo()
+            .assertExists()
+            .assertTextContains("does not support uploading gestures", substring = true)
+    }
+
+    @Test
+    fun waitStepDialogAcceptsCommaDecimalInGermanLocale() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            var savedAsset: GestureAsset? = null
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    GestureEditorDialogContent(
+                        mode = GestureEditMode.Create(folderId = UUID.randomUUID()),
+                        inventoryItems = emptyList(),
+                        onPreview = { _, _ -> },
+                        onSave = { _, _, asset, _ -> savedAsset = asset },
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_wait")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("gesture_step_wait_seconds_input")
+                .performTextClearance()
+            composeRule.onNodeWithTag("gesture_step_wait_seconds_input")
+                .performTextInput("2,5")
+            val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+                .assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
+                .assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 3_000L) { savedAsset != null }
+            val waitStep = savedAsset!!.steps.single() as GestureStep.Wait
+            assertEquals(2.5f, waitStep.waitSeconds, 0.001f)
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }

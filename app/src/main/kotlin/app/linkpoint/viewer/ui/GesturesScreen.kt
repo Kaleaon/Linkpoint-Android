@@ -97,7 +97,7 @@ fun GesturesScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New Gesture")
+                    Text(stringResource(R.string.world_gesture_editor_new_gesture))
                 }
             },
         ) {
@@ -179,7 +179,10 @@ fun GesturesScreen(host: ViewerHost) {
                                     },
                                     modifier = Modifier.testTag("gesture_edit_${g.itemId}").minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "Edit $gestureName")
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, gestureName),
+                                    )
                                 }
                                 ThemedIconButton(
                                     onClick = { host.session.deactivateGesture(g.itemId) },
@@ -238,7 +241,10 @@ fun GesturesScreen(host: ViewerHost) {
                                     onClick = { editingGestureItem = item },
                                     modifier = Modifier.testTag("gesture_inv_edit_${item.id}").minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "Edit $itemName")
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, itemName),
+                                    )
                                 }
                                 ThemedIconButton(
                                     onClick = {

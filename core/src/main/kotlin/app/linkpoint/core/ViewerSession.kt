@@ -85,6 +85,9 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureAsset
+import app.linkpoint.core.tools.GestureAuthoringError
+import app.linkpoint.core.tools.GestureAuthoringIoException
+import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.LandmarkAssetParser
@@ -9120,26 +9123,51 @@ class ViewerSession(
     ): UUID? {
         requireConnected()
         val resolved = _inventory.value.resolveItem(item)
-        requireNotLibraryItem(resolved, "Library gestures are read-only. Copy the gesture to your inventory before editing.")
+        if (_inventory.value.isLibraryItem(resolved)) {
+            val msg = "Library gestures are read-only. Copy the gesture to your inventory before editing."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY,
+                message = msg,
+                itemName = resolved.name,
+            )
+        }
         if (!resolved.canModify) {
-            throw IllegalArgumentException("You do not have modify permission for \"${resolved.name}\".")
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.NO_MODIFY_PERMISSION,
+                message = "You do not have modify permission for \"${resolved.name}\".",
+                itemName = resolved.name,
+            )
         }
         val cap = _capabilities.value["UpdateGestureAgentInventory"]?.takeIf { it.isNotBlank() }
-            ?: throw java.io.IOException("This region does not advertise UpdateGestureAgentInventory.")
+            ?: throw GestureAuthoringIoException(
+                error = GestureAuthoringError.CAPABILITY_UNAVAILABLE,
+                message = "This region does not advertise UpdateGestureAgentInventory.",
+            )
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val reqBody = Llsd.toXml(mapOf("item_id" to resolved.id))
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!step1.ok) {
-            throw java.io.IOException("Gesture update request failed (HTTP ${step1.status}).")
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR,
+                message = "Gesture update request failed (HTTP ${step1.status}).",
+                httpStatus = step1.status,
+            )
         }
         val m1 = Llsd.parseXml(step1.body).asLlsdMap()
-            ?: throw java.io.IOException("Malformed UpdateGestureAgentInventory response.")
+            ?: throw GestureAuthoringIoException(
+                error = GestureAuthoringError.MALFORMED_UPDATE_RESPONSE,
+                message = "Malformed UpdateGestureAgentInventory response.",
+            )
         val uploader = m1["uploader"]?.toString()
         if (uploader.isNullOrBlank()) {
-            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
+            val serverDetail = m1["error"].asLlsdMap()?.get("message")?.toString()
                 ?: m1["state"]?.toString()
-                ?: "Gesture upload denied by region."
-            throw java.io.IOException(err)
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.UPLOAD_DENIED_BY_REGION,
+                message = serverDetail ?: "Gesture upload denied by region.",
+                detail = serverDetail,
+            )
         }
         val payload = GestureEngine.serializeAsset(asset)
         val step2 = http.post(
@@ -9150,13 +9178,21 @@ class ViewerSession(
             45_000,
         )
         if (!step2.ok) {
-            throw java.io.IOException("Gesture upload failed (HTTP ${step2.status}).")
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.UPLOAD_HTTP_ERROR,
+                message = "Gesture upload failed (HTTP ${step2.status}).",
+                httpStatus = step2.status,
+            )
         }
         val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
         val state = m2["state"]?.toString()
         if (state != null && state != "complete") {
-            val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Gesture save failed ($state)."
-            throw java.io.IOException(err)
+            val serverDetail = m2["error"].asLlsdMap()?.get("message")?.toString()
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.SAVE_FAILED_STATE,
+                message = serverDetail ?: "Gesture save failed ($state).",
+                detail = serverDetail ?: state,
+            )
         }
         val newAssetId = m2["new_asset"] as? UUID
         val normalizedAsset = GestureEngine.parseAsset(payload) ?: asset
@@ -9211,7 +9247,14 @@ class ViewerSession(
         activate: Boolean = false,
     ): InventoryItem {
         requireConnected()
-        requireNotLibraryFolder(folderId, "Cannot create gestures inside the Library.")
+        if (_inventory.value.isLibraryFolder(folderId)) {
+            val msg = "Cannot create gestures inside the Library."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY,
+                message = msg,
+            )
+        }
         val cleanName = name.trim().ifBlank { "New Gesture" }.take(63)
         val cleanDesc = description.trim().take(127)
         val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
@@ -9286,8 +9329,10 @@ class ViewerSession(
             pendingCreations.remove(pending)
         }
         val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create gesture \"$cleanName\". Please try again.",
+            ?: throw GestureAuthoringIoException(
+                error = GestureAuthoringError.CREATE_TIMEOUT,
+                message = "Timed out waiting for simulator to create gesture \"$cleanName\". Please try again.",
+                itemName = cleanName,
             )
         recordLocalInventoryIds(finalItem.id)
         val newAsset = saveGestureAsset(finalItem, asset)

@@ -115,7 +115,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -2097,7 +2096,7 @@ internal fun ParcelBoundsSelectorSection(
             Text(
                 text = stringResource(
                     R.string.settings_parcel_bounds_zoom_level,
-                    String.format(Locale.US, "%.1f", zoom),
+                    LocaleFormatters.formatDecimal(zoom, decimals = 1),
                 ),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,

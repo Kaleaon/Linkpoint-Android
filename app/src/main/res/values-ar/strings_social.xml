@@ -466,6 +466,9 @@
     <string name="social_info_detach_desc">ملحق من الأفاتار يعود إلى المخزون</string>
     <string name="social_info_dismiss">الانصراف</string>
     <string name="social_info_edit">تحرير</string>
+    <string name="social_info_edit_gesture">تعديل الإيماءة</string>
+    <string name="social_info_edit_gesture_desc">تعديل المشغّل والاستبدال والخطوات</string>
+    <string name="social_info_edit_gesture_readonly_desc">عرض المشغّل والخطوات (للقراءة فقط)</string>
     <string name="social_info_edit_notecard">تحرير بطاقة الملاحظات</string>
     <string name="social_info_empty_lost_and_found">إفراغ المفقودات والموجودات؟</string>
     <string name="social_info_empty_lost_and_found_2">إفراغ المفقودات والموجودات</string>
