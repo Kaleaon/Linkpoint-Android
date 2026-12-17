@@ -282,8 +282,7 @@ internal object CockpitDropRouter {
      * restriction arriving while the dialog is up still blocks the send.
      * Disabled RLVa never blocks.
      */
-    fun isShareBlockedByRlva(rlvaEnabled: Boolean, rlvaAllowsShare: Boolean): Boolean =
-        rlvaEnabled && !rlvaAllowsShare
+    fun isShareBlockedByRlva(rlvaEnabled: Boolean, rlvaAllowsShare: Boolean): Boolean = rlvaEnabled && !rlvaAllowsShare
 
     fun resolveChatDropAction(
         payload: InventoryDragPayload,
