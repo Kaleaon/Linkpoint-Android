@@ -935,6 +935,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">Carillons de l\'interface</string>
     <string name="world_quick_prefs_audio_world">Monde</string>
     <string name="world_quick_prefs_avatar_nameplates">Plaques de nom d\'avatar</string>
+    <string name="world_quick_prefs_ban_lines_collision">À la collision</string>
+    <string name="world_quick_prefs_ban_lines_hide">Masquer</string>
+    <string name="world_quick_prefs_ban_lines_proximity">À proximité</string>
+    <string name="world_quick_prefs_ban_lines_title">Lignes d\'interdiction</string>
     <string name="world_quick_prefs_camera_motion_section">Mouvement de caméra</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclinez le téléphone pour regarder autour en mode portable</string>
     <string name="world_quick_prefs_gyro_look_title">Regard gyroscopique</string>
@@ -943,10 +947,13 @@
     <string name="world_quick_prefs_hover_text">Texte flottant</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Étiquettes et plaques de nom</string>
+    <string name="world_quick_prefs_land_owners">Propriétaires fonciers</string>
+    <string name="world_quick_prefs_parcel_section">Terrains et parcelles</string>
     <string name="world_quick_prefs_privacy_section">Confidentialité</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Actif automatiquement pendant l\'enregistrement d\'écran</string>
     <string name="world_quick_prefs_privacy_shield_summary">Masque le solde L$, le nom de région, les étiquettes, le texte flottant et les aperçus d\'alertes</string>
     <string name="world_quick_prefs_privacy_shield_title">Bouclier de confidentialité</string>
+    <string name="world_quick_prefs_property_lines">Limites de propriété</string>
     <string name="world_quick_prefs_reset_0_00m">Réinitialiser 0,00m</string>
     <string name="world_quick_prefs_subtitle">Routines · Présence · Éclairage · Graphismes</string>
     <string name="world_quick_prefs_thumbstick_section">Placement de la tige d\'appui</string>

@@ -2231,6 +2231,10 @@ internal class GlesProgram(
         private set
     var uFullbrightLoc: Int = -1
         private set
+    var uOrthoProjLoc: Int = -1
+        private set
+    var uTexLoc: Int = -1
+        private set
 
     // Cached vertex attribute locations for the ES 2.0 VBO fallback path.
     var aPositionLoc: Int = -1
@@ -2281,6 +2285,8 @@ internal class GlesProgram(
         uAlphaCutoffLoc = uniformLookup("uAlphaCutoff")
         uGlowLoc = uniformLookup("uGlow")
         uFullbrightLoc = uniformLookup("uFullbright")
+        uOrthoProjLoc = uniformLookup("uOrthoProj")
+        uTexLoc = uniformLookup("uTex")
 
         aPositionLoc = attribLookup("aPosition")
         aNormalLoc = attribLookup("aNormal")
@@ -2333,6 +2339,8 @@ internal class GlesProgram(
         uAlphaCutoffLoc = -1
         uGlowLoc = -1
         uFullbrightLoc = -1
+        uOrthoProjLoc = -1
+        uTexLoc = -1
         aPositionLoc = -1
         aNormalLoc = -1
         aUvLoc = -1
