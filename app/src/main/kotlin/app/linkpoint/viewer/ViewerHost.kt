@@ -5286,12 +5286,19 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
     }
 
+    @Volatile
+    internal var lastCacheOverviewRefreshJob: kotlinx.coroutines.Job? = null
+
     fun refreshCacheOverview() {
-        scope.launch(Dispatchers.IO) {
-            val _ = webViewStorage.refreshStorageSnapshot()
-            val _ = chatTranslationController.refreshStorageSnapshot()
-            cacheOverview.value = caches.overview()
+        val job = scope.launch(Dispatchers.IO) {
+            gridCacheMutex.withLock {
+                val _ = webViewStorage.refreshStorageSnapshot()
+                val _ = chatTranslationController.refreshStorageSnapshot()
+                cacheOverview.value = caches.overview()
+            }
         }
+        lastCacheOverviewRefreshJob = job
+        trackGridCacheJob(job)
     }
 
     @Volatile
