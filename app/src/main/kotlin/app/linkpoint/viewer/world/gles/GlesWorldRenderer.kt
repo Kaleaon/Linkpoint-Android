@@ -239,6 +239,8 @@ class GlesWorldRenderer(
         materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
     }
     private var hudPass: GlesHudPass? = null
+    private var hudStreamPollAllowed: Boolean = false
+    private var hudMediaFrameCreatedThisFrame: Boolean = false
     private var postBloomPass: GlesPostBloomPass? = null
     private val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
     private val lighting = Lighting()
@@ -1215,6 +1217,7 @@ class GlesWorldRenderer(
             textureDestroyEpoch++
             val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
+            hudPass?.markTexturesDirty()
             retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId, replacementFlipY)
             if (isBuildingDrawItems &&
                 rebindOrClearDrawItemsTexture(
@@ -1282,7 +1285,10 @@ class GlesWorldRenderer(
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
+        hudPass?.handleContextLost()
         hudPass = null
+        hudStreamPollAllowed = false
+        hudMediaFrameCreatedThisFrame = false
         postBloomPass = null
         envPasses = null
         textures = null
@@ -1491,7 +1497,10 @@ class GlesWorldRenderer(
         drainPendingBudget()
         drainPendingGpuCacheFlush()
         textures?.let {
-            val _ = drainAndUploadGlesMediaFrames(session, it, retainedDrawCache)
+            if (drainAndUploadGlesMediaFrames(session, it, retainedDrawCache)) {
+                hudMediaFrameCreatedThisFrame = true
+                hudPass?.markTexturesDirty()
+            }
         }
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
@@ -1633,6 +1642,7 @@ class GlesWorldRenderer(
 
         val structuralVer = session.scene.structuralVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+        hudPass?.recordMotionDirty(motionBatch)
         waterPrimSyncCache.noteMotionDirty(motionBatch.localIds, motionBatch.overflowed)
         if (motionBatch.overflowed) {
             forceSync = true
@@ -1648,7 +1658,9 @@ class GlesWorldRenderer(
             forceSync = true
             retainedDrawCache.invalidate()
         }
-        if (forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L) {
+        val shouldRunSceneSync = forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L
+        hudStreamPollAllowed = shouldRunSceneSync
+        if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
             forceSync = false
@@ -3090,7 +3102,6 @@ class GlesWorldRenderer(
             eepWater = sample.water,
             eye = lastCameraPose.eye,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
-            frustumCuller = frustumCuller,
             lodFactor = lodFactor,
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
@@ -3183,6 +3194,9 @@ class GlesWorldRenderer(
 
         sharedPool.pumpAsyncStreams(textureFetcher)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+        if (preUploaded.isNotEmpty()) {
+            hudPass?.markTexturesDirty()
+        }
         val matVersion = materialFetcher?.completionVersion ?: 0L
         val legacyMatVersion = legacyMaterialFetcher?.completionVersion ?: 0L
         if (shouldInvalidateDrawCacheForTextures(
@@ -3467,10 +3481,22 @@ class GlesWorldRenderer(
                 )
             }
             if (!pictureInPictureMode &&
-                hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor, elapsedSeconds) == true
+                hudPass?.syncAndDraw(
+                    program = lib[GlesShaderProgramId.HUD],
+                    visibleHudIds = visibleHudIds,
+                    transformFor = ::hudTransformFor,
+                    elapsedSeconds = elapsedSeconds,
+                    structuralVersion = session.scene.structuralVersion,
+                    hudStateRevision = multiHudState.stateRevision,
+                    materialCompletionVersion = matVersion,
+                    mediaFrameCreated = hudMediaFrameCreatedThisFrame,
+                    allowStreamPoll = hudStreamPollAllowed,
+                ) == true
             ) {
                 attachedSurface?.invalidateVirtualNodes()
             }
+            hudMediaFrameCreatedThisFrame = false
+            hudStreamPollAllowed = false
         }
         if (lib.hasPendingDeferredPrograms) {
             lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
@@ -3587,6 +3613,7 @@ class GlesWorldRenderer(
 
         // 4. Water surface & marked water prims
         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
+            val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
             env.drawWater(
                 lib[GlesShaderProgramId.WATER],
                 viewProjMat,
@@ -3596,8 +3623,14 @@ class GlesWorldRenderer(
                 viewCamPos,
                 waterPrimRenderer.activePrims,
                 linearOutput = linearSceneOutput,
+                frustumCuller = activeWaterCuller,
             )
-            waterPrimRenderer.collectWallDrawItems(tex.whiteTextureId, viewCamPos, scratchWaterWallItems)
+            waterPrimRenderer.collectWallDrawItems(
+                tex.whiteTextureId,
+                viewCamPos,
+                scratchWaterWallItems,
+                frustumCuller = activeWaterCuller,
+            )
             if (scratchWaterWallItems.isNotEmpty()) {
                 GLES20.glEnable(GLES20.GL_BLEND)
                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -3857,9 +3890,6 @@ class GlesWorldRenderer(
                             distSq = distSq,
                             skeletonGroupKey = if (canDrawRigged) localId else 0L,
                             textureFlipY = glesTex?.isTopDown == true,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius = shadowRadius,
                         )
                     continue
@@ -4035,9 +4065,6 @@ class GlesWorldRenderer(
                             skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                             doubleSided = true,
                             faceIndex = buf.faceIndex,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius =
                             if ((d.isAnimesh || d.isRiggedAttachment) && !canDrawRigged) {
                                 radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
@@ -4217,9 +4244,6 @@ class GlesWorldRenderer(
                             skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                             doubleSided = true,
                             faceIndex = buf.faceIndex,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius = shadowRadius,
                         )
                     } else {
@@ -4281,9 +4305,6 @@ class GlesWorldRenderer(
                             textureAnim = resolveFaceTextureAnim(o.textureAnim, buf.faceIndex),
                             faceIndex = buf.faceIndex,
                             baseRotation = rot,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius = shadowRadius,
                         )
                     }

@@ -264,7 +264,15 @@ class WaterPrimRenderer(
                 prims[id] = pw
             } else {
                 if (!entry.geometry.positions.contentEquals(pw.positions)) {
-                    rebuildGeometry(pw, entry.geometry)
+                    rebuildGeometry(pw, entry.geometry, entry.plan.waterLevel)
+                } else if (entry.plan.waterLevel != pw.waterLevel) {
+                    val inst = engine.renderableManager.getInstance(pw.entity)
+                    if (inst != 0) {
+                        engine.renderableManager.setAxisAlignedBoundingBox(
+                            inst,
+                            footprintBounds(entry.geometry.positions, entry.plan.waterLevel),
+                        )
+                    }
                 }
                 pw.worldBounds = computeWorldAabb(entry.geometry.positions, entry.plan.waterLevel, entry.walls.positions)
                 pw.eyeInsideVolume = entry.underwater
@@ -349,6 +357,7 @@ class WaterPrimRenderer(
                         0,
                         walls.indexCount,
                     )
+                    engine.renderableManager.setAxisAlignedBoundingBox(inst, newFace.bounds)
                 } catch (e: Throwable) {
                     newFace.destroy(engine)
                     throw e
@@ -381,7 +390,7 @@ class WaterPrimRenderer(
         val entity = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(gpuFace.bounds)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, entry.walls.indexCount).material(0, mi)
-            .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
+            .culling(true).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // walls never appear in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
@@ -432,7 +441,7 @@ class WaterPrimRenderer(
         val bounds = footprintBounds(entry.geometry.positions, entry.plan.waterLevel)
         RenderableManager.Builder(1).boundingBox(bounds)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, water.waterMi)
-            .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
+            .culling(true).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // surface never appears in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
@@ -455,7 +464,7 @@ class WaterPrimRenderer(
         )
     }
 
-    private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
+    private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry, waterLevel: Float) {
         val inst = engine.renderableManager.getInstance(pw.entity)
         if (inst != 0) {
             val (vb, ib) = buildBuffers(geometry)
@@ -469,13 +478,15 @@ class WaterPrimRenderer(
                     0,
                     geometry.indexCount,
                 )
+                engine.renderableManager.setAxisAlignedBoundingBox(
+                    inst,
+                    footprintBounds(geometry.positions, waterLevel),
+                )
             } catch (e: Throwable) {
                 engine.destroyVertexBuffer(vb)
                 engine.destroyIndexBuffer(ib)
                 throw e
             }
-            // No setBoundingBox on RenderableManager: the entity is built
-            // with culling(false), so the stale box is never consulted.
             val oldVb = pw.vb
             val oldIb = pw.ib
             pw.vb = vb
@@ -526,7 +537,14 @@ class WaterPrimRenderer(
             if (positions[i + 1] < minY) minY = positions[i + 1]
             if (positions[i + 1] > maxY) maxY = positions[i + 1]
         }
-        return Box((minX + maxX) / 2, (minY + maxY) / 2, waterLevel, (maxX - minX) / 2, (maxY - minY) / 2, 1f)
+        return Box(
+            (minX + maxX) / 2,
+            (minY + maxY) / 2,
+            waterLevel,
+            (maxX - minX) / 2,
+            (maxY - minY) / 2,
+            SURFACE_BOUNDS_HALF_Z_METERS,
+        )
     }
 
     private fun computeWorldAabb(positions: FloatArray, waterLevel: Float, wallPositions: FloatArray): WaterAabb {
@@ -665,5 +683,10 @@ class WaterPrimRenderer(
         activePrims.clear()
         cachedWaterPrimBounds = emptyList()
         cachedEyeInsideAnyWaterPrim = false
+    }
+
+    companion object {
+        /** Vertical half-extent (meters) around `waterLevel` for surface wave displacement culling margin. */
+        internal const val SURFACE_BOUNDS_HALF_Z_METERS: Float = 1f
     }
 }
