@@ -52,6 +52,7 @@ import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
@@ -1711,6 +1712,7 @@ class WorldRenderer(
 
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
+    override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
 
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels
@@ -5092,7 +5094,7 @@ class WorldRenderer(
      * works for them too).
      */
     private fun syncWaterPrims(nowMs: Long) {
-        val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
+        val sample = latestEnvSample
         val eye = Vec3(camPos[0], camPos[1], camPos[2])
         if (!renderDebugFilter.showWater || renderDebugFilter.isolatedLocalId != null) {
             waterPrimSyncCache.clear()

@@ -1527,6 +1527,24 @@
     <string name="world_radial_pie_state_rlva_blocked">Blocked by RLVa</string>
     <string name="world_radial_pie_state_unavailable">Unavailable</string>
     <string name="world_rlva_locked_state">Locked by RLVa</string>
+    <string name="world_script_debug_action_clear_all_cd">Clear all script debug logs</string>
+    <string name="world_script_debug_action_clear_tab">Clear tab</string>
+    <string name="world_script_debug_action_copy">Copy</string>
+    <string name="world_script_debug_action_inspect">Inspect</string>
+    <string name="world_script_debug_action_mute">Mute</string>
+    <string name="world_script_debug_all_tab" tools:ignore="PluralsCandidate">All (%1$d)</string>
+    <string name="world_script_debug_badge_cd" tools:ignore="PluralsCandidate">%1$s script error (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">Clear on close</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
+    <string name="world_script_debug_copy_line_cd">Copy error line</string>
+    <string name="world_script_debug_empty_body">LSL runtime errors and DEBUG_CHANNEL warnings appear here instead of local chat.</string>
+    <string name="world_script_debug_empty_title">No script errors</string>
+    <string name="world_script_debug_hud_chip">Script Debug</string>
+    <string name="world_script_debug_hud_chip_cd" tools:ignore="PluralsCandidate">Script Debug (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">Mirror to local chat</string>
+    <string name="world_script_debug_out_of_scene_hint">Object is no longer in the active scene</string>
+    <string name="world_script_debug_title">Script Debug</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d bytes</string>
     <string name="world_shared_media_action_details">Details</string>
     <string name="world_shared_media_action_focus">Focus</string>
