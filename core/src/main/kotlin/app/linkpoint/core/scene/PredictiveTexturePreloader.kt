@@ -728,24 +728,12 @@ class PredictiveTexturePreloader(
         val te = obj.textures
         if (te != null) {
             if (te.default.hasTexture) {
-                val hint =
-                    if (te.default.fullbright) {
-                        PredictiveTextureUsageHint.LINEAR_COLOR
-                    } else {
-                        PredictiveTextureUsageHint.SRGB_COLOR
-                    }
-                resolveAndEmit(te.default.textureId, hint, ownerAppearance, ownerTextures, emit)
+                resolveAndEmit(te.default.textureId, PredictiveTextureUsageHint.SRGB_COLOR, ownerAppearance, ownerTextures, emit)
             }
             for (faceIdx in te.explicitFaces) {
                 val f = te.face(faceIdx)
                 if (f.hasTexture) {
-                    val hint =
-                        if (f.fullbright) {
-                            PredictiveTextureUsageHint.LINEAR_COLOR
-                        } else {
-                            PredictiveTextureUsageHint.SRGB_COLOR
-                        }
-                    resolveAndEmit(f.textureId, hint, ownerAppearance, ownerTextures, emit)
+                    resolveAndEmit(f.textureId, PredictiveTextureUsageHint.SRGB_COLOR, ownerAppearance, ownerTextures, emit)
                 }
             }
         }

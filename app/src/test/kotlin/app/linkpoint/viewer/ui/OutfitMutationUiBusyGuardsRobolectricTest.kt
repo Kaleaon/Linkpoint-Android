@@ -1,7 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -11,10 +12,12 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.espresso.Espresso
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -35,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
 class OutfitMutationUiBusyGuardsRobolectricTest {
@@ -169,6 +173,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
         setWornAttachmentIds(session, emptySet())
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun outfitsAppearanceScreenGatesSaveStripTakeOffRenameAndDeleteOnBusyState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -210,7 +215,12 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfit_rename_$outfitAId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("outfit_delete_$outfitAId").assertIsEnabled()
-            Espresso.pressBack()
+            // Espresso is not on the unit-test classpath; dismiss the overflow
+            // menu with Escape on its always-enabled refresh-thumbnail item.
+            val refreshThumbItem = composeRule.onNodeWithTag("outfit_refresh_thumb_$outfitAId")
+            val _ = refreshThumbItem.requestFocus()
+            composeRule.waitForIdle()
+            val _ = refreshThumbItem.performKeyInput { pressKey(Key.Escape) }
             composeRule.waitForIdle()
 
             // Strip & take-off controls enabled when connected & idle.
@@ -247,7 +257,10 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfit_rename_$outfitAId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("outfit_delete_$outfitAId").assertIsNotEnabled()
-            Espresso.pressBack()
+            val refreshThumbItemBusy = composeRule.onNodeWithTag("outfit_refresh_thumb_$outfitAId")
+            val _ = refreshThumbItemBusy.requestFocus()
+            composeRule.waitForIdle()
+            val _ = refreshThumbItemBusy.performKeyInput { pressKey(Key.Escape) }
             composeRule.waitForIdle()
             val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfits_save_in_place_button"))
             composeRule.waitForIdle()
@@ -393,7 +406,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
 
             // The card is a BoM summary + rebake control now; wearable
             // take-off gating lives in the BoM layer manager tab test below.
-            val _ = composeRule.onNodeWithTag("bom_wearable_chip_shirt").assertDoesNotExist()
+            composeRule.onNodeWithTag("bom_wearable_chip_shirt").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("outfits_rebake_button").assertIsEnabled()
 
             composeRule.runOnUiThread {

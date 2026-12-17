@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
@@ -99,6 +101,12 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
+import app.linkpoint.viewer.security.BiometricUnlockBannerRole
+import app.linkpoint.viewer.security.BiometricUnlockFeedback
+import app.linkpoint.viewer.security.BiometricUnlockFeedbackPolicy
+import app.linkpoint.viewer.security.BiometricUnlockOutcome
+import app.linkpoint.viewer.security.BiometricUnlockResetEvent
 import app.linkpoint.viewer.security.CredentialGetResult
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.security.LoginCredentialCodec
@@ -113,6 +121,7 @@ import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -198,6 +207,8 @@ fun LoginScreen(host: ViewerHost) {
     val initialDraft = remember { host.currentLoginFormDraft(initialAccountKey) }
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by remember { mutableStateOf<String?>(null) }
+    var biometricUnlockFeedback by remember { mutableStateOf<BiometricUnlockFeedback?>(null) }
+    val passwordFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
         if (initialDraft != null) {
@@ -334,6 +345,58 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
 
+    val resetBiometricFeedback: (BiometricUnlockResetEvent) -> Unit = { event ->
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(biometricUnlockFeedback, event)
+        biometricUnlockError = null
+    }
+
+    val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, String?) -> Unit = { outcome, detail ->
+        val feedback = BiometricUnlockFeedbackPolicy.feedbackFor(outcome)
+        biometricUnlockFeedback = feedback
+        biometricUnlockError = formatBiometricUnlockErrorMessage(context, outcome, detail)
+        if (feedback?.shouldClearSavedPasswordAvailability == true) hasSavedPasswordForAccount = false
+        if (feedback?.shouldFocusPasswordField == true) requestPasswordFocusSafely(passwordFocusRequester)
+    }
+
+    val requestSavedAccountUnlock: (String, String) -> Unit = { targetGridKey, targetName ->
+        resetBiometricFeedback(BiometricUnlockResetEvent.UNLOCK_STARTED)
+        launchSavedAccountUnlock(
+            prefs = prefs,
+            context = context,
+            biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
+            targetGridKey = targetGridKey,
+            targetName = targetName,
+            onOutcome = applyBiometricUnlockFeedback,
+            onUnlocked = { targetKey, stored ->
+                unlockedAccountKey = targetKey
+                password = stored
+                passwordEditedManually = false
+                biometricUnlockFeedback = null
+                biometricUnlockError = null
+            },
+        )
+    }
+
+    LaunchedEffect(gridKey, name, biometricAccountUnlockEnabled) {
+        val update = computeAccountSyncUpdate(
+            host, prefs, context, gridKey, name, lastAccountKey,
+            biometricAccountUnlockEnabled, unlockedAccountKey, credentialManagerFilledAccountKey,
+            password, passwordEditedManually, mfa, customStartMode, start,
+            selectedFavoriteName, selectedDest, favoriteOptions, recentOptions,
+        )
+        lastAccountKey = update.accountKey
+        unlockedAccountKey = update.unlockedAccountKey
+        credentialManagerFilledAccountKey = update.credentialManagerFilledAccountKey
+        hasSavedPasswordForAccount = update.hasSavedPasswordForAccount
+        password = update.password
+        passwordEditedManually = update.passwordEditedManually
+        mfa = update.mfa
+        start = update.start
+        selectedFavoriteName = update.selectedFavoriteName
+        selectedDest = update.selectedDest
+        if (update.clearBiometricError) resetBiometricFeedback(BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED)
+    }
+
     LoginAutoPromptAndDeepLinkEffects(
         host = host,
         prefs = prefs,
@@ -368,49 +431,8 @@ fun LoginScreen(host: ViewerHost) {
         unlockedAccountKey = unlockedAccountKey,
     )
 
-    val requestSavedAccountUnlock: (String, String) -> Unit = { targetGridKey, targetName ->
-        launchSavedAccountUnlock(
-            prefs = prefs,
-            context = context,
-            biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
-            targetGridKey = targetGridKey,
-            targetName = targetName,
-            onErrorChange = { biometricUnlockError = it },
-            onUnlocked = { targetKey, stored ->
-                unlockedAccountKey = targetKey
-                if (stored.isNotEmpty()) {
-                    password = stored
-                    passwordEditedManually = false
-                }
-            },
-        )
-    }
-
-    LaunchedEffect(gridKey, name, biometricAccountUnlockEnabled) {
-        val update = computeAccountSyncUpdate(
-            host, prefs, context, gridKey, name, lastAccountKey,
-            biometricAccountUnlockEnabled, unlockedAccountKey, credentialManagerFilledAccountKey,
-            password, passwordEditedManually, mfa, customStartMode, start,
-            selectedFavoriteName, selectedDest, favoriteOptions, recentOptions,
-        )
-        lastAccountKey = update.accountKey
-        unlockedAccountKey = update.unlockedAccountKey
-        credentialManagerFilledAccountKey = update.credentialManagerFilledAccountKey
-        hasSavedPasswordForAccount = update.hasSavedPasswordForAccount
-        password = update.password
-        passwordEditedManually = update.passwordEditedManually
-        mfa = update.mfa
-        start = update.start
-        selectedFavoriteName = update.selectedFavoriteName
-        selectedDest = update.selectedDest
-        if (update.clearBiometricError) biometricUnlockError = null
-    }
-
     LaunchedEffect(ui) {
-        val mfaUi = ui as? LoginUi.NeedsMfa
-        if (mfaUi != null && mfaUi.rejectedCode) {
-            mfa = ""
-        }
+        if ((ui as? LoginUi.NeedsMfa)?.rejectedCode == true) mfa = ""
     }
 
     val hasOfflineData = rememberHasOfflineCompanionData(
@@ -472,22 +494,25 @@ fun LoginScreen(host: ViewerHost) {
                     passwordEditedManually = false
                 }
                 if (outcome.canAutoLogin) {
-                    host.login(
-                        outcome.targetGrid,
-                        account.residentName,
-                        outcome.resolvedPassword,
-                        rememberMe,
-                        item.startLocationUri,
-                        "",
-                        savePassword,
-                        outcome.effectiveTos,
-                    )
+                    autoLoginFromOfflineHub(host, account.residentName, item.startLocationUri, outcome, rememberMe, savePassword)
                 }
             },
         )
         return
     }
 
+    val applySlurlDestination: (SlurlDestination?, Boolean) -> Unit = { dest, onlyIfGridDiffers ->
+        selectedDest = dest
+        dest?.let { parsed ->
+            start = parsed.toStartLocationUri()
+            SlurlParser.resolveGridKey(parsed.gridHost, customGrids)
+                ?.takeIf { !onlyIfGridDiffers || it != gridKey }
+                ?.let { resolvedKey ->
+                    gridKey = resolvedKey
+                    host.selectActiveGrid(resolvedKey)
+                }
+        }
+    }
     val formViewState = LoginFormViewState(
         grid = grid, gridKey = gridKey, presetGrids = presetGrids, customGrids = customGrids,
         savedAccounts = savedAccounts, name = name, password = password, passwordVisible = passwordVisible,
@@ -504,7 +529,10 @@ fun LoginScreen(host: ViewerHost) {
         credentialManagerLoading = credentialManagerLoading,
         hasSavedPasswordForAccount = hasSavedPasswordForAccount, unlockedAccountKey = unlockedAccountKey,
         biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
-        biometricUnlockError = biometricUnlockError, hasOfflineData = hasOfflineData,
+        biometricUnlockError = biometricUnlockError,
+        biometricUnlockFeedback = biometricUnlockFeedback,
+        passwordFocusRequester = passwordFocusRequester,
+        hasOfflineData = hasOfflineData,
     )
     val formCallbacks = LoginFormCallbacks(
         onShowDisconnectChatSheetChange = { showDisconnectChatSheet = it },
@@ -519,7 +547,7 @@ fun LoginScreen(host: ViewerHost) {
                 name = account.residentName
                 credentialManagerFilledAccountKey = null
                 passwordEditedManually = false
-                biometricUnlockError = null
+                resetBiometricFeedback(BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED)
                 start = account.startLocation
                 val sel = computeSavedAccountSelectionOutcome(prefs, context, biometricAccountUnlockEnabled, unlockedAccountKey, account)
                 selectedDest = sel.selectedDest
@@ -527,8 +555,8 @@ fun LoginScreen(host: ViewerHost) {
                 customStartMode = sel.customStartMode
                 customStartInput = sel.customStartInput
                 if (sel.requireBiometricPrompt) {
+                    // Explicit unlock only (BiometricUnlockFeedbackPolicy.autoUnlockOnProfileSelection).
                     password = ""
-                    requestSavedAccountUnlock(account.gridKey, account.residentName)
                 }
             }
         },
@@ -559,6 +587,10 @@ fun LoginScreen(host: ViewerHost) {
             password = it
             passwordEditedManually = true
             credentialManagerFilledAccountKey = null
+            resetBiometricFeedback(BiometricUnlockResetEvent.MANUAL_PASSWORD_EDIT)
+        },
+        onBeforeSubmitLogin = {
+            resetBiometricFeedback(BiometricUnlockResetEvent.LOGIN_OR_RECONNECT_SUBMITTED)
         },
         onTogglePasswordVisible = { passwordVisible = !passwordVisible },
         onMfaChange = { raw -> mfa = LoginMfaUiLogic.filterMfaInput(raw) },
@@ -589,43 +621,18 @@ fun LoginScreen(host: ViewerHost) {
         onSelectCustomMode = {
             customStartMode = true
             selectedFavoriteName = null
-            val parsed = SlurlParser.parse(customStartInput)
-            selectedDest = parsed
-            if (parsed != null) {
-                start = parsed.toStartLocationUri()
-                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
-                    gridKey = resolvedKey
-                    host.selectActiveGrid(resolvedKey)
-                }
-            }
+            applySlurlDestination(SlurlParser.parse(customStartInput), false)
             startMenu = false
         },
         onCustomStartInputChange = { raw ->
             customStartInput = raw
-            val parsed = SlurlParser.parse(raw)
-            selectedDest = parsed
-            if (parsed != null) {
-                start = parsed.toStartLocationUri()
-                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
-                    if (resolvedKey != gridKey) {
-                        gridKey = resolvedKey
-                        host.selectActiveGrid(resolvedKey)
-                    }
-                }
-            }
+            applySlurlDestination(SlurlParser.parse(raw), true)
         },
         onApplyScannedSlurl = { dest, rawUrl ->
             customStartMode = true
             selectedFavoriteName = null
             customStartInput = dest?.toCoordinatePath() ?: rawUrl
-            selectedDest = dest
-            if (dest != null) {
-                start = dest.toStartLocationUri()
-                SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { resolvedKey ->
-                    gridKey = resolvedKey
-                    host.selectActiveGrid(resolvedKey)
-                }
-            }
+            applySlurlDestination(dest, false)
         },
         onConfirmScannedLocalRegion = { scanned ->
             scannedCustomGridUri = scanned.loginUrl
@@ -916,130 +923,13 @@ private fun LoginFormCardContainer(
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val layout = LocalLinkpointLayout.current
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val glassEnabled = LocalGlassEffectsEnabled.current
-    when (look.look.card) {
-        CardStyle.FLAT -> {
-            Column(
-                modifier = modifier.padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
-        }
-
-        CardStyle.RULE -> {
-            Row(modifier = modifier.height(IntrinsicSize.Min)) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(cs.primary),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content,
-                )
-            }
-        }
-
-        CardStyle.FROSTED -> {
-            if (glassEnabled) {
-                Box(
-                    modifier = modifier.themedLiquidGlass(
-                        cornerRadius = 28.dp,
-                        alpha = 0.84f,
-                        refractionStrength = 1.0f,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = content,
-                    )
-                }
-            } else {
-                Surface(
-                    modifier = modifier,
-                    shape = look.cardShape,
-                    color = look.cardSurface.copy(alpha = 1f),
-                    contentColor = look.cardContentColor,
-                    border = look.cardBorder,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = content,
-                    )
-                }
-            }
-        }
-
-        CardStyle.GLOSS -> {
-            val glossMod = if (glassEnabled) {
-                modifier.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
-            } else {
-                modifier
-            }
-            Surface(
-                modifier = glossMod,
-                shape = look.cardShape,
-                color = if (glassEnabled) Color.Transparent else look.cardSurface,
-                contentColor = look.cardContentColor,
-                border = if (glassEnabled) null else look.cardBorder,
-                shadowElevation = look.cardElevation,
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content,
-                )
-            }
-        }
-
-        CardStyle.BEVEL -> {
-            Surface(
-                modifier = modifier,
-                shape = look.cardShape,
-                color = look.cardSurface,
-                contentColor = look.cardContentColor,
-                border = look.cardBorder,
-                shadowElevation = look.cardElevation,
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content,
-                )
-            }
-        }
-
-        CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
-            val decoratedMod = when (layout.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-                else -> modifier
-            }
-            val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
-            Surface(
-                modifier = decoratedMod,
-                shape = look.cardShape,
-                color = look.cardSurface,
-                contentColor = look.cardContentColor,
-                border = if (isBeveled) null else look.cardBorder,
-                shadowElevation = look.cardElevation,
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content,
-                )
-            }
-        }
-    }
+    LoginCardShell(
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+        containerMod = modifier,
+        formContent = content,
+    )
 }
 
 @Composable
@@ -1585,6 +1475,18 @@ private fun ColumnScope.LoginStatusBanners(
                 is PendingShortcutAction.TeleportLandmark ->
                     stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
 
+                is PendingShortcutAction.TeleportLocation ->
+                    stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                is PendingShortcutAction.EquipOutfit ->
+                    stringResource(R.string.inbound_share_login_ready_outfit, shortcut.outfitName)
+
+                is PendingShortcutAction.OpenFriendIm ->
+                    stringResource(R.string.inbound_share_login_ready_friend_im, shortcut.friendName)
+
+                is PendingShortcutAction.OpenFriendProfile ->
+                    stringResource(R.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
+
                 null -> null
             }
 
@@ -2034,6 +1936,8 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
     unlockedAccountKey: String?,
     biometricAccountUnlockEnabled: Boolean,
     biometricUnlockError: String?,
+    biometricUnlockFeedback: BiometricUnlockFeedback?,
+    passwordFocusRequester: FocusRequester,
     needsMfa: LoginUi.NeedsMfa?,
     showMfaField: Boolean,
     mfa: String,
@@ -2100,6 +2004,7 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(passwordFocusRequester)
             .linkpointAutofill(ContentType.Password)
             .testTag("login_password_input"),
     )
@@ -2149,12 +2054,23 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
         }
     }
     biometricUnlockError?.let { errText ->
+        val feedback = biometricUnlockFeedback
         Text(
             text = errText,
-            color = cs.error,
+            color = if (feedback?.bannerRole == BiometricUnlockBannerRole.STATUS) {
+                cs.onSurfaceVariant
+            } else {
+                cs.error
+            },
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier
-                .linkpointPoliteStatus()
+                .then(
+                    if (feedback?.announcement == BiometricUnlockAnnouncement.ASSERTIVE) {
+                        Modifier.linkpointAssertiveAlert()
+                    } else {
+                        Modifier.linkpointPoliteStatus()
+                    },
+                )
                 .testTag("login_biometric_unlock_error"),
         )
     }
@@ -3262,16 +3178,59 @@ private fun launchCredentialManagerLogin(
     }
 }
 
+private fun requestPasswordFocusSafely(focusRequester: FocusRequester) {
+    val _ = runCatching { focusRequester.requestFocus() }
+}
+
+private fun autoLoginFromOfflineHub(
+    host: ViewerHost,
+    residentName: String,
+    startLocationUri: String,
+    outcome: OfflineHubConnectOutcome,
+    rememberMe: Boolean,
+    savePassword: Boolean,
+) {
+    host.login(
+        outcome.targetGrid,
+        residentName,
+        outcome.resolvedPassword,
+        rememberMe,
+        startLocationUri,
+        "",
+        savePassword,
+        outcome.effectiveTos,
+    )
+}
+
+private fun formatBiometricUnlockErrorMessage(
+    context: android.content.Context,
+    outcome: BiometricUnlockOutcome,
+    detail: String?,
+): String? = when (outcome) {
+    BiometricUnlockOutcome.UNLOCKED -> null
+
+    BiometricUnlockOutcome.NOT_FOUND ->
+        context.getString(R.string.shell_login_biometric_not_found)
+
+    BiometricUnlockOutcome.CANCELLED ->
+        context.getString(R.string.shell_login_biometric_cancelled)
+
+    BiometricUnlockOutcome.UNAVAILABLE ->
+        context.getString(R.string.shell_login_biometric_unavailable)
+
+    BiometricUnlockOutcome.FAILED ->
+        context.getString(R.string.shell_login_biometric_failed, detail.orEmpty())
+}
+
 private fun launchSavedAccountUnlock(
     prefs: Prefs,
     context: android.content.Context,
     biometricAccountUnlockEnabled: Boolean,
     targetGridKey: String,
     targetName: String,
-    onErrorChange: (String?) -> Unit,
+    onOutcome: (BiometricUnlockOutcome, String?) -> Unit,
     onUnlocked: (targetKey: String, storedPassword: String) -> Unit,
 ) {
-    onErrorChange(null)
     val targetKey = "$targetGridKey|$targetName"
     val hasStored = prefs.hasSavedPassword(targetGridKey, targetName)
     val decision = BiometricGatePolicy.evaluateSavedAccountGate(
@@ -3283,7 +3242,12 @@ private fun launchSavedAccountUnlock(
         GateDecision.AllowDirectly,
         is GateDecision.FallbackUnavailable,
         -> {
-            onUnlocked(targetKey, prefs.savedPassword(targetGridKey, targetName))
+            val stored = prefs.savedPassword(targetGridKey, targetName)
+            if (stored.isNotEmpty()) {
+                onUnlocked(targetKey, stored)
+            } else if (hasStored) {
+                onOutcome(BiometricUnlockOutcome.NOT_FOUND, null)
+            }
         }
 
         GateDecision.RequirePrompt -> {
@@ -3292,26 +3256,18 @@ private fun launchSavedAccountUnlock(
                 title = context.getString(R.string.shell_login_biometric_title),
                 subtitle = context.getString(R.string.shell_login_biometric_subtitle, targetName),
             ) { authResult ->
-                when (authResult) {
-                    BiometricAuthResult.Succeeded,
-                    is BiometricAuthResult.NotAvailable,
-                    -> {
-                        onUnlocked(targetKey, prefs.savedPassword(targetGridKey, targetName))
-                        onErrorChange(null)
-                    }
-
-                    BiometricAuthResult.Cancelled -> {
-                        onErrorChange(context.getString(R.string.shell_login_biometric_cancelled))
-                    }
-
-                    is BiometricAuthResult.Failed -> {
-                        onErrorChange(
-                            context.getString(
-                                R.string.shell_login_biometric_failed,
-                                authResult.message,
-                            ),
-                        )
-                    }
+                val stored = prefs.savedPassword(targetGridKey, targetName)
+                val outcome = BiometricUnlockFeedbackPolicy.outcomeFor(
+                    authResult,
+                    storedPasswordFound = stored.isNotEmpty(),
+                )
+                if (outcome == BiometricUnlockOutcome.UNLOCKED) {
+                    onUnlocked(targetKey, stored)
+                } else {
+                    onOutcome(
+                        outcome,
+                        (authResult as? BiometricAuthResult.Failed)?.message,
+                    )
                 }
             }
         }
@@ -3712,6 +3668,8 @@ private data class LoginFormViewState(
     val unlockedAccountKey: String?,
     val biometricAccountUnlockEnabled: Boolean,
     val biometricUnlockError: String?,
+    val biometricUnlockFeedback: BiometricUnlockFeedback?,
+    val passwordFocusRequester: FocusRequester,
     val hasOfflineData: Boolean,
 )
 
@@ -3725,6 +3683,7 @@ private class LoginFormCallbacks(
     val onRequestAddCustomGrid: () -> Unit,
     val onNameChange: (String) -> Unit,
     val onPasswordChange: (String) -> Unit,
+    val onBeforeSubmitLogin: () -> Unit,
     val onTogglePasswordVisible: () -> Unit,
     val onMfaChange: (String) -> Unit,
     val onRequestCredentialManager: (Boolean) -> Unit,
@@ -3845,6 +3804,7 @@ private fun LoginFormCard(
             )
             val canSubmit = submitBlocker == null
             val submitLogin = {
+                callbacks.onBeforeSubmitLogin()
                 host.login(
                     state.grid,
                     state.name,
@@ -3873,6 +3833,8 @@ private fun LoginFormCard(
                 unlockedAccountKey = state.unlockedAccountKey,
                 biometricAccountUnlockEnabled = state.biometricAccountUnlockEnabled,
                 biometricUnlockError = state.biometricUnlockError,
+                biometricUnlockFeedback = state.biometricUnlockFeedback,
+                passwordFocusRequester = state.passwordFocusRequester,
                 needsMfa = needsMfa,
                 showMfaField = showMfaField,
                 mfa = state.mfa,
@@ -4152,4 +4114,158 @@ private fun computeAccountSyncUpdate(
         selectedDest = nextDest,
         clearBiometricError = accountChanged,
     )
+}
+
+@Composable
+private fun LoginCardShell(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+    glassEnabled: Boolean,
+    containerMod: Modifier,
+    formContent: @Composable ColumnScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    when (look.look.card) {
+        CardStyle.FLAT -> {
+            Column(
+                modifier = containerMod.padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = formContent,
+            )
+        }
+
+        CardStyle.RULE -> {
+            Row(modifier = containerMod.height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(cs.primary),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.FROSTED -> {
+            if (glassEnabled) {
+                Box(
+                    modifier = containerMod.themedLiquidGlass(
+                        cornerRadius = 28.dp,
+                        alpha = 0.84f,
+                        refractionStrength = 1.0f,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            } else {
+                Surface(
+                    modifier = containerMod,
+                    shape = look.cardShape,
+                    color = look.cardSurface.copy(alpha = 1f),
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    shadowElevation = look.cardElevation,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+        }
+
+        CardStyle.GLOSS -> {
+            val glossMod = if (glassEnabled) {
+                containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
+            } else {
+                containerMod
+            }
+            Surface(
+                modifier = glossMod,
+                shape = look.cardShape,
+                color = if (glassEnabled) Color.Transparent else look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (glassEnabled) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BEVEL -> {
+            val isSharp = LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WIN95_CLASSIC
+            val bevelMod = if (isSharp) {
+                containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+            } else {
+                containerMod
+            }
+            Surface(
+                modifier = bevelMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (isSharp) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.CRT -> {
+            Surface(
+                modifier = containerMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+            val decoratedMod = when (layout.navChrome) {
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+                else -> containerMod
+            }
+            val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
+            Surface(
+                modifier = decoratedMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (isBeveled) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+    }
 }

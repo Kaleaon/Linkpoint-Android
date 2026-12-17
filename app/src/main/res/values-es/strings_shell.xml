@@ -568,8 +568,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_before_logging_in_read_the">Antes de iniciar sesión, lea los Términos de servicio publicados por %1$s en su sitio web.</string>
     <string name="shell_login_biometric_cancelled">Desbloqueo biométrico cancelado. Introduce tu contraseña manualmente o inténtalo de nuevo.</string>
     <string name="shell_login_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
+    <string name="shell_login_biometric_not_found">No se encontró una contraseña guardada para esta cuenta. Introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_subtitle">Verifica tu identidad para rellenar la contraseña guardada de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear cuenta guardada</string>
+    <string name="shell_login_biometric_unavailable">El desbloqueo biométrico no está disponible. Introduce tu contraseña manualmente.</string>
     <string name="shell_login_blocker_accept_grid_tos">Acepta los Términos de servicio de %1$s para iniciar sesión.</string>
     <string name="shell_login_blocker_accept_tos">Acepta los Términos de servicio de la red para iniciar sesión.</string>
     <string name="shell_login_blocker_enter_mfa_code">Introduce el código de tu aplicación de autenticación para verificar e iniciar sesión.</string>

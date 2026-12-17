@@ -218,7 +218,10 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
     restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
 )
 
-private class InventoryUiState {
+private class InventoryUiState(
+    private val getLastFailedRefreshFolderId: () -> UUID?,
+    private val setLastFailedRefreshFolderId: (UUID?) -> Unit,
+) {
     var highlightedEntryId by mutableStateOf<UUID?>(null)
     var pendingScrollTarget by mutableStateOf<FindOriginalResolution.Resolved?>(null)
     var baseFilterState by mutableStateOf(InventoryFilterState())
@@ -231,7 +234,9 @@ private class InventoryUiState {
     var forceRefreshNonce by mutableIntStateOf(0)
     var lastHandledRefreshNonce by mutableIntStateOf(0)
     var canRetryInventoryLoad by mutableStateOf(false)
-    var lastFailedRefreshFolderId by mutableStateOf<UUID?>(null)
+    var lastFailedRefreshFolderId: UUID?
+        get() = getLastFailedRefreshFolderId()
+        set(value) = setLastFailedRefreshFolderId(value)
     var mutationBusy by mutableStateOf(false)
 
     // Organization & item action dialogs / sheets
@@ -318,7 +323,13 @@ fun InventoryScreen(
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
-    val uiState = remember { InventoryUiState() }
+    var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
+    val uiState = remember {
+        InventoryUiState(
+            getLastFailedRefreshFolderId = { lastFailedRefreshFolderId },
+            setLastFailedRefreshFolderId = { lastFailedRefreshFolderId = it },
+        )
+    }
     val findOriginalNotLoadedMsg = stringResource(R.string.inventory_find_original_not_loaded)
     val findOriginalBrokenMsg = stringResource(R.string.inventory_find_original_broken)
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
@@ -521,7 +532,7 @@ fun InventoryScreen(
             verb: String,
             pastTense: String,
             block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
-        ) = launchBulkInventoryOperation(uiScope, uiState, snack, selectedTargets.size, verb, pastTense, block)
+        ) = launchBulkInventoryOperation(ctx, uiScope, uiState, snack, selectedTargets.size, verb, pastTense, block)
 
         val activePath = if (isLibraryTab) libraryPath else path
         val libraryMissing = isLibraryTab && libraryRoot == null
@@ -568,12 +579,22 @@ fun InventoryScreen(
             filter = filterState,
             selectedAssetTypes = selectedAssetTypes,
         )
+        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val defaultLocale = Locale.getDefault()
         val currentFolderItems = if (libraryMissing) null else inv.items[current]
-        val browseFolders = remember(inv.folders, current, isBrowseMode, libraryMissing) {
-            if (isBrowseMode && !libraryMissing) InventoryActionLogic.directChildren(inv, current) else emptyList()
+        val browseFolders = remember(inv.folders, current, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
+            if (isBrowseMode && !libraryMissing) {
+                InventoryActionLogic.directChildren(inv, current)
+            } else {
+                emptyList()
+            }
         }
-        val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode, libraryMissing) {
-            if (isBrowseMode && !libraryMissing) InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder) else emptyList()
+        val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
+            if (isBrowseMode && !libraryMissing) {
+                InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder, locale = defaultLocale)
+            } else {
+                emptyList()
+            }
         }
         val libraryUnloadedFolderCount = remember(inv, isLibraryTab) {
             if (isLibraryTab) InventoryActionLogic.unloadedLibraryFolderCount(inv) else 0
@@ -859,6 +880,7 @@ fun InventoryScreen(
 }
 
 private fun launchBulkInventoryOperation(
+    ctx: android.content.Context,
     uiScope: CoroutineScope,
     uiState: InventoryUiState,
     snack: SnackbarHostState,
@@ -886,7 +908,9 @@ private fun launchBulkInventoryOperation(
                     selectionState.exitMultiSelect()
                 }
                 if (result.hasFailures) {
-                    bulkFailureDetails = result.errors.filter { it.isNotBlank() }.distinct()
+                    bulkFailureDetails = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
+                        .filter { it.isNotBlank() }
+                        .distinct()
                 }
                 val summary = InventoryActionLogic.formatBulkActionSummary(
                     actionPastTense = pastTense,
@@ -979,6 +1003,8 @@ private fun InventoryLoadingEffects(
             }
         }
 
+        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val defaultLocale = Locale.getDefault()
         LaunchedEffect(
             isBrowseMode,
             inv,
@@ -991,6 +1017,8 @@ private fun InventoryLoadingEffects(
             minCreationDateSec,
             sortOrder,
             knownNames,
+            activeLocaleTags,
+            defaultLocale,
         ) {
             if (isBrowseMode) {
                 asyncVisible = null
@@ -1019,6 +1047,7 @@ private fun InventoryLoadingEffects(
                 sortOrder = sortOrder,
                 knownNames = knownNames,
                 dispatcher = Dispatchers.Default,
+                locale = defaultLocale,
             )
         }
 
@@ -6107,17 +6136,22 @@ private fun GroupDetailView(
         val expanded = expandedNoticeId
         if (expanded == null) groupLiveNotices else groupLiveNotices.filterNot { it.id == expanded }
     }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     val filteredArchivedNotices = remember(
         archivedNotices,
         noticeSearch,
         noticeAttachmentsOnly,
         noticeSortMode,
+        activeLocaleTags,
+        defaultLocale,
     ) {
         GroupNoticeSortFilter.filterAndSort(
             notices = archivedNotices,
             query = noticeSearch,
             attachmentsOnly = noticeAttachmentsOnly,
             sortMode = noticeSortMode,
+            locale = defaultLocale,
         )
     }
     val filteredMembers = remember(membersState.members, knownNames, memberSearch, selectedRoleFilter) {
@@ -8243,7 +8277,7 @@ private fun PostGroupNoticeDialog(
     PostGroupNoticeDialogContent(
         inv = inv,
         onSendNotice = { subject, body, attachment ->
-            val _ = runCatching {
+            runCatching {
                 host.session.sendGroupNotice(
                     groupId = group.id,
                     subject = subject,
@@ -8267,7 +8301,7 @@ private fun PostGroupNoticeDialog(
 @Composable
 internal fun PostGroupNoticeDialogContent(
     inv: InventoryState,
-    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Unit,
+    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Result<Unit>,
     onDismiss: () -> Unit,
     attachmentPickerSheet: @Composable (
         onSelectItem: (InventoryItem) -> Unit,
@@ -8285,6 +8319,7 @@ internal fun PostGroupNoticeDialogContent(
     var pickerExpanded by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
+    val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val cs = MaterialTheme.colorScheme
 
     ThemedDialog(
@@ -8298,8 +8333,13 @@ internal fun PostGroupNoticeDialogContent(
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else {
-                        onSendNotice(subject, body, selectedItem)
-                        onDismiss()
+                        validationError = null
+                        onSendNotice(subject, body, selectedItem).fold(
+                            onSuccess = { onDismiss() },
+                            onFailure = { error ->
+                                validationError = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: sendFailedMsg
+                            },
+                        )
                     }
                 },
                 modifier = Modifier
@@ -8336,7 +8376,10 @@ internal fun PostGroupNoticeDialogContent(
             )
             ThemedTextField(
                 value = body,
-                onValueChange = { body = it },
+                onValueChange = {
+                    body = it
+                    validationError = null
+                },
                 label = { Text(stringResource(R.string.group_post_notice_body)) },
                 minLines = 3,
                 maxLines = 6,
@@ -8374,7 +8417,10 @@ internal fun PostGroupNoticeDialogContent(
                 )
                 if (selectedItem != null) {
                     ThemedButton(
-                        onClick = { selectedItem = null },
+                        onClick = {
+                            selectedItem = null
+                            validationError = null
+                        },
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -8408,6 +8454,7 @@ internal fun PostGroupNoticeDialogContent(
                     text = validationError.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
+                    modifier = Modifier.testTag("group_post_notice_error"),
                 )
             }
         }
@@ -8417,6 +8464,7 @@ internal fun PostGroupNoticeDialogContent(
         attachmentPickerSheet(
             { item ->
                 selectedItem = item
+                validationError = null
                 pickerExpanded = false
             },
             { pickerExpanded = false },

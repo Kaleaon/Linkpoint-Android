@@ -1064,7 +1064,11 @@
     <string name="world_lsl_script_editor_find_toggle">Поиск и замена</string>
     <string name="world_lsl_script_editor_goto_action">Перейти</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Строка №</string>
+    <string name="world_lsl_script_editor_indent">Увеличить отступ</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Перейти к строке %1$d, столбцу %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
@@ -1074,9 +1078,11 @@
     <string name="world_lsl_script_editor_match_case_short">Аа</string>
     <string name="world_lsl_script_editor_missing_asset_error">Идентификатор ресурса скрипта недоступен от симулятора</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">Уменьшить отступ</string>
     <string name="world_lsl_script_editor_read_only_badge">Только чтение</string>
     <string name="world_lsl_script_editor_read_only_body">Этот скрипт не даёт права на изменение. Его исходный код нельзя редактировать или перезаписывать, но вы по-прежнему можете просматривать его или переключать состояние выполнения.</string>
     <string name="world_lsl_script_editor_read_only_title">Скрипт только для чтения (без изменения)</string>
+    <string name="world_lsl_script_editor_redo">Повторить</string>
     <string name="world_lsl_script_editor_replace_action">Заменить</string>
     <string name="world_lsl_script_editor_replace_all_action">Все</string>
     <string name="world_lsl_script_editor_replace_placeholder">Заменить на…</string>
@@ -1086,6 +1092,9 @@
     <string name="world_lsl_script_editor_running">Работает</string>
     <string name="world_lsl_script_editor_save_compile">Сохранить и скомпилировать</string>
     <string name="world_lsl_script_editor_saving">Сохранение…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua не поддерживается в этом регионе</string>
+    <string name="world_lsl_script_editor_snippets">Вставить фрагмент</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Ошибка компиляции (%1$d ошибка)</item>
         <item quantity="few">Ошибка компиляции (%1$d ошибки)</item>
@@ -1102,6 +1111,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Ошибка сохранения</string>
     <string name="world_lsl_script_editor_status_stopped">Остановлен · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Остановлен</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Вставить %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Цель компилятора: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Отменить</string>
     <string name="world_lsl_script_editor_unsaved_changes">Несохранённые изменения</string>
     <string name="world_lsl_source_code_cd">Исходный код скрипта LSL</string>
     <string name="world_map_action_pan_east">Сдвинуть на восток</string>
