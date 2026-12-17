@@ -2089,6 +2089,13 @@ class Prefs(
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
 
+    /** Stylized loading silhouette & feet-up reveal presentation mode for streaming avatars. */
+    var auroraAvatarLoadingSilhouetteMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode
+        get() = app.linkpoint.core.env.AvatarLoadingSilhouetteMode.fromPrefKey(
+            sp.getString("aurora_avatar_loading_silhouette_mode", null),
+        )
+        set(v) = sp.edit { putString("aurora_avatar_loading_silhouette_mode", v.prefKey) }
+
     /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID, scoped per grid. */
     fun avatarHoverHeight(avatarId: UUID, gridScope: String = activeGridCacheKey): Float {
         val scope = resolveGridScope(gridScope)

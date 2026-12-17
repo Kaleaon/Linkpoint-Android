@@ -149,6 +149,7 @@ internal class ViewerHostSettingsBackupController(
             fogDensityMultiplier = prefs.auroraFogDensityMultiplier,
             bloomStrength = prefs.auroraBloomStrength,
             progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
+            avatarLoadingSilhouetteMode = prefs.auroraAvatarLoadingSilhouetteMode,
         ).normalized()
         host.weatherSettings.value = WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings()
         host.cinematicLook.value = prefs.loadCinematicLook()
