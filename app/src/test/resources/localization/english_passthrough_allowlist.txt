@@ -14,6 +14,13 @@ string:blacklist_summary_counts
 string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short
 string:commerce_grid_search_maturity_m_short
+string:commerce_linden_amount
+string:commerce_linden_inflow_amount
+string:commerce_linden_outflow_amount
+string:commerce_linden_placeholder
+string:commerce_texture_dimensions_format
+string:commerce_upload_receipt_converted_label
+string:commerce_upload_receipt_label
 string:diagnostics_ping_rtt_label
 string:experiences_detail_slurl_label
 string:experiences_detail_uuid_label
@@ -40,6 +47,9 @@ string:settings_keyword_alerts_preview_sender
 string:settings_parcel_bounds_zoom_level
 string:settings_security_threshold_preset_amount
 string:settings_settings_theme_style_v
+string:shell_brand_linkpoint_viewer
+string:shell_bug_report_face_ok_prefix
+string:shell_bug_report_snapshot_attached_summary
 string:shell_classic_app_linkpoint
 string:shell_classic_app_linkpoint_winamp
 string:shell_design_pack_chevron
@@ -52,6 +62,8 @@ string:shell_root_lcars_47
 string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
+string:social_chat_im_chip_pending_tp
+string:social_profile_classified_meta_base
 string:social_profile_group_stats
 string:social_profile_portrait_second_life
 string:social_voice_pill_ptt
@@ -60,8 +72,11 @@ string:tab_radar
 string:world_area_search_range_256m
 string:world_area_search_range_512m
 string:world_build_studio_f
+string:world_build_studio_prim_number
 string:world_gesture_editor_step_numbered_label
 string:world_gesture_editor_wait_combined_template
+string:world_hud_count_label
+string:world_hud_label
 string:world_lsl_script_editor_lsl2
 string:world_lsl_script_editor_match_case_short
 string:world_lsl_script_editor_mono
@@ -70,12 +85,14 @@ string:world_map_coord_y
 string:world_map_coord_z
 string:world_map_mini_coords
 string:world_map_mini_north
+string:world_minimap_north_up_short
 string:world_quick_prefs_audio_chat
 string:world_shared_media_badge_status
 string:world_tools_rlva_count
 string:world_world_action_uuid
 
 [values-es]
+string:commerce_grid_search_duration_min
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
 string:experiences_maturity_general
@@ -92,6 +109,7 @@ string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
 string:settings_outfits_appearance_shape_cat_torso
 string:settings_parcel_admin_owner_prim_summary
+string:shell_bug_report_status_error
 string:shell_help_grid_label
 string:shell_notification_center_ok
 string:social_chat_local
@@ -108,6 +126,7 @@ string:world_gesture_editor_step_chat
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
+string:world_sound_media_kind_audio
 string:world_touch_cockpit_tab_chat
 string:world_touch_cockpit_tab_radar
 string:world_touch_joystick_state_neutral
@@ -115,6 +134,7 @@ string:world_world_objs_fps_mb
 
 [values-pt-rBR]
 string:chat_link_clipboard_link_label
+string:commerce_grid_search_duration_min
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:inventory_properties_sale_original
@@ -130,6 +150,7 @@ string:settings_graphics_aa_title
 string:settings_outfits_appearance_shape_cat_torso
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_lod_face_s_v_t
+string:shell_bug_report_mobile_shaders_subtitle
 string:shell_grid_splash_status
 string:shell_help_grid_label
 string:shell_more_links
@@ -166,6 +187,7 @@ plurals:notif_conversations_count[other]
 string:blacklist_filter_permanent
 string:blacklist_scope_permanent
 string:chat_conference_roster
+string:commerce_grid_search_duration_min
 string:commerce_grid_search_page_number
 string:frame_rate_cap_auto
 string:group_land_area_sqm
@@ -213,10 +235,15 @@ string:world_build_studio_rotation
 string:world_gesture_editor_add_animation
 string:world_gesture_editor_field_description
 string:world_gesture_editor_step_chat
+string:world_map_destination_label
+string:world_minimap_rotate_cam_short
+string:world_phototools_saturation_label
 string:world_places_tab_destinations
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
 string:world_sound_explorer_filter_avatars
+string:world_sound_media_kind_audio
+string:world_teleport_destination_fallback
 string:world_tools_category_diagnostics
 string:world_tools_photo
 string:world_touch_cockpit_tab_chat
@@ -232,7 +259,9 @@ plurals:world_world_ao_animation_count[one]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:chat_link_clipboard_link_label
+string:commerce_grid_search_duration_min
 string:commerce_grid_search_region_chip
+string:commerce_grid_search_region_coords
 string:commerce_grid_search_teleport
 string:commerce_inventory_shopping_too_bytes_utf_8
 string:dest_guide_open_teleport
@@ -262,13 +291,16 @@ string:settings_lovense_status_offline
 string:settings_lovense_status_online
 string:settings_outfits_appearance_outfits
 string:settings_parcel_admin_owner_prim_summary
+string:settings_parcel_admin_subtitle
 string:shell_bug_report_downloads
+string:shell_bug_report_mobile_shaders_subtitle
 string:shell_grid_splash_status
 string:shell_help_grid_label
 string:shell_more_block_uuid_optional
 string:shell_more_links
 string:shell_more_mute_flag_text
 string:shell_notification_center_ok
+string:shell_root_region_grid_coords
 string:shell_root_split_cockpit_label
 string:shell_root_teleport
 string:social_chat_group_roster_status_moderator
@@ -303,6 +335,7 @@ string:world_map_sim_status_offline
 string:world_map_sim_status_online
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
+string:world_sound_media_kind_audio
 string:world_tools_poser
 string:world_touch_cockpit_tab_chat
 string:world_touch_cockpit_tab_radar
@@ -316,6 +349,7 @@ plurals:world_world_ao_slot_count[many]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:commerce_buy_land_subtitle
+string:commerce_grid_search_duration_min
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_member_status_unknown
@@ -334,6 +368,7 @@ string:settings_graphics_game_mode_standard
 string:settings_lovense_status_offline
 string:settings_lovense_status_online
 string:settings_outfit_bom_dialogs_wearable_slot_detail
+string:shell_bug_report_mobile_shaders_subtitle
 string:shell_bug_report_viewer
 string:shell_classic_app_playlist
 string:shell_classic_start
@@ -367,10 +402,12 @@ string:world_map_jump_grid_y
 string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
+string:world_minimap_rotate_cam_short
 string:world_phototools_quality_aa_label
 string:world_shared_media_chip_label
 string:world_shared_media_live
 string:world_sound_explorer_category_avatar
+string:world_sound_media_kind_audio
 string:world_tools_poser
 string:world_tools_poser_on
 string:world_touch_cockpit_tab_chat

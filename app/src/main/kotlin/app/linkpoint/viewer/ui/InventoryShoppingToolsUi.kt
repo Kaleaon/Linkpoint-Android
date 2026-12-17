@@ -659,7 +659,16 @@ fun InventoryTexturePreviewDialog(
                     }
                 }
                 Text(
-                    text = "$texWidth × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",
+                    text = stringResource(
+                        R.string.commerce_texture_dimensions_format,
+                        texWidth,
+                        texHeight,
+                        if (hasAlpha) {
+                            stringResource(R.string.commerce_texture_rgba_alpha)
+                        } else {
+                            stringResource(R.string.commerce_texture_rgb_opaque)
+                        },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
@@ -693,7 +702,13 @@ fun InventoryTexturePreviewDialog(
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (copiedNotice) "Copied" else "Copy UUID")
+                        Text(
+                            if (copiedNotice) {
+                                stringResource(R.string.commerce_upload_copied)
+                            } else {
+                                stringResource(R.string.commerce_upload_copy_uuid)
+                            },
+                        )
                     }
                 }
             }
@@ -789,7 +804,11 @@ fun NotecardEditorDialog(
     }
 
     ThemedDialog(
-        title = if (isCreate) "New Notecard" else "Edit: ${(mode as NotecardEditMode.Edit).item.name}",
+        title = if (isCreate) {
+            stringResource(R.string.commerce_notecard_new_title)
+        } else {
+            stringResource(R.string.commerce_notecard_edit_title, (mode as NotecardEditMode.Edit).item.name)
+        },
         onDismissRequest = requestDismiss,
         canDismiss = dismissAction == NotecardEditorDismissAction.DISMISS,
         onDismissBlocked = {
@@ -873,7 +892,13 @@ fun NotecardEditorDialog(
                 } else {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isCreate) "Create" else "Save")
+                    Text(
+                        if (isCreate) {
+                            stringResource(R.string.commerce_notecard_create_action)
+                        } else {
+                            stringResource(R.string.commerce_notecard_save_action)
+                        },
+                    )
                 }
             }
         },
@@ -1041,7 +1066,11 @@ fun NotecardEditorDialog(
                 )
                 if (isDirty) {
                     Text(
-                        text = if (isCreate) "Ready to create" else "Unsaved changes",
+                        text = if (isCreate) {
+                            stringResource(R.string.commerce_notecard_ready_to_create)
+                        } else {
+                            stringResource(R.string.commerce_notecard_unsaved_changes)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                         fontWeight = FontWeight.Medium,

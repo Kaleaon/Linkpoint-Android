@@ -156,7 +156,9 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
             variant = ThemedButtonVariant.TEXT,
         ) {
             Text(
-                text = if (showTelemetry) "Hide technical details" else "Show technical details",
+                text = stringResource(
+                    if (showTelemetry) R.string.shell_error_recovery_hide_technical_details else R.string.shell_error_recovery_show_technical_details,
+                ),
                 color = cs.primary,
                 fontSize = 12.sp,
             )
@@ -268,7 +270,15 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (sendingToEndpoint || uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
+                Text(
+                    stringResource(
+                        if (sendingToEndpoint || uploadingReports) {
+                            R.string.shell_bug_report_sending_to_endpoint
+                        } else {
+                            R.string.shell_bug_report_send_to_endpoint
+                        },
+                    ),
+                )
             }
         }
         reportNotice?.let { notice ->

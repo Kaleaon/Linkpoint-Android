@@ -1083,9 +1083,9 @@ fun ChatLogHistorySheet(
                         Text(
                             text =
                             if (window.totalStoredCount == 0) {
-                                "No saved chat transcripts yet for this account."
+                                stringResource(R.string.social_logs_no_saved_transcripts)
                             } else {
-                                "No log entries match your current filter."
+                                stringResource(R.string.social_logs_no_matching_entries)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
@@ -1516,7 +1516,11 @@ private fun SavedAccountRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = if (isActive) "$gridLabel · Active" else gridLabel,
+                        text = if (isActive) {
+                            stringResource(R.string.social_accounts_grid_active, gridLabel)
+                        } else {
+                            gridLabel
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isActive) cs.primary else cs.onSurfaceVariant,
                         maxLines = 1,

@@ -580,7 +580,8 @@ fun TransactionsScreen(
                                         color = cs.onSurfaceVariant,
                                     )
                                     Text(
-                                        text = balance?.let { LocaleFormatters.formatLinden(it) } ?: "L$ —",
+                                        text = balance?.let { LocaleFormatters.formatLinden(it) }
+                                            ?: stringResource(R.string.commerce_linden_placeholder),
                                         style = MaterialTheme.typography.headlineSmall.copy(
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
@@ -685,7 +686,10 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(totals.inflow, template = "+L$ %s"),
+                                    text = stringResource(
+                                        R.string.commerce_linden_inflow_amount,
+                                        LocaleFormatters.formatLinden(totals.inflow),
+                                    ),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -711,7 +715,10 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(totals.outflow, template = "-L$ %s"),
+                                    text = stringResource(
+                                        R.string.commerce_linden_outflow_amount,
+                                        LocaleFormatters.formatLinden(totals.outflow),
+                                    ),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -742,7 +749,10 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(todayOutflow, template = "-L$ %s"),
+                                    text = stringResource(
+                                        R.string.commerce_linden_outflow_amount,
+                                        LocaleFormatters.formatLinden(todayOutflow),
+                                    ),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -766,7 +776,10 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(sevenDayOutflow, template = "-L$ %s"),
+                                    text = stringResource(
+                                        R.string.commerce_linden_outflow_amount,
+                                        LocaleFormatters.formatLinden(sevenDayOutflow),
+                                    ),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -853,7 +866,10 @@ fun TransactionsScreen(
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = LocaleFormatters.formatLinden(recipient.totalOutflow, template = "-L$ %s"),
+                                            text = stringResource(
+                                                R.string.commerce_linden_outflow_amount,
+                                                LocaleFormatters.formatLinden(recipient.totalOutflow),
+                                            ),
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.SemiBold,
@@ -1329,7 +1345,11 @@ fun OfflineGridScreen(
                                         headlineContent = { Text(acc.fullName, fontWeight = FontWeight.SemiBold) },
                                         supportingContent = {
                                             Text(
-                                                text = if (acc.hasCustomPassword) "Password protected · ${acc.id}" else acc.id.toString(),
+                                                text = if (acc.hasCustomPassword) {
+                                                    stringResource(R.string.world_dest_password_protected_id, acc.id.toString())
+                                                } else {
+                                                    acc.id.toString()
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -2119,10 +2139,11 @@ fun GridConsoleScreen(
                     .weight(1f),
             ) {
                 if (filtered.isEmpty()) {
+                    val isErrorsSubView = activeSubView == "errors"
                     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                         Text(
                             text = stringResource(
-                                if (activeSubView == "errors") {
+                                if (isErrorsSubView) {
                                     R.string.dest_grid_console_errors_empty
                                 } else {
                                     R.string.dest_grid_console_empty

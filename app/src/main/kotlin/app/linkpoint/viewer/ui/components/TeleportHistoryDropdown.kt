@@ -174,9 +174,13 @@ fun SearchableTeleportHistoryDropdown(
                         )
                         Text(
                             text = if (entries.isEmpty()) {
-                                "No locations visited yet"
+                                stringResource(R.string.world_teleport_history_empty)
                             } else {
-                                "${entries.size} recent · ${entries.first().displayLabel}"
+                                stringResource(
+                                    R.string.world_teleport_history_recent_summary,
+                                    entries.size,
+                                    entries.first().displayLabel,
+                                )
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,

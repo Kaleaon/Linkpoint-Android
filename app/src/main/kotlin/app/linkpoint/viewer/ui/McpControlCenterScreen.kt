@@ -207,28 +207,32 @@ fun McpControlCenterScreen(
                     ) {
                         Icon(
                             imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
-                            contentDescription = if (killEngaged) "Kill Switch Engaged" else "MCP Safety Active",
+                            contentDescription = stringResource(
+                                if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
+                            ),
                             tint = if (killEngaged) cs.error else cs.primary,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text =
-                                if (killEngaged) {
-                                    "Emergency Kill Switch Engaged"
-                                } else {
-                                    "Agent Safety & Kill Switch"
-                                },
+                                text = stringResource(
+                                    if (killEngaged) {
+                                        R.string.shell_mcp_emergency_kill_switch_engaged
+                                    } else {
+                                        R.string.shell_mcp_agent_safety_kill_switch
+                                    },
+                                ),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (killEngaged) cs.onErrorContainer else cs.onSurface,
                             )
                             Text(
-                                text =
-                                if (killEngaged) {
-                                    "All MCP tool calls and avatar autopilot are halted. Re-arm when ready."
-                                } else {
-                                    "Instantly halts active MCP tool calls, clears pending prompts, stops movement, and resets mutating tools."
-                                },
+                                text = stringResource(
+                                    if (killEngaged) {
+                                        R.string.shell_mcp_kill_switch_halted_desc
+                                    } else {
+                                        R.string.shell_mcp_kill_switch_ready_desc
+                                    },
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (killEngaged) cs.onErrorContainer else cs.onSurfaceVariant,
                             )
@@ -362,9 +366,7 @@ fun McpControlCenterScreen(
 
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_mcp_enable_server),
-                        summary =
-                        "Runs in a foreground service so agents can control & test the entire app " +
-                            "(including before login).",
+                        summary = stringResource(R.string.shell_mcp_enable_server_summary),
                         checked = isRunning,
                         onCheckedChange = { host.setMcpServerEnabled(it) },
                         modifier = Modifier.testTag("mcp_enable_switch"),
@@ -460,7 +462,7 @@ fun McpControlCenterScreen(
                                 Text(
                                     when {
                                         publicUrlInput.isBlank() -> {
-                                            "Point your reverse proxy/tunnel at 127.0.0.1:$port"
+                                            stringResource(R.string.shell_mcp_public_url_hint, port)
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
@@ -468,7 +470,7 @@ fun McpControlCenterScreen(
                                         }
 
                                         validation is McpUrlValidation.Valid -> {
-                                            "Allowlisted host active: ${validation.normalizedUrl}"
+                                            stringResource(R.string.shell_mcp_allowlisted_host_active, validation.normalizedUrl)
                                         }
 
                                         else -> {
@@ -527,7 +529,7 @@ fun McpControlCenterScreen(
                                 Text(
                                     when {
                                         relayUrlInput.isBlank() -> {
-                                            "Connects outbound via TLS WebSocket to bypass carrier CGNAT/NAT."
+                                            stringResource(R.string.shell_mcp_relay_url_hint)
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
@@ -535,7 +537,7 @@ fun McpControlCenterScreen(
                                         }
 
                                         else -> {
-                                            "Relay status: ${relayState.statusText}"
+                                            stringResource(R.string.shell_mcp_relay_status_format, relayState.statusText)
                                         }
                                     },
                                 )
@@ -567,14 +569,13 @@ fun McpControlCenterScreen(
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
                     Text(
-                        text =
-                        if (accessScope ==
-                            McpAccessScope.INTERNET_RELAY
-                        ) {
-                            "Relay Endpoint URL"
-                        } else {
-                            "MCP Endpoint URL"
-                        },
+                        text = stringResource(
+                            if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                                R.string.shell_mcp_relay_endpoint_url
+                            } else {
+                                R.string.shell_mcp_endpoint_url
+                            },
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -874,7 +875,7 @@ fun McpControlCenterScreen(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(if (showToken) "Hide Token" else "Reveal Token")
+                            Text(stringResource(if (showToken) R.string.shell_mcp_hide_token else R.string.shell_mcp_reveal_token))
                         }
                         ThemedButton(
                             onClick = { showRotateTokenConfirm = true },

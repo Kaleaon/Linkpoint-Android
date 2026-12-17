@@ -156,7 +156,11 @@ internal fun ColladaToGltfPipelineCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = if (isCollada) "Collada (.dae) → glTF 2.0 Pipeline" else "glTF 2.0 Mesh Pipeline",
+                        text = if (isCollada) {
+                            stringResource(R.string.commerce_upload_collada_to_gltf_pipeline)
+                        } else {
+                            stringResource(R.string.commerce_upload_gltf_mesh_pipeline)
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
                         maxLines = 1,
@@ -359,9 +363,12 @@ internal fun ColladaToGltfPipelineCard(
                         )
                         Text(
                             text = if (diag.isHealthy) {
-                                "3D Pre-Flight Check: Normals, winding, and UV coordinates look healthy."
+                                stringResource(R.string.commerce_upload_preflight_healthy)
                             } else {
-                                "3D Pre-Flight Warning: ${diag.anomalies.joinToString { it.label }}"
+                                stringResource(
+                                    R.string.commerce_upload_preflight_warning,
+                                    diag.anomalies.joinToString { it.label },
+                                )
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (diag.isHealthy) cs.onSurface else cs.onErrorContainer,
@@ -379,7 +386,13 @@ internal fun ColladaToGltfPipelineCard(
                     ) {
                         Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (showGltfJson) "Hide Converted glTF 2.0 JSON" else "Inspect Converted glTF 2.0 JSON")
+                        Text(
+                            if (showGltfJson) {
+                                stringResource(R.string.commerce_upload_hide_gltf_json)
+                            } else {
+                                stringResource(R.string.commerce_upload_inspect_gltf_json)
+                            },
+                        )
                     }
                     AnimatedVisibility(visible = showGltfJson) {
                         Surface(
@@ -679,12 +692,12 @@ internal fun NonMeshAssetInspectionCard(
                                 .border(1.dp, cs.outline, CircleShape),
                         )
                         Text(
-                            text = LocaleFormatters.format(
-                                "Base Color RGBA(%.2f, %.2f, %.2f, %.2f)",
-                                bc.getOrElse(0) { 1f },
-                                bc.getOrElse(1) { 1f },
-                                bc.getOrElse(2) { 1f },
-                                bc.getOrElse(3) { 1f },
+                            text = stringResource(
+                                R.string.commerce_upload_base_color_rgba,
+                                LocaleFormatters.formatDecimal(bc.getOrElse(0) { 1f }, decimals = 2),
+                                LocaleFormatters.formatDecimal(bc.getOrElse(1) { 1f }, decimals = 2),
+                                LocaleFormatters.formatDecimal(bc.getOrElse(2) { 1f }, decimals = 2),
+                                LocaleFormatters.formatDecimal(bc.getOrElse(3) { 1f }, decimals = 2),
                             ),
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
@@ -698,7 +711,13 @@ internal fun NonMeshAssetInspectionCard(
                 }
 
                 is AssetInspection.Text -> {
-                    ThemedSectionTitle(if (inspection.isLslScript) "LSL Script Pre-Flight" else "Notecard Pre-Flight")
+                    ThemedSectionTitle(
+                        if (inspection.isLslScript) {
+                            stringResource(R.string.commerce_upload_lsl_preflight_title)
+                        } else {
+                            stringResource(R.string.commerce_upload_notecard_preflight_title)
+                        },
+                    )
                     TelemetryStatRow("Detected Type", if (inspection.isLslScript) "LSL Script (.lsl)" else "Notecard (.txt)")
                     TelemetryStatRow("Lines / Characters", "${inspection.lineCount} lines · ${inspection.charCount} chars")
                     TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
@@ -769,7 +788,19 @@ internal fun UploadReceiptsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${r.name} (${r.kind.shortLabel}${if (r.convertedFromCollada) " · .dae→glTF" else ""})",
+                            text = if (r.convertedFromCollada) {
+                                stringResource(
+                                    R.string.commerce_upload_receipt_converted_label,
+                                    r.name,
+                                    r.kind.shortLabel,
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.commerce_upload_receipt_label,
+                                    r.name,
+                                    r.kind.shortLabel,
+                                )
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                             maxLines = 1,
@@ -788,7 +819,7 @@ internal fun UploadReceiptsCard(
                     }
                     ThemedEntityIconButton(
                         icon = Icons.Filled.ContentCopy,
-                        actionLabel = "Copy UUID",
+                        actionLabel = stringResource(R.string.commerce_upload_copy_uuid),
                         entityName = r.name,
                         onClick = { onCopyUuid(r.assetId) },
                         iconSize = 18.dp,
@@ -1068,7 +1099,13 @@ internal fun ServerFeeQuoteTray(
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (quote != null) "Recalculate" else "Request Quote")
+                    Text(
+                        if (quote != null) {
+                            stringResource(R.string.commerce_upload_recalculate_quote)
+                        } else {
+                            stringResource(R.string.commerce_upload_request_quote)
+                        },
+                    )
                 }
 
                 val confirmLabel = when {

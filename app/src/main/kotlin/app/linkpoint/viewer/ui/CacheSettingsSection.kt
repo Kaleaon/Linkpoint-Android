@@ -399,21 +399,24 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemedToolPanel(
-                title = "Storage, Caches (Up to 100 GB) & Credentials",
+                title = stringResource(R.string.settings_cache_storage_panel_title),
                 subtitle =
-                buildString {
-                    append(
-                        "$activeGridLabel · ${AssetCacheManager.formatBytes(
-                            overview.activeGridBytesUsed,
-                        )} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
+                if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.activeGridBytesUsed) {
+                    stringResource(
+                        R.string.settings_cache_storage_panel_subtitle_multigrid,
+                        activeGridLabel,
+                        AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
+                        AssetCacheManager.formatMbBudget(sliderMb),
+                        AssetCacheManager.formatBytes(overview.allGridsBytesUsed),
+                        overview.cachedGridCount,
                     )
-                    if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.activeGridBytesUsed) {
-                        append(
-                            " (${AssetCacheManager.formatBytes(
-                                overview.allGridsBytesUsed,
-                            )} across ${overview.cachedGridCount} grids)",
-                        )
-                    }
+                } else {
+                    stringResource(
+                        R.string.settings_cache_storage_panel_subtitle,
+                        activeGridLabel,
+                        AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
+                        AssetCacheManager.formatMbBudget(sliderMb),
+                    )
                 },
                 accentColor = storageAccent,
                 headerActions = {
@@ -484,7 +487,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     )
                 }
                 ThemedLabeledSlider(
-                    label = "Maximum total cache limit",
+                    label = stringResource(R.string.settings_cache_max_total_limit_label),
                     value = mbToSliderPosition(sliderMb).coerceIn(0f, 1f),
                     onValueChange = { pos ->
                         val nextMb = sliderPositionToMb(pos)
@@ -518,7 +521,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         onValueChange = { limitInput = it },
                         label = {
                             Text(
-                                if (inputInGb) "Cache limit (GB, max 100)" else "Cache limit (MB, max 102400)",
+                                if (inputInGb) {
+                                    stringResource(R.string.settings_cache_limit_input_gb)
+                                } else {
+                                    stringResource(R.string.settings_cache_limit_input_mb)
+                                },
                             )
                         },
                         singleLine = true,
@@ -526,7 +533,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         errorMessage = limitErrorMessage,
                         supportingText = {
                             Text(
-                                limitErrorMessage ?: "Range: 256 MB (0.25 GB) – 100 GB (102,400 MB)",
+                                limitErrorMessage ?: stringResource(R.string.settings_cache_limit_range_hint),
                             )
                         },
                         keyboardOptions =
@@ -594,11 +601,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     title = stringResource(R.string.settings_cache_settings_store_caches_in_app_private),
                     summary =
                     if (!host.hasExternalCacheDir) {
-                        "Unavailable on this device — using internal app cache"
+                        stringResource(R.string.settings_cache_external_unavailable)
                     } else if (overview.externalLocation) {
-                        "App-private external cache (no storage permission required)"
+                        stringResource(R.string.settings_cache_external_enabled)
                     } else {
-                        "Internal app cache directory"
+                        stringResource(R.string.settings_cache_internal_dir)
                     },
                     checked = overview.externalLocation,
                     enabled = host.hasExternalCacheDir && !isCacheBusy,
@@ -808,12 +815,15 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             }
 
             ThemedToolPanel(
-                title = "Background Caching & Auto-Purge",
+                title = stringResource(R.string.settings_cache_bg_panel_title),
                 subtitle =
                 if (autoPurgeEnabled) {
-                    "Disk-threshold auto-purge active · ${bgTelemetry.avatarAssetsPrefetched} avatar assets warmed"
+                    stringResource(
+                        R.string.settings_cache_bg_panel_subtitle_active,
+                        bgTelemetry.avatarAssetsPrefetched,
+                    )
                 } else {
-                    "Auto-purge paused · async glTF & asset caching active"
+                    stringResource(R.string.settings_cache_bg_panel_subtitle_paused)
                 },
                 accentColor = storageAccent,
             ) {
@@ -853,11 +863,15 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 Text(
                     text =
                     if (overview.diskPressureActive) {
-                        "Low disk headroom (${AssetCacheManager.formatBytes(
-                            overview.freeDiskBytes,
-                        )} free) — new cache writes are paused until headroom recovers."
+                        stringResource(
+                            R.string.settings_cache_disk_pressure_low,
+                            AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                        )
                     } else {
-                        "Disk headroom healthy (${AssetCacheManager.formatBytes(overview.freeDiskBytes)} free)."
+                        stringResource(
+                            R.string.settings_cache_disk_pressure_healthy,
+                            AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                        )
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
@@ -915,8 +929,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             }
 
             ThemedToolPanel(
-                title = "Cache Buckets",
-                subtitle = "Local sounds, streaming media, textures, meshes, glTF & downloads",
+                title = stringResource(R.string.settings_cache_buckets_panel_title),
+                subtitle = stringResource(R.string.settings_cache_buckets_panel_subtitle),
                 accentColor = cs.secondary,
             ) {
                 for ((idx, bucketStat) in overview.buckets.withIndex()) {
@@ -1015,9 +1029,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     )
                     Text(
                         if (savedPwdCount == 0) {
-                            "No passwords saved on this device. You can opt in per account on the login screen."
+                            stringResource(R.string.settings_cache_no_passwords_saved)
                         } else {
-                            "$savedPwdCount encrypted account password(s) stored in Android Keystore."
+                            stringResource(R.string.settings_cache_encrypted_passwords_stored, savedPwdCount)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,

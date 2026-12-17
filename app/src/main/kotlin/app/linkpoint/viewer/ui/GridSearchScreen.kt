@@ -313,8 +313,8 @@ fun GridSearchScreen(host: ViewerHost) {
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
-            title = "Grid Search",
-            subtitle = "Search Places, Land Sales, Events, Groups, People & Classifieds across the grid",
+            title = stringResource(R.string.commerce_grid_search_panel_title),
+            subtitle = stringResource(R.string.commerce_grid_search_panel_subtitle),
             modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
         ) {
             if (!isConnected) {
@@ -1289,13 +1289,18 @@ fun GridSearchScreen(host: ViewerHost) {
     // Place Inspector Sheet (resolved via ParcelInfoRequest -> ParcelInfoReply)
     selectedPlace?.let { info ->
         ThemedDialog(
-            title = info.name.ifBlank { "Parcel" },
-            subtitle = buildString {
-                append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
-                append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
-                append(" · ${info.maturityLabel}")
-                append(" · Traffic: %.0f".format(info.dwell))
-            },
+            title = info.name.ifBlank { stringResource(R.string.commerce_grid_search_parcel_fallback) },
+            subtitle = stringResource(
+                R.string.commerce_grid_search_place_subtitle,
+                info.simName.ifBlank {
+                    stringResource(R.string.commerce_grid_search_region_coords, info.gridX, info.gridY)
+                },
+                info.localX.toInt(),
+                info.localY.toInt(),
+                info.localZ.toInt(),
+                info.maturityLabel,
+                "%.0f".format(info.dwell),
+            ),
             onDismissRequest = { selectedPlace = null },
             maxWidth = 520.dp,
             scrollableBody = false,
@@ -1309,7 +1314,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = info.description.ifBlank { "No description." },
+                    text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1427,11 +1432,13 @@ fun GridSearchScreen(host: ViewerHost) {
             }
         }
         ThemedDialog(
-            title = info.name.ifBlank { "Event #${info.eventId}" },
+            title = info.name.ifBlank { stringResource(R.string.commerce_grid_search_event_number, info.eventId) },
             subtitle = buildList {
                 info.category.takeIf { it.isNotBlank() }?.let { add(it) }
                 info.date.takeIf { it.isNotBlank() }?.let { add(it) }
-                if (info.durationMinutes > 0L) add("${info.durationMinutes} min")
+                if (info.durationMinutes > 0L) {
+                    add(stringResource(R.string.commerce_grid_search_duration_min, info.durationMinutes))
+                }
                 add(info.maturityLabel)
             }.joinToString(" · "),
             onDismissRequest = { selectedEvent = null },
@@ -1447,7 +1454,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = info.description.ifBlank { "No description." },
+                    text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1631,12 +1638,22 @@ fun GridSearchScreen(host: ViewerHost) {
         val isMember = myGroups.any { it.id == profile.groupId }
         val needsFeeConfirmation = !isMember && profile.openEnrollment && profile.membershipFee > 0 && confirmJoinFeeGroupId == profile.groupId
         ThemedDialog(
-            title = profile.name.ifBlank { "Group" },
-            subtitle = buildString {
-                append("${profile.memberCount} members · ${profile.roleCount} roles · ")
-                append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
-                append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
-            },
+            title = profile.name.ifBlank { stringResource(R.string.notif_fallback_group) },
+            subtitle = stringResource(
+                R.string.commerce_grid_search_group_subtitle,
+                profile.memberCount,
+                profile.roleCount,
+                if (profile.openEnrollment) {
+                    stringResource(R.string.commerce_grid_search_open_enrollment)
+                } else {
+                    stringResource(R.string.commerce_grid_search_invite_only)
+                },
+                if (profile.membershipFee > 0) {
+                    stringResource(R.string.commerce_grid_search_fee_amount, profile.membershipFee)
+                } else {
+                    stringResource(R.string.commerce_grid_search_fee_free)
+                },
+            ),
             onDismissRequest = {
                 selectedGroup = null
                 confirmJoinFeeGroupId = null
@@ -1653,7 +1670,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = profile.charter.ifBlank { "No group charter provided." },
+                    text = profile.charter.ifBlank { stringResource(R.string.commerce_grid_search_no_group_charter) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1839,7 +1856,13 @@ fun GridSearchScreen(host: ViewerHost) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.commerce_grid_search_joining_group))
                             } else {
-                                Text(if (profile.membershipFee > 0) "Join (L$${profile.membershipFee})" else "Join Group")
+                                Text(
+                                    if (profile.membershipFee > 0) {
+                                        stringResource(R.string.commerce_grid_search_join_with_fee, profile.membershipFee)
+                                    } else {
+                                        stringResource(R.string.commerce_grid_search_join_group)
+                                    },
+                                )
                             }
                         }
                     }
@@ -1863,11 +1886,11 @@ fun GridSearchScreen(host: ViewerHost) {
         val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
         val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
         ThemedDialog(
-            title = detail.name.ifBlank { "Classified" },
+            title = detail.name.ifBlank { stringResource(R.string.commerce_grid_search_classified_fallback) },
             subtitle = listOf(
                 detail.parcelName.takeIf { it.isNotBlank() },
                 detail.simName.takeIf { it.isNotBlank() },
-                "L$${detail.priceForListing}",
+                stringResource(R.string.commerce_linden_amount, detail.priceForListing),
             ).filterNotNull().joinToString(" · "),
             onDismissRequest = { selectedClassified = null },
             maxWidth = 520.dp,
@@ -1882,7 +1905,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = detail.description.ifBlank { "No description." },
+                    text = detail.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

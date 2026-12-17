@@ -486,7 +486,13 @@ fun ProfileExtrasDialog(
                                     if (p != null) {
                                         val published = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
                                         Text(
-                                            text = if (published) "Listed in grid search" else "Hidden from search",
+                                            text = stringResource(
+                                                if (published) {
+                                                    R.string.social_profile_listed_in_search
+                                                } else {
+                                                    R.string.social_profile_hidden_from_search
+                                                },
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                         )
@@ -514,8 +520,9 @@ fun ProfileExtrasDialog(
 
                             if (!editingBio) {
                                 ThemedSectionTitle(stringResource(R.string.social_profile_portrait_second_life))
+                                val noBioLabel = stringResource(R.string.social_profile_no_biography)
                                 Text(
-                                    text = p?.about?.ifBlank { "No profile biography." } ?: "No profile biography.",
+                                    text = p?.about?.ifBlank { noBioLabel } ?: noBioLabel,
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 )
@@ -993,11 +1000,27 @@ fun ProfileExtrasDialog(
                         ) {
                             Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (showPickForm) "Hide Pick Form" else "Add Pick at Current Location")
+                            Text(
+                                stringResource(
+                                    if (showPickForm) {
+                                        R.string.social_profile_hide_pick_form
+                                    } else {
+                                        R.string.social_profile_add_pick_here
+                                    },
+                                ),
+                            )
                         }
                         if (showPickForm) {
                             val isEditingPick = editingPickId != null
-                            ThemedSectionTitle(if (isEditingPick) "Edit Pick" else "New Pick")
+                            ThemedSectionTitle(
+                                stringResource(
+                                    if (isEditingPick) {
+                                        R.string.social_profile_edit_pick
+                                    } else {
+                                        R.string.social_profile_new_pick
+                                    },
+                                ),
+                            )
                             ThemedTextField(
                                 value = pickTitleInput,
                                 onValueChange = { pickTitleInput = it.take(63) },
@@ -1021,7 +1044,9 @@ fun ProfileExtrasDialog(
                             if (isEditingPick) {
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.social_profile_extras_set_current_location),
-                                    summary = currentRegion?.name?.let { "Current region: $it" },
+                                    summary = currentRegion?.name?.let {
+                                        stringResource(R.string.social_profile_current_region, it)
+                                    },
                                     checked = pickUseCurrentLoc,
                                     onCheckedChange = { pickUseCurrentLoc = it },
                                     modifier = Modifier.testTag("profile_pick_relocate_switch"),
@@ -1078,7 +1103,17 @@ fun ProfileExtrasDialog(
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_save_pick_btn"),
-                                ) { Text(if (isEditingPick) "Update Pick" else "Save Pick") }
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (isEditingPick) {
+                                                R.string.social_profile_update_pick
+                                            } else {
+                                                R.string.social_profile_save_pick
+                                            },
+                                        ),
+                                    )
+                                }
                                 ThemedButton(
                                     onClick = {
                                         showPickForm = false
@@ -1136,7 +1171,7 @@ fun ProfileExtrasDialog(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            pk.name.ifBlank { "Untitled Pick" },
+                                            pk.name.ifBlank { stringResource(R.string.social_profile_untitled_pick) },
                                             Modifier.weight(1f),
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
@@ -1180,8 +1215,13 @@ fun ProfileExtrasDialog(
                                 )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                ThemedSectionTitle(d.name.ifBlank { "Pick Details" })
-                                Text(d.description.ifBlank { "(No description)" }, style = MaterialTheme.typography.bodySmall)
+                                ThemedSectionTitle(
+                                    d.name.ifBlank { stringResource(R.string.social_profile_pick_details) },
+                                )
+                                Text(
+                                    d.description.ifBlank { stringResource(R.string.social_profile_no_description) },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 if (d.simName.isNotBlank()) {
                                     Text(
                                         formatGlobalLocation(d.simName, d.posGlobalX, d.posGlobalY, d.posGlobalZ),
@@ -1262,11 +1302,27 @@ fun ProfileExtrasDialog(
                                 .testTag("profile_add_classified_toggle"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Text(if (showAdForm) "Hide Ad Form" else "Create Classified Ad")
+                            Text(
+                                stringResource(
+                                    if (showAdForm) {
+                                        R.string.social_profile_hide_ad_form
+                                    } else {
+                                        R.string.social_profile_create_classified_ad
+                                    },
+                                ),
+                            )
                         }
                         if (showAdForm) {
                             val isEditingAd = editingAdId != null
-                            ThemedSectionTitle(if (isEditingAd) "Edit Classified Listing" else "New Classified Listing")
+                            ThemedSectionTitle(
+                                stringResource(
+                                    if (isEditingAd) {
+                                        R.string.social_profile_edit_classified_listing
+                                    } else {
+                                        R.string.social_profile_new_classified_listing
+                                    },
+                                ),
+                            )
                             ThemedTextField(
                                 value = adTitleInput,
                                 onValueChange = { adTitleInput = it.take(63) },
@@ -1335,7 +1391,9 @@ fun ProfileExtrasDialog(
                             if (isEditingAd) {
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.social_profile_extras_set_current_location),
-                                    summary = currentRegion?.name?.let { "Current region: $it" },
+                                    summary = currentRegion?.name?.let {
+                                        stringResource(R.string.social_profile_current_region, it)
+                                    },
                                     checked = adUseCurrentLoc,
                                     onCheckedChange = { adUseCurrentLoc = it },
                                     modifier = Modifier.testTag("profile_classified_relocate_switch"),
@@ -1406,7 +1464,17 @@ fun ProfileExtrasDialog(
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_save_classified_btn"),
-                                ) { Text(if (isEditingAd) "Update Classified" else "Publish Classified") }
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (isEditingAd) {
+                                                R.string.social_profile_update_classified
+                                            } else {
+                                                R.string.social_profile_publish_classified
+                                            },
+                                        ),
+                                    )
+                                }
                                 ThemedButton(
                                     onClick = {
                                         showAdForm = false
@@ -1466,7 +1534,7 @@ fun ProfileExtrasDialog(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            ad.name.ifBlank { "Untitled Ad" },
+                                            ad.name.ifBlank { stringResource(R.string.social_profile_untitled_ad) },
                                             Modifier.weight(1f),
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
@@ -1510,15 +1578,34 @@ fun ProfileExtrasDialog(
                                 )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                ThemedSectionTitle(d.name.ifBlank { "Classified Details" })
-                                Text(d.description.ifBlank { "(No description)" }, style = MaterialTheme.typography.bodySmall)
+                                ThemedSectionTitle(
+                                    d.name.ifBlank { stringResource(R.string.social_profile_classified_details) },
+                                )
+                                Text(
+                                    d.description.ifBlank { stringResource(R.string.social_profile_no_description) },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                val classifiedMetaBase = stringResource(
+                                    R.string.social_profile_classified_meta_base,
+                                    ClassifiedCategory.fromId(d.category).label,
+                                    d.priceForListing,
+                                )
+                                val autoRenewSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) {
+                                    stringResource(R.string.social_profile_classified_auto_renew_suffix)
+                                } else {
+                                    ""
+                                }
+                                val matureSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) {
+                                    stringResource(R.string.social_profile_classified_mature_suffix)
+                                } else {
+                                    ""
+                                }
                                 Text(
                                     buildString {
-                                        append(ClassifiedCategory.fromId(d.category).label)
-                                        append(" · L$${d.priceForListing}")
+                                        append(classifiedMetaBase)
                                         if (d.parcelName.isNotBlank()) append(" · ${d.parcelName}")
-                                        if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) append(" · Auto-renew")
-                                        if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) append(" · Mature")
+                                        append(autoRenewSuffix)
+                                        append(matureSuffix)
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
@@ -1602,11 +1689,13 @@ fun ProfileExtrasDialog(
                                 label = { Text(stringResource(R.string.social_profile_extras_private_grid_notes_1023, notes.length)) },
                                 supportingText = {
                                     Text(
-                                        if (notesDirty) {
-                                            "Unsaved changes · visible only to you"
-                                        } else {
-                                            "Private notes stored on the grid (visible only to you)"
-                                        },
+                                        stringResource(
+                                            if (notesDirty) {
+                                                R.string.social_profile_notes_unsaved
+                                            } else {
+                                                R.string.social_profile_notes_private_hint
+                                            },
+                                        ),
                                     )
                                 },
                                 minLines = 4,
@@ -1786,7 +1875,15 @@ fun ProfileExtrasDialog(
                 ) {
                     Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isBlocked) "Unblock" else "Block")
+                    Text(
+                        stringResource(
+                            if (isBlocked) {
+                                R.string.chat_action_unblock
+                            } else {
+                                R.string.shell_more_block
+                            },
+                        ),
+                    )
                 }
                 ThemedButton(
                     onClick = {

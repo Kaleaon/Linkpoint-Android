@@ -1171,11 +1171,11 @@ internal fun SettingsScreen(
                                     title = stringResource(R.string.settings_controls_panel_title),
                                     subtitle =
                                     if (connectedPads.isNotEmpty()) {
-                                        "${connectedPads.first()} · $presetName Gamepad"
+                                        stringResource(R.string.settings_controls_subtitle_gamepad, connectedPads.first(), presetName)
                                     } else if (hapticsEnabled) {
-                                        "Tactile haptics active · $presetName SL Controls"
+                                        stringResource(R.string.settings_controls_subtitle_haptics_active, presetName)
                                     } else {
-                                        "Tactile haptics off · $presetName SL Controls"
+                                        stringResource(R.string.settings_controls_subtitle_haptics_off, presetName)
                                     },
                                     accentColor =
                                     SettingsThemeStyle.sectionAccent(
@@ -1192,12 +1192,13 @@ internal fun SettingsScreen(
                                 ) {
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_tactile_haptic_feedback),
-                                        summary =
-                                        if (hapticsEnabled) {
-                                            "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
-                                        } else {
-                                            "Disabled — no vibration feedback for 3D viewport or settings controls"
-                                        },
+                                        summary = stringResource(
+                                            if (hapticsEnabled) {
+                                                R.string.settings_tactile_haptics_enabled_summary
+                                            } else {
+                                                R.string.settings_tactile_haptics_disabled_summary
+                                            },
+                                        ),
                                         checked = hapticsEnabled,
                                         onCheckedChange = { enabled ->
                                             host.setHapticFeedbackEnabled(enabled)
@@ -1685,9 +1686,9 @@ internal fun SettingsScreen(
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_enable_rlva_title),
                                         summary = if (rlvaEnabled) {
-                                            "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
+                                            stringResource(R.string.settings_rlva_enabled_summary, rlvaRestrictions.size)
                                         } else {
-                                            "Off by default — all scripted viewer restrictions are ignored"
+                                            stringResource(R.string.settings_rlva_disabled_summary)
                                         },
                                         checked = rlvaEnabled,
                                         onCheckedChange = { host.setRlvaEnabled(it) },
@@ -1874,9 +1875,9 @@ internal fun SettingsScreen(
                                         ) {
                                             Text(
                                                 if (showRlvaAudit) {
-                                                    "Hide Active Restrictions"
+                                                    stringResource(R.string.settings_rlva_hide_active_restrictions)
                                                 } else {
-                                                    "Inspect Active Restrictions (${rlvaRestrictions.size})"
+                                                    stringResource(R.string.settings_rlva_inspect_active_restrictions, rlvaRestrictions.size)
                                                 },
                                             )
                                         }
@@ -1949,12 +1950,14 @@ internal fun SettingsScreen(
                                     ) {
                                         Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
+                                        val onLabel = stringResource(R.string.world_always_run_state_on)
+                                        val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
                                         Text(
                                             stringResource(
                                                 R.string.shell_more_developer_settings_3d_hud_log,
-                                                if (developerMode) "On" else "Off",
-                                                if (autoSaveDownloads) "On" else "Off",
-                                                if (performanceMonitor) "On" else "Off",
+                                                if (developerMode) onLabel else offLabel,
+                                                if (autoSaveDownloads) onLabel else offLabel,
+                                                if (performanceMonitor) onLabel else offLabel,
                                             ),
                                         )
                                     }
@@ -2208,11 +2211,11 @@ internal fun LocalRegionSettingsPanel(
         title = stringResource(R.string.settings_local_region_panel_title),
         subtitle =
         when {
-            status is LocalGridStatus.Starting -> "Starting the single-region simulator"
-            status is LocalGridStatus.Hosting && shareable -> "Running · visitors on this Wi-Fi/LAN can join"
-            status is LocalGridStatus.Hosting -> "Running · this device only"
-            status is LocalGridStatus.Failed -> "Could not start · ${(status as LocalGridStatus.Failed).message}"
-            else -> "Host the fixed Linkpoint single-region sandbox"
+            status is LocalGridStatus.Starting -> stringResource(R.string.settings_local_region_status_starting)
+            status is LocalGridStatus.Hosting && shareable -> stringResource(R.string.settings_local_region_status_hosting_lan)
+            status is LocalGridStatus.Hosting -> stringResource(R.string.settings_local_region_status_hosting_device)
+            status is LocalGridStatus.Failed -> stringResource(R.string.settings_local_region_status_failed, (status as LocalGridStatus.Failed).message)
+            else -> stringResource(R.string.settings_local_region_status_idle)
         },
         accentColor = accentColor,
         collapsible = collapsible,
@@ -2228,25 +2231,32 @@ internal fun LocalRegionSettingsPanel(
         )
         ThemedSwitchRow(
             title = stringResource(R.string.settings_run_local_region),
-            summary = if (effectiveEnabled) {
-                "A foreground notification keeps the region available while Linkpoint runs"
-            } else {
-                "Start or stop the simulator on this device"
-            },
+            summary = stringResource(
+                if (effectiveEnabled) {
+                    R.string.settings_local_region_enabled_summary
+                } else {
+                    R.string.settings_local_region_disabled_summary
+                },
+            ),
             checked = effectiveEnabled,
             onCheckedChange = { applySettings(it, shareable) },
             modifier = Modifier.testTag("settings_local_region_toggle"),
         )
         Text(stringResource(R.string.shell_more_access), style = MaterialTheme.typography.labelLarge)
         Column(Modifier.selectableGroup()) {
-            listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
+            listOf(
+                false to R.string.settings_local_region_access_device_only,
+                true to R.string.settings_local_region_access_share_lan,
+            ).forEach { (lan, labelRes) ->
                 ThemedRadioRow(
-                    title = label,
-                    summary = if (lan) {
-                        "Other Linkpoint viewers on the same local network can visit"
-                    } else {
-                        "Only this app on this device can connect"
-                    },
+                    title = stringResource(labelRes),
+                    summary = stringResource(
+                        if (lan) {
+                            R.string.settings_local_region_lan_summary
+                        } else {
+                            R.string.settings_local_region_device_summary
+                        },
+                    ),
                     selected = shareable == lan,
                     onClick = { applySettings(effectiveEnabled, lan) },
                     modifier =

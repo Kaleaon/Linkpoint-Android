@@ -1465,14 +1465,23 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
         is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
             val profile = current.profile
             val isMember = myGroups.any { it.id == profile.groupId }
+            val enrollmentText = stringResource(
+                if (profile.openEnrollment) R.string.shell_root_group_open_enrollment else R.string.shell_root_group_invite_only,
+            )
+            val feeText = if (profile.membershipFee > 0) {
+                stringResource(R.string.shell_root_group_fee_amount, profile.membershipFee)
+            } else {
+                stringResource(R.string.shell_root_group_fee_free)
+            }
             ThemedDialog(
                 title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
-                subtitle =
-                buildString {
-                    append("${profile.memberCount} members · ${profile.roleCount} roles · ")
-                    append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
-                    append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
-                },
+                subtitle = stringResource(
+                    R.string.shell_root_group_inspector_subtitle,
+                    profile.memberCount,
+                    profile.roleCount,
+                    enrollmentText,
+                    feeText,
+                ),
                 accentColor = cs.primary,
                 onDismissRequest = host::dismissGroupInspector,
                 modifier = Modifier.testTag("uri_group_inspector_dialog"),
@@ -1597,14 +1606,12 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
 
         is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
             val info = current.info
+            val simDisplayName = info.simName.ifBlank {
+                stringResource(R.string.shell_root_region_grid_coords, info.gridX, info.gridY)
+            }
             ThemedDialog(
                 title = info.name.ifBlank { stringResource(R.string.uri_parcel_inspector_title) },
-                subtitle =
-                buildString {
-                    append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
-                    append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
-                    append(" · ${info.maturityLabel}")
-                },
+                subtitle = "$simDisplayName (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()}) · ${info.maturityLabel}",
                 accentColor = cs.primary,
                 onDismissRequest = host::dismissParcelInspector,
                 modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
@@ -2197,7 +2204,7 @@ internal fun HeaderActionIcons(
         ThemedBottomSheet(
             onDismissRequest = { showAccountHub = false },
             sheetState = sheetState,
-            paneTitleText = host?.activeAccountLabel() ?: "Resident",
+            paneTitleText = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident),
             modifier = Modifier.testTag("account_hub_sheet"),
         ) {
             Column(

@@ -1094,8 +1094,8 @@ private fun OutfitsAndWornTab(
     ) {
         item(key = "outfits_header") {
             ThemedToolPanel(
-                title = "Outfits & Currently Worn",
-                subtitle = "Save, rename, wear saved outfits, manage BoM layers & rebake textures",
+                title = stringResource(R.string.settings_outfits_panel_title),
+                subtitle = stringResource(R.string.settings_outfits_panel_subtitle),
                 headerActions = {
                     ThemedIconButton(
                         onClick = {
@@ -1310,9 +1310,9 @@ private fun OutfitsAndWornTab(
             item(key = "no_saved_outfits") {
                 Text(
                     when {
-                        myOutfitsId == null -> "No My Outfits folder received yet."
+                        myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
                         isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
-                        else -> "No saved outfit folders found."
+                        else -> stringResource(R.string.settings_outfits_no_saved_folders)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
@@ -1537,9 +1537,9 @@ private fun OutfitsAndWornTab(
             item(key = "no_worn_items") {
                 Text(
                     when {
-                        cofId == null -> "Current Outfit Folder not available yet."
+                        cofId == null -> stringResource(R.string.settings_outfits_no_cof_yet)
                         isSearchActive && totalCurrentlyWorn > 0 -> stringResource(R.string.outfits_no_matching_worn)
-                        else -> "No wearables or attachments currently worn."
+                        else -> stringResource(R.string.settings_outfits_no_worn_items)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,

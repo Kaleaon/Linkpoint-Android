@@ -660,7 +660,13 @@ fun LindenPaymentModal(
 
                 step == PaymentModalStep.ENTRY -> {
                     if (presets.isNotEmpty()) {
-                        ThemedSectionTitle(if (target.isResident) "Quick Amounts" else "Vendor Amounts")
+                        ThemedSectionTitle(
+                            if (target.isResident) {
+                                stringResource(R.string.commerce_payment_quick_amounts)
+                            } else {
+                                stringResource(R.string.commerce_payment_vendor_amounts)
+                            },
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -671,7 +677,7 @@ fun LindenPaymentModal(
                             for (amt in presets) {
                                 val isSelected = selectedPreset == amt && customInput.isEmpty()
                                 ThemedHudChip(
-                                    label = "L$ $amt",
+                                    label = stringResource(R.string.commerce_linden_amount, amt),
                                     icon = Icons.Filled.AttachMoney,
                                     selected = isSelected,
                                     role = Role.RadioButton,
@@ -804,7 +810,13 @@ fun LindenPaymentModal(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("payment_review_button"),
                         ) {
-                            Text(if (validAmt != null) "Review L$ $validAmt" else "Review Payment")
+                            Text(
+                                if (validAmt != null) {
+                                    stringResource(R.string.commerce_payment_review_amount, validAmt)
+                                } else {
+                                    stringResource(R.string.commerce_payment_review_action)
+                                },
+                            )
                         }
                     }
                 }
@@ -1208,8 +1220,8 @@ fun BalanceAndPaymentsDialog(
     }
 
     ThemedDialog(
-        title = "L$ Balance & Payments",
-        subtitle = "Live Region Balance & Session Transfers",
+        title = stringResource(R.string.commerce_balance_dialog_title),
+        subtitle = stringResource(R.string.commerce_balance_dialog_subtitle),
         onDismissRequest = onDismiss,
         accentColor = cs.primary,
         scrollableBody = false,
@@ -1235,7 +1247,8 @@ fun BalanceAndPaymentsDialog(
                         color = cs.onSurfaceVariant,
                     )
                     Text(
-                        text = balance?.let { "L$ $it" } ?: "L$ —",
+                        text = balance?.let { stringResource(R.string.commerce_linden_amount, it) }
+                            ?: stringResource(R.string.commerce_linden_placeholder),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
@@ -1419,14 +1432,17 @@ internal fun PaymentNoticeRow(
                         tint = statusColor,
                         modifier = Modifier.size(14.dp),
                     )
+                    val ownerName = notice.ownerName
+                    val ownerSuffix = if (!notice.isResident && !ownerName.isNullOrBlank()) {
+                        stringResource(R.string.commerce_payment_notice_owner_suffix, ownerName)
+                    } else {
+                        ""
+                    }
+                    val balanceSuffix = notice.balanceAfter?.let {
+                        stringResource(R.string.commerce_payment_notice_balance_suffix, it)
+                    } ?: ""
                     Text(
-                        text = buildString {
-                            append(statusLabel)
-                            if (!notice.isResident && !notice.ownerName.isNullOrBlank()) {
-                                append(" · Owner: ${notice.ownerName}")
-                            }
-                            notice.balanceAfter?.let { append(" · Bal: L$ $it") }
-                        },
+                        text = "$statusLabel$ownerSuffix$balanceSuffix",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )

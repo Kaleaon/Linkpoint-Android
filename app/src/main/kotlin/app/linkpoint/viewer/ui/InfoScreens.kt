@@ -1097,17 +1097,18 @@ fun InventoryScreen(
                             ) {
                                 Text(
                                     text = when {
-                                        visible.isRecentView -> "Recent Items"
+                                        visible.isRecentView -> stringResource(R.string.social_info_recent_items)
 
                                         filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
                                             currentFolder?.name ?: stringResource(R.string.inventory_section_library)
 
                                         filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
-                                            currentFolder?.name ?: "Inventory"
+                                            currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
 
-                                        visible.isGlobalSearch && filterQuery.isNotBlank() -> "Search Results"
+                                        visible.isGlobalSearch && filterQuery.isNotBlank() ->
+                                            stringResource(R.string.social_info_search_results)
 
-                                        else -> "Inventory"
+                                        else -> stringResource(R.string.social_info_inventory_title)
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
@@ -1348,7 +1349,15 @@ fun InventoryScreen(
                                     )
                                 }
                                 Text(
-                                    text = folder.name.ifBlank { if (isLibraryTab) "Library" else "My Inventory" },
+                                    text = folder.name.ifBlank {
+                                        stringResource(
+                                            if (isLibraryTab) {
+                                                R.string.inventory_section_library
+                                            } else {
+                                                R.string.social_info_my_inventory
+                                            },
+                                        )
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (isCurrentSegment) {
@@ -2476,7 +2485,13 @@ fun InventoryScreen(
     renamingTarget?.let { target ->
         val isFolder = target is InventoryTarget.Folder
         ThemedDialog(
-            title = if (isFolder) "Rename Folder" else "Rename Item",
+            title = stringResource(
+                if (isFolder) {
+                    R.string.social_info_rename_folder_title
+                } else {
+                    R.string.social_info_rename_item_title
+                },
+            ),
             onDismissRequest = { renamingTarget = null },
             confirmButton = {
                 ThemedButton(
@@ -3342,7 +3357,7 @@ private fun FolderRow(
             {
                 ThemedEntityIconButton(
                     icon = Icons.Filled.MoreVert,
-                    actionLabel = "Folder actions",
+                    actionLabel = stringResource(R.string.social_info_folder_actions),
                     entityName = folder.name,
                     enabled = !busy,
                     onClick = onOpenActions,
@@ -3538,7 +3553,7 @@ private fun ItemRow(
                     }
                     ThemedEntityIconButton(
                         icon = Icons.Filled.MoreVert,
-                        actionLabel = "Item actions",
+                        actionLabel = stringResource(R.string.social_info_item_actions),
                         entityName = item.name,
                         enabled = !busy,
                         onClick = onOpenActions,
@@ -4545,7 +4560,13 @@ internal fun InventoryActionBottomSheet(
                             if (caps.canUseItemActions) {
                                 SafeListItem(
                                     headlineContent = {
-                                        Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
+                                        Text(
+                                            if (wt != null) {
+                                                stringResource(R.string.social_info_wear_replace_slot, wt.label)
+                                            } else {
+                                                stringResource(R.string.social_info_wear)
+                                            },
+                                        )
                                     },
                                     supportingContent = wt?.let { slot ->
                                         { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
@@ -5158,7 +5179,7 @@ private fun InventoryDestinationFolderPickerDialog(
                         SafeListItem(
                             headlineContent = {
                                 Text(
-                                    text = dest.name.ifBlank { "My Inventory" },
+                                    text = dest.name.ifBlank { stringResource(R.string.social_info_my_inventory) },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -5166,7 +5187,10 @@ private fun InventoryDestinationFolderPickerDialog(
                             supportingContent = {
                                 Text(
                                     text = if (isCurrentParent) {
-                                        "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                        stringResource(
+                                            R.string.social_info_breadcrumb_current_folder,
+                                            inv.folderBreadcrumb(dest.id),
+                                        )
                                     } else {
                                         inv.folderBreadcrumb(dest.id)
                                     },
@@ -5366,7 +5390,10 @@ fun GroupsScreen(host: ViewerHost) {
                         ?: roleProfile?.memberTitle?.ifBlank { null }
                         ?: stringResource(R.string.group_membership_default_title)
                     ThemedToolPanel(
-                        title = "${roleGroup.name.ifBlank { "Group" }} · Active Title",
+                        title = stringResource(
+                            R.string.social_info_group_active_title_header,
+                            roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) },
+                        ),
                         subtitle = activeTitle,
                     ) {
                         if (roleTitles.isEmpty()) {
@@ -6751,8 +6778,8 @@ fun GroupsScreen(host: ViewerHost) {
             if (groups.isNotEmpty()) {
                 item(key = "groups_hdr") {
                     ThemedToolPanel(
-                        title = "Groups (${groups.size})",
-                        subtitle = "Tap a group for charter & notices, open group chat, or activate your title tag",
+                        title = stringResource(R.string.social_info_groups_panel_title, groups.size),
+                        subtitle = stringResource(R.string.social_info_groups_panel_subtitle),
                     ) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -6832,7 +6859,13 @@ fun GroupsScreen(host: ViewerHost) {
                                     Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 }
                                 ThemedHudChip(
-                                    label = if (isTagActive) "Active" else "Set Tag",
+                                    label = stringResource(
+                                        if (isTagActive) {
+                                            R.string.my_environments_active_badge
+                                        } else {
+                                            R.string.social_info_set_tag
+                                        },
+                                    ),
                                     checked = isTagActive,
                                     onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
                                 )
@@ -7884,7 +7917,7 @@ internal fun GroupNoticeCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = notice.subject.ifBlank { "Group Notice" },
+                    text = notice.subject.ifBlank { stringResource(R.string.social_info_group_notice_fallback) },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),

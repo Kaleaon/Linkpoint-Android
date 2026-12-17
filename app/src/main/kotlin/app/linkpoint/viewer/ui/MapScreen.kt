@@ -1383,7 +1383,7 @@ fun MapScreen(host: ViewerHost) {
                 throw e
             } catch (e: Exception) {
                 if (host.session.teleportSession.value == null) {
-                    snack.showSnackbar(e.message ?: "Teleport failed")
+                    snack.showSnackbar(e.message ?: context.getString(R.string.world_map_teleport_failed))
                 }
             }
         }
@@ -1689,8 +1689,9 @@ fun MapScreen(host: ViewerHost) {
                             supportingText = if (destination.isNotBlank()) {
                                 {
                                     Text(
-                                        text = parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
-                                            ?: destinationError.orEmpty(),
+                                        text = parsedDestination?.let {
+                                            stringResource(R.string.world_map_destination_label, it.toDisplayLabel())
+                                        } ?: destinationError.orEmpty(),
                                     )
                                 }
                             } else {
@@ -2414,7 +2415,13 @@ fun MapScreen(host: ViewerHost) {
                                     }
                                 ) {
                                     scope.launch {
-                                        snack.showSnackbar(if (ok) "Home location set to current position" else "Could not set Home location")
+                                        snack.showSnackbar(
+                                            if (ok) {
+                                                context.getString(R.string.world_map_home_set_success)
+                                            } else {
+                                                context.getString(R.string.world_map_home_set_failed)
+                                            },
+                                        )
                                     }
                                 }
                             },
@@ -2665,9 +2672,9 @@ fun MapScreen(host: ViewerHost) {
                             scope.launch {
                                 snack.showSnackbar(
                                     when {
-                                        id == null -> "Could not create landmark"
-                                        pinned -> "Landmark saved and pinned to Favorites"
-                                        else -> "Landmark created in Inventory"
+                                        id == null -> context.getString(R.string.world_map_landmark_create_failed)
+                                        pinned -> context.getString(R.string.world_map_landmark_saved_pinned)
+                                        else -> context.getString(R.string.world_map_landmark_created_inventory)
                                     },
                                 )
                             }

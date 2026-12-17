@@ -443,15 +443,24 @@ fun WorldActionSheet(
     ThemedToolPanel(
         title = displayName,
         subtitle =
-        buildString {
-            if (hit.isAvatar) {
-                append("Resident · %.1f m".format(hit.distance))
-            } else {
-                append("Owner: $ownerName · %.1f m · Face ${hit.faceIndex}".format(hit.distance))
-                if (props?.isForSale == true) {
-                    append(" · For Sale L$${props.salePrice} (${props.saleTypeLabel})")
-                }
-            }
+        if (hit.isAvatar) {
+            stringResource(R.string.world_action_sheet_resident_distance, "%.1f".format(hit.distance))
+        } else if (props?.isForSale == true) {
+            stringResource(
+                R.string.world_action_sheet_object_subtitle_for_sale,
+                ownerName,
+                "%.1f".format(hit.distance),
+                hit.faceIndex,
+                props.salePrice,
+                props.saleTypeLabel,
+            )
+        } else {
+            stringResource(
+                R.string.world_action_sheet_object_subtitle,
+                ownerName,
+                "%.1f".format(hit.distance),
+                hit.faceIndex,
+            )
         },
         accentColor = if (hit.isAvatar) cs.secondary else cs.primary,
         onClose = onDismiss,
@@ -623,7 +632,11 @@ fun WorldActionSheet(
                         ) {
                             val isMuted = targetId in mutedIds
                             ThemedHudChip(
-                                label = if (isMuted) "Unblock" else "Block",
+                                label = if (isMuted) {
+                                    stringResource(R.string.chat_action_unblock)
+                                } else {
+                                    stringResource(R.string.shell_more_block)
+                                },
                                 icon = Icons.Filled.Block,
                                 accent = if (isMuted) cs.primary else cs.error,
                                 onClick = {
@@ -784,7 +797,11 @@ fun WorldActionSheet(
                             label = touchLabel,
                             icon = Icons.Filled.TouchApp,
                             enabled = !touchBlockedByRlva,
-                            stateDescription = if (touchBlockedByRlva) "Blocked by RLVa" else null,
+                            stateDescription = if (touchBlockedByRlva) {
+                                stringResource(R.string.world_action_sheet_blocked_by_rlva)
+                            } else {
+                                null
+                            },
                             onClick = {
                                 if (touchBlockedByRlva) {
                                     statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
@@ -1161,7 +1178,11 @@ fun WorldActionSheet(
                         if (targetId != null) {
                             val isMuted = targetId in mutedIds
                             ThemedHudChip(
-                                label = if (isMuted) "Unblock" else "Block",
+                                label = if (isMuted) {
+                                    stringResource(R.string.chat_action_unblock)
+                                } else {
+                                    stringResource(R.string.shell_more_block)
+                                },
                                 icon = Icons.Filled.Block,
                                 accent = if (isMuted) cs.primary else cs.error,
                                 onClick = {
@@ -1871,7 +1892,12 @@ fun ObjectDetailsDialog(
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
-                ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
+                ) {
+                    Text(
+                        props?.touchName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.world_area_search_action_touch),
+                    )
+                }
 
                 val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 if (isSeated) {

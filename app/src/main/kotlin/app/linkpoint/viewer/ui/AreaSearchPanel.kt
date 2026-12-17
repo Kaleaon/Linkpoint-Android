@@ -653,15 +653,19 @@ fun AreaSearchPanel(
     } ?: stringResource(R.string.world_area_search_matches_in_region, displayedResults.size)
 
     ThemedToolPanel(
-        title = if (showInlineInspect) "Object Inspector" else "Area Search",
+        title = if (showInlineInspect) {
+            stringResource(R.string.world_area_search_object_inspector_title)
+        } else {
+            stringResource(R.string.world_area_search_title)
+        },
         subtitle = if (showInlineInspect) {
             detailsHit?.let { hit ->
                 resolveObjectDisplayName(hit.obj, session.objectPropertiesFor(hit.obj.localId, hit.fullId ?: hit.obj.fullId), knownNames)
-            } ?: "Select an object from Nearby to inspect"
+            } ?: stringResource(R.string.world_area_search_select_object_to_inspect)
         } else {
             matchSummary +
-                (if (isOrderFrozen) " · Order frozen" else "") +
-                (activeBeacon?.let { " · Beacon: ${it.label}" } ?: "")
+                (if (isOrderFrozen) stringResource(R.string.world_area_search_order_frozen_suffix) else "") +
+                (activeBeacon?.let { stringResource(R.string.world_area_search_beacon_suffix, it.label) } ?: "")
         },
         accentColor = cs.primary,
         onClose = onClose,
@@ -791,7 +795,10 @@ fun AreaSearchPanel(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_search_inspect_touch"),
                         ) {
-                            Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch")
+                            Text(
+                                props?.touchName?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.world_area_search_action_touch),
+                            )
                         }
                         if (!isInspectSelfAvatar) {
                             ThemedButton(
@@ -931,7 +938,15 @@ fun AreaSearchPanel(
                                     modifier = Modifier.size(18.dp),
                                 )
                             },
-                            label = { Text(if (selectMode) "Done" else "Select") },
+                            label = {
+                                Text(
+                                    if (selectMode) {
+                                        stringResource(R.string.world_area_search_select_done)
+                                    } else {
+                                        stringResource(R.string.world_area_search_select_mode)
+                                    },
+                                )
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_search_select_toggle"),
@@ -1498,7 +1513,7 @@ fun AreaSearchPanel(
         val primaryObj = ids.firstOrNull()?.let { session.scene.get(it) }
         ThemedBottomSheet(
             onDismissRequest = { editStudioLocalIds = null },
-            paneTitleText = "Build Studio",
+            paneTitleText = stringResource(R.string.world_build_studio_title),
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
         ) {
@@ -1589,8 +1604,8 @@ private fun AreaSearchFilterSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Area Search Filters",
-        subtitle = "Filter by metadata, permissions, and sale price",
+        title = stringResource(R.string.world_area_search_filters_title),
+        subtitle = stringResource(R.string.world_area_search_filters_subtitle),
         scrollableBody = false,
         modifier = Modifier.testTag("area_search_filter_sheet"),
     ) {

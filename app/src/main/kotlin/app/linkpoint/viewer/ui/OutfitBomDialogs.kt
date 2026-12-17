@@ -297,11 +297,13 @@ fun AttachmentPointPickerDialog(
             )
         }
         Text(
-            text = if (addMode) {
-                "Adds alongside existing attachments on the chosen point."
-            } else {
-                "Replaces existing attachments on the chosen point."
-            },
+            text = stringResource(
+                if (addMode) {
+                    R.string.settings_outfit_bom_adds_alongside
+                } else {
+                    R.string.settings_outfit_bom_replaces_existing
+                },
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

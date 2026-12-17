@@ -379,15 +379,15 @@ fun VoiceCockpitPill(
                 stateDescription = when (voiceState) {
                     VoiceSessionState.CONNECTED -> when {
                         audioFocusSuspended -> pausedStateDesc
-                        micMuted -> "Connected, muted"
-                        else -> "Connected, live"
+                        micMuted -> stringResource(R.string.social_voice_state_connected_muted)
+                        else -> stringResource(R.string.social_voice_state_connected_live)
                     }
 
-                    VoiceSessionState.CONNECTING -> "Connecting"
+                    VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_state_connecting)
 
-                    VoiceSessionState.FAILED -> "Failed"
+                    VoiceSessionState.FAILED -> stringResource(R.string.social_voice_state_failed)
 
-                    else -> "Disconnected"
+                    else -> stringResource(R.string.social_voice_state_disconnected)
                 },
                 accent = when {
                     voiceState == VoiceSessionState.FAILED -> cs.error
@@ -1474,18 +1474,20 @@ private fun ParticipantMixerRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (participant.speaking) {
+                            val speakingLabel = stringResource(R.string.social_voice_badge_speaking)
                             ThemedStatusBadge(
-                                label = "Speaking",
+                                label = speakingLabel,
                                 icon = Icons.Filled.GraphicEq,
                                 tone = StatusBadgeTone.PRIMARY,
-                                stateDescriptionText = "Speaking",
+                                stateDescriptionText = speakingLabel,
                             )
                         } else if (muted) {
+                            val mutedLabel = stringResource(R.string.social_voice_badge_muted)
                             ThemedStatusBadge(
-                                label = "Muted",
+                                label = mutedLabel,
                                 icon = Icons.AutoMirrored.Filled.VolumeOff,
                                 tone = StatusBadgeTone.ERROR,
-                                stateDescriptionText = "Muted",
+                                stateDescriptionText = mutedLabel,
                             )
                         }
                     }

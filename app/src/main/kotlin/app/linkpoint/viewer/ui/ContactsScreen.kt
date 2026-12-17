@@ -249,7 +249,9 @@ internal fun ContactsScreen(host: ViewerHost) {
                                             if (resolvedSet.hasAlias) c.name else null,
                                             c.note.takeIf { it.isNotBlank() },
                                             c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
-                                        ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
+                                        ).filterNotNull().joinToString(" · ").ifBlank {
+                                            stringResource(R.string.social_contacts_no_note_or_links)
+                                        },
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )

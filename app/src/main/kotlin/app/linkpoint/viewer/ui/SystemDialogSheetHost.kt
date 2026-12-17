@@ -838,9 +838,9 @@ private fun OfferSheetContent(
                 ) {
                     Text(
                         text = if (paid) {
-                            "Enrollment fee: L$${offer.membershipFee} (charged upon joining)"
+                            stringResource(R.string.social_dialog_enrollment_fee_paid, offer.membershipFee)
                         } else {
-                            "Enrollment fee: L$0 (Free to join)"
+                            stringResource(R.string.social_dialog_enrollment_fee_free)
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
@@ -859,7 +859,7 @@ private fun OfferSheetContent(
 
             is PendingOffer.ConferenceInvitation -> {
                 Text(
-                    text = offer.sessionName.ifBlank { "Conference" },
+                    text = offer.sessionName.ifBlank { stringResource(R.string.notif_fallback_conference) },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1285,7 +1285,7 @@ private fun ScriptDialogSheetContent(
         transitionAudioKey = "script_dialog:${dialog.objectId}:${dialog.channel}",
     ) {
         Text(
-            text = dialog.objectName.ifBlank { "Object" },
+            text = dialog.objectName.ifBlank { stringResource(R.string.report_abuse_object_label) },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.linkpointHeading(),
@@ -1344,7 +1344,13 @@ private fun ScriptDialogSheetContent(
             ) {
                 Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(if (objectMuted) "Unblock object" else "Block object")
+                Text(
+                    if (objectMuted) {
+                        stringResource(R.string.social_dialog_unblock_object)
+                    } else {
+                        stringResource(R.string.social_dialog_block_object)
+                    },
+                )
             }
             if (ownerId != null) {
                 ThemedButton(
@@ -1365,7 +1371,13 @@ private fun ScriptDialogSheetContent(
                 ) {
                     Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (ownerMuted) "Unblock owner" else "Block owner")
+                    Text(
+                        if (ownerMuted) {
+                            stringResource(R.string.social_dialog_unblock_owner)
+                        } else {
+                            stringResource(R.string.social_dialog_block_owner)
+                        },
+                    )
                 }
             }
             ThemedButton(

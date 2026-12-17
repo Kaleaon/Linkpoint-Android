@@ -99,12 +99,12 @@ fun PoserDrawer(
     }
 
     ThemedToolPanel(
-        title = "Avatar Poser Studio",
+        title = stringResource(R.string.world_poser_panel_title),
         subtitle =
         if (poseState.enabled) {
-            "${poseState.activeBoneCount} bones active · Local preview"
+            stringResource(R.string.world_poser_panel_subtitle_active, poseState.activeBoneCount)
         } else {
-            "Live joint overrides & presets"
+            stringResource(R.string.world_poser_panel_subtitle_idle)
         },
         accentColor = cs.secondary,
         onClose = onClose,
@@ -138,9 +138,9 @@ fun PoserDrawer(
                 if (poseState.activeBoneCount >
                     0
                 ) {
-                    "${poseState.activeBoneCount} bones posed locally"
+                    stringResource(R.string.world_poser_bones_posed_locally, poseState.activeBoneCount)
                 } else {
-                    "Overrides avatar joints for photography"
+                    stringResource(R.string.world_poser_override_joints_summary)
                 },
                 checked = poseState.enabled,
                 onCheckedChange = { host.setAvatarPoserEnabled(it) },
@@ -240,7 +240,7 @@ fun PoserDrawer(
             }
 
             ThemedLabeledSlider(
-                label = "${activeJoint.displayName} Pitch",
+                label = stringResource(R.string.world_poser_joint_pitch, activeJoint.displayName),
                 value = currentRot.pitchDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -254,7 +254,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_pitch_slider"),
             )
             ThemedLabeledSlider(
-                label = "${activeJoint.displayName} Yaw",
+                label = stringResource(R.string.world_poser_joint_yaw, activeJoint.displayName),
                 value = currentRot.yawDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -268,7 +268,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_yaw_slider"),
             )
             ThemedLabeledSlider(
-                label = "${activeJoint.displayName} Roll",
+                label = stringResource(R.string.world_poser_joint_roll, activeJoint.displayName),
                 value = currentRot.rollDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },

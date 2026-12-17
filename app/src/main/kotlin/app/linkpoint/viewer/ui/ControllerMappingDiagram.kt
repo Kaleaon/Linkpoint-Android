@@ -286,7 +286,7 @@ fun VisualGameControllerPanel(
     }
 
     ThemedToolPanel(
-        title = "Visual Controller Mapping",
+        title = stringResource(R.string.settings_controller_mapping_panel_title),
         subtitle = subtitleText,
         accentColor = cs.secondary,
         modifier = modifier.testTag("visual_controller_panel"),
@@ -331,7 +331,7 @@ fun VisualGameControllerPanel(
         }
 
         Text(
-            text = activePreset?.summary ?: "Custom mapping — tap any controller button on the diagram to edit or swap.",
+            text = activePreset?.summary ?: stringResource(R.string.settings_controller_mapping_custom_summary),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -1063,7 +1063,7 @@ fun AssignGamepadButtonDialog(
         subtitle = stringResource(
             R.string.settings_controller_mapping_dia_sl_default_current,
             buttonSpec.secondLifeHint,
-            currentAction?.label ?: "Unbound",
+            currentAction?.label ?: stringResource(R.string.settings_controller_mapping_unbound),
         ),
         onDismissRequest = onDismiss,
         scrollableBody = false,
