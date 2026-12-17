@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">Recherche de chartes de groupe et de statistiques de liste…</string>
     <string name="group_filter_role_all">Tous les rôles</string>
     <string name="group_filter_roles_cd">Filtrer les membres par rôle</string>
+    <string name="group_filter_roles_state_active">Filtré par %1$s</string>
     <string name="group_invite_candidates_empty">Sélectionnez un ami, un avatar à proximité, ou recherchez par nom.</string>
     <string name="group_invite_role_everyone">Tout le monde</string>
     <string name="group_invite_role_label">Attribuer le rôle</string>
