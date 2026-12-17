@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,9 +42,11 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -2985,6 +2990,307 @@ class BodyShapeStudioTest {
             setSessionStateFlow(host.session, "_state", previousState)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioContentRendersSingleUndoAndRedoControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = baseline,
+                    revision = 1L,
+                ),
+            )
+            val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("shape_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_redo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_sheet_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_sheet_redo_button").assertDoesNotExist()
+            val _ = composeRule.onAllNodesWithTag("shape_undo").assertCountEquals(1)
+            val _ = composeRule.onAllNodesWithTag("shape_redo").assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_undo))
+                .assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_redo))
+                .assertCountEquals(1)
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSheetRendersSingleUndoRedoAndRunsHandlers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = baseline,
+                    revision = 1L,
+                ),
+            )
+            val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
+            val editedByte = host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT]
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioSheet(host = host, onClose = {})
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("shape_sheet_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_sheet_redo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_redo_button").assertDoesNotExist()
+            val _ = composeRule.onAllNodesWithTag("shape_undo").assertCountEquals(1)
+            val _ = composeRule.onAllNodesWithTag("shape_redo").assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_undo))
+                .assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_redo))
+                .assertCountEquals(1)
+
+            // Tapping Undo in BodyShapeHistoryBar runs handleUndo() and updates localStatus.
+            val _ = composeRule.onNodeWithTag("shape_undo").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(100.toByte(), host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+            val _ = composeRule
+                .onNodeWithText(app.getString(R.string.settings_outfits_appearance_undid_edit))
+                .assertExists()
+
+            // Tapping Redo in BodyShapeHistoryBar runs handleRedo() and updates localStatus.
+            val _ = composeRule.onNodeWithTag("shape_redo").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(editedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+            val _ = composeRule
+                .onNodeWithText(app.getString(R.string.settings_outfits_appearance_redid_edit))
+                .assertExists()
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSaveAsNewOpensDialogAndRespectsGuards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+
+        val previousState = host.session.state.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Unhydrated and disconnected -> Save as New Shape exists with >= 48dp target and is disabled.
+            val saveAsNode = composeRule.onNodeWithTag("shape_save_as_new")
+            val _ = saveAsNode.assertExists()
+            val _ = saveAsNode.assertHeightIsAtLeast(48.dp)
+            val _ = saveAsNode.assertIsNotEnabled()
+
+            // Hydrated but disconnected -> still disabled.
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsNotEnabled()
+
+            // Hydrated and connected while idle -> enabled.
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled()
+
+            // Active sync -> disabled.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Uploading("Saving shape"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsNotEnabled()
+
+            // Returning to Idle re-enables Save as New Shape and tapping opens SaveShapeAsDialog.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("save_shape_name_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("save_shape_confirm").assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSheetDisablesCloseButtonDuringActiveSync() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+
+        val previousSync = host.session.appearanceSyncState.value
+        var closeCount = 0
+        var closeAudioCount = 0
+        try {
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(
+                        LocalModalTransitionCloseAudio provides { closeAudioCount += 1 },
+                    ) {
+                        BodyShapeStudioSheet(
+                            host = host,
+                            onClose = { closeCount += 1 },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Idle -> close button is enabled.
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled()
+
+            // Active Uploading sync -> close button is disabled and ignores clicks + skips close audio.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Uploading("Saving shape"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("Disabled close button must not invoke onClose", 0, closeCount)
+            assertEquals("Disabled close button must not emit modal close audio", 0, closeAudioCount)
+
+            // Active Baking sync -> close button remains disabled.
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Baking("Baking shape"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsNotEnabled()
+
+            // Returning to Idle re-enables close button and allows closing.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, closeCount)
+            assertEquals(1, closeAudioCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioBlankSyncFailureUsesLocalizedFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+
+        val previousState = host.session.state.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(
+                        host = host,
+                        saveAndSyncShapeAction = { _, _, _ ->
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed("   "),
+                            )
+                            false
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shape_sync_grid").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            val expectedFallback = app.getString(R.string.settings_outfits_appearance_shape_save_failed)
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(expectedFallback).assertIsDisplayed()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
         }
     }
 }
