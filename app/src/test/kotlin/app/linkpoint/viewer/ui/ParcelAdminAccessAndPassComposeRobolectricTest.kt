@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.net.Messages
@@ -24,6 +26,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +51,13 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
         val agentField = session.javaClass.getDeclaredField("agentIdBacking")
         agentField.isAccessible = true
         agentField.set(session, selfId)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionParcelBannedList(session: Any, entries: List<ParcelAccessEntry>) {
+        val bannedField = session.javaClass.getDeclaredField("_parcelBannedList")
+        bannedField.isAccessible = true
+        (bannedField.get(session) as MutableStateFlow<List<ParcelAccessEntry>>).value = entries
     }
 
     @Test
@@ -206,5 +217,232 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertIsOn()
+    }
+
+    @Test
+    fun computeParcelBanExpiryEpochSecondsHandlesAlwaysAndTemporaryBounds() {
+        val now = 1_700_000_000L
+        assertEquals(0, computeParcelBanExpiryEpochSeconds(ParcelBanDurationMode.ALWAYS, 24, now))
+        assertEquals(
+            (now + 3600L).toInt(),
+            computeParcelBanExpiryEpochSeconds(ParcelBanDurationMode.TEMPORARY, 1, now),
+        )
+        assertEquals(
+            (now + 24L * 3600L).toInt(),
+            computeParcelBanExpiryEpochSeconds(ParcelBanDurationMode.TEMPORARY, 24, now),
+        )
+        assertEquals(
+            (now + 8766L * 3600L).toInt(),
+            computeParcelBanExpiryEpochSeconds(ParcelBanDurationMode.TEMPORARY, 8766, now),
+        )
+        assertEquals(
+            (now + 3600L).toInt(),
+            computeParcelBanExpiryEpochSeconds(ParcelBanDurationMode.TEMPORARY, 0, now),
+        )
+        assertEquals(
+            (now + 8766L * 3600L).toInt(),
+            computeParcelBanExpiryEpochSeconds(ParcelBanDurationMode.TEMPORARY, 99_999, now),
+        )
+    }
+
+    @Test
+    fun parseParcelBanHoursAndUpsertReplacesExistingEntryTimestamp() {
+        assertEquals(1, parseParcelBanHours("1"))
+        assertEquals(24, parseParcelBanHours("24"))
+        assertEquals(168, parseParcelBanHours(" 168 "))
+        assertEquals(8766, parseParcelBanHours("8766"))
+        assertNull(parseParcelBanHours(""))
+        assertNull(parseParcelBanHours("0"))
+        assertNull(parseParcelBanHours("-5"))
+        assertNull(parseParcelBanHours("8767"))
+        assertNull(parseParcelBanHours("abc"))
+
+        val firstId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val secondId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val existing = listOf(
+            ParcelAccessEntry(agentId = firstId, time = 0, name = "Alex Mercer"),
+            ParcelAccessEntry(agentId = secondId, time = 1_700_010_000, name = "Maya Lin"),
+        )
+        val updated = upsertParcelBanEntry(
+            existing = existing,
+            agentId = firstId,
+            expiryEpochSeconds = 1_700_086_400,
+            name = "Alex Mercer",
+        )
+        assertEquals(2, updated.size)
+        assertEquals(secondId, updated[0].agentId)
+        assertEquals(1_700_010_000, updated[0].time)
+        assertEquals(firstId, updated[1].agentId)
+        assertEquals(1_700_086_400, updated[1].time)
+    }
+
+    @Test
+    fun formatParcelBanRemainingDurationCoversAlwaysHoursMinutesSecondsAndExpired() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val now = 1_700_000_000L
+
+        assertEquals("Always", formatParcelBanRemainingDuration(app, 0, now))
+        assertEquals("Always", formatParcelBanRemainingDuration(app, -100, now))
+        assertEquals(
+            "23h 45m left",
+            formatParcelBanRemainingDuration(app, (now + 23L * 3600L + 45L * 60L).toInt(), now),
+        )
+        assertEquals(
+            "24h left",
+            formatParcelBanRemainingDuration(app, (now + 24L * 3600L).toInt(), now),
+        )
+        assertEquals(
+            "45m left",
+            formatParcelBanRemainingDuration(app, (now + 45L * 60L).toInt(), now),
+        )
+        assertEquals(
+            "30s left",
+            formatParcelBanRemainingDuration(app, (now + 30L).toInt(), now),
+        )
+        assertEquals("Expired", formatParcelBanRemainingDuration(app, now.toInt(), now))
+        assertEquals("Expired", formatParcelBanRemainingDuration(app, (now - 120L).toInt(), now))
+    }
+
+    @Test
+    fun banDurationDialogValidatesBoundsSupportsPresetsAndEmitsExpiry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fixedNow = 1_700_000_000L
+        val confirmedValues = mutableListOf<Int>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelBanDurationDialog(
+                    residentName = "Jordan Vale",
+                    onConfirm = { confirmedValues.add(it) },
+                    onDismiss = {},
+                    nowEpochSecondsProvider = { fixedNow },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_confirm").assertIsEnabled()
+
+        // Presets populate the hours input.
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_preset_1h").performClick()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_hours_input").assertTextContains("1")
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_preset_7d").performClick()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_hours_input").assertTextContains("168")
+
+        // Out-of-bounds and empty inputs disable confirmation and show validation error.
+        val hoursField = composeRule.onNodeWithTag("parcel_ban_duration_hours_input")
+        hoursField.performTextClearance()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_confirm").assertIsNotEnabled()
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.settings_parcel_admin_ban_duration_hours_invalid))
+            .assertIsDisplayed()
+
+        hoursField.performTextInput("0")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_confirm").assertIsNotEnabled()
+
+        hoursField.performTextClearance()
+        hoursField.performTextInput("8767")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_confirm").assertIsNotEnabled()
+
+        // Switching to Always re-enables confirm and emits 0.
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_always").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_confirm").assertIsEnabled().performClick()
+        assertEquals(listOf(0), confirmedValues)
+
+        // Switching back to Temporary and selecting 24h emits now + 24 * 3600.
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_temporary").performClick()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_preset_24h").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_confirm").assertIsEnabled().performClick()
+        assertEquals(listOf(0, (fixedNow + 24L * 3600L).toInt()), confirmedValues)
+    }
+
+    @Test
+    fun accessTabRendersBanExpiryBadgesAndOpensDurationDialogOnManualBan() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val ownerId = UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")
+        val timedId = UUID.fromString("11111111-2222-3333-4444-555555555551")
+        val expiredId = UUID.fromString("11111111-2222-3333-4444-555555555552")
+        val permanentId = UUID.fromString("11111111-2222-3333-4444-555555555553")
+        val targetUuid = "11111111-2222-3333-4444-555555555554"
+        val now = System.currentTimeMillis() / 1000L
+
+        val parcel = ParcelInfo(
+            localId = 14,
+            name = "Moderation Courtyard",
+            description = "Ban expiry test",
+            areaSqm = 1024,
+            ownerId = ownerId,
+            musicUrl = "",
+            mediaUrl = "",
+            totalPrims = 10,
+            maxPrims = 250,
+            parcelFlags = 0L,
+        )
+        setSessionParcelAndOwner(host.session, parcel, ownerId)
+        setSessionParcelBannedList(
+            host.session,
+            listOf(
+                ParcelAccessEntry(
+                    agentId = timedId,
+                    time = (now + 23L * 3600L + 45L * 60L + 30L).toInt(),
+                    name = "Alex Mercer",
+                ),
+                ParcelAccessEntry(
+                    agentId = expiredId,
+                    time = (now - 120L).toInt(),
+                    name = "Maya Lin",
+                ),
+                ParcelAccessEntry(
+                    agentId = permanentId,
+                    time = 0,
+                    name = "GriefBot99",
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "access")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("parcel_ban_expiry_$timedId")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("23h 45m left")
+        val _ = composeRule
+            .onNodeWithTag("parcel_ban_expiry_$expiredId")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Expired")
+        val _ = composeRule
+            .onNodeWithTag("parcel_ban_expiry_$permanentId")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Always")
+
+        // Entering a UUID and clicking Ban Resident opens the duration dialog.
+        val _ = composeRule
+            .onNodeWithTag("parcel_resident_uuid_fallback")
+            .performScrollTo()
+            .performClick()
+        val uuidInput = composeRule.onNodeWithTag("parcel_resident_uuid_input")
+        val _ = uuidInput.performScrollTo()
+        uuidInput.performTextInput(targetUuid)
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.settings_parcel_admin_ban_resident))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_ban_duration_dialog").assertIsDisplayed()
     }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.capabilityAssetUrl
@@ -342,12 +343,12 @@ class TextureFetcher(
     private val scope: CoroutineScope,
     private val capability: () -> String?,
     maxDimension: Int = DEFAULT_MAX_DIMENSION,
-    val maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
+    maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     private val diskCache: DiskByteCache? = null,
-    val maxPreloadConcurrent: Int = DEFAULT_MAX_PRELOAD_CONCURRENT,
+    maxPreloadConcurrent: Int = DEFAULT_MAX_PRELOAD_CONCURRENT,
     maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
     maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
-    val maxAvatarConcurrent: Int = DEFAULT_MAX_AVATAR_CONCURRENT,
+    maxAvatarConcurrent: Int = DEFAULT_MAX_AVATAR_CONCURRENT,
     private val generateCpuMipChain: Boolean = true,
     blockCompressor: TextureBlockCompressor? = null,
     initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
@@ -443,8 +444,9 @@ class TextureFetcher(
     }
 
     /**
-     * Update memory-tier decode dimension, HTTP response size, and J2K source pixel ceilings
-     * safely across threads after runtime device-tier reclassification.
+     * Update memory-tier decode dimension, HTTP response size, J2K source pixel, and HTTP/decode
+     * concurrency ceilings safely across threads after runtime device-tier reclassification
+     * without cancelling in-flight requests.
      *
      * Evicts oversized in-memory `fullCache` and `mipCache` entries when the effective
      * [maxDimension] drops without clearing on-disk raw J2K caches.
@@ -460,6 +462,16 @@ class TextureFetcher(
             newCap = computeEffectiveMaxDimensionLocked()
             _maxDimension = newCap
         }
+        val nextHttpLimit = computeHttpConcurrencyLimit(
+            maxConcurrent = tier.maxConcurrent,
+            maxPreloadConcurrent = tier.maxPreloadConcurrent,
+            maxAvatarConcurrent = tier.maxAvatarConcurrent,
+            maxHttpConcurrent = tier.maxHttpConcurrent,
+        )
+        httpGate.updateLimit(nextHttpLimit)
+        preloadHttpGate.updateLimit(tier.maxPreloadConcurrent)
+        worldDecodeGate.updateLimit(tier.maxConcurrent)
+        avatarDecodeGate.updateLimit(tier.maxAvatarConcurrent)
         reconcileCachesForCapChange(oldCap, newCap)
     }
 
@@ -615,17 +627,34 @@ class TextureFetcher(
             }
         }
     }
-    val httpConcurrencyLimit: Int =
-        (maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent)
-            .coerceAtLeast(maxHttpConcurrent)
-            .coerceAtLeast(1)
+    private fun computeHttpConcurrencyLimit(
+        maxConcurrent: Int,
+        maxPreloadConcurrent: Int,
+        maxAvatarConcurrent: Int,
+        maxHttpConcurrent: Int,
+    ): Int = (maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent)
+        .coerceAtLeast(maxHttpConcurrent)
+        .coerceAtLeast(1)
+
     private val effectiveMaxResponseBytes: Int get() = _maxResponseBytes.coerceAtLeast(1)
     private val diskGate = Semaphore(DISK_CONCURRENCY)
-    private val httpGate = Semaphore(httpConcurrencyLimit)
-    private val preloadHttpGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
-    private val worldDecodeGate = Semaphore(maxConcurrent.coerceAtLeast(1))
-    private val avatarDecodeGate = Semaphore(maxAvatarConcurrent.coerceAtLeast(1))
+    private val httpGate = DynamicConcurrencyGate(
+        computeHttpConcurrencyLimit(
+            maxConcurrent = maxConcurrent,
+            maxPreloadConcurrent = maxPreloadConcurrent,
+            maxAvatarConcurrent = maxAvatarConcurrent,
+            maxHttpConcurrent = maxHttpConcurrent,
+        ),
+    )
+    private val preloadHttpGate = DynamicConcurrencyGate(maxPreloadConcurrent)
+    private val worldDecodeGate = DynamicConcurrencyGate(maxConcurrent)
+    private val avatarDecodeGate = DynamicConcurrencyGate(maxAvatarConcurrent)
     private val preloadDecodeGate = Semaphore(PRELOAD_DECODE_CONCURRENCY)
+
+    val maxConcurrent: Int get() = worldDecodeGate.maxPermits
+    val maxPreloadConcurrent: Int get() = preloadHttpGate.maxPermits
+    val maxAvatarConcurrent: Int get() = avatarDecodeGate.maxPermits
+    val httpConcurrencyLimit: Int get() = httpGate.maxPermits
     private val stagedRawBytes = AtomicLong(0L)
 
     private val fullCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()

@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -53,48 +53,60 @@ fun ProjectedWorldLabelOverlay(
 ) {
     if (!visible) return
 
-    val labels by labelsFlow.collectAsState()
-    if (labels.isEmpty()) return
+    val labelsState = labelsFlow.collectAsState()
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val typography = MaterialTheme.typography
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
     val safeTopPx = safeDrawingInsets.getTop(density).toFloat()
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
-    val textMeasurer = rememberTextMeasurer(cacheSize = 64)
+    val textMeasurer = rememberTextMeasurer(cacheSize = PROJECTED_LABEL_TEXT_CACHE_SIZE)
 
-    val nameplateTitleStyle = MaterialTheme.typography.labelLarge.copy(
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-    )
-    val nameplateSubStyle = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-    )
-    val hoverTextStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 12.5.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-    )
+    val nameplateTitleStyle = remember(typography) {
+        typography.labelLarge.copy(
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
+    val nameplateSubStyle = remember(typography) {
+        typography.labelSmall.copy(
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
+    val hoverTextStyle = remember(typography) {
+        typography.labelMedium.copy(
+            fontSize = 12.5.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
 
-    val nameplateFill = cs.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA)
-    val hoverFill = cs.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
-    val pillBorderColor = lp.trackOutline.copy(alpha = 0.90f)
-    val nameplateTextColor = resolveNameplateTextColor(cs.onSurface, nameplateFill)
-    val nameplateDistanceColor = resolveNameplateTextColor(cs.onSurfaceVariant, nameplateFill)
+    val nameplateFill = remember(cs) { cs.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA) }
+    val hoverFill = remember(cs) { cs.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA) }
+    val pillBorderColor = remember(lp) { lp.trackOutline.copy(alpha = 0.90f) }
+    val nameplateTextColor = remember(cs.onSurface, nameplateFill) {
+        resolveNameplateTextColor(cs.onSurface, nameplateFill)
+    }
+    val nameplateDistanceColor = remember(cs.onSurfaceVariant, nameplateFill) {
+        resolveNameplateTextColor(cs.onSurfaceVariant, nameplateFill)
+    }
+    val hoverColorCache = remember(hoverFill) { HoverTextColorCache(hoverFill) }
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .testTag("world_projected_label_overlay"),
     ) {
-        if (size.width <= 1f || size.height <= 1f) return@Canvas
+        val labels = labelsState.value
+        if (labels.isEmpty() || size.width <= 1f || size.height <= 1f) return@Canvas
         val padH = 12.dp.toPx()
         val padV = 6.dp.toPx()
         val lineGap = 1.dp.toPx()
@@ -177,7 +189,7 @@ fun ProjectedWorldLabelOverlay(
             } else {
                 val alphaByte = (label.textColorArgb ushr 24) and 0xFF
                 if (alphaByte == 0) continue
-                val textColor = resolveHoverTextColor(label.textColorArgb, hoverFill)
+                val textColor = hoverColorCache.resolve(label.textColorArgb)
                 val hoverLayout = textMeasurer.measure(
                     text = AnnotatedString(label.text),
                     style = hoverTextStyle,
@@ -226,6 +238,46 @@ fun ProjectedWorldLabelOverlay(
 
 internal const val HOVER_TEXT_PILL_ALPHA: Float = 0.82f
 internal const val NAMEPLATE_PILL_ALPHA: Float = 0.86f
+internal const val PROJECTED_LABEL_TEXT_CACHE_SIZE: Int = 128
+internal const val HOVER_TEXT_COLOR_CACHE_MAX_ENTRIES: Int = 128
+
+/**
+ * Bounded LRU cache mapping raw LSL/HUD hover text ARGB ints to WCAG AA contrast-resolved
+ * Compose [Color] values for a fixed [pillFill].
+ *
+ * Keyed per `hoverFill` via `remember(hoverFill)` so theme or palette switches immediately start
+ * with a fresh cache, while animated `llSetText` scripts cycling through many colors stay bounded
+ * to [maxEntries] entries.
+ */
+internal class HoverTextColorCache(
+    private val pillFill: Color,
+    private val maxEntries: Int = HOVER_TEXT_COLOR_CACHE_MAX_ENTRIES,
+    private val resolver: (Int, Color) -> Color = ::resolveHoverTextColor,
+) {
+    init {
+        require(maxEntries > 0) { "maxEntries must be positive, got $maxEntries" }
+    }
+
+    private val entries = object : LinkedHashMap<Int, Color>(
+        minOf(maxEntries, 32),
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Color>?): Boolean = size > maxEntries
+    }
+
+    val size: Int
+        get() = entries.size
+
+    fun resolve(textColorArgb: Int): Color {
+        val alphaByte = (textColorArgb ushr 24) and 0xFF
+        if (alphaByte == 0) return Color.Transparent
+        entries[textColorArgb]?.let { return it }
+        val resolved = resolver(textColorArgb, pillFill)
+        entries[textColorArgb] = resolved
+        return resolved
+    }
+}
 
 /**
  * Resolves an avatar nameplate text color so it achieves at least [ColorContrast.WCAG_AA_TEXT]

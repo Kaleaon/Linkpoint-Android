@@ -672,9 +672,9 @@ class WireWriter {
 
     fun u64(v: Long) = apply { for (s in 0..56 step 8) out.write(((v ushr s) and 0xFF).toInt()) }
 
-    fun f32(v: Float) = s32(java.lang.Float.floatToIntBits(v))
+    fun f32(v: Float) = s32(v.toBits())
 
-    fun f64(v: Double) = u64(java.lang.Double.doubleToRawLongBits(v))
+    fun f64(v: Double) = u64(v.toRawBits())
 
     fun uuid(v: UUID) = apply {
         // UUIDs travel as 16 raw bytes, most significant first.

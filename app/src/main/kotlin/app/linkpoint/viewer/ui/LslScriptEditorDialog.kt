@@ -79,7 +79,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -1122,15 +1121,17 @@ private fun LslScriptEditorDialogContent(
     }
 
     val activeHighlightRanges = if (showSearchToolbar) searchMatches else emptyList()
+    val syntaxCache = remember { LslSyntaxSpanCache() }
     val lslTransformation = remember(
         scriptTarget.language,
         cs.primary,
         cs.secondary,
         cs.tertiary,
-        cs.error,
+        cs.onSurfaceVariant,
         cs.secondaryContainer,
         activeHighlightRanges,
         resolvedMatchIndex,
+        syntaxCache,
     ) {
         LslSyntaxTransformation(
             language = scriptTarget.language,
@@ -1143,6 +1144,7 @@ private fun LslScriptEditorDialogContent(
             activeMatchIndex = resolvedMatchIndex,
             matchHighlightColor = cs.secondaryContainer.copy(alpha = 0.55f),
             activeMatchHighlightColor = cs.primary.copy(alpha = 0.35f),
+            syntaxCache = syntaxCache,
         )
     }
 
@@ -2311,6 +2313,66 @@ private fun SymbolAccessoryKey(
         }
     }
 }
+
+internal class LslSyntaxSpanCache {
+    private var cachedLanguage: ScriptLanguage? = null
+    private var cachedText: String? = null
+    private var cachedKeywordColor: Color = Color.Unspecified
+    private var cachedEventColor: Color = Color.Unspecified
+    private var cachedBuiltinColor: Color = Color.Unspecified
+    private var cachedStringColor: Color = Color.Unspecified
+    private var cachedCommentColor: Color = Color.Unspecified
+    private var cachedSpans: List<AnnotatedString.Range<SpanStyle>> = emptyList()
+
+    internal var lexCount: Int = 0
+        private set
+
+    fun getOrLex(
+        language: ScriptLanguage = ScriptLanguage.LSL,
+        raw: String,
+        keywordColor: Color,
+        eventColor: Color,
+        builtinColor: Color,
+        stringColor: Color,
+        commentColor: Color,
+        keywordStyle: SpanStyle,
+        eventStyle: SpanStyle,
+        builtinStyle: SpanStyle,
+        stringStyle: SpanStyle,
+        commentStyle: SpanStyle,
+    ): List<AnnotatedString.Range<SpanStyle>> {
+        if (cachedLanguage == language &&
+            cachedText == raw &&
+            cachedKeywordColor == keywordColor &&
+            cachedEventColor == eventColor &&
+            cachedBuiltinColor == builtinColor &&
+            cachedStringColor == stringColor &&
+            cachedCommentColor == commentColor
+        ) {
+            return cachedSpans
+        }
+        lexCount++
+        val spans = LslSyntaxTransformation.lexSyntaxSpans(
+            language = language,
+            raw = raw,
+            keywordStyle = keywordStyle,
+            eventStyle = eventStyle,
+            builtinStyle = builtinStyle,
+            stringStyle = stringStyle,
+            commentStyle = commentStyle,
+        )
+        cachedLanguage = language
+        cachedText = raw
+        cachedKeywordColor = keywordColor
+        cachedEventColor = eventColor
+        cachedBuiltinColor = builtinColor
+        cachedStringColor = stringColor
+        cachedCommentColor = commentColor
+        cachedSpans = spans
+        return spans
+    }
+}
+
 internal class LslSyntaxTransformation(
     private val language: ScriptLanguage = ScriptLanguage.LSL,
     private val keywordColor: Color,
@@ -2322,269 +2384,444 @@ internal class LslSyntaxTransformation(
     private val activeMatchIndex: Int = -1,
     private val matchHighlightColor: Color = Color.Unspecified,
     private val activeMatchHighlightColor: Color = Color.Unspecified,
+    private val syntaxCache: LslSyntaxSpanCache = LslSyntaxSpanCache(),
 ) : VisualTransformation {
-    private var cachedRaw: String? = null
-    private var cachedBaseAnnotated: AnnotatedString? = null
+    private val commentStyle = SpanStyle(color = commentColor)
+    private val stringStyle = SpanStyle(color = stringColor)
+    private val keywordStyle = SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold)
+    private val eventStyle = SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold)
+    private val builtinStyle = SpanStyle(color = builtinColor)
+    private val matchHighlightStyle = if (matchHighlightColor != Color.Unspecified) {
+        SpanStyle(background = matchHighlightColor)
+    } else {
+        null
+    }
+    private val activeMatchHighlightStyle = if (activeMatchHighlightColor != Color.Unspecified) {
+        SpanStyle(background = activeMatchHighlightColor)
+    } else {
+        null
+    }
 
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
-        val base = if (raw == cachedRaw && cachedBaseAnnotated != null) {
-            cachedBaseAnnotated!!
-        } else {
-            val highlighted = when (language) {
-                ScriptLanguage.LSL -> highlightLsl(raw)
-                ScriptLanguage.SLUA -> highlightSlua(raw)
-            }
-            cachedRaw = raw
-            cachedBaseAnnotated = highlighted
-            highlighted
+        val baseSpans = syntaxCache.getOrLex(
+            language = language,
+            raw = raw,
+            keywordColor = keywordColor,
+            eventColor = eventColor,
+            builtinColor = builtinColor,
+            stringColor = stringColor,
+            commentColor = commentColor,
+            keywordStyle = keywordStyle,
+            eventStyle = eventStyle,
+            builtinStyle = builtinStyle,
+            stringStyle = stringStyle,
+            commentStyle = commentStyle,
+        )
+        if (matchRanges.isEmpty() || (matchHighlightStyle == null && activeMatchHighlightStyle == null)) {
+            return TransformedText(
+                AnnotatedString(text = raw, spanStyles = baseSpans),
+                OffsetMapping.Identity,
+            )
         }
-        val styled = if (matchRanges.isEmpty()) {
-            base
-        } else {
-            buildAnnotatedString {
-                append(base)
-                // Search match background highlights (preserving OffsetMapping.Identity)
-                matchRanges.forEachIndexed { index, range ->
-                    val start = range.first.coerceIn(0, raw.length)
-                    val end = (range.last + 1).coerceIn(start, raw.length)
-                    if (start < end) {
-                        val bg = if (index == activeMatchIndex && activeMatchHighlightColor != Color.Unspecified) {
-                            activeMatchHighlightColor
-                        } else if (matchHighlightColor != Color.Unspecified) {
-                            matchHighlightColor
-                        } else {
-                            Color.Unspecified
-                        }
-                        if (bg != Color.Unspecified) {
-                            addStyle(SpanStyle(background = bg), start, end)
-                        }
-                    }
+        val allSpans = ArrayList<AnnotatedString.Range<SpanStyle>>(baseSpans.size + matchRanges.size)
+        allSpans.addAll(baseSpans)
+        matchRanges.forEachIndexed { index, range ->
+            val start = range.first.coerceIn(0, raw.length)
+            val end = (range.last + 1).coerceIn(start, raw.length)
+            if (start < end) {
+                val style = if (index == activeMatchIndex && activeMatchHighlightStyle != null) {
+                    activeMatchHighlightStyle
+                } else {
+                    matchHighlightStyle
+                }
+                if (style != null) {
+                    allSpans.add(AnnotatedString.Range(item = style, start = start, end = end))
                 }
             }
         }
-        return TransformedText(styled, OffsetMapping.Identity)
+        return TransformedText(
+            AnnotatedString(text = raw, spanStyles = allSpans),
+            OffsetMapping.Identity,
+        )
     }
 
-    private fun highlightLsl(raw: String): AnnotatedString {
-        val builder = AnnotatedString.Builder(raw)
-        val n = raw.length
-        var i = 0
-        while (i < n) {
-            i = scanLslToken(raw, i, n, builder)
-        }
-        return builder.toAnnotatedString()
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is LslSyntaxTransformation) return false
+        return language == other.language &&
+            keywordColor == other.keywordColor &&
+            eventColor == other.eventColor &&
+            builtinColor == other.builtinColor &&
+            stringColor == other.stringColor &&
+            commentColor == other.commentColor &&
+            matchRanges == other.matchRanges &&
+            activeMatchIndex == other.activeMatchIndex &&
+            matchHighlightColor == other.matchHighlightColor &&
+            activeMatchHighlightColor == other.activeMatchHighlightColor
     }
 
-    private fun scanLslToken(
-        raw: String,
-        start: Int,
-        n: Int,
-        builder: AnnotatedString.Builder,
-    ): Int {
-        val ch = raw[start]
-        if (ch == '/' && start + 1 < n && raw[start + 1] == '/') {
-            val end = scanToNewline(raw, start + 2, n)
-            builder.addStyle(SpanStyle(color = commentColor), start, end)
-            return end
-        }
-        if (ch == '/' && start + 1 < n && raw[start + 1] == '*') {
-            val end = scanCBlockComment(raw, start + 2, n)
-            builder.addStyle(SpanStyle(color = commentColor), start, end)
-            return end
-        }
-        if (ch == '"') {
-            val end = scanQuotedString(raw, start + 1, n, '"', allowNewline = false)
-            builder.addStyle(SpanStyle(color = stringColor), start, end)
-            return end
-        }
-        if (isIdentStart(ch)) {
-            val end = scanIdentEnd(raw, start + 1, n)
-            val word = raw.substring(start, end)
-            when {
-                word in LSL_KEYWORDS -> builder.addStyle(
-                    SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold),
-                    start,
-                    end,
-                )
-
-                word in LSL_EVENTS -> builder.addStyle(
-                    SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold),
-                    start,
-                    end,
-                )
-
-                isLslBuiltin(word) -> builder.addStyle(
-                    SpanStyle(color = builtinColor),
-                    start,
-                    end,
-                )
-            }
-            return end
-        }
-        return start + 1
-    }
-
-    private fun highlightSlua(raw: String): AnnotatedString {
-        val builder = AnnotatedString.Builder(raw)
-        val n = raw.length
-        var i = 0
-        while (i < n) {
-            i = scanSluaToken(raw, i, n, builder)
-        }
-        return builder.toAnnotatedString()
-    }
-
-    private fun scanSluaToken(
-        raw: String,
-        start: Int,
-        n: Int,
-        builder: AnnotatedString.Builder,
-    ): Int {
-        val ch = raw[start]
-        if (ch == '-' && start + 1 < n && raw[start + 1] == '-') {
-            val end = scanLuauComment(raw, start + 2, n)
-            builder.addStyle(SpanStyle(color = commentColor), start, end)
-            return end
-        }
-        if (ch == '"' || ch == '\'' || ch == '`') {
-            val end = scanQuotedString(raw, start + 1, n, ch, allowNewline = ch == '`')
-            builder.addStyle(SpanStyle(color = stringColor), start, end)
-            return end
-        }
-        if (isIdentStart(ch)) {
-            val wordEnd = scanIdentEnd(raw, start + 1, n)
-            val word = raw.substring(start, wordEnd)
-            if ((word == "ll" || word == "LLEvents" || word == "LLTimers") &&
-                wordEnd + 1 < n && raw[wordEnd] == '.' && isIdentStart(raw[wordEnd + 1])
-            ) {
-                val memberEnd = scanIdentEnd(raw, wordEnd + 2, n)
-                val styleColor = if (word == "ll") builtinColor else eventColor
-                builder.addStyle(
-                    SpanStyle(
-                        color = styleColor,
-                        fontWeight = if (word != "ll") FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    start,
-                    memberEnd,
-                )
-                return memberEnd
-            }
-            when {
-                word in SLUA_KEYWORDS -> builder.addStyle(
-                    SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold),
-                    start,
-                    wordEnd,
-                )
-
-                word in SLUA_EVENTS -> builder.addStyle(
-                    SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold),
-                    start,
-                    wordEnd,
-                )
-
-                word in SLUA_BUILTINS -> builder.addStyle(
-                    SpanStyle(color = builtinColor),
-                    start,
-                    wordEnd,
-                )
-            }
-            return wordEnd
-        }
-        return start + 1
-    }
-
-    private fun scanToNewline(raw: String, from: Int, n: Int): Int {
-        var i = from
-        while (i < n && raw[i] != '\n') i++
-        return i
-    }
-
-    private fun scanCBlockComment(raw: String, from: Int, n: Int): Int {
-        var i = from
-        while (i + 1 < n && !(raw[i] == '*' && raw[i + 1] == '/')) i++
-        return if (i + 1 < n) i + 2 else n
-    }
-
-    private fun scanLuauComment(raw: String, from: Int, n: Int): Int {
-        if (from < n && raw[from] == '[') {
-            val eqStart = from + 1
-            var eqEnd = eqStart
-            while (eqEnd < n && raw[eqEnd] == '=') eqEnd++
-            if (eqEnd < n && raw[eqEnd] == '[') {
-                val closeSeq = "]" + "=".repeat(eqEnd - eqStart) + "]"
-                val closeIdx = raw.indexOf(closeSeq, startIndex = eqEnd + 1)
-                return if (closeIdx >= 0) closeIdx + closeSeq.length else n
-            }
-        }
-        return scanToNewline(raw, from, n)
-    }
-
-    private fun scanQuotedString(
-        raw: String,
-        from: Int,
-        n: Int,
-        quote: Char,
-        allowNewline: Boolean,
-    ): Int {
-        var i = from
-        while (i < n) {
-            val c = raw[i]
-            when {
-                c == '\\' && i + 1 < n -> i += 2
-                c == quote -> return i + 1
-                c == '\n' && !allowNewline -> return i
-                else -> i++
-            }
-        }
-        return i
-    }
-
-    private fun scanIdentEnd(raw: String, from: Int, n: Int): Int {
-        var i = from
-        while (i < n && isIdentPart(raw[i])) i++
-        return i
+    override fun hashCode(): Int {
+        var result = language.hashCode()
+        result = 31 * result + keywordColor.hashCode()
+        result = 31 * result + eventColor.hashCode()
+        result = 31 * result + builtinColor.hashCode()
+        result = 31 * result + stringColor.hashCode()
+        result = 31 * result + commentColor.hashCode()
+        result = 31 * result + matchRanges.hashCode()
+        result = 31 * result + activeMatchIndex
+        result = 31 * result + matchHighlightColor.hashCode()
+        result = 31 * result + activeMatchHighlightColor.hashCode()
+        return result
     }
 
     companion object {
-        private fun isIdentStart(ch: Char): Boolean = (ch in 'a'..'z') || (ch in 'A'..'Z') || ch == '_'
+        private const val MIN_KEYWORD_LEN = 2
+        private const val MAX_KEYWORD_LEN = 8
+        private const val MIN_EVENT_LEN = 5
+        private const val MAX_EVENT_LEN = 20
 
-        private fun isIdentPart(ch: Char): Boolean = isIdentStart(ch) || (ch in '0'..'9')
-
-        private fun isLslBuiltin(word: String): Boolean = word.length >= 3 &&
-            (word.startsWith("ll") || word.startsWith("os")) &&
-            word[2] in 'A'..'Z'
-
-        private val LSL_KEYWORDS = setOf(
-            "default", "state", "integer", "float", "string", "key", "vector", "rotation",
-            "list", "if", "else", "for", "do", "while", "jump", "return", "TRUE", "FALSE",
+        private val KEYWORDS: HashSet<String> = hashSetOf(
+            "default",
+            "state",
+            "integer",
+            "float",
+            "string",
+            "key",
+            "vector",
+            "rotation",
+            "list",
+            "if",
+            "else",
+            "for",
+            "do",
+            "while",
+            "jump",
+            "return",
+            "TRUE",
+            "FALSE",
             "NULL_KEY",
         )
 
-        private val LSL_EVENTS = setOf(
-            "state_entry", "state_exit", "touch_start", "touch", "touch_end",
-            "collision_start", "collision", "collision_end", "listen", "timer",
-            "on_rez", "changed", "attach", "dataserver", "http_response", "link_message",
-            "money", "run_time_permissions", "control", "sensor", "no_sensor",
-            "moving_start", "moving_end", "object_rez",
+        private val EVENTS: HashSet<String> = hashSetOf(
+            "state_entry",
+            "state_exit",
+            "touch_start",
+            "touch",
+            "touch_end",
+            "collision_start",
+            "collision",
+            "collision_end",
+            "listen",
+            "timer",
+            "on_rez",
+            "changed",
+            "attach",
+            "dataserver",
+            "http_response",
+            "link_message",
+            "money",
+            "run_time_permissions",
+            "control",
+            "sensor",
+            "no_sensor",
+            "moving_start",
+            "moving_end",
+            "object_rez",
         )
 
-        private val SLUA_KEYWORDS = setOf(
-            "and", "break", "continue", "do", "else", "elseif", "end", "export",
-            "false", "for", "function", "if", "in", "local", "nil", "not", "or",
-            "repeat", "return", "then", "true", "type", "typeof", "until", "while",
+        private val SLUA_KEYWORDS: HashSet<String> = hashSetOf(
+            "and",
+            "break",
+            "continue",
+            "do",
+            "else",
+            "elseif",
+            "end",
+            "export",
+            "false",
+            "for",
+            "function",
+            "if",
+            "in",
+            "local",
+            "nil",
+            "not",
+            "or",
+            "repeat",
+            "return",
+            "then",
+            "true",
+            "type",
+            "typeof",
+            "until",
+            "while",
         )
 
-        private val SLUA_EVENTS = setOf(
+        private val SLUA_EVENTS: HashSet<String> = hashSetOf(
             "LLEvents",
             "LLTimers",
         )
 
-        private val SLUA_BUILTINS = setOf(
-            "ll", "vector", "quaternion", "uuid", "number", "string", "boolean", "table",
-            "any", "unknown", "never", "print", "pairs", "ipairs", "next", "pcall",
-            "xpcall", "tostring", "tonumber", "math", "bit32", "utf8", "os", "coroutine",
+        private val SLUA_BUILTINS: HashSet<String> = hashSetOf(
+            "ll",
+            "vector",
+            "quaternion",
+            "uuid",
+            "number",
+            "string",
+            "boolean",
+            "table",
+            "any",
+            "unknown",
+            "never",
+            "print",
+            "pairs",
+            "ipairs",
+            "next",
+            "pcall",
+            "xpcall",
+            "tostring",
+            "tonumber",
+            "math",
+            "bit32",
+            "utf8",
+            "os",
+            "coroutine",
             "NULL_KEY",
         )
+
+        private fun isIdentifierStart(ch: Char): Boolean = (ch in 'A'..'Z') || (ch in 'a'..'z') || ch == '_'
+
+        private fun isIdentifierPart(ch: Char): Boolean = (ch in 'A'..'Z') || (ch in 'a'..'z') || (ch in '0'..'9') || ch == '_'
+
+        private fun scanLuauComment(raw: String, from: Int, len: Int): Int {
+            if (from < len && raw[from] == '[') {
+                val eqStart = from + 1
+                var eqEnd = eqStart
+                while (eqEnd < len && raw[eqEnd] == '=') eqEnd++
+                if (eqEnd < len && raw[eqEnd] == '[') {
+                    val closeSeq = "]" + "=".repeat(eqEnd - eqStart) + "]"
+                    val closeIdx = raw.indexOf(closeSeq, startIndex = eqEnd + 1)
+                    return if (closeIdx >= 0) closeIdx + closeSeq.length else len
+                }
+            }
+            var j = from
+            while (j < len && raw[j] != '\n') j++
+            return j
+        }
+
+        private fun scanSluaQuotedString(
+            raw: String,
+            from: Int,
+            len: Int,
+            quote: Char,
+            allowNewline: Boolean,
+        ): Int {
+            var j = from
+            while (j < len) {
+                val c = raw[j]
+                when {
+                    c == '\\' && j + 1 < len -> j += 2
+                    c == quote -> return j + 1
+                    c == '\n' && !allowNewline -> return j
+                    else -> j++
+                }
+            }
+            return j
+        }
+
+        internal fun lexSyntaxSpans(
+            raw: String,
+            keywordStyle: SpanStyle,
+            eventStyle: SpanStyle,
+            builtinStyle: SpanStyle,
+            stringStyle: SpanStyle,
+            commentStyle: SpanStyle,
+            language: ScriptLanguage = ScriptLanguage.LSL,
+        ): List<AnnotatedString.Range<SpanStyle>> = when (language) {
+            ScriptLanguage.LSL -> lexLslSyntaxSpans(
+                raw = raw,
+                keywordStyle = keywordStyle,
+                eventStyle = eventStyle,
+                builtinStyle = builtinStyle,
+                stringStyle = stringStyle,
+                commentStyle = commentStyle,
+            )
+
+            ScriptLanguage.SLUA -> lexSluaSyntaxSpans(
+                raw = raw,
+                keywordStyle = keywordStyle,
+                eventStyle = eventStyle,
+                builtinStyle = builtinStyle,
+                stringStyle = stringStyle,
+                commentStyle = commentStyle,
+            )
+        }
+
+        private fun lexLslSyntaxSpans(
+            raw: String,
+            keywordStyle: SpanStyle,
+            eventStyle: SpanStyle,
+            builtinStyle: SpanStyle,
+            stringStyle: SpanStyle,
+            commentStyle: SpanStyle,
+        ): List<AnnotatedString.Range<SpanStyle>> {
+            val len = raw.length
+            if (len == 0) return emptyList()
+            val spans = ArrayList<AnnotatedString.Range<SpanStyle>>()
+            var i = 0
+            while (i < len) {
+                val ch = raw[i]
+                when {
+                    ch == '/' && i + 1 < len && raw[i + 1] == '/' -> {
+                        var j = i + 2
+                        while (j < len && raw[j] != '\n') {
+                            j++
+                        }
+                        spans.add(AnnotatedString.Range(item = commentStyle, start = i, end = j))
+                        i = j
+                    }
+
+                    ch == '/' && i + 1 < len && raw[i + 1] == '*' -> {
+                        var j = i + 2
+                        while (j + 1 < len && !(raw[j] == '*' && raw[j + 1] == '/')) {
+                            j++
+                        }
+                        val end = if (j + 1 < len) j + 2 else len
+                        spans.add(AnnotatedString.Range(item = commentStyle, start = i, end = end))
+                        i = end
+                    }
+
+                    ch == '"' -> {
+                        var j = i + 1
+                        while (j < len) {
+                            val c = raw[j]
+                            if (c == '\\') {
+                                j += 2
+                            } else if (c == '"') {
+                                j++
+                                break
+                            } else {
+                                j++
+                            }
+                        }
+                        val end = minOf(j, len)
+                        spans.add(AnnotatedString.Range(item = stringStyle, start = i, end = end))
+                        i = end
+                    }
+
+                    ch in '0'..'9' -> {
+                        var j = i + 1
+                        while (j < len && isIdentifierPart(raw[j])) {
+                            j++
+                        }
+                        i = j
+                    }
+
+                    isIdentifierStart(ch) -> {
+                        var j = i + 1
+                        while (j < len && isIdentifierPart(raw[j])) {
+                            j++
+                        }
+                        val tokenLen = j - i
+                        val style = when {
+                            tokenLen >= 3 &&
+                                ((ch == 'l' && raw[i + 1] == 'l') || (ch == 'o' && raw[i + 1] == 's')) &&
+                                raw[i + 2] in 'A'..'Z' -> builtinStyle
+
+                            tokenLen in MIN_KEYWORD_LEN..MAX_EVENT_LEN -> {
+                                val word = raw.substring(i, j)
+                                when {
+                                    tokenLen <= MAX_KEYWORD_LEN && word in KEYWORDS -> keywordStyle
+                                    tokenLen >= MIN_EVENT_LEN && word in EVENTS -> eventStyle
+                                    else -> null
+                                }
+                            }
+
+                            else -> null
+                        }
+                        if (style != null) {
+                            spans.add(AnnotatedString.Range(item = style, start = i, end = j))
+                        }
+                        i = j
+                    }
+
+                    else -> i++
+                }
+            }
+            return spans
+        }
+
+        private fun lexSluaSyntaxSpans(
+            raw: String,
+            keywordStyle: SpanStyle,
+            eventStyle: SpanStyle,
+            builtinStyle: SpanStyle,
+            stringStyle: SpanStyle,
+            commentStyle: SpanStyle,
+        ): List<AnnotatedString.Range<SpanStyle>> {
+            val len = raw.length
+            if (len == 0) return emptyList()
+            val spans = ArrayList<AnnotatedString.Range<SpanStyle>>()
+            var i = 0
+            while (i < len) {
+                val ch = raw[i]
+                when {
+                    ch == '-' && i + 1 < len && raw[i + 1] == '-' -> {
+                        val end = scanLuauComment(raw, i + 2, len)
+                        spans.add(AnnotatedString.Range(item = commentStyle, start = i, end = end))
+                        i = end
+                    }
+
+                    ch == '"' || ch == '\'' || ch == '`' -> {
+                        val end = scanSluaQuotedString(raw, i + 1, len, ch, allowNewline = ch == '`')
+                        spans.add(AnnotatedString.Range(item = stringStyle, start = i, end = end))
+                        i = end
+                    }
+
+                    ch in '0'..'9' -> {
+                        var j = i + 1
+                        while (j < len && isIdentifierPart(raw[j])) {
+                            j++
+                        }
+                        i = j
+                    }
+
+                    isIdentifierStart(ch) -> {
+                        var wordEnd = i + 1
+                        while (wordEnd < len && isIdentifierPart(raw[wordEnd])) {
+                            wordEnd++
+                        }
+                        val word = raw.substring(i, wordEnd)
+                        if ((word == "ll" || word == "LLEvents" || word == "LLTimers") &&
+                            wordEnd + 1 < len && raw[wordEnd] == '.' && isIdentifierStart(raw[wordEnd + 1])
+                        ) {
+                            var memberEnd = wordEnd + 2
+                            while (memberEnd < len && isIdentifierPart(raw[memberEnd])) {
+                                memberEnd++
+                            }
+                            val style = if (word == "ll") builtinStyle else eventStyle
+                            spans.add(AnnotatedString.Range(item = style, start = i, end = memberEnd))
+                            i = memberEnd
+                        } else {
+                            val style = when {
+                                word in SLUA_KEYWORDS -> keywordStyle
+                                word in SLUA_EVENTS -> eventStyle
+                                word in SLUA_BUILTINS -> builtinStyle
+                                else -> null
+                            }
+                            if (style != null) {
+                                spans.add(AnnotatedString.Range(item = style, start = i, end = wordEnd))
+                            }
+                            i = wordEnd
+                        }
+                    }
+
+                    else -> i++
+                }
+            }
+            return spans
+        }
     }
 }

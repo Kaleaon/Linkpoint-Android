@@ -679,4 +679,11 @@ class DynamicSHTest {
             assertSame("All threads must observe the same FloatArray reference", first, results[idx])
         }
     }
+
+    @Test fun fingerprintHandlesNaNLikeMathRound() {
+        val zeroSh = FloatArray(DynamicSH.SH_COEFFS) { 0f }
+        val nanSh = FloatArray(DynamicSH.SH_COEFFS) { if (it % 3 == 0) Float.NaN else 0f }
+        val expected = DynamicSH.fingerprint(zeroSh, 0f)
+        assertEquals(expected, DynamicSH.fingerprint(nanSh, Float.NaN))
+    }
 }
