@@ -466,6 +466,45 @@ internal fun filterMergedWornAttachments(
 }
 
 /**
+ * Returns `true` when at least one worn attachment in [wornAttachments] or [wornAttachmentIds] is
+ * not on a known HUD attachment point (`AttachmentPoints.isHud`). Attachments with an unknown
+ * point (`0` or `null`, such as pending default-point attaches) count as detachable so users can
+ * still clear pending body attachments.
+ */
+internal fun hasDetachableBodyAttachments(
+    wornAttachments: List<MergedWornAttachment>,
+    wornAttachmentIds: Set<UUID> = emptySet(),
+    resolveTrackedPointId: ((UUID) -> Int?)? = null,
+): Boolean {
+    val representedIds = HashSet<UUID>(wornAttachments.size * 2)
+    for (entry in wornAttachments) {
+        entry.detachItemId?.let { val _ = representedIds.add(it) }
+        entry.inventoryItem?.let { item ->
+            val _ = representedIds.add(item.id)
+            item.assetId?.let { val _ = representedIds.add(it) }
+        }
+        val pt =
+            entry.attachmentPoint.takeIf { it > 0 }
+                ?: entry.detachItemId?.let { resolveTrackedPointId?.invoke(it)?.takeIf { p -> p > 0 } }
+                ?: entry.inventoryItem?.id?.let { id ->
+                    if (id != entry.detachItemId) resolveTrackedPointId?.invoke(id)?.takeIf { p -> p > 0 } else null
+                }
+                ?: 0
+        if (pt <= 0 || !AttachmentPoints.isHud(pt)) {
+            return true
+        }
+    }
+    for (attachmentId in wornAttachmentIds) {
+        if (attachmentId in representedIds) continue
+        val pt = resolveTrackedPointId?.invoke(attachmentId)?.takeIf { it > 0 } ?: 0
+        if (pt <= 0 || !AttachmentPoints.isHud(pt)) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
  * Structured status banner message for outfit actions, carrying semantic error classification so
  * failures render in `cs.error` with assertive alerts while confirmations render in `cs.primary`
  * with polite live-region announcements.
@@ -749,6 +788,8 @@ private fun OutfitsAndWornTab(
     var loading by remember { mutableStateOf(false) }
     var savingInPlace by remember { mutableStateOf(false) }
     val busyOutfitId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || busyOutfitId != null
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
@@ -871,7 +912,14 @@ private fun OutfitsAndWornTab(
         remember(wornWearablesList) {
             wornWearablesList.any { !it.isMandatoryBodyPart }
         }
-    val hasDetachableAttachments = wornAttachments.isNotEmpty() || wornAttachmentIds.isNotEmpty()
+    val hasDetachableAttachments =
+        remember(wornAttachments, wornAttachmentIds, structuralRevision) {
+            hasDetachableBodyAttachments(
+                wornAttachments = wornAttachments,
+                wornAttachmentIds = wornAttachmentIds,
+                resolveTrackedPointId = host.session::resolveAttachmentPointId,
+            )
+        }
     val isSearchActive = searchQuery.isNotBlank()
 
     LazyColumn(
@@ -928,7 +976,7 @@ private fun OutfitsAndWornTab(
                         label = stringResource(R.string.outfits_save_in_place),
                         icon = Icons.Filled.Save,
                         active = true,
-                        enabled = activeBaseOutfitId != null && isConnected && !savingInPlace,
+                        enabled = activeBaseOutfitId != null && isConnected && !savingInPlace && !isOutfitMutationBusy,
                         accessibilityLabel = stringResource(R.string.outfits_save_in_place_cd),
                         onClick = {
                             val targetId = activeBaseOutfitId ?: return@ThemedHudChip
@@ -961,7 +1009,7 @@ private fun OutfitsAndWornTab(
                     ThemedHudChip(
                         label = stringResource(R.string.outfits_save_as),
                         icon = Icons.Filled.SaveAs,
-                        enabled = isConnected,
+                        enabled = isConnected && !isOutfitMutationBusy,
                         accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
                         onClick = {
                             scope.launch {
@@ -1166,7 +1214,7 @@ private fun OutfitsAndWornTab(
             }
         }
         val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
-            if (busyOutfitId == null && isConnected) {
+            if (!isOutfitMutationBusy && isConnected) {
                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                 status = executeOutfitItemWearAction(resolvedName, replace = replace) {
                     host.session.wearItemResult(contentItem, replace = replace)
@@ -1174,7 +1222,7 @@ private fun OutfitsAndWornTab(
             }
         }
         val onTakeOffOrDetachSavedOutfitItem: (InventoryItem) -> Unit = { contentItem ->
-            if (busyOutfitId == null && isConnected) {
+            if (!isOutfitMutationBusy && isConnected) {
                 val itemState = InventoryActionLogic.resolveSavedOutfitItemActions(
                     state = inv,
                     item = contentItem,
@@ -1190,7 +1238,7 @@ private fun OutfitsAndWornTab(
             }
         }
         val onRemoveSavedOutfitItem: (InventoryItem) -> Unit = { contentItem ->
-            if (busyOutfitId == null && isConnected) {
+            if (!isOutfitMutationBusy && isConnected) {
                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                 scope.launch {
                     status = executeOutfitItemRemoveFromOutfitAction(
@@ -1213,7 +1261,7 @@ private fun OutfitsAndWornTab(
                     isPinned = folder.id in pinnedIds,
                     isExpanded = folder.id in expandedOutfitIds,
                     isLoadingContents = folder.id in loadingOutfitIds,
-                    isOutfitSwapBusy = busyOutfitId != null,
+                    isOutfitSwapBusy = isOutfitMutationBusy,
                     isThisOutfitBusy = busyOutfitId == folder.id,
                     thumbnailRevision = thumbnailRevision,
                     wornWearables = wornWearables,
@@ -1265,7 +1313,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onWear = {
-                        if (busyOutfitId != null) return@SavedOutfitLookbookCard
+                        if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
                                 executeOutfitWearAction(folder.name, replace = true) {
@@ -1274,7 +1322,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onAdd = {
-                        if (busyOutfitId != null) return@SavedOutfitLookbookCard
+                        if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
                                 executeOutfitWearAction(folder.name, replace = false) {
@@ -1283,7 +1331,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onRemove = {
-                        if (busyOutfitId != null) return@SavedOutfitLookbookCard
+                        if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
                                 executeOutfitRemoveAction(
@@ -1347,7 +1395,7 @@ private fun OutfitsAndWornTab(
                     ThemedHudChip(
                         label = stringResource(R.string.outfits_remove_all_clothes),
                         icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = isConnected && hasRemovableClothes,
+                        enabled = isConnected && hasRemovableClothes && !isOutfitMutationBusy,
                         onClick = { confirmStripAction = QuickStripAction.REMOVE_ALL_CLOTHES },
                         modifier =
                         Modifier
@@ -1357,7 +1405,7 @@ private fun OutfitsAndWornTab(
                     ThemedHudChip(
                         label = stringResource(R.string.outfits_detach_all),
                         icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = isConnected && hasDetachableAttachments,
+                        enabled = isConnected && hasDetachableAttachments && !isOutfitMutationBusy,
                         onClick = { confirmStripAction = QuickStripAction.DETACH_ALL_ATTACHMENTS },
                         modifier =
                         Modifier
@@ -1430,7 +1478,7 @@ private fun OutfitsAndWornTab(
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = !isRequiredBodyPart,
+                        enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
                         onClick = {
                             val res = host.session.takeOffWearableItemResult(worn.itemId)
@@ -1503,6 +1551,7 @@ private fun OutfitsAndWornTab(
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
+                        enabled = isConnected && !isOutfitMutationBusy,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", entry.name),
                         onClick = {
                             val detachId = entry.detachItemId
@@ -1869,6 +1918,7 @@ internal fun SavedOutfitLookbookCard(
                         actionLabel = "Rename outfit",
                         entityName = folder.name,
                         iconSize = 18.dp,
+                        enabled = isConnected && !isOutfitSwapBusy,
                         onClick = onRename,
                         modifier =
                         Modifier
@@ -1883,6 +1933,7 @@ internal fun SavedOutfitLookbookCard(
                         entityName = folder.name,
                         tint = cs.error,
                         iconSize = 18.dp,
+                        enabled = isConnected && !isOutfitSwapBusy,
                         onClick = onDelete,
                         modifier =
                         Modifier

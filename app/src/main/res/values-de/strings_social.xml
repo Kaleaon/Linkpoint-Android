@@ -77,14 +77,19 @@
     <string name="inventory_preview_sound_action">Sound anhören</string>
     <string name="inventory_preview_sound_action_desc">Lokal anhören oder in der Welt abspielen</string>
     <string name="inventory_preview_sound_sheet_title">Sound-Wiedergabesteuerung</string>
+    <string name="inventory_preview_status_asset_unavailable">Sound ist noch nicht zum Abspielen bereit</string>
+    <string name="inventory_preview_status_audio_focus_denied">Eine andere App verwendet das Geräteaudio</string>
     <string name="inventory_preview_status_disconnected">Mit einer Region verbinden, um in der Welt abzuspielen</string>
     <string name="inventory_preview_status_load_failed">Sound konnte nicht geladen werden</string>
     <string name="inventory_preview_status_loading_sound">Sound wird geladen…</string>
+    <string name="inventory_preview_status_playback_failed">Sound konnte lokal nicht abgespielt werden</string>
     <string name="inventory_preview_status_playing_local_anim">Wird lokal auf dem Avatar abgespielt</string>
     <string name="inventory_preview_status_playing_local_sound">Wird lokal auf dem Gerät abgespielt</string>
     <string name="inventory_preview_status_playing_world_anim">Wird in der Welt abgespielt</string>
     <string name="inventory_preview_status_playing_world_sound">In der Welt ausgelöst</string>
     <string name="inventory_preview_status_sound_muted">Sound ist in den Audioeinstellungen stummgeschaltet</string>
+    <string name="inventory_preview_status_system_policy_blocked">Durch Lautlos- oder Nicht-stören-Modus blockiert</string>
+    <string name="inventory_preview_status_voice_or_call_active">Während eines aktiven Sprachanrufs nicht verfügbar</string>
     <string name="inventory_preview_stop">Stopp</string>
     <string name="mic_permission_recovery_cancel">Abbrechen</string>
     <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
@@ -625,11 +630,15 @@
     <string name="social_voice_action_join_spatial">Treten Sie Spatial Voice bei</string>
     <string name="social_voice_action_leave">Urlaub</string>
     <string name="social_voice_action_mute_mic">Mikro stummschalten</string>
+    <string name="social_voice_action_resume_audio">Audio fortsetzen</string>
     <string name="social_voice_action_unmute_mic">Mikro aktivieren</string>
     <string name="social_voice_active_speakers_header">Aktive Lautsprecher (%1$d)</string>
     <string name="social_voice_aec_title">Echounterdrückung (AEC)</string>
     <string name="social_voice_agc_title">Automatische Gain Control (AGC)</string>
     <string name="social_voice_audio_output_title">Audioausgabe</string>
+    <string name="social_voice_audio_paused_body">Eine andere App verwendet Audio. Tippe auf Audio fortsetzen, um andere Sprecher wieder zu hören.</string>
+    <string name="social_voice_audio_paused_state">Audio durch eine andere App pausiert</string>
+    <string name="social_voice_audio_paused_title">Sprachaudio pausiert</string>
     <string name="social_voice_audio_processing_title">Audioverarbeitung</string>
     <string name="social_voice_call_accept">Annehmen</string>
     <string name="social_voice_call_decline">Rückgang</string>
@@ -698,6 +707,7 @@
     <string name="social_voice_ns_max">Max.</string>
     <string name="social_voice_ns_med">Mittel</string>
     <string name="social_voice_ns_off">Ausgeschaltet</string>
+    <string name="social_voice_pill_audio_paused">Audio pausiert</string>
     <string name="social_voice_pill_error">Sprachfehler</string>
     <string name="social_voice_pill_idle">Stimme</string>
     <string name="social_voice_pill_joining">Beitritt…</string>
@@ -718,6 +728,7 @@
     <string name="social_voice_ptt_tap_to_mute">Übertragen · Tap to Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk Ubersetzungen</string>
     <string name="social_voice_ptt_transmitting">Übermittlung…</string>
+    <string name="social_voice_resume_audio_cd">Sprachaudio durch eine andere App pausiert. Tippen zum Fortsetzen.</string>
     <string name="social_voice_route_bluetooth">Bluetooth-Headset</string>
     <string name="social_voice_route_earpiece">Hörmuschel</string>
     <string name="social_voice_route_speaker">Lautsprecher</string>
@@ -744,6 +755,7 @@
         <item quantity="one">Spatial Voice Connected · %1$d aktiv</item>
         <item quantity="other">Spatial Voice Connected · %1$d aktiv</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio pausiert</string>
     <string name="social_voice_status_suffix_listen_only"> · Nur Zuhören</string>
     <string name="social_voice_status_suffix_mod_muted">· Moderator stumm</string>
     <string name="social_voice_status_unavailable">Voice nicht verfügbar: %1$s</string>

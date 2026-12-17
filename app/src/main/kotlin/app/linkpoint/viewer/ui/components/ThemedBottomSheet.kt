@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -48,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.safeBottomBarPadding
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -276,7 +276,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
+                .then(if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier)
                 .then(if (applyImePadding) Modifier.imePadding() else Modifier)
                 .then(contentModifier),
         ) {
@@ -304,7 +304,7 @@ fun ThemedDockedSheetSurface(
  * Wraps [ModalBottomSheet] with a transparent outer container (`containerColor = Color.Transparent`,
  * `dragHandle = null`), renders a pack-matched top shape, contrast-verified border, pack-native
  * [ThemedSheetDragHandle], and optional [ThemedToolPanel] chrome (when [title] is provided), while
- * preserving `navigationBarsPadding()` and `imePadding()`.
+ * preserving `safeBottomBarPadding()` and `imePadding()`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -324,6 +324,7 @@ fun ThemedBottomSheet(
     paneTitleText: String? = title,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
+    onDismissBlocked: (() -> Unit)? = null,
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
@@ -335,6 +336,7 @@ fun ThemedBottomSheet(
     val resolvedLook = LocalLinkpointLook.current
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
     val transitionAudio = rememberModalTransitionAudioController(
         playTransitionSound = playTransitionSound,
         canDismiss = canDismiss,
@@ -343,6 +345,8 @@ fun ThemedBottomSheet(
         if (currentCanDismiss) {
             transitionAudio.emitCloseOnce()
             currentOnDismiss()
+        } else {
+            currentOnDismissBlocked?.invoke()
         }
     }
     val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
@@ -367,7 +371,7 @@ fun ThemedBottomSheet(
         containerColor = Color.Transparent,
         contentColor = tokens.contentColor,
         dragHandle = null,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
         modifier = modifier,
     ) {
         SyncDialogWindowSystemBars()
@@ -379,7 +383,13 @@ fun ThemedBottomSheet(
 
         ThemedDockedSheetSurface(
             modifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
+                if (
+                    shouldDismissOverlayOnKeyEvent(
+                        keyEvent.key,
+                        keyEvent.type,
+                        currentCanDismiss || currentOnDismissBlocked != null,
+                    )
+                ) {
                     handleDismissRequest()
                     true
                 } else {

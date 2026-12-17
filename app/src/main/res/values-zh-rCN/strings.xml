@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">正在获取组宪章和名册数据( T)…</string>
     <string name="group_filter_role_all">所有角色</string>
     <string name="group_filter_roles_cd">按角色过滤成员</string>
+    <string name="group_filter_roles_state_active">已按 %1$s 筛选</string>
     <string name="group_invite_candidates_empty">选择一个朋友, 附近的阿凡达, 或按名称搜索 。</string>
     <string name="group_invite_role_everyone">每个人</string>
     <string name="group_invite_role_label">指定角色</string>
@@ -692,6 +693,8 @@
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
     <string name="phototools_status_upload_failed">上传失败: %1$s</string>
+    <string name="phototools_video_audio_mute">静音</string>
+    <string name="phototools_video_audio_world">世界音频</string>
     <string name="phototools_video_block_battery_saver">开启省电模式时已禁用视频录制</string>
     <string name="phototools_video_block_conserve_budget">渲染器处于节能模式时已禁用视频录制</string>
     <string name="phototools_video_block_constrained_device">受限设备上已禁用视频录制</string>
@@ -699,7 +702,8 @@
     <string name="phototools_video_block_insufficient_storage">可用缓存存储空间不足，无法开始视频录制</string>
     <string name="phototools_video_block_low_graphics_preset">低画质预设下已禁用视频录制</string>
     <string name="phototools_video_block_thermal_throttling">设备处于过热降频状态时已禁用视频录制</string>
-    <string name="phototools_video_fps_note">无 HUD H.264 MP4 · 最高 30 fps</string>
+    <string name="phototools_video_fps_note">无 HUD H.264 MP4 · 最高 30 fps · 世界音频</string>
+    <string name="phototools_video_fps_note_muted">无 HUD H.264 MP4 · 最高 30 fps · 已静音</string>
     <string name="phototools_video_record">录制片段</string>
     <string name="phototools_video_share_chooser">分享视频片段</string>
     <string name="phototools_video_share_clip">分享片段</string>
