@@ -227,6 +227,8 @@ fun InventoryScreen(
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val isOutfitSwapBusy = isOutfitMutationBusy
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1626,7 +1628,7 @@ fun InventoryScreen(
                         val activeFolderName = tabContext.actionFolder?.name ?: folderFallbackName
                         OutfitFolderActionBar(
                             entityName = activeFolderName,
-                            enabled = !isOutfitSwapBusy,
+                            enabled = isConnected && !isOutfitSwapBusy,
                             itemCount = wearableCountInFolder,
                             layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
                             wearTestTag = "inventory_wear_current_folder",
@@ -1638,7 +1640,7 @@ fun InventoryScreen(
                                 fallbackEntity = folderFallbackName,
                             ),
                             onWear = {
-                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                if (!isConnected || isOutfitMutationBusy) return@OutfitFolderActionBar
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
@@ -1657,7 +1659,7 @@ fun InventoryScreen(
                                 }
                             },
                             onAdd = {
-                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                if (!isConnected || isOutfitMutationBusy) return@OutfitFolderActionBar
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
@@ -1676,7 +1678,7 @@ fun InventoryScreen(
                                 }
                             },
                             onRemove = {
-                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                if (!isConnected || isOutfitMutationBusy) return@OutfitFolderActionBar
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 uiScope.launch {
                                     outfitNotice = try {

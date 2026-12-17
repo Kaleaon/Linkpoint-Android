@@ -12930,15 +12930,22 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            renameInventoryFolderAsync(folderId, newName)
-            OutfitActionResult.Success(detail = "Renamed folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not rename folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                renameInventoryFolderAsync(folderId, newName)
+                OutfitActionResult.Success(detail = "Renamed folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -12948,22 +12955,62 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
-            purgeInventoryFolderAsync(folderId)
-            removeInventoryFolderAsync(folderId)
-            if (currentOutfitFolderId() != null) {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
-                }
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
-            OutfitActionResult.Success(detail = "Deleted folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not delete folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+            try {
+                val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
+                purgeInventoryFolderAsync(folderId)
+                removeInventoryFolderAsync(folderId)
+                if (currentOutfitFolderId() != null) {
+                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
+                    }
+                }
+                OutfitActionResult.Success(detail = "Deleted folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
+        }
+    }
+
+    /**
+     * Remove a single item link from a saved outfit folder while holding [outfitMutationMutex],
+     * serializing the deletion with outfit wears, renames, and folder deletions without blocking
+     * concurrent bulk non-outfit deletes in [removeInventoryItemAsync].
+     */
+    suspend fun removeOutfitItemLinkResult(
+        itemId: UUID,
+        folderId: UUID? = null,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        val source = _inventory.value.findItem(itemId)
+        return withOutfitMutationLock(folderId = folderId ?: source?.parentId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                removeInventoryItemAsync(itemId)
+                OutfitActionResult.Success(itemCount = 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove item from outfit"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
