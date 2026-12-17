@@ -132,26 +132,8 @@ object GridCacheKey {
         return cleaned.ifEmpty { "grid" }
     }
 
-    private fun canonicalUriOrRaw(rawUrl: String): String {
-        val normalized = runCatching { LoginClient.normalizeLoginUri(rawUrl) }.getOrNull()
-        if (normalized != null) {
-            // Strip explicit default port (:80 for http, :443 for https) so equivalent URIs map identically.
-            val uri = runCatching { URI(normalized) }.getOrNull()
-            if (uri != null) {
-                val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
-                val effectivePort = when {
-                    scheme == "http" && uri.port == 80 -> -1
-                    scheme == "https" && uri.port == 443 -> -1
-                    else -> uri.port
-                }
-                return runCatching {
-                    URI(scheme, null, uri.host?.lowercase(Locale.US), effectivePort, uri.path, uri.query, null).toASCIIString()
-                }.getOrDefault(normalized)
-            }
-            return normalized
-        }
-        return rawUrl.trim().lowercase(Locale.US)
-    }
+    private fun canonicalUriOrRaw(rawUrl: String): String = runCatching { LoginClient.normalizeLoginUri(rawUrl) }.getOrNull()
+        ?: rawUrl.trim().lowercase(Locale.US)
 
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))

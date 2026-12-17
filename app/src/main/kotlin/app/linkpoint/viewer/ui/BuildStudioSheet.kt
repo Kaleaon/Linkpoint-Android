@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,6 +78,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -124,6 +124,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -424,7 +425,11 @@ internal fun filterAddToTaskInventoryCandidates(
     val all =
         inventoryState.items.values
             .flatten()
-            .filterNot { it.isLink || inventoryState.isItemInTrash(it) }
+            .filterNot {
+                it.isLink ||
+                    inventoryState.isItemInTrash(it) ||
+                    inventoryState.isLibraryItem(it)
+            }
     val q = query.trim()
     val filtered =
         if (q.isEmpty()) {
@@ -437,6 +442,13 @@ internal fun filterAddToTaskInventoryCandidates(
         }
     return filtered.sortedBy { it.name.lowercase() }.take(80)
 }
+
+internal fun canMutateTaskContents(
+    isConnected: Boolean,
+    inspectInfo: ObjectInspectInfo?,
+    agentId: UUID?,
+    activeGroupId: UUID?,
+): Boolean = isConnected && ObjectPermissionsLogic.canModifyObject(inspectInfo, agentId, activeGroupId)
 
 @Composable
 private fun TransformSectionHeader(
@@ -558,6 +570,13 @@ fun BuildStudioSheet(
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
+    val activeGroupId by session.activeGroupId.collectAsState()
+    val canModifyObject =
+        remember(inspectInfo, session.selfId, activeGroupId) {
+            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        }
+    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
 
     val availableTabs =
@@ -623,9 +642,45 @@ fun BuildStudioSheet(
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var readingNotecard by remember(selectedObject?.localId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
+    var notecardBody by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardEmbeddedItems by remember(selectedObject?.localId, objId) {
+        mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
+    }
+    var notecardLoading by remember(selectedObject?.localId, objId) { mutableStateOf(false) }
+    var notecardError by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardReloadNonce by remember(selectedObject?.localId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
     var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
+
+    LaunchedEffect(objId, readingNotecard?.itemId, notecardReloadNonce) {
+        val card = readingNotecard ?: return@LaunchedEffect
+        val taskId = objId ?: run {
+            notecardLoading = false
+            notecardError = "Object ID is unavailable."
+            return@LaunchedEffect
+        }
+        notecardLoading = true
+        notecardError = null
+        notecardBody = null
+        notecardEmbeddedItems = emptyList()
+        try {
+            val parsed = session.fetchTaskNotecard(
+                taskId = taskId,
+                itemId = card.itemId,
+                ownerId = card.ownerId,
+                assetId = card.assetId,
+            )
+            notecardBody = parsed.bodyText
+            notecardEmbeddedItems = parsed.embeddedItems
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+        } finally {
+            notecardLoading = false
+        }
+    }
 
     LaunchedEffect(selectedObject?.localId, activeTab, isConnected) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
@@ -2664,7 +2719,7 @@ fun BuildStudioSheet(
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
                             onEditScript = { editingScript = it },
-                            onViewNotecard = { name, body -> viewingNotecard = name to body },
+                            onViewNotecard = { readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
@@ -2729,17 +2784,25 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = isConnected,
+                    enabled = canMutateContents,
                     onClick = {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { setStatus(it, isError = true) },
-                            ) {
-                                session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                        if (!canModifyObject) {
+                            setStatus(readOnlyObjectMsg, isError = true)
+                        } else {
+                            try {
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                                    }
+                                ) {
+                                    setStatus("Removed ${deleteTarget.name}")
+                                }
+                            } catch (e: IllegalArgumentException) {
+                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                             }
-                        ) {
-                            setStatus("Removed ${deleteTarget.name}")
                         }
                         pendingDeleteItem = null
                     },
@@ -2764,23 +2827,31 @@ fun BuildStudioSheet(
         )
     }
 
-    val openNotecard = viewingNotecard
-    if (openNotecard != null) {
-        ThemedDialog(
-            title = openNotecard.first,
-            onDismissRequest = { viewingNotecard = null },
-            scrollableBody = false,
-            confirmButton = {
-                ThemedButton(
-                    onClick = { viewingNotecard = null },
-                ) { Text(stringResource(R.string.world_build_studio_close)) }
+    val openNotecard = readingNotecard
+    if (openNotecard != null && objId != null) {
+        NotecardReaderBottomSheet(
+            notecardKey = Triple(objId, openNotecard.itemId, notecardReloadNonce),
+            title = openNotecard.name,
+            loading = notecardLoading,
+            error = notecardError,
+            body = notecardBody,
+            embeddedItems = notecardEmbeddedItems,
+            canEdit = false,
+            onDismiss = { readingNotecard = null },
+            onRetryLoad = { notecardReloadNonce++ },
+            onEdit = {},
+            onTeleportSlurl = { dest ->
+                readingNotecard = null
+                host.pendingTeleportPrompt.value = dest
             },
-        ) {
-            Text(
-                openNotecard.second.ifBlank { "(Empty notecard)" },
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            )
-        }
+            onCopyItem = { embeddedItem ->
+                val _ = session.copyInventoryFromNotecardAsync(
+                    notecardItemId = openNotecard.itemId,
+                    embeddedItem = embeddedItem,
+                    objectId = objId,
+                )
+            },
+        )
     }
 
     if (showAddItemDialog && selectedObject != null) {
@@ -2839,20 +2910,27 @@ fun BuildStudioSheet(
                                 Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(enabled = isConnected, role = Role.Button) {
-                                        if (!invItem.canOwnerCopy) {
+                                    .clickable(enabled = canMutateContents, role = Role.Button) {
+                                        if (!canModifyObject) {
+                                            setStatus(readOnlyObjectMsg, isError = true)
+                                            showAddItemDialog = false
+                                        } else if (!invItem.canOwnerCopy) {
                                             pendingNoCopyAddItem = invItem
                                             showAddItemDialog = false
                                         } else {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { setStatus(it, isError = true) },
+                                            try {
+                                                if (runConnectedSessionAction(
+                                                        session = session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = { setStatus(it, isError = true) },
+                                                    ) {
+                                                        session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    }
                                                 ) {
-                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    setStatus("Added ${invItem.name}")
                                                 }
-                                            ) {
-                                                setStatus("Added ${invItem.name}")
+                                            } catch (e: IllegalArgumentException) {
+                                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                                             }
                                             showAddItemDialog = false
                                         }
@@ -2895,17 +2973,25 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = isConnected,
+                    enabled = canMutateContents,
                     onClick = {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { setStatus(it, isError = true) },
-                            ) {
-                                session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
+                        if (!canModifyObject) {
+                            setStatus(readOnlyObjectMsg, isError = true)
+                        } else {
+                            try {
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
+                                    }
+                                ) {
+                                    setStatus("Moved ${noCopyTarget.name}")
+                                }
+                            } catch (e: IllegalArgumentException) {
+                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
                             }
-                        ) {
-                            setStatus("Moved ${noCopyTarget.name}")
                         }
                         pendingNoCopyAddItem = null
                     },
@@ -2969,18 +3055,15 @@ private fun ResponsiveAxisTripleRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
         ) {
             Text(
                 text = stepGroupLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterVertically),
             )
             stepOptions.forEachIndexed { index, option ->
                 ThemedChip(
@@ -3429,7 +3512,7 @@ internal fun BuildStudioContentsTab(
     onCopyWearError: (String) -> Unit = {},
     onShowAddItemDialog: () -> Unit = {},
     onEditScript: (TaskInventoryItem) -> Unit = {},
-    onViewNotecard: (String, String) -> Unit = { _, _ -> },
+    onViewNotecard: (TaskInventoryItem) -> Unit = {},
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
@@ -3437,6 +3520,13 @@ internal fun BuildStudioContentsTab(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
+    val activeGroupId by session.activeGroupId.collectAsState()
+    val canModify =
+        remember(inspectInfo, session.selfId, activeGroupId) {
+            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        }
+    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: "Object #${selectedObject.localId}"
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
     var pendingBulkScriptAction by remember(selectedObject.localId) {
@@ -3479,23 +3569,38 @@ internal fun BuildStudioContentsTab(
             Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
         }
     }
+    if (!canModify) {
+        LinkpointInlineStatusBanner(
+            feedback = AsyncActionFeedback.Error(readOnlyMsg),
+            onDismiss = null,
+            testTag = "contents_read_only_banner",
+        )
+    }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ThemedButton(
-            enabled = isConnected,
+            enabled = canMutateContents,
             onClick = {
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        session.createTaskScript(selectedObject.localId)
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                session.createTaskScript(selectedObject.localId)
+                            }
+                        ) {
+                            onStatus("Created New Script in prim", false)
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
                     }
-                ) {
-                    onStatus("Created New Script in prim", false)
                 }
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
@@ -3509,7 +3614,7 @@ internal fun BuildStudioContentsTab(
             Text(stringResource(R.string.world_build_studio_new_script))
         }
         ThemedButton(
-            enabled = isConnected,
+            enabled = canMutateContents,
             onClick = onShowAddItemDialog,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
             variant = ThemedButtonVariant.OUTLINED,
@@ -3928,25 +4033,9 @@ internal fun BuildStudioContentsTab(
                                         ),
                                     )
                                 }
-                            } else if (item.isNotecard && item.assetId != null) {
+                            } else if (item.isNotecard) {
                                 ThemedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching {
-                                                session.fetchAssetText(
-                                                    item.assetId!!,
-                                                    assetType = 7,
-                                                )
-                                            }.onSuccess { onViewNotecard(item.name, it) }
-                                                .onFailure { err ->
-                                                    if (err is CancellationException) throw err
-                                                    onStatus(
-                                                        err.message ?: "Could not load notecard",
-                                                        true,
-                                                    )
-                                                }
-                                        }
-                                    },
+                                    onClick = { onViewNotecard(item) },
                                     modifier =
                                     Modifier
                                         .defaultMinSize(
@@ -3996,7 +4085,7 @@ internal fun BuildStudioContentsTab(
                                 )
                             }
                             ThemedIconButton(
-                                enabled = isConnected,
+                                enabled = canMutateContents,
                                 onClick = { onRequestDeleteItem(item) },
                                 modifier =
                                 Modifier

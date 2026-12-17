@@ -1,5 +1,7 @@
 package app.linkpoint.core.diagnostics
 
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
@@ -9,7 +11,6 @@ import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import java.time.Instant
-import java.util.EnumSet
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -19,10 +20,29 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.tan
 
+/** Controls which parts of the self avatar and self attachments remain visible in Mouselook. */
+enum class MouselookSelfVisibility(val storageKey: String) {
+    /** Hide the self avatar and all self body attachments in Mouselook. */
+    HIDE_ALL("hide_all"),
+
+    /** Hide the classic head/eyes and the 14 head-region attachment slots while keeping body and held attachments visible. */
+    HIDE_HEAD_ONLY("hide_head_only"),
+
+    /** Render the entire self avatar and all self body attachments in Mouselook. */
+    SHOW_ALL("show_all"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): MouselookSelfVisibility = entries.firstOrNull {
+            it.storageKey.equals(key, ignoreCase = true) || it.name.equals(key, ignoreCase = true)
+        } ?: HIDE_ALL
+    }
+}
+
 /** Live non-destructive layer and per-object visibility filter controlled by the 3D Diagnostics Inspector. */
 data class RenderDebugFilter(
     val showSelfAvatar: Boolean = true,
-    val hideSelfInMouselook: Boolean = true,
+    val mouselookSelfVisibility: MouselookSelfVisibility = MouselookSelfVisibility.HIDE_ALL,
     val showSelfAttachments: Boolean = true,
     val showOtherAvatars: Boolean = true,
     val showOtherAttachments: Boolean = true,
@@ -54,25 +74,25 @@ data class RenderDebugFilter(
     val beaconWidthMeters: Float = DEFAULT_BEACON_WIDTH_METERS,
     val beaconRangeMeters: Float = DEFAULT_BEACON_RANGE_METERS,
 ) {
+    /** Backward-compatible boolean accessor: true when Mouselook hides all or head-only self geometry. */
+    val hideSelfInMouselook: Boolean
+        get() = mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
+
+    /** Compact bitmask of enabled [BeaconCategory] flags (zero allocation on access). */
+    val enabledBeaconCategoryMask: Int =
+        (if (showScriptedBeacons) BeaconCategory.SCRIPTED.bit else 0) or
+            (if (showTouchScriptedBeacons) BeaconCategory.TOUCH_SCRIPTED.bit else 0) or
+            (if (showPhysicalBeacons) BeaconCategory.PHYSICAL.bit else 0) or
+            (if (showSoundBeacons) BeaconCategory.SOUND.bit else 0) or
+            (if (showParticleBeacons) BeaconCategory.PARTICLE.bit else 0) or
+            (if (showMediaBeacons) BeaconCategory.MEDIA.bit else 0)
+
+    /** Cached unmodifiable set of enabled [BeaconCategory] values (zero allocation on access). */
     val enabledBeaconCategories: Set<BeaconCategory>
-        get() {
-            val out = EnumSet.noneOf(BeaconCategory::class.java)
-            if (showScriptedBeacons) out.add(BeaconCategory.SCRIPTED)
-            if (showTouchScriptedBeacons) out.add(BeaconCategory.TOUCH_SCRIPTED)
-            if (showPhysicalBeacons) out.add(BeaconCategory.PHYSICAL)
-            if (showSoundBeacons) out.add(BeaconCategory.SOUND)
-            if (showParticleBeacons) out.add(BeaconCategory.PARTICLE)
-            if (showMediaBeacons) out.add(BeaconCategory.MEDIA)
-            return out
-        }
+        get() = BeaconCategory.categorySetForMask(enabledBeaconCategoryMask)
 
     val hasActiveCategoryBeacons: Boolean
-        get() = showScriptedBeacons ||
-            showTouchScriptedBeacons ||
-            showPhysicalBeacons ||
-            showSoundBeacons ||
-            showParticleBeacons ||
-            showMediaBeacons
+        get() = enabledBeaconCategoryMask != 0
 
     val hasActiveDiagnosticOverlays: Boolean
         get() = hasActiveCategoryBeacons || highlightTransparent
@@ -138,6 +158,21 @@ data class RenderDebugFilter(
         const val MAX_BEACON_RANGE_METERS: Float = 256f
     }
 
+    /**
+     * Returns true when a classic system avatar baked face ([AvatarTextureSlots.HEAD_BAKED] or
+     * [AvatarTextureSlots.EYES_BAKED]) should be hidden for the self avatar during Mouselook
+     * under [MouselookSelfVisibility.HIDE_HEAD_ONLY].
+     */
+    fun shouldHideClassicAvatarSlotInMouselook(
+        isSelfAvatar: Boolean,
+        bakedSlot: Int,
+        isMouselook: Boolean,
+    ): Boolean = isSelfAvatar &&
+        isMouselook &&
+        isolatedLocalId == null &&
+        mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY &&
+        (bakedSlot == AvatarTextureSlots.HEAD_BAKED || bakedSlot == AvatarTextureSlots.EYES_BAKED)
+
     fun shouldDrawObject(
         localId: Long,
         isAvatar: Boolean,
@@ -149,6 +184,7 @@ data class RenderDebugFilter(
         isPrim: Boolean,
         isMouselook: Boolean,
         isReflectionProbe: Boolean = false,
+        attachmentPoint: Int = 0,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -157,7 +193,7 @@ data class RenderDebugFilter(
         if (isAvatar) {
             if (isSelfAvatar) {
                 if (!showSelfAvatar) return false
-                if (hideSelfInMouselook && isMouselook) return false
+                if (isMouselook && mouselookSelfVisibility == MouselookSelfVisibility.HIDE_ALL) return false
             } else if (!showOtherAvatars) {
                 return false
             }
@@ -166,7 +202,13 @@ data class RenderDebugFilter(
         if (isAttachment) {
             if (isSelfAttachment) {
                 if (!showSelfAttachments) return false
-                if (hideSelfInMouselook && isMouselook) return false
+                if (isMouselook) {
+                    when (mouselookSelfVisibility) {
+                        MouselookSelfVisibility.HIDE_ALL -> return false
+                        MouselookSelfVisibility.HIDE_HEAD_ONLY -> if (AttachmentPoint.isHeadRegion(attachmentPoint)) return false
+                        MouselookSelfVisibility.SHOW_ALL -> Unit
+                    }
+                }
             } else if (!showOtherAttachments) {
                 return false
             }
@@ -721,7 +763,8 @@ object SceneDiagnosticsFormatter {
 
             val f = snapshot.filter
             appendLine(
-                "- **Active Layer Filters:** SelfAv=${f.showSelfAvatar}, HideSelfMouselook=${f.hideSelfInMouselook}, SelfAtt=${f.showSelfAttachments}, " +
+                "- **Active Layer Filters:** SelfAv=${f.showSelfAvatar}, HideSelfMouselook=${f.hideSelfInMouselook}, " +
+                    "MouselookSelfVis=${f.mouselookSelfVisibility.name}, SelfAtt=${f.showSelfAttachments}, " +
                     "OtherAv=${f.showOtherAvatars}, OtherAtt=${f.showOtherAttachments}, Meshes=${f.showMeshes}, Sculpts=${f.showSculpts}, " +
                     "Prims=${f.showPrims}, ReflectionProbes=${f.showReflectionProbes}, Particles=${f.showParticles}, Terrain=${f.showTerrain}, Water=${f.showWater}, Sky=${f.showSky}, " +
                     "CloudsStars=${f.showCloudsAndStars}, Aurora=${f.showSkyAurora}, GodRays=${f.showGodRays}, " +
