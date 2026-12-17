@@ -748,9 +748,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Auswahl zurückgeben</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Gibt alle Objekte auf dieser Parzelle, die den ausgewählten Einwohnern oder Gruppen gehören (ausgewählt: %1$d), in deren Inventar zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Objekte der ausgewählten Eigentümer zurückgeben?</string>
+    <string name="settings_parcel_admin_conflict_notice">Der Simulator hat diese Parzelle aktualisiert, während ungespeicherte Änderungen vorliegen.</string>
     <string name="settings_parcel_admin_description">Beschreibung</string>
     <string name="settings_parcel_admin_details_section_title">Parzellendetails</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Verwerfen und neue Parzelle laden</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
+    <string name="settings_parcel_admin_keep_editing">Weiter bearbeiten</string>
+    <string name="settings_parcel_admin_keep_local_edits">Lokale Änderungen behalten</string>
     <string name="settings_parcel_admin_landing_anywhere">Überall</string>
     <string name="settings_parcel_admin_landing_apply">Landepunkt anwenden</string>
     <string name="settings_parcel_admin_landing_blocked">Blockiert</string>
@@ -773,6 +777,7 @@
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
     <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">Du bist auf eine andere Parzelle (%1$s) gewechselt, während ungespeicherte Änderungen vorliegen.</string>
     <string name="settings_parcel_admin_pass_apply">Pass-Einstellungen anwenden</string>
     <string name="settings_parcel_admin_pass_confirmed">Parzellen-Pass-Einstellungen aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Gib eine positive Dauer in Stunden ein (z. B. 1 oder 2.5).</string>
@@ -785,6 +790,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>
+    <string name="settings_parcel_admin_reload_server_values">Serverwerte neu laden</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">Resident UUID (fortgeschritten)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Suche nach Resident Name oder Paste UUID</string>
     <string name="settings_parcel_admin_return_group">Rückgabegruppe</string>

@@ -782,9 +782,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Вернуть выбранные</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Возвращает все объекты выбранных жителей или групп на этом участке (выбрано: %1$d) в их инвентари. Это действие нельзя отменить.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Вернуть объекты выбранных владельцев?</string>
+    <string name="settings_parcel_admin_conflict_notice">Симулятор обновил этот участок, пока у вас есть несохранённые изменения.</string>
     <string name="settings_parcel_admin_description">Описание</string>
     <string name="settings_parcel_admin_details_section_title">Сведения об участке</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Сбросить и загрузить новый участок</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
+    <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
+    <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>
     <string name="settings_parcel_admin_landing_anywhere">В любом месте</string>
     <string name="settings_parcel_admin_landing_apply">Применить посадку</string>
     <string name="settings_parcel_admin_landing_blocked">Заблокировано</string>
@@ -807,6 +811,7 @@
     <string name="settings_parcel_admin_parcel_media_url">URL медиа участка</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL музыкального потока участка</string>
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">Вы перешли на другой участок (%1$s), не сохранив изменения.</string>
     <string name="settings_parcel_admin_pass_apply">Применить настройки пропусков</string>
     <string name="settings_parcel_admin_pass_confirmed">Настройки пропусков участка обновлены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Введите положительную длительность в часах (например, 1 или 2.5).</string>
@@ -819,6 +824,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Права участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_readonly_notice">Только чтение: изменять настройки участка или возвращать объекты могут только владелец или уполномоченные офицеры группы.</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>
+    <string name="settings_parcel_admin_reload_server_values">Загрузить значения сервера</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">UUID жителя (дополнительно)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Поиск имени жителя или вставка UUID</string>
     <string name="settings_parcel_admin_return_group">Вернуть групповые</string>

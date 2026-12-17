@@ -765,9 +765,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Devolver seleccionados</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Devuelve todos los objetos en esta parcela propiedad de los residentes o grupos seleccionados (seleccionados: %1$d) a sus inventarios. Esta acción no se puede deshacer.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">¿Devolver objetos de los propietarios seleccionados?</string>
+    <string name="settings_parcel_admin_conflict_notice">El simulador actualizó esta parcela mientras tienes cambios sin guardar.</string>
     <string name="settings_parcel_admin_description">Descripción</string>
     <string name="settings_parcel_admin_details_section_title">Detalles de la parcela</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Descartar y cargar parcela nueva</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Ocultar entrada UUID avanzada</string>
+    <string name="settings_parcel_admin_keep_editing">Seguir editando</string>
+    <string name="settings_parcel_admin_keep_local_edits">Mantener cambios locales</string>
     <string name="settings_parcel_admin_landing_anywhere">En cualquier lugar</string>
     <string name="settings_parcel_admin_landing_apply">Aplicar aterrizaje</string>
     <string name="settings_parcel_admin_landing_blocked">Bloqueado</string>
@@ -790,6 +794,7 @@
     <string name="settings_parcel_admin_parcel_media_url">URL multimedia de parcela</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Corriente de música de Parcel URL</string>
     <string name="settings_parcel_admin_parcel_name">Nombre del Parcel</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">Te moviste a otra parcela (%1$s) mientras tienes cambios sin guardar.</string>
     <string name="settings_parcel_admin_pass_apply">Aplicar ajustes de pases</string>
     <string name="settings_parcel_admin_pass_confirmed">Ajustes de pases de la parcela actualizados (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Introduce una duración positiva en horas (p. ej. 1 o 2.5).</string>
@@ -802,6 +807,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Permisos de paquete aplicados (confirmados por simulador).</string>
     <string name="settings_parcel_admin_readonly_notice">Solo lectura: sólo el propietario de la parcela o los oficiales autorizados del grupo pueden modificar la configuración de la parcela o devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualizar</string>
+    <string name="settings_parcel_admin_reload_server_values">Recargar valores del servidor</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">Resident UUID (avanzado)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Búsqueda de nombre residente o pegado UUID</string>
     <string name="settings_parcel_admin_return_group">Grupo de retorno</string>
