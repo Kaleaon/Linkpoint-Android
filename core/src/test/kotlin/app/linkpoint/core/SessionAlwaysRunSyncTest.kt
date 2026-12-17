@@ -5,7 +5,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -265,8 +267,8 @@ class SessionAlwaysRunSyncTest {
     }
 
     @Test
-    fun preRebindPacketDrainedDuringReconnectingDoesNotRecoverOrFlushSetAlwaysRun() = runBlocking {
-        FakeSim("StalePacketReconnectSim").use { sim ->
+    fun preRebindPacketsDrainedWhileReconnectingDoNotRecoverOrFlushSetAlwaysRun() = runBlocking {
+        FakeSim("StalePreRebindSim").use { sim ->
             val fakeMono = AtomicLong(1_000L)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
@@ -285,60 +287,55 @@ class SessionAlwaysRunSyncTest {
                 val clientsBefore = sim.distinctClients
                 sim.silent = true
                 val handoverJob = scope.launch { session.probeOrReconnectAfterHandover() }
-                val _ = sim.awaitState(what = "handover probe client") {
+                val _ = sim.awaitState(what = "first handover probe client") {
                     it.distinctClients.takeIf { c -> c >= clientsBefore + 1 }
                 }
                 fakeMono.addAndGet(250L)
-                val _ = session.state.awaitState(what = "RECONNECTING") { it == ConnectionState.RECONNECTING }
+                val _ = session.state.awaitState(what = "RECONNECTING state") { it == ConnectionState.RECONNECTING }
                 val _ = sim.awaitState(what = "handover retry client") {
                     it.distinctClients.takeIf { c -> c >= clientsBefore + 2 }
                 }
+
+                val activeCircuit = requireNotNull(session.currentCircuit)
+                assertEquals(0L, activeCircuit.lastReceivedOnCurrentSocketAt)
 
                 session.setAlwaysRun(true)
                 assertTrue(session.alwaysRun.value)
                 assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
 
-                // Simulate a stale pre-rebind packet drained from Circuit.messages while
-                // lastReceivedOnCurrentSocketAt == 0L: onMessage() processes it, but it must NOT
-                // transition the session back to CONNECTED or flush SetAlwaysRun(true).
-                val staleBody = app.linkpoint.core.net.WireWriter()
+                // Simulate a stale pre-rebind packet draining from Circuit.messages while
+                // lastReceivedOnCurrentSocketAt is still 0L on the rebound socket.
+                val staleChatBody = WireWriter()
                     .str1("StaleSender")
                     .uuid(UUID.randomUUID())
                     .uuid(UUID.randomUUID())
-                    .u8(1)
-                    .u8(1)
-                    .u8(1)
-                    .vec3(0f, 0f, 0f)
-                    .str2("stale-pre-rebind-packet")
+                    .u8(1) // sourceType = agent
+                    .u8(1) // chatType = normal say
+                    .u8(1) // audible
+                    .vec3(128f, 128f, 25f)
+                    .str2("pre-rebind-stale")
                     .toByteArray()
-                assertTrue(
-                    session.emitStaleCircuitMessageForTesting(
-                        app.linkpoint.core.net.Received(Msg.ChatFromSimulator, staleBody),
-                    ),
-                )
-                val _ = session.chat.awaitStateValue(what = "stale pre-rebind chat processed") { lines ->
-                    lines.firstOrNull { it.text == "stale-pre-rebind-packet" }
+                assertTrue(activeCircuit.emitMessageForTest(Received(Msg.ChatFromSimulator, staleChatBody)))
+                val _ = session.chat.awaitState(what = "stale pre-rebind chat processed") { list ->
+                    list.any { it.text == "pre-rebind-stale" }
                 }
-                assertEquals(
-                    "Stale pre-rebind packet must not transition RECONNECTING to CONNECTED",
-                    ConnectionState.RECONNECTING,
-                    session.state.value,
-                )
-                assertEquals(
-                    "Stale pre-rebind packet must not flush SetAlwaysRun while RECONNECTING",
-                    emptyList<Boolean>(),
-                    alwaysRunFlags(sim),
-                )
 
-                // Once a genuine packet arrives on the rebound socket, recovery completes and flushes SetAlwaysRun(true).
+                // The collector must have processed the message without ending RECONNECTING
+                // or flushing SetAlwaysRun(true) before a packet arrives on the rebound socket.
+                assertEquals(ConnectionState.RECONNECTING, session.state.value)
+                assertEquals(0L, activeCircuit.lastReceivedOnCurrentSocketAt)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                // Once the simulator answers on the rebound socket, recovery completes and flushes SetAlwaysRun(true).
                 sim.silent = false
                 sim.inject(Messages.completePingCheck(0))
                 handoverJob.join()
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
-                val flushedFlags = sim.awaitState(what = "SetAlwaysRun(true) after rebound socket reply") {
+                assertTrue(activeCircuit.lastReceivedOnCurrentSocketAt != 0L)
+                val enabledFlags = sim.awaitState(what = "SetAlwaysRun(true) after rebound socket reply") {
                     alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
                 }
-                assertEquals(listOf(true), flushedFlags)
+                assertEquals(listOf(true), enabledFlags)
             } finally {
                 session.logout()
                 scope.cancel()
