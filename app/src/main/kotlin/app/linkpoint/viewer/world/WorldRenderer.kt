@@ -918,10 +918,17 @@ class WorldRenderer(
      */
     private var refractionPassLeft: RefractionPass? = null
     private var refractionPassRight: RefractionPass? = null
+    private val refractionGuardBandSync = RefractionGuardBandSync()
 
     private fun ensureStereoRefractionPasses(): Pair<RefractionPass, RefractionPass> {
-        val left = refractionPassLeft ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also { refractionPassLeft = it }
-        val right = refractionPassRight ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also { refractionPassRight = it }
+        val left = refractionPassLeft ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also {
+            it.setGuardBandEnabled(refractionGuardBandSync.enabled)
+            refractionPassLeft = it
+        }
+        val right = refractionPassRight ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also {
+            it.setGuardBandEnabled(refractionGuardBandSync.enabled)
+            refractionPassRight = it
+        }
         return left to right
     }
 
@@ -2740,7 +2747,7 @@ class WorldRenderer(
                         } else {
                             leftRefractionFramesSinceRedraw++
                         }
-                        bindWaterRefractionMap(leftPass.texture)
+                        bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
                         leftRefractionWasActive = true
                     } else {
                         bindWaterRefractionMap(null)
@@ -2783,7 +2790,7 @@ class WorldRenderer(
                         } else {
                             rightRefractionFramesSinceRedraw++
                         }
-                        bindWaterRefractionMap(rightPass.texture)
+                        bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
                         rightRefractionWasActive = true
                     } else {
                         bindWaterRefractionMap(null)
@@ -3034,7 +3041,7 @@ class WorldRenderer(
                                 }
                             }
                         },
-                        bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture) },
+                        bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
                         renderMainView = { renderer.render(view) },
                     )
                     if (!pictureInPictureMode) {
@@ -7856,9 +7863,9 @@ class WorldRenderer(
      * (the renderers' policy) — the stereo branch never passes null,
      * but the mono-restore bind may, before the first resize.
      */
-    private fun bindWaterRefractionMap(texture: Texture?) {
-        environmentRenderer.bindRefractionMap(texture)
-        waterPrimRenderer.bindRefractionMap(texture)
+    private fun bindWaterRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
+        environmentRenderer.bindRefractionMap(texture, depthTexture)
+        waterPrimRenderer.bindRefractionMap(texture, depthTexture)
     }
 
     private fun applyReadyReflections() {
@@ -7998,7 +8005,8 @@ class WorldRenderer(
         // render), and the mono branch restores this bind when leaving
         // stereo — so this sync only ever (re)asserts the mono texture.
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
-        bindWaterRefractionMap(activeMonoRefraction)
+        val activeMonoRefractionDepth = if (refractionPassActiveNow) refractionPass.depthTexture else null
+        bindWaterRefractionMap(activeMonoRefraction, activeMonoRefractionDepth)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         // Apply tinted ambient for unlit materials (uAmbientColor) and update
         // dynamic adaptive exposure directly on the Filament Camera so lighting
@@ -8515,6 +8523,14 @@ class WorldRenderer(
         val guardBand = View.GuardBandOptions()
         guardBand.enabled = profile.guardBandEnabled
         view.guardBandOptions = guardBand
+        if (refractionGuardBandSync.update(profile.guardBandEnabled)) {
+            monoRefractionTargetValid = false
+            leftRefractionTargetValid = false
+            rightRefractionTargetValid = false
+        }
+        refractionPass.setGuardBandEnabled(profile.guardBandEnabled)
+        refractionPassLeft?.setGuardBandEnabled(profile.guardBandEnabled)
+        refractionPassRight?.setGuardBandEnabled(profile.guardBandEnabled)
 
         terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
     }
@@ -9439,6 +9455,7 @@ class WorldRenderer(
         gpuTextures.onBeforeDestroyTexture = null
         // Destroy all renderers and MaterialInstances BEFORE gpuTextures.destroy() so Filament
         // never observes a live MaterialInstance referencing a destroyed Texture.
+        bindWaterRefractionMap(null)
         terrain.destroy()
         environmentRenderer.destroy()
         weatherRenderer.destroy()

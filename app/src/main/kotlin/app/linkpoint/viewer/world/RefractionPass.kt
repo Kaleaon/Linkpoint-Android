@@ -38,16 +38,23 @@ class RefractionPass(
     textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     private val view: View = engine.createView()
-    private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer)
+    private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer, sampleableDepth = true)
+    private var guardBandEnabled: Boolean = false
 
     /** The colour texture the pass renders into, or null before the first permitted [render]. */
     val texture: Texture? get() = target.texture
+
+    /** Sampleable offscreen depth texture, or null before the first permitted [render] or on fallback GPUs. */
+    val depthTexture: Texture? get() = target.depthTexture
 
     /** True once an offscreen target is currently allocated (after the first permitted [render]). */
     val isReady: Boolean get() = target.isReady
 
     /** True once [resize] has recorded a valid positive viewport dimension. */
     val hasViewportSize: Boolean get() = target.hasViewportSize
+
+    /** Whether Filament guard bands are currently enabled on this pass's [View]. */
+    val isGuardBandEnabled: Boolean get() = guardBandEnabled
 
     init {
         view.scene = scene
@@ -72,6 +79,18 @@ class RefractionPass(
         // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
         // full directional CSM shadow-map passes on every frame for zero visual benefit.
         view.isShadowingEnabled = false
+    }
+
+    /**
+     * Synchronize Filament [View.GuardBandOptions] with the main scene [View] so High/Ultra
+     * presets keep screen-space refraction framing aligned with `getNormalizedViewportCoord()`.
+     */
+    fun setGuardBandEnabled(enabled: Boolean) {
+        if (guardBandEnabled == enabled) return
+        guardBandEnabled = enabled
+        val guardBand = View.GuardBandOptions()
+        guardBand.enabled = enabled
+        view.guardBandOptions = guardBand
     }
 
     /**
@@ -154,5 +173,22 @@ internal object WaterRefractionPassScope {
             bindMonoRefraction()
         }
         renderMainView()
+    }
+}
+
+/**
+ * Tracks the active main-view guard-band state so mono and lazily created stereoscopic
+ * [RefractionPass] instances stay synchronized with `view.guardBandOptions`, and notifies
+ * callers to invalidate cached offscreen targets whenever the setting toggles.
+ */
+internal class RefractionGuardBandSync {
+    var enabled: Boolean = false
+        private set
+
+    /** Updates [enabled] and returns `true` when the guard-band state changed. */
+    fun update(guardBandEnabled: Boolean): Boolean {
+        val changed = enabled != guardBandEnabled
+        enabled = guardBandEnabled
+        return changed
     }
 }
