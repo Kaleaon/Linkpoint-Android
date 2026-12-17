@@ -7,9 +7,11 @@ name: Sync Import-Build & Tests-Only Branches
 #
 # Mirroring is intentionally decoupled from heavy Android SDK / Gradle / check
 # toolsets (already enforced on `main` by `verify / Verify Gate`) so mirroring
-# completes in seconds and never queue-starves behind PR bursts. An opt-in
-# `verify-import-build` job is available on `workflow_dispatch` (`verify_build: true`)
-# for on-demand end-to-end APK compilation checks of the exported tree.
+# completes in seconds. The shared concurrency group uses `cancel-in-progress: false`
+# to prevent merge-burst starvation while GitHub Actions coalesces queued runs
+# to at most one latest pending run. An opt-in `verify-import-build` job is
+# available on `workflow_dispatch` (`verify_build: true`) for on-demand
+# end-to-end APK compilation checks of the exported tree.
 
 on:
   push:
@@ -32,7 +34,7 @@ permissions:
 
 concurrency:
   group: sync-branches-${{ github.workflow }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sync-branches:

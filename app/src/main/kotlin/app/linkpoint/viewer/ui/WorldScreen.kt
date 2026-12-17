@@ -263,6 +263,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -370,6 +371,12 @@ internal fun WorldZenToggleButton(
     val look = LocalLinkpointLook.current
     val hostWindowView = LocalView.current
     val performUiAudio = rememberUiAudioPerformer()
+    val borderColor = resolveHudFloatingButtonBorderColor(
+        active = zenMode,
+        accent = cs.primary,
+        navChrome = look.navChrome,
+        colorScheme = cs,
+    )
     ThemedFilledTonalIconButton(
         onClick = {
             val nextZen = !zenMode
@@ -379,12 +386,12 @@ internal fun WorldZenToggleButton(
         },
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = cs.surface.copy(alpha = 0.94f),
             contentColor = cs.onSurface,
         ),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+            .border(1.5.dp, borderColor, look.buttonShape),
         playInteractionSound = false,
     ) {
         Icon(
@@ -818,6 +825,9 @@ fun WorldScreen(
     val rlvaCanUnsit = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canUnsit()
     }
+    val rlvaCanShowHud = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHud()
+    }
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
@@ -1125,6 +1135,8 @@ fun WorldScreen(
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
+    val liveCaptionHeightPxState = remember { mutableIntStateOf(0) }
+    val chatInputBarHeightPxState = remember { mutableIntStateOf(0) }
     var topEndHudWidthPx by remember { mutableIntStateOf(0) }
     var topBannerHeightPx by remember { mutableIntStateOf(0) }
     var movementPadHeightPx by remember { mutableIntStateOf(0) }
@@ -1291,6 +1303,11 @@ fun WorldScreen(
                 activeTool = ActiveWorldTool.NONE
             }
         }
+        if (rlvaEnabled && !host.session.rlva.canShowHud()) {
+            hudEditLayoutMode = false
+            hudPanExpanded = false
+        }
+        renderer.onRlvaRestrictionsChanged()
     }
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
@@ -3143,7 +3160,21 @@ fun WorldScreen(
                     topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
                 )
                 val chatBarVisible = !zenMode && pick == null
-                val hudBottomClearance = (if (chatBarVisible) 70.dp else 16.dp) + extraHudPadBottom
+                val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+                val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+                val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+                val measuredBottomHudHeight = if (persistentBottomChromeVisible) {
+                    val interItemSpacing = if (liveCaptionHeightPx > 0 && chatInputBarHeightPx > 0) 4.dp else 0.dp
+                    with(density) { (liveCaptionHeightPx + chatInputBarHeightPx).toDp() } +
+                        interItemSpacing + 12.dp + extraHudPadBottom
+                } else {
+                    0.dp
+                }
+                val hudBottomClearance = computeHudBottomClearance(
+                    measuredBottomHudHeight = measuredBottomHudHeight,
+                    bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
+                    extraBottomPadding = extraHudPadBottom,
+                )
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
@@ -3484,7 +3515,7 @@ fun WorldScreen(
                 }
 
                 // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
-                if (!zenMode && hudEditLayoutMode && displayedHud != null) {
+                if (!zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null) {
                     val guideColor = cs.primary.copy(alpha = 0.42f)
                     val cornerColor = cs.primary.copy(alpha = 0.78f)
                     Canvas(
@@ -3530,7 +3561,7 @@ fun WorldScreen(
 
                 // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
                 val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
-                    hudAdjustActive = !zenMode && hudEditLayoutMode && displayedHud != null,
+                    hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
                     diagnosticPickActive = !zenMode && diagnosticPickMode,
                     mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
                     lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
@@ -4165,7 +4196,7 @@ fun WorldScreen(
                         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (displayedHud != null) {
+                        if (displayedHud != null && rlvaCanShowHud) {
                             AnimatedVisibility(
                                 visible = hudPanExpanded || hudEditLayoutMode,
                                 enter = fadeIn() + expandVertically(),
@@ -5809,12 +5840,20 @@ fun WorldScreen(
                             .widthIn(max = 680.dp),
                     ) {
                         if (showLiveCaptionsOverlay) {
+                            DisposableEffect(Unit) {
+                                onDispose { liveCaptionHeightPxState.intValue = 0 }
+                            }
                             VoiceLiveCaptionOverlay(
                                 host = host,
-                                modifier = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                modifier = Modifier
+                                    .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
+                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                             )
                         }
                         if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
+                            DisposableEffect(Unit) {
+                                onDispose { chatInputBarHeightPxState.intValue = 0 }
+                            }
                             WorldChatBar(
                                 host = host,
                                 focusRequester = worldChatFocusRequester,
@@ -5837,6 +5876,7 @@ fun WorldScreen(
                                 onFeedExpandedChange = { expanded ->
                                     applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
                                 },
+                                onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 modifier = Modifier
                                     .then(
                                         if (chatMiniFeedExpanded) {
@@ -7447,8 +7487,10 @@ private class WorldDragAndStylusState {
                 viewportOriginY = viewportOriginInRoot.y,
             )
             scope.launch {
-                val hit = withContext(Dispatchers.Default) {
-                    renderer.pickAtScreen(dropX, dropY)
+                val (hit, terrainPoint) = withContext(Dispatchers.Default) {
+                    val picked = renderer.pickAtScreen(dropX, dropY)
+                    val terrain = if (picked == null) renderer.pickTerrainAtScreen(dropX, dropY) else null
+                    picked to terrain
                 }
                 val inv = host.session.inventory.value
                 val droppedItem = inv.findItem(payload.itemId)
@@ -7488,9 +7530,23 @@ private class WorldDragAndStylusState {
                         host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
                     }
                 }
-                when (val action = evaluateWorldDrop(host, payload, hit, hitInspectInfoOverride = loadedInspectInfo)) {
+                when (
+                    val action = evaluateWorldDrop(
+                        host = host,
+                        payload = payload,
+                        hit = hit,
+                        terrainPoint = terrainPoint,
+                        hitInspectInfoOverride = loadedInspectInfo,
+                    )
+                ) {
                     is WorldDropAction.RezObject -> {
-                        val result = host.session.rezInventoryItemResult(action.item)
+                        val result = host.session.rezInventoryItemResult(
+                            item = action.item,
+                            targetPosition = action.targetPosition,
+                            rayStart = renderer.currentEyePosition(),
+                            rayTargetId = action.rayTargetId,
+                            rayEndIsIntersection = action.targetPosition != null,
+                        )
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
                         }
@@ -7564,6 +7620,7 @@ private fun evaluateWorldDrop(
     host: ViewerHost,
     payload: InventoryDragPayload,
     hit: PickHit?,
+    terrainPoint: Vec3? = null,
     hitInspectInfoOverride: ObjectPropertiesInfo? = null,
 ): WorldDropAction {
     val rlvaOn = host.rlvaEnabled.value
@@ -7592,6 +7649,7 @@ private fun evaluateWorldDrop(
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
+        terrainPoint = terrainPoint,
     )
 }
 
@@ -8050,6 +8108,19 @@ private fun WorldWornHudSheet(
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHud()
+    }
+    val rlvaTouchHudRestricted = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canTouchHud(null)
+    }
+    val rlvaRestrictionNotice = when {
+        !rlvaCanShowHuds -> stringResource(R.string.world_hud_rlva_hidden_notice)
+        rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
+        else -> null
+    }
     val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
     val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
         wornHuds.associate { option ->
@@ -8095,14 +8166,19 @@ private fun WorldWornHudSheet(
                 },
                 statusMessage = hudPanelStatusMessage,
                 statusIsError = hudPanelStatusIsError,
+                canShowHuds = rlvaCanShowHuds,
+                canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
+                rlvaRestrictionNotice = rlvaRestrictionNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
                 onShowAll = {
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.showAllHuds()
                     onSyncHudState()
                 },
                 onHideAll = {
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.hideAllHuds()
                     onHideAllHuds()
@@ -8112,11 +8188,15 @@ private fun WorldWornHudSheet(
                     onOpenScaleAndPadding()
                 },
                 onToggleHudVisibility = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.toggleHudVisibility(option.localId)
                     onSyncHudState()
                 },
                 onOpenHudMedia = { option ->
+                    if (!rlvaCanShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
+                        return@WornHudPanel
+                    }
                     val hudMediaMatch = hudMediaByLocalId[option.localId]
                         ?: SharedMediaLogic.findFirstLinksetMediaFace(
                             scene = host.session.scene,
@@ -8136,6 +8216,7 @@ private fun WorldWornHudSheet(
                     }
                 },
                 onAdjustHud = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.startEditingHud(option.localId)
                     onStartEditingHud()

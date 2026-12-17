@@ -16,6 +16,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
+import android.nfc.NfcAdapter
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -654,6 +655,10 @@ class MainActivity :
                     }
                 }
             }
+            return
+        }
+        if (intent.action == NfcAdapter.ACTION_NDEF_DISCOVERED) {
+            val _ = host.handleNdefIntent(intent)
             return
         }
         if (intent.action == Intent.ACTION_VIEW) {
