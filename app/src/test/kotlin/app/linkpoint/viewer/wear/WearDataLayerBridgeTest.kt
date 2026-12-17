@@ -226,6 +226,105 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
+    fun `publisher schedules trailing flush so deferred non-priority updates are eventually delivered`() {
+        var now = 20_000L
+        val published = mutableListOf<Pair<SessionPresenceSnapshot, Boolean>>()
+        val scheduledTasks = mutableListOf<Pair<Long, () -> Unit>>()
+        var cancelledCount = 0
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.trailingFlushScheduler = { delayMs, task ->
+            scheduledTasks += delayMs to task
+            { cancelledCount++ }
+        }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            published += SessionPresenceDataMapCodec.fromDataMap(map) to urgent
+        }
+
+        val initial = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+            unreadImCount = 2,
+        )
+        assertTrue(WearPresencePublisher.publish(context, initial))
+        assertEquals(1, published.size)
+        assertTrue(published.last().second) // initial publish is urgent
+        assertTrue(scheduledTasks.isEmpty())
+
+        // Non-priority friend-count and read-IM update within 1.5s throttle window schedules a trailing flush.
+        now += 400L
+        val deferred = initial.copy(onlineFriendsCount = 6, unreadImCount = 0)
+        assertFalse(WearPresencePublisher.publish(context, deferred))
+        assertEquals(1, published.size)
+        assertEquals(1, scheduledTasks.size)
+        assertEquals(WearPresencePublisher.WEAR_MIN_INTERVAL_MS - 400L, scheduledTasks.single().first)
+
+        // Advance clock past throttle window and run scheduled trailing flush task.
+        now += scheduledTasks.single().first
+        scheduledTasks.single().second.invoke()
+
+        assertEquals(2, published.size)
+        assertEquals(deferred, published.last().first)
+        assertFalse(published.last().second) // trailing flush is non-urgent
+        assertEquals(1, cancelledCount)
+    }
+
+    @Test
+    fun `publisher forceImmediate bypasses deduplication for identical snapshots and computes urgent flag`() {
+        var now = 30_000L
+        val published = mutableListOf<Pair<SessionPresenceSnapshot, Boolean>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            published += SessionPresenceDataMapCodec.fromDataMap(map) to urgent
+        }
+
+        val snapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Morris",
+            onlineFriendsCount = 5,
+            unreadImCount = 1,
+        )
+        assertTrue(WearPresencePublisher.publish(context, snapshot))
+        assertEquals(1, published.size)
+        assertTrue(published.last().second) // initial publish is urgent
+
+        // Identical snapshot without forceImmediate is deduplicated.
+        now += 100L
+        assertFalse(WearPresencePublisher.publish(context, snapshot, forceImmediate = false))
+        assertEquals(1, published.size)
+
+        // Identical snapshot WITH forceImmediate (e.g., WearCommand.RequestSync) is re-dispatched as urgent.
+        now += 100L
+        assertTrue(WearPresencePublisher.publish(context, snapshot, forceImmediate = true))
+        assertEquals(2, published.size)
+        assertEquals(snapshot, published.last().first)
+        assertTrue(published.last().second)
+
+        // Non-priority update after throttle window elapses is emitted with urgent = false.
+        now += WearPresencePublisher.WEAR_MIN_INTERVAL_MS
+        val friendsChanged = snapshot.copy(onlineFriendsCount = 6)
+        assertTrue(WearPresencePublisher.publish(context, friendsChanged, forceImmediate = false))
+        assertEquals(3, published.size)
+        assertEquals(friendsChanged, published.last().first)
+        assertFalse(published.last().second)
+
+        // Priority update (region change) is emitted immediately with urgent = true.
+        now += 100L
+        val regionChanged = friendsChanged.copy(regionName = "Ahern")
+        assertTrue(WearPresencePublisher.publish(context, regionChanged, forceImmediate = false))
+        assertEquals(4, published.size)
+        assertEquals(regionChanged, published.last().first)
+        assertTrue(published.last().second)
+    }
+
+    @Test
     fun `command coordinator dispatches voice mute, away, set presence, and teleport home`() {
         val syncedSnapshots = mutableListOf<SessionPresenceSnapshot>()
         SessionPresenceStore.wearSyncDispatcher = { _, snap -> syncedSnapshots += snap }
@@ -256,7 +355,10 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = { muted = !muted },
             readMutedAfterToggle = { muted },
             onSetPresenceStatus = { currentPresence = it },
-            onTeleportHome = { teleportHomeCount++ },
+            onTeleportHome = {
+                teleportHomeCount++
+                true
+            },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
         assertTrue(muteResult.executed)
@@ -273,7 +375,10 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = { muted = !muted },
             readMutedAfterToggle = { muted },
             onSetPresenceStatus = { currentPresence = it },
-            onTeleportHome = { teleportHomeCount++ },
+            onTeleportHome = {
+                teleportHomeCount++
+                true
+            },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
         assertTrue(awayResult.executed)
@@ -289,7 +394,10 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = { muted = !muted },
             readMutedAfterToggle = { muted },
             onSetPresenceStatus = { currentPresence = it },
-            onTeleportHome = { teleportHomeCount++ },
+            onTeleportHome = {
+                teleportHomeCount++
+                true
+            },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
         assertTrue(busyResult.executed)
@@ -305,7 +413,10 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = { muted = !muted },
             readMutedAfterToggle = { muted },
             onSetPresenceStatus = { currentPresence = it },
-            onTeleportHome = { teleportHomeCount++ },
+            onTeleportHome = {
+                teleportHomeCount++
+                true
+            },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
         assertTrue(tpResult.executed)
@@ -326,12 +437,40 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = {},
             readMutedAfterToggle = { false },
             onSetPresenceStatus = {},
-            onTeleportHome = { teleportHomeCount++ },
+            onTeleportHome = {
+                teleportHomeCount++
+                true
+            },
             onForceWearSync = { _, snap -> forcedSyncs += snap },
         )
         assertFalse(result.executed)
         assertEquals(0, teleportHomeCount)
         assertEquals(SessionPresenceSnapshot.OFFLINE, result.publishedSnapshot)
         assertEquals(listOf(SessionPresenceSnapshot.OFFLINE), forcedSyncs)
+    }
+
+    @Test
+    fun `command coordinator handles TOCTOU disconnect exception during teleportHome gracefully`() {
+        val forcedSyncs = mutableListOf<SessionPresenceSnapshot>()
+        ViewerService.isRunning = true
+        val connected = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 2)
+        val _ = SessionPresenceStore.publish(context, connected, forceImmediate = true)
+
+        val result = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.TeleportHome,
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { throw IllegalStateException("Session disconnected") },
+            onForceWearSync = { _, snap -> forcedSyncs += snap },
+        )
+        assertFalse(result.executed)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, result.publishedSnapshot)
+        assertEquals(listOf(SessionPresenceSnapshot.OFFLINE), forcedSyncs)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.read(context))
     }
 }
