@@ -164,6 +164,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">世界提醒</string>
     <string name="radar_action_derender">临时隐藏</string>
+    <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>
     <string name="radar_action_moderation">管理</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
@@ -180,6 +181,8 @@
     <string name="radar_band_whisper">耳语</string>
     <string name="radar_clear_filters">清除筛选</string>
     <string name="radar_elevation_level">级别</string>
+    <string name="radar_estate_ban_confirm_message">确定将 %1$s 添加到庄园封禁列表并将其驱逐出整个庄园吗？</string>
+    <string name="radar_estate_ban_confirm_title">将居民从庄园封禁？</string>
     <string name="radar_filter_all">全部</string>
     <string name="radar_filter_attachments">附件</string>
     <string name="radar_filter_chat_range">聊天 ≤20米</string>

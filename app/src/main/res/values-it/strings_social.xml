@@ -184,6 +184,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">Avviso del mondo</string>
     <string name="radar_action_derender">Nascondi</string>
+    <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>
     <string name="radar_action_moderation">Moderazione</string>
     <string name="radar_action_mute_owner">Silenzia proprietario</string>
@@ -204,6 +205,8 @@
     <string name="radar_band_whisper">sussurro</string>
     <string name="radar_clear_filters">Cancella filtri</string>
     <string name="radar_elevation_level">STESSO LIVELLO</string>
+    <string name="radar_estate_ban_confirm_message">Aggiungere %1$s all\'elenco degli esclusi della tenuta ed espellerlo dall\'intera tenuta?</string>
+    <string name="radar_estate_ban_confirm_title">Escludere il residente dalla tenuta?</string>
     <string name="radar_filter_all">Tutti</string>
     <string name="radar_filter_attachments">Allegati</string>
     <string name="radar_filter_chat_range">In chat ≤20 m</string>

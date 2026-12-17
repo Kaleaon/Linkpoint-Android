@@ -184,6 +184,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">Alerta do mundo</string>
     <string name="radar_action_derender">Ocultar</string>
+    <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>
     <string name="radar_action_moderation">Moderação</string>
     <string name="radar_action_mute_owner">Silenciar dono</string>
@@ -204,6 +205,8 @@
     <string name="radar_band_whisper">sussurro</string>
     <string name="radar_clear_filters">Limpar filtros</string>
     <string name="radar_elevation_level">NÍVEL</string>
+    <string name="radar_estate_ban_confirm_message">Adicionar %1$s à lista de banidos da propriedade e expulsar de toda a propriedade?</string>
+    <string name="radar_estate_ban_confirm_title">Banir residente da propriedade?</string>
     <string name="radar_filter_all">Todos</string>
     <string name="radar_filter_attachments">Anexos</string>
     <string name="radar_filter_chat_range">No chat ≤20 m</string>

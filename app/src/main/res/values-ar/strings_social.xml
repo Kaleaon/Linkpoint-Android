@@ -214,6 +214,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">تنبيه العالم</string>
     <string name="radar_action_derender">إخفاء مؤقت</string>
+    <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
     <string name="radar_action_moderation">الإشراف</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
@@ -240,6 +241,8 @@
     <string name="radar_band_whisper">همس</string>
     <string name="radar_clear_filters">مسح التصفية</string>
     <string name="radar_elevation_level">نفس المستوى</string>
+    <string name="radar_estate_ban_confirm_message">هل تريد إضافة %1$s إلى قائمة حظر العقار وإخراجه من العقار بالكامل؟</string>
+    <string name="radar_estate_ban_confirm_title">حظر المقيم من العقار؟</string>
     <string name="radar_filter_all">الكل</string>
     <string name="radar_filter_attachments">المرفقات</string>
     <string name="radar_filter_chat_range">الدردشة ≤20م</string>

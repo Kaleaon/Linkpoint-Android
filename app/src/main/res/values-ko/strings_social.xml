@@ -164,6 +164,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">월드 알림</string>
     <string name="radar_action_derender">렌더링 숨김</string>
+    <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>
     <string name="radar_action_moderation">관리</string>
     <string name="radar_action_mute_owner">소유자 음소거</string>
@@ -180,6 +181,8 @@
     <string name="radar_band_whisper">속삭임</string>
     <string name="radar_clear_filters">필터 초기화</string>
     <string name="radar_elevation_level">퀵메뉴</string>
+    <string name="radar_estate_ban_confirm_message">%1$s님을 에스테이트 차단 목록에 추가하고 전체 에스테이트에서 퇴장시킬까요?</string>
+    <string name="radar_estate_ban_confirm_title">주민을 에스테이트에서 차단할까요?</string>
     <string name="radar_filter_all">전체</string>
     <string name="radar_filter_attachments">부착물</string>
     <string name="radar_filter_chat_range">채팅 ≤20m</string>

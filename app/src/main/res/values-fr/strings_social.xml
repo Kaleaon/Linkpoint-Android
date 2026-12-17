@@ -184,6 +184,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">Alerte du monde</string>
     <string name="radar_action_derender">Masquer</string>
+    <string name="radar_action_estate_ban">Bannir du domaine</string>
     <string name="radar_action_freeze">Figer</string>
     <string name="radar_action_moderation">Modération</string>
     <string name="radar_action_mute_owner">Ignorer le propriétaire</string>
@@ -204,6 +205,8 @@
     <string name="radar_band_whisper">chuchotement</string>
     <string name="radar_clear_filters">Effacer les filtres</string>
     <string name="radar_elevation_level">NIVEAU</string>
+    <string name="radar_estate_ban_confirm_message">Ajouter %1$s à la liste des bannis du domaine et l\'expulser de l\'ensemble du domaine ?</string>
+    <string name="radar_estate_ban_confirm_title">Bannir le résident du domaine ?</string>
     <string name="radar_filter_all">Tous</string>
     <string name="radar_filter_attachments">Accessoires</string>
     <string name="radar_filter_chat_range">En chat ≤20 m</string>

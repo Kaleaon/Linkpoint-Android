@@ -164,6 +164,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">ワールドアラート</string>
     <string name="radar_action_derender">非表示</string>
+    <string name="radar_action_estate_ban">エステート追放</string>
     <string name="radar_action_freeze">フリーズ</string>
     <string name="radar_action_moderation">モデレーション</string>
     <string name="radar_action_mute_owner">所有者をミュート</string>
@@ -180,6 +181,8 @@
     <string name="radar_band_whisper">ささやき</string>
     <string name="radar_clear_filters">フィルターをクリア</string>
     <string name="radar_elevation_level">レヴェル</string>
+    <string name="radar_estate_ban_confirm_message">%1$s をエステートの追放リストに追加し、エステート全体から退去させますか？</string>
+    <string name="radar_estate_ban_confirm_title">住人をエステートから追放しますか？</string>
     <string name="radar_filter_all">すべて</string>
     <string name="radar_filter_attachments">装着品</string>
     <string name="radar_filter_chat_range">チャット ≤20m</string>
