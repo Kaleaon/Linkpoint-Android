@@ -73,7 +73,6 @@ import com.google.android.filament.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -968,8 +967,6 @@ class WorldRenderer(
         var appliedPoseRevision: Long = -1L
         var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         var appliedJellyDoll: Boolean = false
-        var boneBuffer: ByteBuffer? = null
-        var boneScratch: FloatArray? = null
         val applied = arrayOfNulls<UUID>(faces.size)
         val appliedHidden = BooleanArray(faces.size)
         val appliedHighlightTransparent = BooleanArray(faces.size)
@@ -6553,13 +6550,20 @@ class WorldRenderer(
                 tm.setTransform(tm.getInstance(ent), d.tx)
             },
             syncSkinningBones = { ent ->
-                val buf = d.boneBuffer
-                if (d.isGpuSkinned && d.boneCount > 0 && buf != null) {
-                    val ri = rm.getInstance(ent)
-                    if (ri != 0) {
-                        buf.rewind()
-                        rm.setBonesAsMatrices(ri, buf, d.boneCount, 0)
+                if (d.isGpuSkinned && d.boneCount > 0) {
+                    val fallbackScaleZ = if (o.isAvatar) {
+                        o.scale.z
+                    } else {
+                        d.ownerAvatarLocalId?.let { session.scene.get(it)?.scale?.z } ?: AvatarRig.REST_HEIGHT
                     }
+                    avatarRenderer.uploadBonesToEntity(
+                        entity = ent,
+                        drawn = d,
+                        isSystemAvatar = o.isAvatar,
+                        objectLocalId = o.localId,
+                        fallbackScaleZ = fallbackScaleZ,
+                        rm = rm,
+                    )
                 }
             },
         )
@@ -9958,6 +9962,7 @@ class WorldRenderer(
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
+            avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
             runAggressiveOffscreenPassTeardown(
                 unbindAndReleaseProjectorShadow = {
