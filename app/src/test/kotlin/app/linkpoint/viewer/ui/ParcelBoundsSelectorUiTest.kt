@@ -42,6 +42,7 @@ import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -179,7 +180,7 @@ class ParcelBoundsSelectorUiTest {
                 ParcelBoundsSelectorSection(
                     host = app.host,
                     parcel = parcel,
-                    onStatus = {},
+                    onFeedback = {},
                 )
             }
         }
@@ -257,7 +258,7 @@ class ParcelBoundsSelectorUiTest {
                 ParcelBoundsSelectorSection(
                     host = app.host,
                     parcel = parcel,
-                    onStatus = {},
+                    onFeedback = {},
                     initialSelection = presetBounds,
                 )
             }
@@ -279,7 +280,7 @@ class ParcelBoundsSelectorUiTest {
                 ParcelBoundsSelectorSection(
                     host = app.host,
                     parcel = otherParcel,
-                    onStatus = {},
+                    onFeedback = {},
                     initialSelection = presetBounds,
                 )
             }
@@ -295,7 +296,7 @@ class ParcelBoundsSelectorUiTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val parcel = sampleParcel(owner = ownerId)
         val presetBounds = ParcelSelectionBounds(16f, 32f, 48f, 64f)
-        val statuses = mutableListOf<String>()
+        val feedbackEvents = mutableListOf<AsyncActionFeedback>()
 
         configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
         composeRule.setContent {
@@ -303,7 +304,7 @@ class ParcelBoundsSelectorUiTest {
                 ParcelBoundsSelectorSection(
                     host = app.host,
                     parcel = parcel,
-                    onStatus = { statuses.add(it) },
+                    onFeedback = { feedbackEvents.add(it) },
                     initialSelection = presetBounds,
                 )
             }
@@ -316,14 +317,24 @@ class ParcelBoundsSelectorUiTest {
         // Confirm subdivide
         val _ = composeRule.onNodeWithTag("parcel_confirm_subdivide").performClick()
         composeRule.waitForIdle()
-        assertTrue(statuses.any { it.contains("Sending subdivide request", ignoreCase = true) })
+        assertTrue(
+            feedbackEvents.any {
+                it is AsyncActionFeedback.Running &&
+                    it.label.orEmpty().contains("Sending subdivide request", ignoreCase = true)
+            },
+        )
 
         // Simulate ParcelProperties update from simulator
         bumpParcelRevision(app.host.session)
         composeRule.waitUntil(timeoutMillis = 3_000L) {
-            statuses.any { it.contains("Parcel subdivided", ignoreCase = true) }
+            feedbackEvents.any {
+                it is AsyncActionFeedback.Success && it.message.contains("Parcel subdivided", ignoreCase = true)
+            }
         }
-        assertTrue(statuses.last().contains("Parcel subdivided", ignoreCase = true))
+        val lastEvent = feedbackEvents.last()
+        assertTrue(
+            lastEvent is AsyncActionFeedback.Success && lastEvent.message.contains("Parcel subdivided", ignoreCase = true),
+        )
     }
 
     @Test
@@ -331,7 +342,7 @@ class ParcelBoundsSelectorUiTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val parcel = sampleParcel(owner = ownerId)
         val presetBounds = ParcelSelectionBounds(0f, 0f, 64f, 64f)
-        val statuses = mutableListOf<String>()
+        val feedbackEvents = mutableListOf<AsyncActionFeedback>()
 
         configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
         composeRule.setContent {
@@ -339,7 +350,7 @@ class ParcelBoundsSelectorUiTest {
                 ParcelBoundsSelectorSection(
                     host = app.host,
                     parcel = parcel,
-                    onStatus = { statuses.add(it) },
+                    onFeedback = { feedbackEvents.add(it) },
                     initialSelection = presetBounds,
                 )
             }
@@ -355,9 +366,9 @@ class ParcelBoundsSelectorUiTest {
         val simError = "Unable to join parcels with different owners."
         emitSimulatorAlert(app.host.session, simError)
         composeRule.waitUntil(timeoutMillis = 3_000L) {
-            statuses.any { it == simError }
+            feedbackEvents.any { it is AsyncActionFeedback.Error && it.message == simError }
         }
-        assertEquals(simError, statuses.last())
+        assertEquals(AsyncActionFeedback.Error(simError), feedbackEvents.last())
         composeRule.waitForIdle()
         // Stale selection cleared after rejection
         val _ = composeRule.onNodeWithTag("parcel_selection_area_text").assertTextContains("—", substring = true)
@@ -491,7 +502,7 @@ class ParcelBoundsSelectorUiTest {
                 ParcelBoundsSelectorSection(
                     host = app.host,
                     parcel = parcel,
-                    onStatus = {},
+                    onFeedback = {},
                 )
             }
         }
@@ -557,7 +568,7 @@ class ParcelBoundsSelectorUiTest {
                 ParcelBoundsSelectorSection(
                     host = app.host,
                     parcel = parcel,
-                    onStatus = {},
+                    onFeedback = {},
                 )
             }
         }

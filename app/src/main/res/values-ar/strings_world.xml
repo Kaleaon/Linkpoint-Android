@@ -1116,6 +1116,7 @@
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
     <string name="world_quick_prefs_land_owners">ملاك الأراضي</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>
+    <string name="world_quick_prefs_presence_auto_response">الرد التلقائي</string>
     <string name="world_quick_prefs_privacy_section">الخصوصية</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">نشط تلقائياً أثناء تسجيل الشاشة</string>
     <string name="world_quick_prefs_privacy_shield_summary">إخفاء رصيد L$ واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>
