@@ -217,7 +217,6 @@ class WaterMaterialDriver(
         val am1 = am[1].toFloat()
         val am2 = am[2].toFloat()
         waterMi.setParameter("uSurfaceAmbient", am0, am1, am2)
-        waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         waterMi.setParameter("uTime", params.timeSeconds)
         waterMi.setParameter("uPixelAngle", params.pixelAngle)
         waterMi.setParameter("uWaterHeight", params.waterHeight)
@@ -254,7 +253,7 @@ class WaterMaterialDriver(
         waterMi.setParameter("uRefractionDispersion", refraction.dispersion)
         waterMi.setParameter("uRefractionDepth", refraction.depthMeters)
 
-        // All 9 underwater.mat uniforms ride every sync so the swap never shows stale values.
+        // All 8 underwater.mat uniforms ride every sync so the swap never shows stale values.
         underwaterMi.setParameter("uFogColor", params.fogColorR, params.fogColorG, params.fogColorB)
         underwaterMi.setParameter(
             "uFogDensity",
@@ -262,7 +261,6 @@ class WaterMaterialDriver(
         )
         underwaterMi.setParameter("uFogKS", WaterFog.waterFogKS(st.lightDirection[2]).toFloat())
         underwaterMi.setParameter("uWaterHeight", params.waterHeight)
-        underwaterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         underwaterMi.setParameter("uSurfaceAmbient", am0, am1, am2)
         underwaterMi.setParameter("uLightColor", lc0, lc1, lc2)
         underwaterMi.setParameter("uLightDir", ld0, ld1, ld2)
@@ -284,10 +282,11 @@ class WaterMaterialDriver(
     }
 
     /**
-     * Lightweight per-frame uniform tick: updates `uCameraPos` and `uTime` on
-     * [waterMi], updates `uCameraPos` on [underwaterMi], refreshes refraction
-     * uniforms when the camera crosses the water plane, and swaps [entity]
-     * between [waterMi] and [underwaterMi] when [wantUnderwater] changes.
+     * Lightweight per-frame uniform tick: updates `uTime` on [waterMi],
+     * refreshes refraction uniforms when the camera crosses the water plane,
+     * and swaps [entity] between [waterMi] and [underwaterMi] when
+     * [wantUnderwater] changes. Camera position is read per-view in the shaders
+     * via Filament's `getWorldCameraPosition()`.
      * Safely no-ops before the first [update] call and allocates nothing on the heap.
      */
     fun updateFrame(
@@ -299,18 +298,12 @@ class WaterMaterialDriver(
     ) {
         if (!frameState.hasParams) return
         frameState.applyFrame(
-            cameraX = camera[0],
-            cameraY = camera[1],
             cameraZ = camera[2],
             timeSeconds = timeSeconds,
             waterHeight = waterHeight,
             wantUnderwater = wantUnderwater,
-            onWaterUniforms = { camX, camY, camZ, time ->
-                waterMi.setParameter("uCameraPos", camX, camY, camZ)
+            onWaterUniforms = { time ->
                 waterMi.setParameter("uTime", time)
-            },
-            onUnderwaterCameraPos = { camX, camY, camZ ->
-                underwaterMi.setParameter("uCameraPos", camX, camY, camZ)
             },
             onWaterHeightChanged = { resolvedHeight ->
                 waterMi.setParameter("uWaterHeight", resolvedHeight)
@@ -437,7 +430,7 @@ internal fun <T : Any> rebindWaterNormalMapSlots(
 /**
  * Pure-Kotlin per-frame animation state for [WaterMaterialDriver]: caches the
  * latest 1 Hz refraction parameters and water level, drives allocation-free
- * per-frame `uCameraPos`/`uTime` updates, refreshes refraction uniforms only
+ * per-frame `uTime` updates, refreshes refraction uniforms only
  * when the camera crosses the water plane, and tracks the active material
  * variant (`water.mat` vs `underwater.mat`).
  */
@@ -481,21 +474,17 @@ internal class WaterFrameAnimationState {
     }
 
     inline fun applyFrame(
-        cameraX: Float,
-        cameraY: Float,
         cameraZ: Float,
         timeSeconds: Float,
         waterHeight: Float = this.waterHeight,
         wantUnderwater: Boolean,
-        onWaterUniforms: (camX: Float, camY: Float, camZ: Float, timeSeconds: Float) -> Unit,
-        onUnderwaterCameraPos: (camX: Float, camY: Float, camZ: Float) -> Unit,
+        onWaterUniforms: (timeSeconds: Float) -> Unit,
         onWaterHeightChanged: (waterHeight: Float) -> Unit = {},
         onRefractionChanged: (offsetScale: Float, eta: Float, dispersion: Float, depthMeters: Float) -> Unit,
         onSwapMaterial: (underwater: Boolean) -> Unit,
     ) {
         if (!hasParams) return
-        onWaterUniforms(cameraX, cameraY, cameraZ, timeSeconds)
-        onUnderwaterCameraPos(cameraX, cameraY, cameraZ)
+        onWaterUniforms(timeSeconds)
         if (waterHeight != this.waterHeight) {
             this.waterHeight = waterHeight
             onWaterHeightChanged(waterHeight)

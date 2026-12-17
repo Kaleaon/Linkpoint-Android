@@ -306,8 +306,9 @@ class WaterPrimRenderer(
 
     /**
      * Lightweight per-frame uniform tick for active Killer Frost water prims:
-     * updates `uCameraPos` and scaled `uTime` every frame without running full
-     * mesh reconciliation in [sync]. Allocates nothing on the heap.
+     * updates scaled `uTime`, refraction side state, and underwater material swaps
+     * every frame without running full mesh reconciliation in [sync]. Allocates
+     * nothing on the heap.
      */
     fun updateFrame(camera: FloatArray, timeSeconds: Float) {
         val count = activePrims.size
