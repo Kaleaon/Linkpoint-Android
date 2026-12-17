@@ -229,6 +229,7 @@ fun ObjectBuySheet(
     var contentsError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
     var balanceError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
     var guardrailAcknowledged by remember(obj.localId, targetId, props.salePrice) { mutableStateOf(false) }
+    var showGuardrailsDialog by remember(obj.localId, targetId) { mutableStateOf(false) }
 
     LaunchedEffect(contents != null) {
         if (contents != null) contentsError = null
@@ -741,6 +742,8 @@ fun ObjectBuySheet(
                         bannerTestTag = "object_buy_guardrail_banner",
                         ackToggleTestTag = "object_buy_guardrail_ack_toggle",
                         modifier = Modifier.padding(top = 10.dp),
+                        onAdjustGuardrails = { showGuardrailsDialog = true },
+                        adjustGuardrailsTestTag = "object_buy_guardrail_adjust_button",
                     )
                 }
 
@@ -881,5 +884,18 @@ fun ObjectBuySheet(
                 }
             }
         }
+    }
+
+    if (showGuardrailsDialog) {
+        SpendGuardrailsConfigDialog(
+            host = host,
+            initialConfig = spendGuardrails,
+            onDismiss = { showGuardrailsDialog = false },
+            onSave = { updated ->
+                host.updateLindenSpendGuardrails(updated)
+                guardrailAcknowledged = false
+                showGuardrailsDialog = false
+            },
+        )
     }
 }
