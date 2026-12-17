@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -82,6 +84,7 @@ internal object RadarFilterSortLogic {
         selfZ: Float,
         hideNames: Boolean,
         hideLocation: Boolean,
+        locale: Locale = Locale.getDefault(),
     ): List<NearbyAvatar> {
         val needle = effectiveAvatarSearchQuery(query, hideNames).lowercase()
         val activeFilter = effectiveAvatarFilter(filter, hideLocation)
@@ -104,20 +107,21 @@ internal object RadarFilterSortLogic {
             }
         }
 
+        val nameComparator = LocaleFormatters.nullableBlankLastComparator(locale = locale)
         val comparator = when (activeSort) {
             RadarAvatarSort.DISTANCE -> Comparator<NearbyAvatar> { a, b ->
                 val distCmp = avatarDistanceMeters(a, selfX, selfY)
                     .compareTo(avatarDistanceMeters(b, selfX, selfY))
                 if (distCmp != 0) return@Comparator distCmp
                 if (!hideNames) {
-                    val nameCmp = compareNullableNames(a.name, b.name)
+                    val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                     if (nameCmp != 0) return@Comparator nameCmp
                 }
                 a.id.toString().compareTo(b.id.toString())
             }
 
             RadarAvatarSort.NAME -> Comparator<NearbyAvatar> { a, b ->
-                val nameCmp = compareNullableNames(a.name, b.name)
+                val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                 if (nameCmp != 0) return@Comparator nameCmp
                 val distCmp = avatarDistanceMeters(a, selfX, selfY)
                     .compareTo(avatarDistanceMeters(b, selfX, selfY))
@@ -136,7 +140,7 @@ internal object RadarFilterSortLogic {
                     .compareTo(avatarDistanceMeters(b, selfX, selfY))
                 if (distCmp != 0) return@Comparator distCmp
                 if (!hideNames) {
-                    val nameCmp = compareNullableNames(a.name, b.name)
+                    val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                     if (nameCmp != 0) return@Comparator nameCmp
                 }
                 a.id.toString().compareTo(b.id.toString())
@@ -151,7 +155,7 @@ internal object RadarFilterSortLogic {
                     .compareTo(avatarDistanceMeters(b, selfX, selfY))
                 if (distCmp != 0) return@Comparator distCmp
                 if (!hideNames) {
-                    val nameCmp = compareNullableNames(a.name, b.name)
+                    val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                     if (nameCmp != 0) return@Comparator nameCmp
                 }
                 a.id.toString().compareTo(b.id.toString())
@@ -189,19 +193,21 @@ internal object RadarFilterSortLogic {
         sort: RadarObjectSort,
         selfZ: Float,
         hideLocation: Boolean,
+        locale: Locale = Locale.getDefault(),
     ): List<AreaSearchItem> {
         val activeSort = effectiveObjectSort(sort, hideLocation)
+        val nameComparator = LocaleFormatters.nullableBlankLastComparator(locale = locale)
         val comparator = when (activeSort) {
             RadarObjectSort.DISTANCE -> Comparator<AreaSearchItem> { a, b ->
                 val distCmp = a.distanceMeters.compareTo(b.distanceMeters)
                 if (distCmp != 0) return@Comparator distCmp
-                val nameCmp = compareNullableNames(a.name, b.name)
+                val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                 if (nameCmp != 0) return@Comparator nameCmp
                 a.localId.compareTo(b.localId)
             }
 
             RadarObjectSort.NAME -> Comparator<AreaSearchItem> { a, b ->
-                val nameCmp = compareNullableNames(a.name, b.name)
+                val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                 if (nameCmp != 0) return@Comparator nameCmp
                 val distCmp = a.distanceMeters.compareTo(b.distanceMeters)
                 if (distCmp != 0) return@Comparator distCmp
@@ -223,12 +229,9 @@ internal object RadarFilterSortLogic {
         return items.sortedWith(comparator)
     }
 
-    private fun compareNullableNames(a: String?, b: String?): Int {
-        val normA = a?.trim().orEmpty()
-        val normB = b?.trim().orEmpty()
-        val blankA = normA.isEmpty()
-        val blankB = normB.isEmpty()
-        if (blankA != blankB) return if (blankA) 1 else -1
-        return normA.lowercase().compareTo(normB.lowercase())
-    }
+    private fun compareNullableNames(
+        a: String?,
+        b: String?,
+        nameComparator: Comparator<String?>,
+    ): Int = nameComparator.compare(a, b)
 }

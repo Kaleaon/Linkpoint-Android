@@ -1086,14 +1086,54 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `shouldStartLocalGridForegroundService gates foreground start vs background reconnect`() {
-        assertTrue(shouldStartLocalGridForegroundService(appInForeground = true, serviceRunning = false))
-        assertTrue(shouldStartLocalGridForegroundService(appInForeground = true, serviceRunning = true))
-        assertTrue(shouldStartLocalGridForegroundService(appInForeground = false, serviceRunning = true))
-        assertFalse(shouldStartLocalGridForegroundService(appInForeground = false, serviceRunning = false))
+        for (sdkInt in listOf(Build.VERSION_CODES.S, Build.VERSION_CODES.VANILLA_ICE_CREAM)) {
+            assertTrue(
+                shouldStartLocalGridForegroundService(
+                    appInForeground = true,
+                    serviceRunning = false,
+                    sdkInt = sdkInt,
+                ),
+            )
+            assertTrue(
+                shouldStartLocalGridForegroundService(
+                    appInForeground = true,
+                    serviceRunning = true,
+                    sdkInt = sdkInt,
+                ),
+            )
+            assertTrue(
+                shouldStartLocalGridForegroundService(
+                    appInForeground = false,
+                    serviceRunning = true,
+                    sdkInt = sdkInt,
+                ),
+            )
+            assertFalse(
+                shouldStartLocalGridForegroundService(
+                    appInForeground = false,
+                    serviceRunning = false,
+                    sdkInt = sdkInt,
+                ),
+            )
+        }
+        assertTrue(
+            shouldStartLocalGridForegroundService(
+                appInForeground = false,
+                serviceRunning = false,
+                sdkInt = Build.VERSION_CODES.Q,
+            ),
+        )
+        assertTrue(
+            shouldStartLocalGridForegroundService(
+                appInForeground = false,
+                serviceRunning = false,
+                sdkInt = Build.VERSION_CODES.R,
+            ),
+        )
     }
 
     @Test
-    fun `startLocalGridForegroundService skips background start when stopped and preserves localGridEnabled`() {
+    fun `startLocalGridForegroundService skips background start when stopped on Android 12+ and preserves localGridEnabled`() {
         var enabledPref = true
         var shareableSetCount = 0
         var startServiceCount = 0
@@ -1108,12 +1148,40 @@ class ViewerServiceLifecycleTest {
             setLocalGridShareable = { shareableSetCount++ },
             updateStatus = { statuses += it },
             startForegroundService = { startServiceCount++ },
+            sdkInt = Build.VERSION_CODES.S,
         )
 
         assertTrue("Background denial must keep localGridEnabled intact", enabledPref)
         assertEquals(0, shareableSetCount)
         assertEquals(0, startServiceCount)
         assertEquals(listOf(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)), statuses)
+    }
+
+    @Test
+    fun `startLocalGridForegroundService allows background start when stopped on Android 10 and 11`() {
+        for (sdkInt in listOf(Build.VERSION_CODES.Q, Build.VERSION_CODES.R)) {
+            var enabledPref = false
+            var shareableSetCount = 0
+            var startServiceCount = 0
+            val statuses = mutableListOf<LocalGridStatus>()
+
+            startLocalGridForegroundService(
+                appInForeground = false,
+                serviceRunning = false,
+                currentStatus = LocalGridStatus.Stopped,
+                currentLocalGridEnabled = enabledPref,
+                setLocalGridEnabled = { enabledPref = it },
+                setLocalGridShareable = { shareableSetCount++ },
+                updateStatus = { statuses += it },
+                startForegroundService = { startServiceCount++ },
+                sdkInt = sdkInt,
+            )
+
+            assertTrue("API $sdkInt background start should enable localGridEnabled", enabledPref)
+            assertEquals("API $sdkInt should persist shareable setting", 1, shareableSetCount)
+            assertEquals("API $sdkInt should invoke startForegroundService", 1, startServiceCount)
+            assertEquals(listOf(LocalGridStatus.Starting), statuses)
+        }
     }
 
     @Test
@@ -1132,6 +1200,7 @@ class ViewerServiceLifecycleTest {
             setLocalGridShareable = {},
             updateStatus = { statuses += it },
             startForegroundService = { startServiceCount++ },
+            sdkInt = Build.VERSION_CODES.S,
         )
 
         assertTrue(enabledPref)
@@ -1147,6 +1216,7 @@ class ViewerServiceLifecycleTest {
             setLocalGridShareable = {},
             updateStatus = { statuses += it },
             startForegroundService = { throw SecurityException("denied") },
+            sdkInt = Build.VERSION_CODES.S,
         )
 
         assertFalse("Non-background start failure should clear localGridEnabled", enabledPref)

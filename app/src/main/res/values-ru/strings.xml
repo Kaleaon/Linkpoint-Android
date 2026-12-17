@@ -753,6 +753,8 @@
     <string name="phototools_status_saved_2d">Сохранено %1$s в Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
     <string name="phototools_status_upload_failed">Ошибка загрузки: %1$s</string>
+    <string name="phototools_video_audio_mute">Без звука</string>
+    <string name="phototools_video_audio_world">Звук мира</string>
     <string name="phototools_video_block_battery_saver">Запись видео отключена при активном режиме энергосбережения</string>
     <string name="phototools_video_block_conserve_budget">Запись видео отключена, пока рендерер работает в экономичном режиме</string>
     <string name="phototools_video_block_constrained_device">Запись видео отключена на устройствах с ограниченными ресурсами</string>
@@ -760,7 +762,8 @@
     <string name="phototools_video_block_insufficient_storage">Недостаточно свободного места в кэше для начала записи видео</string>
     <string name="phototools_video_block_low_graphics_preset">Запись видео отключена при низком пресете графики</string>
     <string name="phototools_video_block_thermal_throttling">Запись видео отключена при тепловом троттлинге устройства</string>
-    <string name="phototools_video_fps_note">H.264 MP4 без HUD · макс. 30 кадров/с</string>
+    <string name="phototools_video_fps_note">H.264 MP4 без HUD · макс. 30 кадров/с · Звук мира</string>
+    <string name="phototools_video_fps_note_muted">H.264 MP4 без HUD · макс. 30 кадров/с · Без звука</string>
     <string name="phototools_video_record">Записать клип</string>
     <string name="phototools_video_share_chooser">Поделиться видеоклипом</string>
     <string name="phototools_video_share_clip">Поделиться клипом</string>
