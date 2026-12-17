@@ -155,6 +155,7 @@
     <string name="group_fetching_profile">グループのチャーターとロースター統計をフェッチ…</string>
     <string name="group_filter_role_all">すべての役割</string>
     <string name="group_filter_roles_cd">役割によるフィルタメンバー</string>
+    <string name="group_filter_roles_state_active">%1$s で絞り込み中</string>
     <string name="group_invite_candidates_empty">友人、近くのアバター、または名前で検索します。</string>
     <string name="group_invite_role_everyone">スタッフ</string>
     <string name="group_invite_role_label">役割を割り当てる</string>
@@ -697,6 +698,8 @@
     <string name="phototools_status_saved_2d">保存%1$s に 映像/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>
     <string name="phototools_status_upload_failed">アップロード失敗: %1$s</string>
+    <string name="phototools_video_audio_mute">ミュート</string>
+    <string name="phototools_video_audio_world">ワールド音声</string>
     <string name="phototools_video_block_battery_saver">バッテリーセーバー有効時は動画の録画が無効になります</string>
     <string name="phototools_video_block_conserve_budget">レンダラーが省電力モードの間は動画の録画が無効になります</string>
     <string name="phototools_video_block_constrained_device">リソース制限のある端末では動画の録画が無効になります</string>
@@ -704,7 +707,8 @@
     <string name="phototools_video_block_insufficient_storage">動画の録画を開始するための空きキャッシュ容量が不足しています</string>
     <string name="phototools_video_block_low_graphics_preset">低グラフィックプリセットでは動画の録画が無効になります</string>
     <string name="phototools_video_block_thermal_throttling">端末のサーマルスロットリング中は動画の録画が無効になります</string>
-    <string name="phototools_video_fps_note">HUDなし H.264 MP4 · 最大30 fps</string>
+    <string name="phototools_video_fps_note">HUDなし H.264 MP4 · 最大30 fps · ワールド音声</string>
+    <string name="phototools_video_fps_note_muted">HUDなし H.264 MP4 · 最大30 fps · ミュート</string>
     <string name="phototools_video_record">クリップを録画</string>
     <string name="phototools_video_share_chooser">動画クリップを共有</string>
     <string name="phototools_video_share_clip">クリップを共有</string>

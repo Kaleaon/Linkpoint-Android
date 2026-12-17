@@ -155,6 +155,7 @@
     <string name="group_fetching_profile">برمجيات مجموعة مستأجرة</string>
     <string name="group_filter_role_all">جميع الأدوار</string>
     <string name="group_filter_roles_cd">الأعضاء المصورون حسب الدور</string>
+    <string name="group_filter_roles_state_active">مصفّى حسب %1$s</string>
     <string name="group_invite_candidates_empty">نختار صديقاً أو نقيباً أو نبحث بالاسم</string>
     <string name="group_invite_role_everyone">الجميع</string>
     <string name="group_invite_role_label">تعيين دور</string>
@@ -797,6 +798,8 @@
     <string name="phototools_status_saved_2d">قُدِّمت %1$s إلى الصور/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
     <string name="phototools_status_upload_failed">تم تفريغها: %1$s</string>
+    <string name="phototools_video_audio_mute">كتم الصوت</string>
+    <string name="phototools_video_audio_world">صوت العالم</string>
     <string name="phototools_video_block_battery_saver">تم تعطيل تسجيل الفيديو أثناء تفعيل وضع توفير البطارية</string>
     <string name="phototools_video_block_conserve_budget">تم تعطيل تسجيل الفيديو أثناء عمل محرك العرض في وضع التوفير</string>
     <string name="phototools_video_block_constrained_device">تم تعطيل تسجيل الفيديو على الأجهزة محدودة الموارد</string>
@@ -804,7 +807,8 @@
     <string name="phototools_video_block_insufficient_storage">لا توجد مساحة تخزين مؤقت كافية لبدء تسجيل الفيديو</string>
     <string name="phototools_video_block_low_graphics_preset">تم تعطيل تسجيل الفيديو مع إعداد الرسوميات المنخفض</string>
     <string name="phototools_video_block_thermal_throttling">تم تعطيل تسجيل الفيديو أثناء تقييد الأداء بسبب ارتفاع حرارة الجهاز</string>
-    <string name="phototools_video_fps_note">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث</string>
+    <string name="phototools_video_fps_note">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث · صوت العالم</string>
+    <string name="phototools_video_fps_note_muted">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث · مكتوم</string>
     <string name="phototools_video_record">تسجيل مقطع</string>
     <string name="phototools_video_share_chooser">مشاركة مقطع الفيديو</string>
     <string name="phototools_video_share_clip">مشاركة المقطع</string>

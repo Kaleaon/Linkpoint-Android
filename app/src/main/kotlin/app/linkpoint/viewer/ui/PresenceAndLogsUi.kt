@@ -28,6 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
@@ -35,19 +37,24 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -70,7 +77,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,6 +114,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -146,6 +159,8 @@ fun PresenceStatusChip(
     modifier: Modifier = Modifier,
 ) {
     val presence by host.session.presenceConfig.collectAsState()
+    val onlineAutoResponseActive =
+        presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val shape = MaterialTheme.shapes.small
@@ -168,6 +183,11 @@ fun PresenceStatusChip(
             cs.error,
         )
     }
+    val clickLabel = if (onlineAutoResponseActive) {
+        "Presence status ${presence.status.label}, auto-response active. Tap to change."
+    } else {
+        "Presence status ${presence.status.label}. Tap to change."
+    }
 
     Surface(
         shape = shape,
@@ -177,9 +197,14 @@ fun PresenceStatusChip(
         modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
+            .semantics {
+                if (onlineAutoResponseActive) {
+                    stateDescription = "Auto-response active"
+                }
+            }
             .clickable(
                 role = Role.Button,
-                onClickLabel = "Presence status ${presence.status.label}. Tap to change.",
+                onClickLabel = clickLabel,
                 onClick = onClick,
             ).testTag("presence_status_chip"),
     ) {
@@ -201,13 +226,141 @@ fun PresenceStatusChip(
                 color = content,
                 maxLines = 1,
             )
+            if (onlineAutoResponseActive) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Reply,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .testTag("presence_status_auto_response_badge"),
+                )
+            }
         }
     }
 }
 
 /**
- * Inline Presence & Auto-Response dialog (Online / Away / Busy, custom Away & Busy auto-reply
- * messages, and Busy teleport auto-decline).
+ * Anchored quick status popover triggered by [PresenceStatusChip] for one-tap Online/Away/Busy
+ * switching, live Standalone Auto-Response toggling, and navigating to [PresenceSettingsDialog].
+ */
+@Composable
+fun PresenceQuickStatusMenu(
+    host: ViewerHost,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val presence by host.session.presenceConfig.collectAsState()
+    val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        PresenceStatusChip(
+            host = host,
+            onClick = { menuExpanded = true },
+        )
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            modifier = Modifier.testTag("presence_quick_status_menu"),
+        ) {
+            Column(modifier = Modifier.selectableGroup()) {
+                PresenceStatus.entries.forEach { st ->
+                    val isSelected = presence.status == st
+                    ThemedDropdownMenuItem(
+                        text = {
+                            Text(
+                                text = st.label,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = st.icon(),
+                                contentDescription = null,
+                                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            host.setPresenceStatus(st)
+                            menuExpanded = false
+                        },
+                        modifier = Modifier
+                            .semantics {
+                                role = Role.RadioButton
+                                selected = isSelected
+                            }
+                            .testTag("presence_popover_status_${st.name.lowercase()}"),
+                    )
+                }
+            }
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedDropdownMenuItem(
+                text = { Text("Standalone Auto-Response") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Reply,
+                        contentDescription = null,
+                        tint = if (presence.autoResponseEnabled) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                trailingIcon = {
+                    Switch(
+                        checked = presence.autoResponseEnabled,
+                        onCheckedChange = null,
+                    )
+                },
+                onClick = {
+                    host.setAutoResponseEnabled(!presence.autoResponseEnabled)
+                },
+                modifier = Modifier
+                    .semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(presence.autoResponseEnabled)
+                    }
+                    .testTag("presence_popover_auto_response_toggle"),
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedDropdownMenuItem(
+                text = { Text("Auto-Response Settings") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onOpenSettings()
+                },
+                modifier = Modifier
+                    .semantics { role = Role.Button }
+                    .testTag("presence_popover_open_settings"),
+            )
+        }
+    }
+}
+
+/**
+ * Save-guarded Auto-Response & Auto-Away settings dialog (Away & Busy rules, inactivity auto-away,
+ * and granular Online IM auto-responses). All controls commit atomically on Save, and unsaved edits
+ * prompt for discard confirmation before dismissing.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -247,6 +400,35 @@ fun PresenceSettingsDialog(
     var autoResponseMutedDraft by remember(presence.autoResponseMutedMessage) {
         mutableStateOf(presence.autoResponseMutedMessage)
     }
+    var awayBusyMessagesExpanded by remember {
+        mutableStateOf(
+            presence.awayMessage != PresenceConfig.DEFAULT_AWAY_MESSAGE ||
+                presence.busyMessage != PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        )
+    }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+
+    val isDirty =
+        awayDraft != presence.awayMessage ||
+            busyDraft != presence.busyMessage ||
+            autoDeclineTp != presence.busyAutoDeclineTp ||
+            autoDeclineInventory != presence.busyAutoDeclineInventory ||
+            autoAwayTimeoutSeconds != presence.normalizedAutoAwayTimeoutSeconds() ||
+            autoAwayOnBackground != presence.autoAwayOnBackground ||
+            autoResponseEnabled != presence.autoResponseEnabled ||
+            autoResponseDraft != presence.autoResponseMessage ||
+            autoResponseNonFriendsEnabled != presence.autoResponseNonFriendsEnabled ||
+            autoResponseNonFriendsDraft != presence.autoResponseNonFriendsMessage ||
+            autoResponseMutedEnabled != presence.autoResponseMutedEnabled ||
+            autoResponseMutedDraft != presence.autoResponseMutedMessage
+
+    val requestDismiss: () -> Unit = {
+        if (isDirty) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -255,6 +437,8 @@ fun PresenceSettingsDialog(
     ThemedDialog(
         title = stringResource(R.string.social_presence_and_logs_presence_auto_response),
         onDismissRequest = onDismiss,
+        canDismiss = !isDirty,
+        onDismissBlocked = { showDiscardConfirm = true },
         modifier = Modifier.testTag("presence_settings_dialog"),
         scrollableBody = false,
         confirmButton = {
@@ -276,6 +460,7 @@ fun PresenceSettingsDialog(
                     )
                     onDismiss()
                 },
+                enabled = isDirty,
                 modifier =
                 Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -286,8 +471,11 @@ fun PresenceSettingsDialog(
         },
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                onClick = requestDismiss,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("presence_settings_close"),
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.social_info_close))
@@ -301,53 +489,89 @@ fun PresenceSettingsDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ThemedSectionTitle("Current Status")
-            FlowRow(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresenceStatus.entries.forEach { st ->
-                    ThemedHudChip(
-                        label = st.label,
-                        icon = st.icon(),
-                        selected = presence.status == st,
-                        role = Role.RadioButton,
-                        onClick = { host.setPresenceStatus(st) },
-                        modifier = Modifier.testTag("presence_select_${st.name.lowercase()}"),
-                    )
-                }
-            }
+            ThemedSectionTitle("Away & Busy Rules")
             Text(
                 text = stringResource(R.string.social_presence_and_logs_away_and_busy_trigger_simulator),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
-            ThemedTextField(
-                value = awayDraft,
-                onValueChange = { awayDraft = it },
-                label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
-                maxLines = 3,
-                modifier =
-                Modifier
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerLow,
+                modifier = Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("presence_away_message_input"),
-            )
-            ThemedTextField(
-                value = busyDraft,
-                onValueChange = { busyDraft = it },
-                label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
-                maxLines = 3,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("presence_busy_message_input"),
-            )
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (awayBusyMessagesExpanded) {
+                            "Collapse custom Away and Busy messages"
+                        } else {
+                            "Expand custom Away and Busy messages"
+                        },
+                        onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
+                    )
+                    .testTag("presence_away_busy_messages_toggle"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Custom Away & Busy Replies",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                        )
+                        if (!awayBusyMessagesExpanded) {
+                            Text(
+                                text = "Tap to customize automatic Away and Busy IM messages",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (awayBusyMessagesExpanded) {
+                            Icons.Filled.ExpandLess
+                        } else {
+                            Icons.Filled.ExpandMore
+                        },
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            if (awayBusyMessagesExpanded) {
+                ThemedTextField(
+                    value = awayDraft,
+                    onValueChange = { awayDraft = it },
+                    label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
+                    maxLines = 3,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_away_message_input"),
+                )
+                ThemedTextField(
+                    value = busyDraft,
+                    onValueChange = { busyDraft = it },
+                    label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
+                    maxLines = 3,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_busy_message_input"),
+                )
+            }
             ThemedSwitchRow(
                 title = "Auto-decline teleports when Busy",
                 summary = "Automatically refuses incoming teleport offers while Busy",
@@ -392,7 +616,7 @@ fun PresenceSettingsDialog(
                 modifier = Modifier.testTag("presence_auto_away_background_switch"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Granular IM Auto-Response")
+            ThemedSectionTitle("Online IM Auto-Response")
             ThemedSwitchRow(
                 title = "Standalone Auto-Response",
                 summary = "Reply automatically to live IMs while staying Online",
@@ -454,6 +678,22 @@ fun PresenceSettingsDialog(
                 )
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = "Discard unsaved changes?",
+            message = "You have unsaved auto-response and auto-away edits. Discard them?",
+            confirmLabel = "Discard",
+            dismissLabel = "Keep Editing",
+            onConfirm = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "presence_settings_discard_confirm",
+            dismissTestTag = "presence_settings_discard_cancel",
+        )
     }
 }
 

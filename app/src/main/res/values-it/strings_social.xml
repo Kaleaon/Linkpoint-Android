@@ -82,14 +82,19 @@
     <string name="inventory_preview_sound_action">Anteprima audio</string>
     <string name="inventory_preview_sound_action_desc">Ascolta in locale o riproduci nel mondo</string>
     <string name="inventory_preview_sound_sheet_title">Controlli riproduzione audio</string>
+    <string name="inventory_preview_status_asset_unavailable">L\'audio non è ancora pronto per la riproduzione</string>
+    <string name="inventory_preview_status_audio_focus_denied">Un\'altra app sta usando l\'audio del dispositivo</string>
     <string name="inventory_preview_status_disconnected">Connettiti a una regione per riprodurre nel mondo</string>
     <string name="inventory_preview_status_load_failed">Impossibile caricare l\'audio</string>
     <string name="inventory_preview_status_loading_sound">Caricamento audio…</string>
+    <string name="inventory_preview_status_playback_failed">Impossibile riprodurre l\'audio localmente</string>
     <string name="inventory_preview_status_playing_local_anim">Riproduzione locale sull\'avatar</string>
     <string name="inventory_preview_status_playing_local_sound">Riproduzione locale sul dispositivo</string>
     <string name="inventory_preview_status_playing_world_anim">Riproduzione nel mondo</string>
     <string name="inventory_preview_status_playing_world_sound">Attivato nel mondo</string>
     <string name="inventory_preview_status_sound_muted">L\'audio è disattivato nelle impostazioni audio</string>
+    <string name="inventory_preview_status_system_policy_blocked">Bloccato dalla modalità Silenzioso o Non disturbare</string>
+    <string name="inventory_preview_status_voice_or_call_active">Non disponibile durante una chiamata vocale attiva</string>
     <string name="inventory_preview_stop">Ferma</string>
     <string name="mic_permission_recovery_cancel">Annulla</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
@@ -647,11 +652,15 @@
     <string name="social_voice_action_join_spatial">Unisciti alla voce spaziale</string>
     <string name="social_voice_action_leave">Esci</string>
     <string name="social_voice_action_mute_mic">Disattiva microfono</string>
+    <string name="social_voice_action_resume_audio">Riprendi audio</string>
     <string name="social_voice_action_unmute_mic">Riattiva microfono</string>
     <string name="social_voice_active_speakers_header">Interlocutori attivi (%1$d)</string>
     <string name="social_voice_aec_title">Cancellazione eco (AEC)</string>
     <string name="social_voice_agc_title">Controllo automatico guadagno (AGC)</string>
     <string name="social_voice_audio_output_title">Uscita audio</string>
+    <string name="social_voice_audio_paused_body">Un\'altra app sta usando l\'audio. Tocca Riprendi audio per ascoltare di nuovo gli altri partecipanti.</string>
+    <string name="social_voice_audio_paused_state">Audio in pausa a causa di un\'altra app</string>
+    <string name="social_voice_audio_paused_title">Audio vocale in pausa</string>
     <string name="social_voice_audio_processing_title">Elaborazione audio</string>
     <string name="social_voice_call_accept">Accetta</string>
     <string name="social_voice_call_decline">Rifiuta</string>
@@ -720,6 +729,7 @@
     <string name="social_voice_ns_max">Max</string>
     <string name="social_voice_ns_med">Medio</string>
     <string name="social_voice_ns_off">Spento</string>
+    <string name="social_voice_pill_audio_paused">Audio in pausa</string>
     <string name="social_voice_pill_error">Err. voce</string>
     <string name="social_voice_pill_idle">Voce</string>
     <string name="social_voice_pill_joining">Connessione…</string>
@@ -740,6 +750,7 @@
     <string name="social_voice_ptt_tap_to_mute">Trasmissione · Tocca per silenziare</string>
     <string name="social_voice_ptt_tap_to_talk">Tocca per parlare</string>
     <string name="social_voice_ptt_transmitting">Trasmissione…</string>
+    <string name="social_voice_resume_audio_cd">Audio vocale in pausa a causa di un\'altra app. Tocca per riprendere l\'audio vocale.</string>
     <string name="social_voice_route_bluetooth">Cuffie Bluetooth</string>
     <string name="social_voice_route_earpiece">Auricolare</string>
     <string name="social_voice_route_speaker">Altoparlante</string>
@@ -769,6 +780,7 @@
         <item quantity="many">Voce spaziale connessa · %1$d attivi</item>
         <item quantity="other">Voce spaziale connessa · %1$d attivi</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio in pausa</string>
     <string name="social_voice_status_suffix_listen_only"> · Solo ascolto</string>
     <string name="social_voice_status_suffix_mod_muted"> · Silenziato da moderatore</string>
     <string name="social_voice_status_unavailable">Voce non disponibile: %1$s</string>

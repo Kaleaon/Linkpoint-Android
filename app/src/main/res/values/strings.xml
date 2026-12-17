@@ -155,6 +155,7 @@
     <string name="group_fetching_profile">Fetching group charter &amp; roster stats…</string>
     <string name="group_filter_role_all">All roles</string>
     <string name="group_filter_roles_cd">Filter members by role</string>
+    <string name="group_filter_roles_state_active">Filtered by %1$s</string>
     <string name="group_invite_candidates_empty">Select a friend, nearby avatar, or search by name.</string>
     <string name="group_invite_role_everyone">Everyone</string>
     <string name="group_invite_role_label">Assign Role</string>
@@ -721,6 +722,8 @@
     <string name="phototools_status_saved_2d">Saved %1$s to Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot failed</string>
     <string name="phototools_status_upload_failed">Upload failed: %1$s</string>
+    <string name="phototools_video_audio_mute">Mute</string>
+    <string name="phototools_video_audio_world">World Audio</string>
     <string name="phototools_video_block_battery_saver">Video recording is disabled while Battery Saver is active</string>
     <string name="phototools_video_block_conserve_budget">Video recording is disabled while the renderer is in Conserve mode</string>
     <string name="phototools_video_block_constrained_device">Video recording is disabled on constrained devices</string>
@@ -728,7 +731,8 @@
     <string name="phototools_video_block_insufficient_storage">Not enough free cache storage to start video recording</string>
     <string name="phototools_video_block_low_graphics_preset">Video recording is disabled on the Low graphics preset</string>
     <string name="phototools_video_block_thermal_throttling">Video recording is disabled while the device is thermally throttling</string>
-    <string name="phototools_video_fps_note">HUD-free H.264 MP4 · 30 fps max</string>
+    <string name="phototools_video_fps_note">HUD-free H.264 MP4 · 30 fps max · World Audio</string>
+    <string name="phototools_video_fps_note_muted">HUD-free H.264 MP4 · 30 fps max · Muted</string>
     <string name="phototools_video_record">Record Clip</string>
     <string name="phototools_video_share_chooser">Share Video Clip</string>
     <string name="phototools_video_share_clip">Share Clip</string>
