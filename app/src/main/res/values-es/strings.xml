@@ -409,6 +409,8 @@
     <string name="inbound_share_from_app_label">Compartido desde %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Descartar acción en cola</string>
     <string name="inbound_share_login_ready_direct_chat">Mensaje compartido listo para el chat tras iniciar sesión.</string>
+    <string name="inbound_share_login_ready_friend_im">Se abrirá un mensaje directo con %1$s justo después de iniciar sesión.</string>
+    <string name="inbound_share_login_ready_friend_profile">Se abrirá el perfil de %1$s justo después de iniciar sesión.</string>
     <string name="inbound_share_login_ready_home">Se teletransportará a casa justo después de iniciar sesión.</string>
     <string name="inbound_share_login_ready_image">Foto compartida lista para subir tras iniciar sesión: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -417,6 +419,7 @@
         <item quantity="other">%1$d fotos compartidas listas para subir tras iniciar sesión.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Se teletransportará a %1$s justo después de iniciar sesión.</string>
+    <string name="inbound_share_login_ready_outfit">Se equipará el atuendo %1$s justo después de iniciar sesión.</string>
     <string name="inbound_share_login_ready_text">Nota compartida lista para subir tras iniciar sesión.</string>
     <string name="inbound_share_login_ready_text_choose">Texto compartido listo para elegir destino tras iniciar sesión.</string>
     <string name="inbound_share_login_ready_texture_mode">El estudio de subida de texturas se abrirá tras iniciar sesión.</string>

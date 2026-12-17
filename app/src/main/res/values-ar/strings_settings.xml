@@ -1022,6 +1022,9 @@
     <string name="settings_parcel_script_info_toggle_show">معلومات السكربتات</string>
     <string name="settings_parcel_script_info_unavailable">معلومات سكربتات القطعة غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="settings_parcel_terraform_mode_tab">فرشاة تشكيل الأرض</string>
+    <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
+    <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>
+    <string name="settings_privacy_system_search_title">فهرسة بحث النظام</string>
     <string name="settings_reduce_motion">خفض الطلب</string>
     <string name="settings_reduce_motion_disabled_summary">وضع أهداف إزالة الكويكبات؛ التحول إلى حركة غير أساسية لا يمكن الاستغناء عنها في Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">علامــة مــن الممكــن - الماركــة الزيتيــة والتحسيــن المتحركــة إلى أطار ثابتة على الفور</string>

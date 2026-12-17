@@ -932,6 +932,9 @@
     <string name="settings_parcel_script_info_toggle_show">スクリプト情報</string>
     <string name="settings_parcel_script_info_unavailable">このグリッドまたはオフライン時は区画のスクリプト情報を利用できません。</string>
     <string name="settings_parcel_terraform_mode_tab">地形編集ブラシ</string>
+    <string name="settings_privacy_system_search_summary_off">オフ。インデックス済みのランドマーク、フレンド、アウトフィットはAndroidシステム検索から削除されます。</string>
+    <string name="settings_privacy_system_search_summary_on">保存済みのランドマーク、フレンド、アウトフィットをAndroidシステム検索に登録します。チャット本文や認証情報は登録されません。</string>
+    <string name="settings_privacy_system_search_title">システム検索のインデックス作成</string>
     <string name="settings_reduce_motion">動きを減らす</string>
     <string name="settings_reduce_motion_disabled_summary">フォロー アンドロイド アニメーションの設定を削除します。Linkpointで非必須動作を無効にするためにオンにします</string>
     <string name="settings_reduce_motion_enabled_summary">有効化 — 装飾的なブランディングと回復アニメーションは、すぐに静的フレームにスナップ</string>

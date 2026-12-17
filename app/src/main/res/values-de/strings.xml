@@ -402,6 +402,8 @@
     <string name="inbound_share_from_app_label">Geteilt aus %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Wartende Aktion verwerfen</string>
     <string name="inbound_share_login_ready_direct_chat">Geteilte Nachricht nach der Anmeldung für den Chat bereit.</string>
+    <string name="inbound_share_login_ready_friend_im">IM mit %1$s wird direkt nach der Anmeldung geöffnet.</string>
+    <string name="inbound_share_login_ready_friend_profile">Profil von %1$s wird direkt nach der Anmeldung geöffnet.</string>
     <string name="inbound_share_login_ready_home">Teleportiert direkt nach der Anmeldung nach Hause.</string>
     <string name="inbound_share_login_ready_image">Geteiltes Foto nach Anmeldung zum Hochladen bereit: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -409,6 +411,7 @@
         <item quantity="other">%1$d geteilte Fotos nach der Anmeldung zum Hochladen bereit.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Teleportiert direkt nach der Anmeldung nach %1$s.</string>
+    <string name="inbound_share_login_ready_outfit">Outfit %1$s wird direkt nach der Anmeldung angelegt.</string>
     <string name="inbound_share_login_ready_text">Geteilte Notiz nach Anmeldung zum Hochladen bereit.</string>
     <string name="inbound_share_login_ready_text_choose">Geteilter Text nach der Anmeldung zur Auswahl bereit.</string>
     <string name="inbound_share_login_ready_texture_mode">Das Textur-Upload-Studio öffnet sich nach der Anmeldung.</string>

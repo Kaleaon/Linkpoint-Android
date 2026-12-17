@@ -950,6 +950,9 @@
     <string name="settings_parcel_script_info_toggle_show">Skriptinfos</string>
     <string name="settings_parcel_script_info_unavailable">Parzellen-Skriptinfos sind in diesem Grid oder offline nicht verfügbar.</string>
     <string name="settings_parcel_terraform_mode_tab">Terraform-Pinsel</string>
+    <string name="settings_privacy_system_search_summary_off">Aus. Alle indizierten Landmarken, Freunde und Outfits werden aus der Android-Systemsuche gelöscht.</string>
+    <string name="settings_privacy_system_search_summary_on">Gespeicherte Landmarken, Freunde und Outfits für die Android-Systemsuche indizieren. Chatnachrichten und Zugangsdaten werden nie indiziert.</string>
+    <string name="settings_privacy_system_search_title">Systemsuch-Indizierung</string>
     <string name="settings_reduce_motion">Reduzieren der Bewegung</string>
     <string name="settings_reduce_motion_disabled_summary">Befolgt die Einstellung Android-Animationen entfernen; Schalten Sie die Deaktivierung nicht wesentlicher Bewegungen in Linkpoint ein</string>
     <string name="settings_reduce_motion_enabled_summary">Dekorative Branding- und Recovery-Animationen werden sofort in statische Frames aufgenommen</string>

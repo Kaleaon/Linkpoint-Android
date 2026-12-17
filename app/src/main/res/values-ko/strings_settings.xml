@@ -932,6 +932,9 @@
     <string name="settings_parcel_script_info_toggle_show">스크립트 정보</string>
     <string name="settings_parcel_script_info_unavailable">이 그리드 또는 오프라인 상태에서는 구획 스크립트 정보를 사용할 수 없습니다.</string>
     <string name="settings_parcel_terraform_mode_tab">지형 편집 브러시</string>
+    <string name="settings_privacy_system_search_summary_off">꺼짐. 인덱싱된 모든 랜드마크, 친구, 의상이 Android 시스템 검색에서 삭제됩니다.</string>
+    <string name="settings_privacy_system_search_summary_on">저장된 랜드마크, 친구, 의상을 Android 시스템 검색에 인덱싱합니다. 채팅 내용과 자격 증명은 절대 인덱싱되지 않습니다.</string>
+    <string name="settings_privacy_system_search_title">시스템 검색 인덱싱</string>
     <string name="settings_reduce_motion">감소 모션</string>
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — 장식적인 브랜딩 및 복구 애니메이션은 즉시 정적 프레임에 스냅</string>

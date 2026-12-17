@@ -235,6 +235,9 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.search.AppSearchIndexManager
+import app.linkpoint.viewer.search.FriendIndexEntry
+import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.LoginCredentialCodec
@@ -253,6 +256,7 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
@@ -1071,6 +1075,7 @@ class ViewerHost(
     val biometricPaymentConfirmEnabled = MutableStateFlow(prefs.biometricPaymentConfirmEnabled)
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
+    val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
         prefs.biometricPaymentConfirmEnabled = enabled
@@ -1086,6 +1091,18 @@ class ViewerHost(
     fun setBiometricSavedAccountUnlockEnabled(enabled: Boolean) {
         prefs.biometricSavedAccountUnlockEnabled = enabled
         biometricSavedAccountUnlockEnabled.value = enabled
+    }
+
+    fun setSystemSearchIndexingEnabled(enabled: Boolean) {
+        prefs.systemSearchIndexingEnabled = enabled
+        systemSearchIndexingEnabled.value = enabled
+        if (!enabled) {
+            scope.launch(Dispatchers.IO) {
+                val _ = appSearchIndexManager.clearAll()
+            }
+        } else {
+            scheduleAppSearchFullAccountSync()
+        }
     }
     private val groupChatSilenceLock = Any()
     private val _groupChatSilence = MutableStateFlow(
@@ -1777,6 +1794,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
     )
+    val appSearchIndexManager = AppSearchIndexManager(app)
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     private var batchTeleportJob: Job? = null
@@ -3999,6 +4017,9 @@ class ViewerHost(
             var initialized = false
             var prevOnline = emptyMap<UUID, Boolean?>()
             session.friends.collect { friends ->
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    scheduleAppSearchFriendsSync(friends = friends)
+                }
                 if (friends.isEmpty()) {
                     if (session.state.value == ConnectionState.DISCONNECTED) {
                         initialized = false
@@ -4195,6 +4216,7 @@ class ViewerHost(
                 )
                 prefs.saveRecentTeleportLocations(activeGrid, merged)
                 recentTeleportLocations.value = merged
+                scheduleAppSearchLandmarksSync()
             }
         }
         scope.launch {
@@ -4216,6 +4238,11 @@ class ViewerHost(
                 }
                 prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
                 cachedFavoritesRevision.value += 1L
+                scheduleAppSearchLandmarksSync(
+                    accountScope = prefs.canonicalAccountScope(gridKey, residentName),
+                    gridKey = gridKey,
+                    residentName = residentName,
+                )
             }
         }
         scope.launch {
@@ -4251,6 +4278,7 @@ class ViewerHost(
                         outfitLookbookStore.saveOutfitMetadata(accountScope, entries)
                     }
                     outfitThumbnailRevision.value += 1L
+                    scheduleAppSearchOutfitsSync(accountScope)
                 }
         }
         scope.launch {
@@ -4653,6 +4681,7 @@ class ViewerHost(
                         title = "Launcher shortcut sync failed",
                     )
                 }
+                scheduleAppSearchLandmarksSync()
             }
         }
     }
@@ -6104,6 +6133,7 @@ class ViewerHost(
     }
 
     fun logout() {
+        val signedOutScope = activeAccountKey()
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
@@ -6116,6 +6146,7 @@ class ViewerHost(
         session.clearRetainedChat()
         clearSessionTransientState(userInitiated = true)
         voiceLiveCaptions.resetForDisconnect()
+        scheduleAppSearchClearAccount(signedOutScope)
         scope.launch {
             withContext(Dispatchers.Main) {
                 parcelAudio.releaseMediaSession()
@@ -6700,6 +6731,86 @@ class ViewerHost(
                         )
                 }
             }
+
+            is LauncherShortcutAction.TeleportLocation -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Teleport Location (${action.landmarkName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    scope.launch {
+                        session.teleport(
+                            regionName = action.regionName,
+                            x = action.x.toFloat(),
+                            y = action.y.toFloat(),
+                            z = action.z.toFloat(),
+                        )
+                    }
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    runCatching {
+                        CachedFavoriteLandmark(
+                            name = action.landmarkName,
+                            regionName = action.regionName,
+                            x = action.x,
+                            y = action.y,
+                            z = action.z,
+                        ).toStartLocationUri()
+                    }.getOrNull()?.let { uri ->
+                        prefs.startLocation = uri
+                    }
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.TeleportLocation(
+                            regionName = action.regionName,
+                            x = action.x,
+                            y = action.y,
+                            z = action.z,
+                            landmarkName = action.landmarkName,
+                        )
+                }
+            }
+
+            is LauncherShortcutAction.EquipOutfit -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Equip Outfit (${action.outfitName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    scope.launch {
+                        val _ = session.wearOutfitFolderResult(action.folderId, replace = true)
+                    }
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.EquipOutfit(
+                            folderId = action.folderId,
+                            outfitName = action.outfitName,
+                        )
+                }
+            }
+
+            is LauncherShortcutAction.OpenFriendIm -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend IM (${action.friendName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    val label = action.friendName.ifBlank { session.knownName(action.agentId) ?: "Resident" }
+                    imTarget.value = action.agentId to label
+                    requestAppNavigation(tab = "CHAT")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.OpenFriendIm(
+                            agentId = action.agentId,
+                            friendName = action.friendName,
+                        )
+                }
+            }
+
+            is LauncherShortcutAction.OpenFriendProfile -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Open Friend Profile (${action.friendName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    openProfile(action.agentId, action.friendName)
+                    requestAppNavigation(tab = "PEOPLE")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.OpenFriendProfile(
+                            agentId = action.agentId,
+                            friendName = action.friendName,
+                        )
+                }
+            }
         }
     }
 
@@ -6739,6 +6850,36 @@ class ViewerHost(
             is PendingShortcutAction.TeleportLandmark -> {
                 session.teleportToLandmark(shortcut.assetId, shortcut.landmarkName)
                 requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.TeleportLocation -> {
+                scope.launch {
+                    session.teleport(
+                        regionName = shortcut.regionName,
+                        x = shortcut.x.toFloat(),
+                        y = shortcut.y.toFloat(),
+                        z = shortcut.z.toFloat(),
+                    )
+                }
+                requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.EquipOutfit -> {
+                scope.launch {
+                    val _ = session.wearOutfitFolderResult(shortcut.folderId, replace = true)
+                }
+                requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.OpenFriendIm -> {
+                val label = shortcut.friendName.ifBlank { session.knownName(shortcut.agentId) ?: "Resident" }
+                imTarget.value = shortcut.agentId to label
+                requestAppNavigation(tab = "CHAT")
+            }
+
+            is PendingShortcutAction.OpenFriendProfile -> {
+                openProfile(shortcut.agentId, shortcut.friendName)
+                requestAppNavigation(tab = "PEOPLE")
             }
         }
     }
@@ -9613,13 +9754,17 @@ class ViewerHost(
     }
 
     fun refreshOutfitLookbookState() {
-        pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(activeAccountKey())
+        val accountScope = activeAccountKey()
+        pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountScope)
         outfitThumbnailRevision.value += 1L
+        scheduleAppSearchOutfitsSync(accountScope)
     }
 
     fun togglePinnedOutfit(folderId: UUID): Boolean {
-        val updated = outfitLookbookStore.togglePinned(activeAccountKey(), folderId)
+        val accountScope = activeAccountKey()
+        val updated = outfitLookbookStore.togglePinned(accountScope, folderId)
         pinnedOutfitIds.value = updated
+        scheduleAppSearchOutfitsSync(accountScope)
         return folderId in updated
     }
 
@@ -9637,8 +9782,88 @@ class ViewerHost(
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
 
     fun deleteOutfitLookbookEntry(folderId: UUID) {
-        pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(activeAccountKey(), folderId)
+        val accountScope = activeAccountKey()
+        pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(accountScope, folderId)
         outfitThumbnailRevision.value += 1L
+        scheduleAppSearchOutfitsSync(accountScope)
+    }
+
+    private fun scheduleAppSearchFullAccountSync() {
+        val (gridKey, residentName) = activeGridAndResident()
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
+        scheduleAppSearchOutfitsSync(accountScope)
+        if (session.state.value == ConnectionState.CONNECTED) {
+            scheduleAppSearchFriendsSync(accountScope, session.friends.value)
+        }
+    }
+
+    private fun scheduleAppSearchLandmarksSync(
+        accountScope: String = activeAccountKey(),
+        gridKey: String = activeGridAndResident().first,
+        residentName: String = activeGridAndResident().second,
+    ) {
+        if (!systemSearchIndexingEnabled.value) return
+        if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
+        val favoriteItems = session.favoriteLandmarks.value
+        scope.launch(Dispatchers.IO) {
+            val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
+            val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
+            val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
+                favoriteItems = favoriteItems,
+                cachedFavorites = cachedFavorites,
+                recentTeleports = recentTeleports,
+            )
+            val _ = appSearchIndexManager.syncLandmarks(accountScope, entries)
+        }
+    }
+
+    private fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
+        if (!systemSearchIndexingEnabled.value) return
+        if (accountScope.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
+            val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
+            val entries = cached.take(AppSearchIndexManager.MAX_INDEXED_OUTFITS).map { meta ->
+                OutfitIndexEntry(
+                    folderId = meta.folderId,
+                    name = meta.name,
+                    itemCount = meta.itemCount,
+                    pinned = meta.folderId in pinned,
+                )
+            }
+            val _ = appSearchIndexManager.syncOutfits(accountScope, entries)
+        }
+    }
+
+    private fun scheduleAppSearchFriendsSync(
+        accountScope: String = activeAccountKey(),
+        friends: List<app.linkpoint.core.model.Friend> = session.friends.value,
+    ) {
+        if (!systemSearchIndexingEnabled.value) return
+        if (accountScope.isBlank()) return
+        val activeContactSets = contactSetState.value
+        val entries = friends.mapNotNull { friend ->
+            val displayName = ContactSets.aliasFor(activeContactSets, friend.id)
+                ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
+                ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            FriendIndexEntry(
+                agentId = friend.id,
+                displayName = displayName,
+                online = friend.online == true,
+            )
+        }
+        scope.launch(Dispatchers.IO) {
+            val _ = appSearchIndexManager.syncFriends(accountScope, entries)
+        }
+    }
+
+    private fun scheduleAppSearchClearAccount(accountScope: String) {
+        if (accountScope.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            val _ = appSearchIndexManager.clearAccount(accountScope)
+        }
     }
 
     fun reloadContactSets() {
@@ -10237,6 +10462,7 @@ class ViewerHost(
         val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
         val _ = outfitLookbookStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
         refreshOutfitLookbookState()
@@ -10248,6 +10474,11 @@ class ViewerHost(
      * otherwise lands on LoginScreen pre-filled for that alt.
      */
     fun switchToSavedAccount(profile: SavedAccountProfile) {
+        val previousScope = activeAccountKey()
+        val targetScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+        if (previousScope != targetScope) {
+            scheduleAppSearchClearAccount(previousScope)
+        }
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""

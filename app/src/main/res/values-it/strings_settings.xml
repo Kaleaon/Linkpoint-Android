@@ -968,6 +968,9 @@
     <string name="settings_parcel_script_info_toggle_show">Info script</string>
     <string name="settings_parcel_script_info_unavailable">Le informazioni sugli script della particella non sono disponibili su questa griglia o offline.</string>
     <string name="settings_parcel_terraform_mode_tab">Pennello terraformazione</string>
+    <string name="settings_privacy_system_search_summary_off">Disattivato. Tutti i punti di riferimento, amici e outfit indicizzati vengono rimossi dalla ricerca Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Indicizza punti di riferimento, amici e outfit salvati per la ricerca Android. Messaggi e credenziali non vengono mai indicizzati.</string>
+    <string name="settings_privacy_system_search_title">Indicizzazione nella ricerca di sistema</string>
     <string name="settings_reduce_motion">Riduci animazioni</string>
     <string name="settings_reduce_motion_disabled_summary">Segue l\'impostazione Rimuovi animazioni di Android; attiva per disabilitare le animazioni non essenziali in Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Attivo — le animazioni decorative e di ripristino passano subito a fotogrammi statici</string>
