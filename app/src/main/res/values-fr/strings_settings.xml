@@ -150,9 +150,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Activé — la dictée vocale dans la barre de chat 3D est envoyée immédiatement dès la fin de la reconnaissance</string>
     <string name="settings_auto_send_dictated_chat_title">Envoyer automatiquement les messages dictés</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimisé</string>
+    <string name="settings_background_battery_opt_badge_restricted">Restreint</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Sans restriction</string>
-    <string name="settings_background_battery_opt_restricted">Optimisé — Android peut actionner ou arrêter les sessions de fond. Appuyez sur pour ouvrir les paramètres de la batterie du système.</string>
+    <string name="settings_background_battery_opt_optimized">Optimisé — Android peut limiter ou mettre en pause les sessions en arrière-plan. Appuyez pour ouvrir les paramètres de batterie du système.</string>
+    <string name="settings_background_battery_opt_restricted">Restreint — Android bloque les sessions en arrière-plan et le redémarrage du service. Appuyez pour ouvrir les paramètres de batterie et choisir Optimisé ou Sans restriction.</string>
     <string name="settings_background_battery_opt_title">Optimisation de la batterie Android</string>
+    <string name="settings_background_battery_opt_unavailable">Impossible d’ouvrir automatiquement les paramètres de batterie du système. Ouvrez les Paramètres Android, allez dans Applications, sélectionnez Linkpoint puis Batterie.</string>
     <string name="settings_background_battery_opt_unrestricted">Sans restriction — Android ne fera pas pause Linkpoint en arrière-plan. Appuyez sur pour revoir les paramètres du système.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Off — laisse Android dormir Wi-Fi lorsque le ralenti pour sauver la batterie</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active — détient un verrouillage Wi-Fi à faible latence lors de la connexion pour réduire les chutes de fond</string>
@@ -266,6 +269,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Connexion &amp; arrière-plan</string>
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimisée</string>
+    <string name="settings_connection_subtitle_battery_restricted">Batterie restreinte</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie non limitée</string>
     <string name="settings_connection_subtitle_reconnect_off">Reconnecter automatiquement</string>
     <string name="settings_connection_subtitle_reconnect_on">Reconnecter automatiquement</string>

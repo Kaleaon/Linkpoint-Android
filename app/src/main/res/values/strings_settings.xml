@@ -148,9 +148,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes</string>
     <string name="settings_auto_send_dictated_chat_title">Auto-send dictated messages</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimized</string>
+    <string name="settings_background_battery_opt_badge_restricted">Restricted</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Unrestricted</string>
-    <string name="settings_background_battery_opt_restricted">Optimized — Android may throttle or pause background sessions. Tap to open system battery settings.</string>
+    <string name="settings_background_battery_opt_optimized">Optimized — Android may throttle or pause background sessions. Tap to open system battery settings.</string>
+    <string name="settings_background_battery_opt_restricted">Restricted — Android blocks background sessions and service restarts. Tap to open battery settings and choose Optimized or Unrestricted.</string>
     <string name="settings_background_battery_opt_title">Android Battery Optimization</string>
+    <string name="settings_background_battery_opt_unavailable">Could not open system battery settings automatically. Open Android Settings, go to Apps, select Linkpoint, and choose Battery.</string>
     <string name="settings_background_battery_opt_unrestricted">Unrestricted — Android will not pause Linkpoint in the background. Tap to review system settings.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Off — lets Android sleep Wi-Fi when idle to save battery</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background</string>
@@ -261,6 +264,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Connection &amp; Background</string>
     <string name="settings_connection_subtitle_battery_optimized">Battery Optimized</string>
+    <string name="settings_connection_subtitle_battery_restricted">Battery Restricted</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Battery Unrestricted</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>

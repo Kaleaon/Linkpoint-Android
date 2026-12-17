@@ -46,6 +46,8 @@ class SharedHudControlCoordinator(
     private val mediaImplProvider: (UUID, Int) -> MediaImplState? = { _, _ -> null },
     private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+    private val canShowHudProvider: () -> Boolean = { true },
+    private val canTouchHudProvider: (UUID?) -> Boolean = { true },
     private val onHudStateMutated: (immediate: Boolean) -> Unit = {},
 ) {
     constructor(
@@ -101,6 +103,8 @@ class SharedHudControlCoordinator(
         mediaImplProvider = { fullId, faceIndex -> session.mediaImplFor(fullId, faceIndex) },
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
+        canShowHudProvider = session.rlva::canShowHud,
+        canTouchHudProvider = session.rlva::canTouchHud,
         onHudStateMutated = onHudStateMutated,
     )
 
@@ -116,11 +120,48 @@ class SharedHudControlCoordinator(
         private set
 
     val visibleHudIds: List<Long> get() = multiHudState.visibleHudIds
+    val effectiveVisibleHudIds: List<Long>
+        get() = if (canShowHudProvider()) multiHudState.visibleHudIds else emptyList()
     val hudStateRevision: Long get() = multiHudState.stateRevision
     val displayedHudId: Long? get() = multiHudState.displayedHudId
     val hudScaleFactor: Float get() = multiHudState.activeTransform().scaleFactor
     val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
     val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
+
+    fun canShowHud(): Boolean = canShowHudProvider()
+
+    fun canTouchHudRoot(hudRootLocalId: Long): Boolean {
+        if (!canShowHudProvider()) return false
+        val hudUuid = sceneObjectProvider(hudRootLocalId)?.fullId
+            ?: wornHuds.firstOrNull { it.localId == hudRootLocalId }?.fullId
+        return canTouchHudProvider(hudUuid)
+    }
+
+    /**
+     * Reconcile active HUD grab, layout edit mode, and accessibility virtual nodes against
+     * current RLVa `@showhud` / `@touchhud` restrictions without mutating [multiHudState].
+     */
+    fun syncRlvaHudRestrictions(): Boolean {
+        var changed = false
+        if (!canShowHudProvider()) {
+            if (hudEditLayoutMode) {
+                hudEditLayoutMode = false
+                changed = true
+            }
+            if (activeHudGrab != null) {
+                cancelActiveHudGrab()
+                changed = true
+            }
+        } else {
+            val grab = activeHudGrab
+            if (grab != null && !canTouchHudRoot(grab.hudRootId)) {
+                cancelActiveHudGrab()
+                changed = true
+            }
+        }
+        invalidateVirtualNodes()
+        return changed
+    }
 
     fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
     fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = multiHudState.layoutSnapshots()
@@ -139,6 +180,7 @@ class SharedHudControlCoordinator(
     }
 
     fun setHudVisible(id: Long, visible: Boolean) {
+        if (!canShowHudProvider()) return
         val beforeDurable = multiHudState.durableStateRevision
         val changed = multiHudState.setVisible(id, visible)
         if (multiHudState.durableStateRevision != beforeDurable) {
@@ -152,11 +194,13 @@ class SharedHudControlCoordinator(
     }
 
     fun toggleHudVisibility(id: Long) {
+        if (!canShowHudProvider()) return
         val wasVisible = id in visibleHudIds
         setHudVisible(id, !wasVisible)
     }
 
     fun showAllHuds() {
+        if (!canShowHudProvider()) return
         val beforeDurable = multiHudState.durableStateRevision
         val changed = multiHudState.showAll(wornHuds.map { it.localId })
         if (multiHudState.durableStateRevision != beforeDurable) {
@@ -168,6 +212,7 @@ class SharedHudControlCoordinator(
     }
 
     fun hideAllHuds() {
+        if (!canShowHudProvider()) return
         val beforeDurable = multiHudState.durableStateRevision
         val changed = multiHudState.hideAll()
         if (multiHudState.durableStateRevision != beforeDurable) {
@@ -198,6 +243,11 @@ class SharedHudControlCoordinator(
 
     fun startEditingHud(id: Long) {
         cancelActiveHudGrab()
+        if (!canShowHudProvider()) {
+            hudEditLayoutMode = false
+            invalidateVirtualNodes()
+            return
+        }
         val beforeDurable = multiHudState.durableStateRevision
         multiHudState.focusForEdit(id)
         if (multiHudState.durableStateRevision != beforeDurable) {
@@ -309,19 +359,30 @@ class SharedHudControlCoordinator(
 
     /** Activate the currently accessibility-focused HUD prim or a HUD prim under the viewport center. */
     fun activateFocusedHudPrim(): Boolean {
-        if (isDestroyed() || isStereoPreviewEnabled()) return false
-        if (visibleHudIds.isEmpty()) return false
+        if (isDestroyed() || isStereoPreviewEnabled() || !canShowHudProvider()) return false
+        if (effectiveVisibleHudIds.isEmpty()) return false
         val (w, h) = surfaceSizeProvider()
         if (w <= 0 || h <= 0) return false
         val focused = focusedHudNodeProvider()
         if (focused != null) {
+            val focusedObj = sceneObjectProvider(focused.localId)
+            if (focusedObj != null) {
+                val rootId = linksetRootProvider(focusedObj)?.localId ?: focusedObj.localId
+                if (!canTouchHudRoot(rootId)) return false
+            }
             val handled = activateVirtualPrim(focused.localId, focused.centerXPx, focused.centerYPx, w, h)
             if (handled) performHaptic(surfaceProvider(), HapticEffect.HUD_TAP)
             return handled
         }
-        if (!hudEditLayoutMode && onTap(w * 0.5f, h * 0.5f, w, h)) {
-            performHaptic(surfaceProvider(), HapticEffect.HUD_TAP)
-            return true
+        if (!hudEditLayoutMode) {
+            if (!canTouchHudProvider(null)) {
+                val hit = pickAt(w * 0.5f, h * 0.5f, w, h)
+                if (hit != null && !canTouchHudRoot(hit.hudRootId)) return false
+            }
+            if (onTap(w * 0.5f, h * 0.5f, w, h)) {
+                performHaptic(surfaceProvider(), HapticEffect.HUD_TAP)
+                return true
+            }
         }
         return false
     }
@@ -333,7 +394,7 @@ class SharedHudControlCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): HudPickHit? {
-        if (isDestroyed() || isStereoPreviewEnabled() || visibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) {
+        if (isDestroyed() || isStereoPreviewEnabled() || !canShowHudProvider() || effectiveVisibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) {
             return null
         }
         return pickAt(x, y, viewWidth, viewHeight)
@@ -344,7 +405,7 @@ class SharedHudControlCoordinator(
      *
      * Returns:
      * - `true` if a HUD prim consumed the tap,
-     * - `false` if Adjust HUD mode suppressed the tap,
+     * - `false` if Adjust HUD mode or an RLVa `@touchhud` lock suppressed the tap,
      * - `null` if no HUD consumed the tap and the caller should fall through to 3D world picking.
      */
     fun dispatchHudTap(
@@ -355,8 +416,12 @@ class SharedHudControlCoordinator(
         viewHeight: Int,
         isDiagnosticPick: Boolean,
     ): Boolean? {
-        if (!isDiagnosticPick && !isStereoPreviewEnabled() && visibleHudIds.isNotEmpty()) {
+        if (!isDiagnosticPick && !isStereoPreviewEnabled() && canShowHudProvider() && effectiveVisibleHudIds.isNotEmpty()) {
             if (hudEditLayoutMode) return false
+            if (!canTouchHudProvider(null)) {
+                val hit = pickAt(tapX, tapY, viewWidth, viewHeight)
+                if (hit != null && !canTouchHudRoot(hit.hudRootId)) return false
+            }
             if (onTap(tapX, tapY, viewWidth, viewHeight)) {
                 performHaptic(hostView, HapticEffect.HUD_TAP)
                 return true
@@ -375,13 +440,14 @@ class SharedHudControlCoordinator(
     // ---- ViewportTouchController HUD callbacks -------------------------------------------------
 
     fun hitsVisibleHud(x: Float, y: Float, viewWidth: Int, viewHeight: Int): Boolean {
-        if (isStereoPreviewEnabled() || visibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) {
+        if (!canShowHudProvider() || isStereoPreviewEnabled() || effectiveVisibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) {
             return false
         }
-        return pickAt(x, y, viewWidth, viewHeight) != null
+        val hit = pickAt(x, y, viewWidth, viewHeight) ?: return false
+        return canTouchHudRoot(hit.hudRootId)
     }
 
-    fun isHudEditActive(): Boolean = displayedHudId != null && hudEditLayoutMode
+    fun isHudEditActive(): Boolean = canShowHudProvider() && displayedHudId != null && hudEditLayoutMode
 
     fun onHudPinch(ratio: Float) {
         val beforeDurable = multiHudState.durableStateRevision
@@ -404,8 +470,12 @@ class SharedHudControlCoordinator(
 
     fun onHudGrabDown(view: View?, viewWidth: Int, viewHeight: Int, x: Float, y: Float): Boolean {
         val hudEditActive = isHudEditActive()
-        if (!hudEditActive && !isDiagnosticPickMode() && !isStereoPreviewEnabled() && visibleHudIds.isNotEmpty() && viewWidth > 0 && viewHeight > 0) {
+        if (!hudEditActive && canShowHudProvider() && !isDiagnosticPickMode() && !isStereoPreviewEnabled() && effectiveVisibleHudIds.isNotEmpty() && viewWidth > 0 && viewHeight > 0) {
             val hit = pickAt(x, y, viewWidth, viewHeight)
+            if (hit != null && !canTouchHudRoot(hit.hudRootId)) {
+                cancelActiveHudGrab()
+                return false
+            }
             if (hit != null) {
                 val liveObj = sceneObjectProvider(hit.pick.localId)
                 if (liveObj != null) {
@@ -513,6 +583,10 @@ class SharedHudControlCoordinator(
 
     fun onHudGrabMove(viewWidth: Int, viewHeight: Int, x: Float, y: Float) {
         val grab = activeHudGrab ?: return
+        if (!canShowHudProvider() || !canTouchHudRoot(grab.hudRootId)) {
+            cancelActiveHudGrab()
+            return
+        }
         val repick = if (viewWidth > 0 && viewHeight > 0) {
             pickHud(grab.hudRootId, x, y, viewWidth, viewHeight)
                 ?.takeIf { it.pick.localId == grab.pick.localId }

@@ -98,6 +98,8 @@ fun RlvaAuditSheet(
                 if (!rlva.canShowMinimap()) add("Mini-Map hidden")
                 if (!rlva.canShowNames()) add("Names hidden")
                 if (!rlva.canShowLocation()) add("Location hidden")
+                if (!rlva.canShowHud()) add("HUDs hidden")
+                if (!rlva.canTouchHud()) add("HUD touch locked")
                 if (!rlva.canAcceptTeleportLure()) add("TP lures blocked")
                 if (!rlva.canSetEnvironment()) add("Env locked")
                 rlva.maxTouchDistanceMeters()?.let { dist ->
@@ -109,6 +111,7 @@ fun RlvaAuditSheet(
                 rlva.maxCameraDistanceMeters()?.let { cap ->
                     add("Cam ≤ ${"%.1f".format(cap)}m")
                 }
+                if (!rlva.canUnlockCamera()) add("Camera locked")
                 if (rlva.visionSphereState().active) add("Vision sphere")
             }
             if (activeFlags.isNotEmpty()) {
