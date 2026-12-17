@@ -271,7 +271,7 @@ internal class ViewerHostSettingsBackupController(
         host.cacheTotalLimitMb.value = targetLimitMb
         host.cacheAutoPurgeEnabled.value = targetAutoPurge
         host.cacheMinFreeDiskMb.value = targetMinFreeMb
-        host.scope.launch(Dispatchers.IO) {
+        host.launchGridCacheWork {
             host.withGridCacheLock {
                 if (syncActiveGrid) {
                     val switchedGrid = host.switchActiveGridCacheForResolvedGridLocked(

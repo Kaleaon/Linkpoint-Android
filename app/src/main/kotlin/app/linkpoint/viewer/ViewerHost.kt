@@ -1012,6 +1012,7 @@ class ViewerHost(
 
     /** Serializes per-grid cache switches, clears, reconfigurations, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
+    private val pendingGridCacheJobs: MutableSet<Job> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Per-grid AndroidX WebKit profile manager isolating WebView cookies, DOM storage, and HTTP cache. */
     val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(
@@ -2533,7 +2534,7 @@ class ViewerHost(
         val _ = syncActiveGridStateInMemory(
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        scope.launch(Dispatchers.IO) {
+        launchGridCacheWork {
             switchActiveGridCacheToResolvedLocked(
                 clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
             )
@@ -5096,11 +5097,28 @@ class ViewerHost(
         val _ = applyCacheTotalLimitMbAsync(applied)
     }
 
+    /** Queues serialized grid-cache work on [Dispatchers.IO] and tracks it for [awaitGridCacheIdle]. */
+    internal fun launchGridCacheWork(block: suspend () -> Unit) {
+        val job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            block()
+        }
+        val _ = pendingGridCacheJobs.add(job)
+        val _ = job.invokeOnCompletion {
+            val _ = pendingGridCacheJobs.remove(job)
+        }
+        val _ = job.start()
+    }
+
     /** Runs [action] while holding [gridCacheMutex] to serialize cache configuration and transitions. */
     internal suspend fun <T> withGridCacheLock(action: suspend () -> T): T = gridCacheMutex.withLock { action() }
 
-    /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
+    /** Suspends until any queued or in-flight serialized grid cache operation completes and releases [gridCacheMutex]. */
     internal suspend fun awaitGridCacheIdle() {
+        while (true) {
+            val snapshot = pendingGridCacheJobs.toList()
+            if (snapshot.isEmpty()) break
+            snapshot.forEach { it.join() }
+        }
         gridCacheMutex.withLock {}
     }
 
@@ -8714,7 +8732,7 @@ class ViewerHost(
         if (removedCacheKeyInUse) {
             return
         }
-        scope.launch(Dispatchers.IO) {
+        launchGridCacheWork {
             gridCacheMutex.withLock {
                 val isActiveCache = wasActiveGrid ||
                     removedCacheKey == caches.activeGridKey() ||
