@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.Heightmap
@@ -558,12 +559,18 @@ class TerrainRenderer(
     }
 
     private fun uploadNormalArraySlice(slot: Int, rgba: ByteArray) {
+        val dim = pbrArrayDimension
+        val expectedBytes = dim * dim * 4
+        if (rgba.size != expectedBytes) return
         val tex = ensureArrayTexture(normalArrayTex, 128, 128, 255, 255, "uNormalArray")
         normalArrayTex = tex
         uploadArraySlice(tex, slot, rgba)
     }
 
     private fun uploadMrArraySlice(slot: Int, rgba: ByteArray) {
+        val dim = pbrArrayDimension
+        val expectedBytes = dim * dim * 4
+        if (rgba.size != expectedBytes) return
         val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray")
         mrArrayTex = tex
         uploadArraySlice(tex, slot, rgba)
@@ -616,9 +623,17 @@ class TerrainRenderer(
      * normal and metallic-roughness array textures after safely rebinding defaults.
      */
     fun trimMemory(tier: MemoryTrimTier) {
+        trimMemory(aggressive = tier.isAggressive)
+    }
+
+    /**
+     * Trim terrain PBR staging caches and, when [aggressive] is true, release the PBR normal and
+     * metallic-roughness array textures after safely rebinding defaults.
+     */
+    fun trimMemory(aggressive: Boolean) {
         sliceCache.trim()
         sliceUploadPool.clear()
-        if (tier.isAggressive) {
+        if (aggressive) {
             releasePbrArrayTextures()
         }
     }
@@ -628,7 +643,11 @@ class TerrainRenderer(
      * [maxTextureDimension] change. Retires oversized/mismatched array textures cleanly so active
      * layers re-upload at the target resolution on subsequent [updateDetail] calls.
      */
-    fun updateDeviceTier(tier: DeviceTier, maxTextureDimension: Int) {
+    @JvmOverloads
+    fun updateDeviceTier(
+        tier: DeviceTier,
+        maxTextureDimension: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+    ) {
         val nextDim = resolveTerrainPbrArrayDimension(tier, maxTextureDimension)
         val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
         val dimChanged = sliceCache.updateConfig(nextDim, nextCacheEntries)
@@ -745,11 +764,15 @@ class TerrainRenderer(
             isTextureAlive = { safeTextureNativeObject(it) != 0L },
             bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
         )
-        val activeNormal = normalArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultNormalArray
+        val activeNormal = normalArrayTex?.takeIf {
+            safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
+        } ?: defaultNormalArray
         if (safeTextureNativeObject(activeNormal) != 0L) {
             instance.setParameter("uNormalArray", activeNormal, materials.sampler)
         }
-        val activeMr = mrArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultMrArray
+        val activeMr = mrArrayTex?.takeIf {
+            safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
+        } ?: defaultMrArray
         if (safeTextureNativeObject(activeMr) != 0L) {
             instance.setParameter("uMrArray", activeMr, materials.sampler)
         }
@@ -981,9 +1004,13 @@ class TerrainRenderer(
         engine.destroyMaterialInstance(instance)
         composition?.let { engine.destroyTexture(it) }
         composition = null
-        normalArrayTex?.let { engine.destroyTexture(it) }
+        normalArrayTex?.let {
+            if (textureDestroyer != null) textureDestroyer.destroyImmediately(it) else engine.destroyTexture(it)
+        }
         normalArrayTex = null
-        mrArrayTex?.let { engine.destroyTexture(it) }
+        mrArrayTex?.let {
+            if (textureDestroyer != null) textureDestroyer.destroyImmediately(it) else engine.destroyTexture(it)
+        }
         mrArrayTex = null
         engine.destroyTexture(defaultNormalArray)
         engine.destroyTexture(defaultMrArray)
@@ -1004,27 +1031,27 @@ internal val TERRAIN_DETAIL_COLOR_SPACE: TextureColorSpace = TextureColorSpace.S
 internal val TERRAIN_PBR_DATA_COLOR_SPACE: TextureColorSpace = TextureColorSpace.LINEAR
 internal const val TERRAIN_LEGACY_ROUGHNESS: Float = 0.9f
 internal const val TERRAIN_LEGACY_METALLIC: Float = 0.0f
-internal const val TERRAIN_PBR_ARRAY_DIMENSION: Int = 512
-internal const val TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED: Int = 256
-internal const val TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES: Int = 8
-internal const val TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES_CONSTRAINED: Int = 4
+internal const val TERRAIN_PBR_ARRAY_DIMENSION: Int = RenderTierPolicy.STANDARD_TERRAIN_PBR_ARRAY_DIMENSION
+internal const val TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED: Int = RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION
+internal const val TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES: Int = RenderTierPolicy.STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES
+internal const val TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES_CONSTRAINED: Int =
+    RenderTierPolicy.CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES
 
 internal fun resolveTerrainPbrArrayDimension(
     deviceTier: DeviceTier,
     maxTextureDimension: Int,
-): Int = if (deviceTier == DeviceTier.CONSTRAINED || maxTextureDimension <= TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED) {
-    TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
-} else {
-    TERRAIN_PBR_ARRAY_DIMENSION
+): Int {
+    val tierDim = RenderTierPolicy.forTier(deviceTier).terrainPbrArrayDimension
+    return if (maxTextureDimension <= TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED) {
+        minOf(tierDim, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED)
+    } else {
+        tierDim
+    }
 }
 
 internal fun resolveTerrainPbrSliceCacheMaxEntries(
     deviceTier: DeviceTier,
-): Int = if (deviceTier == DeviceTier.CONSTRAINED) {
-    TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES_CONSTRAINED
-} else {
-    TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES
-}
+): Int = RenderTierPolicy.forTier(deviceTier).maxTerrainPbrSliceCacheEntries
 private val TERRAIN_IDENTITY_TRANSFORM = TextureTransform()
 private val TERRAIN_LINEAR_FALLBACK_COLORS: Array<FloatArray> = Array(4) {
     linearizeTerrainFallbackColor(TerrainComposition.FALLBACK_COLORS[it])
@@ -1182,7 +1209,7 @@ internal class TerrainPbrSliceCache(
                         if (generation.get() != requestGen) return@synchronized
                         val cap = maxEntries.coerceAtLeast(1)
                         while (ready.size >= cap) {
-                            val oldest = ready.keys.firstOrNull() ?: break
+                            val oldest = ready.keys.firstOrNull { it != id } ?: break
                             val _ = ready.remove(oldest)
                         }
                         ready[id] = resampled
@@ -1277,6 +1304,7 @@ internal class TerrainPbrSliceCache(
         retryAfter.clear()
     }
 
+    /** Permanently cancel the coroutine scope and drop all cached and in-flight state. */
     fun clear() {
         synchronized(stateLock) {
             val _ = generation.incrementAndGet()
