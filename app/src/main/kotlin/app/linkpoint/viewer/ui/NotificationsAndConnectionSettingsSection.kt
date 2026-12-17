@@ -52,14 +52,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -82,9 +81,11 @@ import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -596,7 +597,7 @@ internal fun NotificationsSettingsPanel(
         alreadyRequested = host.hasRequestedNotificationPermission(),
         shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             (ctx as? Activity)?.let {
-                ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
+                it.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
             } == true,
     )
     ThemedToolPanel(
@@ -1110,24 +1111,16 @@ internal fun ConnectionSettingsPanel(
                 }
             }
             if (budgetWarningActive && dataBudgetMb > 0) {
-                Surface(
-                    color = cs.errorContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_cellular_budget_warning"),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.settings_cellular_data_saver_budget_warning,
-                            sessionMbText,
-                            dataBudgetMb,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.settings_cellular_data_saver_budget_warning,
+                        sessionMbText,
+                        dataBudgetMb,
+                    ),
+                    tone = StatusBadgeTone.ERROR,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("settings_cellular_budget_warning"),
+                )
             }
         }
     }
@@ -1157,8 +1150,7 @@ internal fun buildAppNotificationSettingsIntent(packageName: String): Intent = I
 }
 
 private fun isPostNotificationsPermissionGranted(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-    ContextCompat.checkSelfPermission(
-        context,
+    context.checkSelfPermission(
         Manifest.permission.POST_NOTIFICATIONS,
     ) == PackageManager.PERMISSION_GRANTED
 
