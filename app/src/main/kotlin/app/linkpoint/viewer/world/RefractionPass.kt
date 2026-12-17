@@ -36,12 +36,17 @@ class RefractionPass(
     scene: Scene,
     camera: Camera,
     textureDestroyer: FilamentTextureDestroyer? = null,
+    guardBandEnabled: Boolean = false,
 ) {
     private val view: View = engine.createView()
-    private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer)
+    private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer, sampleableDepth = true)
+    private var appliedGuardBandEnabled: Boolean = false
 
     /** The colour texture the pass renders into, or null before the first permitted [render]. */
     val texture: Texture? get() = target.texture
+
+    /** The sampleable `DEPTH24` texture paired with [texture], or null when unavailable. */
+    val depthTexture: Texture? get() = target.depthTexture
 
     /** True once an offscreen target is currently allocated (after the first permitted [render]). */
     val isReady: Boolean get() = target.isReady
@@ -72,6 +77,21 @@ class RefractionPass(
         // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
         // full directional CSM shadow-map passes on every frame for zero visual benefit.
         view.isShadowingEnabled = false
+        if (guardBandEnabled) {
+            setGuardBandEnabled(true)
+        }
+    }
+
+    /**
+     * Synchronize Filament guard-band framing with the main [View] so screen-space refraction
+     * coordinates stay aligned on High and Ultra presets across mono and stereoscopic views.
+     */
+    fun setGuardBandEnabled(enabled: Boolean) {
+        if (appliedGuardBandEnabled == enabled) return
+        appliedGuardBandEnabled = enabled
+        val guardBand = View.GuardBandOptions()
+        guardBand.enabled = enabled
+        view.guardBandOptions = guardBand
     }
 
     /**

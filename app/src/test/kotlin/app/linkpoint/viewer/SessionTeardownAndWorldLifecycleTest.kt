@@ -382,7 +382,7 @@ class SessionTeardownAndWorldLifecycleTest {
     }
 
     @Test
-    fun viewerHostRestrictsRefreshActiveGridAndExposesCentralizedSelectActiveGrid() {
+    fun refreshActiveGridIsPrivateAndSelectActiveGridIsPublicCoordinator() {
         val refreshMethod = ViewerHost::class.java.getDeclaredMethod("refreshActiveGrid")
         assertTrue(
             "ViewerHost.refreshActiveGrid() must be private so callers cannot bypass cache synchronization",

@@ -832,6 +832,8 @@ class WorldRenderer(
         .toneMapper(ToneMapper.Generic())
         .build(engine)
     private var appliedColorGrading: ColorGrading? = null
+    private var appliedColorGradingKey: WorldRenderOptimization.ColorGradingBuildKey? = null
+    private var lastColorGradingInputChangeNanos: Long? = null
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
 
@@ -843,6 +845,9 @@ class WorldRenderer(
     private val adaptiveExposure = AdaptiveExposure()
     private var adaptiveExposureEv: Float = 0f
     private var appliedDofEnabled: Boolean = false
+    private var appliedDofFocusDistanceMeters: Float = Float.NaN
+    private var appliedDofInitialized: Boolean = false
+    private var appliedPostProcessingEnabled: Boolean? = null
     private var appliedCameraExposurePlan: FilamentCameraExposurePlan? = null
     private var lastInteriorSyncNanos: Long = 0L
     private var lastWeatherShelterCheckNs: Long = 0L
@@ -918,10 +923,30 @@ class WorldRenderer(
      */
     private var refractionPassLeft: RefractionPass? = null
     private var refractionPassRight: RefractionPass? = null
+    private var appliedRefractionGuardBandEnabled: Boolean = false
+
+    private fun syncRefractionGuardBand(enabled: Boolean) {
+        appliedRefractionGuardBandEnabled = enabled
+        refractionPass.setGuardBandEnabled(enabled)
+        refractionPassLeft?.setGuardBandEnabled(enabled)
+        refractionPassRight?.setGuardBandEnabled(enabled)
+    }
 
     private fun ensureStereoRefractionPasses(): Pair<RefractionPass, RefractionPass> {
-        val left = refractionPassLeft ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also { refractionPassLeft = it }
-        val right = refractionPassRight ?: RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer).also { refractionPassRight = it }
+        val left = refractionPassLeft ?: RefractionPass(
+            engine,
+            scene,
+            camera,
+            textureDestroyer = textureDestroyer,
+            guardBandEnabled = appliedRefractionGuardBandEnabled,
+        ).also { refractionPassLeft = it }
+        val right = refractionPassRight ?: RefractionPass(
+            engine,
+            scene,
+            camera,
+            textureDestroyer = textureDestroyer,
+            guardBandEnabled = appliedRefractionGuardBandEnabled,
+        ).also { refractionPassRight = it }
         return left to right
     }
 
@@ -2740,7 +2765,7 @@ class WorldRenderer(
                         } else {
                             leftRefractionFramesSinceRedraw++
                         }
-                        bindWaterRefractionMap(leftPass.texture)
+                        bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
                         leftRefractionWasActive = true
                     } else {
                         bindWaterRefractionMap(null)
@@ -2783,7 +2808,7 @@ class WorldRenderer(
                         } else {
                             rightRefractionFramesSinceRedraw++
                         }
-                        bindWaterRefractionMap(rightPass.texture)
+                        bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
                         rightRefractionWasActive = true
                     } else {
                         bindWaterRefractionMap(null)
@@ -3034,7 +3059,7 @@ class WorldRenderer(
                                 }
                             }
                         },
-                        bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture) },
+                        bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
                         renderMainView = { renderer.render(view) },
                     )
                     if (!pictureInPictureMode) {
@@ -7856,9 +7881,9 @@ class WorldRenderer(
      * (the renderers' policy) — the stereo branch never passes null,
      * but the mono-restore bind may, before the first resize.
      */
-    private fun bindWaterRefractionMap(texture: Texture?) {
-        environmentRenderer.bindRefractionMap(texture)
-        waterPrimRenderer.bindRefractionMap(texture)
+    private fun bindWaterRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
+        environmentRenderer.bindRefractionMap(texture, depthTexture)
+        waterPrimRenderer.bindRefractionMap(texture, depthTexture)
     }
 
     private fun applyReadyReflections() {
@@ -7998,7 +8023,8 @@ class WorldRenderer(
         // render), and the mono branch restores this bind when leaving
         // stereo — so this sync only ever (re)asserts the mono texture.
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
-        bindWaterRefractionMap(activeMonoRefraction)
+        val activeMonoRefractionDepth = if (refractionPassActiveNow) refractionPass.depthTexture else null
+        bindWaterRefractionMap(activeMonoRefraction, activeMonoRefractionDepth)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         // Apply tinted ambient for unlit materials (uAmbientColor) and update
         // dynamic adaptive exposure directly on the Filament Camera so lighting
@@ -8224,7 +8250,7 @@ class WorldRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
         val colorGradingProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
-            phototoolsGradingActive = grade.active,
+            phototoolsGradingActive = grade.colorGradingActive,
             displayWideColorGamut = telemetry.isWideColorGamut,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             osPowerSaveMode = powerState.osPowerSaveMode,
@@ -8243,7 +8269,11 @@ class WorldRenderer(
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
         ).requiresPostProcessing
+        val pendingUltraPromotion =
+            appliedColorGradingKey != null &&
+                appliedColorGradingKey?.lutQuality != colorGradingProfile.lutQuality
         if (
+            !pendingUltraPromotion &&
             appliedPostProcessPlan == plan &&
             appliedCinematicGrade == grade &&
             appliedColorGradingProfile == colorGradingProfile &&
@@ -8257,100 +8287,148 @@ class WorldRenderer(
         val prevBloomEnabled = appliedBloomEnabled
         val prevViewDithering = appliedViewDithering
 
-        appliedPostProcessPlan = plan
-        appliedCinematicGrade = grade
-        appliedColorGradingProfile = colorGradingProfile
-        appliedQualityPostRequiresPost = qualityRequiresPost
-        appliedPostFxCapped = capOptionalPostFx
+        val bloomDirty = appliedPostProcessPlan != plan
+        if (bloomDirty) {
+            appliedPostProcessPlan = plan
+            val bloom = View.BloomOptions()
+            if (plan.bloomEnabled && plan.postProcessingEnabled) {
+                bloom.enabled = true
+                bloom.strength = plan.bloomStrength
+                bloom.resolution = plan.bloomResolution
+                bloom.levels = plan.bloomLevels
+                bloom.threshold = plan.bloomThreshold
+                bloom.highlight = plan.bloomHighlightClamp
+                bloom.lensFlare = plan.bloomLensFlare
+                bloom.blendMode = if (plan.bloomAdditive) {
+                    View.BloomOptions.BlendMode.ADD
+                } else {
+                    View.BloomOptions.BlendMode.INTERPOLATE
+                }
+            } else {
+                bloom.enabled = false
+            }
+            view.setBloomOptions(bloom)
+            appliedBloomEnabled = bloom.enabled
+        }
 
         val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
-        val bloom = View.BloomOptions()
-        if (plan.bloomEnabled && plan.postProcessingEnabled) {
-            bloom.enabled = true
-            bloom.strength = plan.bloomStrength
-            bloom.resolution = plan.bloomResolution
-            bloom.levels = plan.bloomLevels
-            bloom.threshold = plan.bloomThreshold
-            bloom.highlight = plan.bloomHighlightClamp
-            bloom.lensFlare = plan.bloomLensFlare
-            bloom.blendMode = if (plan.bloomAdditive) {
-                View.BloomOptions.BlendMode.ADD
-            } else {
-                View.BloomOptions.BlendMode.INTERPOLATE
+        val dofEnabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
+        val dofDirty =
+            !appliedDofInitialized ||
+                appliedDofEnabled != dofEnabled ||
+                (dofEnabled && appliedDofFocusDistanceMeters != grade.dofFocusDistanceMeters)
+        if (dofDirty) {
+            val dof = View.DepthOfFieldOptions()
+            dof.enabled = dofEnabled
+            appliedDofEnabled = dof.enabled
+            appliedDofFocusDistanceMeters = grade.dofFocusDistanceMeters
+            appliedDofInitialized = true
+            syncCameraExposure()
+            if (dof.enabled) {
+                dof.cocScale = 1.0f
+                camera.setFocusDistance(grade.dofFocusDistanceMeters)
             }
-        } else {
-            bloom.enabled = false
+            view.setDepthOfFieldOptions(dof)
         }
-        view.setBloomOptions(bloom)
-        appliedBloomEnabled = bloom.enabled
 
-        val dof = View.DepthOfFieldOptions()
-        dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
-        appliedDofEnabled = dof.enabled
-        syncCameraExposure()
-        if (dof.enabled) {
-            dof.cocScale = 1.0f
-            camera.setFocusDistance(grade.dofFocusDistanceMeters)
+        val nowNanos = System.nanoTime()
+        val previousColorGradingKey = appliedColorGradingKey
+        val candidateColorGradingKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = grade,
+            lutQuality = colorGradingProfile.lutQuality,
+            wideColorGamutEnabled = colorGradingProfile.wideColorGamutEnabled,
+        )
+        if (previousColorGradingKey != null && !previousColorGradingKey.hasSameGradingInputs(candidateColorGradingKey)) {
+            lastColorGradingInputChangeNanos = nowNanos
         }
-        view.setDepthOfFieldOptions(dof)
+        val effectiveLutQuality = WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+            requestedLutQuality = colorGradingProfile.lutQuality,
+            hasAppliedColorGrading = previousColorGradingKey != null,
+            nowNanos = nowNanos,
+            lastGradingInputChangeNanos = lastColorGradingInputChangeNanos,
+        )
+        val targetColorGradingKey = candidateColorGradingKey.copy(lutQuality = effectiveLutQuality)
+        val effectiveColorGradingProfile = if (effectiveLutQuality == colorGradingProfile.lutQuality) {
+            colorGradingProfile
+        } else {
+            colorGradingProfile.copy(lutQuality = effectiveLutQuality)
+        }
+        if (previousColorGradingKey != targetColorGradingKey) {
+            val oldGrading = appliedColorGrading
+            val toneMapper: ToneMapper = when (grade.toneMapper) {
+                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+                ToneMapperCurve.ACES -> ToneMapper.ACES()
+                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+            }
+            val threeWay = CinematicLook.threeWayWeights(grade)
+            val lutQuality = when (effectiveLutQuality) {
+                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+            }
+            val newGrading = ColorGrading.Builder()
+                .quality(lutQuality)
+                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
+                .toneMapper(toneMapper)
+                .exposure(grade.exposureEv)
+                .contrast(grade.contrast)
+                .saturation(grade.saturation)
+                .whiteBalance(grade.temperature, grade.tint)
+                .shadowsMidtonesHighlights(
+                    threeWay.shadows,
+                    threeWay.midtones,
+                    threeWay.highlights,
+                    threeWay.ranges,
+                )
+                .build(engine)
+            view.colorGrading = newGrading
+            appliedColorGrading = newGrading
+            appliedColorGradingKey = targetColorGradingKey
+            if (effectiveLutQuality == colorGradingProfile.lutQuality) {
+                lastColorGradingInputChangeNanos = null
+            }
+            if (oldGrading != null) {
+                engine.destroyColorGrading(oldGrading)
+            }
+        }
 
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = tierPolicy.dithering,
-            colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
+            colorGradingTemporalDitheringEnabled = effectiveColorGradingProfile.temporalDitheringEnabled,
         )
-        val oldGrading = appliedColorGrading
-        val toneMapper: ToneMapper = when (grade.toneMapper) {
-            ToneMapperCurve.LINEAR -> ToneMapper.Linear()
-            ToneMapperCurve.ACES -> ToneMapper.ACES()
-            ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
-            ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+        if (appliedViewDithering != resolvedDithering) {
+            view.dithering = when (resolvedDithering) {
+                FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+                FilamentDithering.NONE -> View.Dithering.NONE
+            }
+            appliedViewDithering = resolvedDithering
         }
-        val threeWay = CinematicLook.threeWayWeights(grade)
-        val lutQuality = when (colorGradingProfile.lutQuality) {
-            ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
-            ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
-            ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
-        }
-        val newGrading = ColorGrading.Builder()
-            .quality(lutQuality)
-            .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
-            .toneMapper(toneMapper)
-            .exposure(grade.exposureEv)
-            .contrast(grade.contrast)
-            .saturation(grade.saturation)
-            .whiteBalance(grade.temperature, grade.tint)
-            .shadowsMidtonesHighlights(
-                threeWay.shadows,
-                threeWay.midtones,
-                threeWay.highlights,
-                threeWay.ranges,
-            )
-            .build(engine)
-        view.colorGrading = newGrading
-        appliedColorGrading = newGrading
-        if (oldGrading != null) {
-            engine.destroyColorGrading(oldGrading)
-        }
-        view.dithering = when (resolvedDithering) {
-            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
-            FilamentDithering.NONE -> View.Dithering.NONE
-        }
-        appliedViewDithering = resolvedDithering
+
+        appliedCinematicGrade = grade
+        appliedColorGradingProfile = effectiveColorGradingProfile
+        appliedQualityPostRequiresPost = qualityRequiresPost
+        appliedPostFxCapped = capOptionalPostFx
+
         val filamentViewRequiresPost =
             view.dynamicResolutionOptions.enabled ||
                 antiAliasingMode != AntiAliasingMode.NONE ||
                 resolvedDithering == FilamentDithering.TEMPORAL
-        view.isPostProcessingEnabled = WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+        val targetPostProcessingEnabled = WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
             bloomEnabled = plan.bloomEnabled && plan.postProcessingEnabled,
-            colorGradingActive = grade.active || grade.toneMapper != ToneMapperCurve.LINEAR,
-            dofEnabled = dof.enabled,
+            colorGradingActive = grade.colorGradingActive || grade.toneMapper != ToneMapperCurve.LINEAR,
+            dofEnabled = dofEnabled,
             taaOrSsrRequired = qualityRequiresPost,
             filamentViewRequiresPostProcessing = filamentViewRequiresPost,
         )
+        if (appliedPostProcessingEnabled != targetPostProcessingEnabled) {
+            view.isPostProcessingEnabled = targetPostProcessingEnabled
+            appliedPostProcessingEnabled = targetPostProcessingEnabled
+        }
         if (
             WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
                 previousColorGradingProfile = prevColorGradingProfile,
-                nextColorGradingProfile = colorGradingProfile,
+                nextColorGradingProfile = effectiveColorGradingProfile,
                 previousBloomEnabled = prevBloomEnabled,
                 nextBloomEnabled = appliedBloomEnabled,
                 previousViewDithering = prevViewDithering,
@@ -8515,6 +8593,7 @@ class WorldRenderer(
         val guardBand = View.GuardBandOptions()
         guardBand.enabled = profile.guardBandEnabled
         view.guardBandOptions = guardBand
+        syncRefractionGuardBand(profile.guardBandEnabled)
 
         terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
     }
@@ -9439,6 +9518,7 @@ class WorldRenderer(
         gpuTextures.onBeforeDestroyTexture = null
         // Destroy all renderers and MaterialInstances BEFORE gpuTextures.destroy() so Filament
         // never observes a live MaterialInstance referencing a destroyed Texture.
+        bindWaterRefractionMap(null)
         terrain.destroy()
         environmentRenderer.destroy()
         weatherRenderer.destroy()
@@ -9448,6 +9528,8 @@ class WorldRenderer(
         view.colorGrading = null
         appliedColorGrading?.let { engine.destroyColorGrading(it) }
         appliedColorGrading = null
+        appliedColorGradingKey = null
+        lastColorGradingInputChangeNanos = null
         engine.destroyColorGrading(neutralFallbackColorGrading)
         waterPrimRenderer.destroy()
         waterPrimSyncCache.clear()

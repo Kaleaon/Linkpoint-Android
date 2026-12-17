@@ -226,11 +226,52 @@ class PhototoolsCameraAndGradingTest {
             ),
         )
         assertTrue(graded.active)
+        assertTrue(graded.colorGradingActive)
         val weights = CinematicLook.threeWayWeights(graded)
         assertTrue("Cool shadows reduce red and boost blue", weights.shadows[0] < 1f && weights.shadows[2] > 1f)
         assertTrue("Warm highlights boost red and reduce blue", weights.highlights[0] > 1f && weights.highlights[2] < 1f)
         assertTrue("Shadow weight negative", weights.shadows[3] < 0f)
         assertTrue("Highlight weight positive", weights.highlights[3] > 0f)
+    }
+
+    @Test
+    fun dofAloneKeepsColorGradingInactiveWhilePreservingActivePostFlag() {
+        val dofOnly = CinematicLook.resolve(
+            CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusDistanceMeters = 8.5f,
+                dofApertureFStop = 2.0f,
+            ),
+        )
+        assertTrue("DoF still requires post-processing", dofOnly.active)
+        assertFalse("DoF alone must not mark colorGradingActive", dofOnly.colorGradingActive)
+
+        val withFilter = CinematicLook.resolve(
+            CinematicLookSettings(
+                dofEnabled = true,
+                lookFilter = PhotoLookFilter.GOLDEN_FILM,
+            ),
+        )
+        assertTrue(withFilter.active)
+        assertTrue(withFilter.colorGradingActive)
+
+        val withToneMapper = CinematicLook.resolve(
+            CinematicLookSettings(
+                dofEnabled = true,
+                toneMapper = ToneMapperCurve.FILMIC,
+            ),
+        )
+        assertTrue(withToneMapper.active)
+        assertTrue(withToneMapper.colorGradingActive)
+
+        val withExposure = CinematicLook.resolve(
+            CinematicLookSettings(
+                dofEnabled = true,
+                exposureEv = 0.25f,
+            ),
+        )
+        assertTrue(withExposure.active)
+        assertTrue(withExposure.colorGradingActive)
     }
 
     @Test
