@@ -1,25 +1,37 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
+import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -34,11 +46,13 @@ class CalendarScreenRobolectricTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         EventReminderStore.clearAllForTesting(app)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
     }
 
     @After
     fun tearDown() {
         EventReminderStore.clearAllForTesting(app)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
     }
 
     @Test
@@ -75,6 +89,119 @@ class CalendarScreenRobolectricTest {
 
         assertTrue(EventReminderStore.loadAll(app).isEmpty())
         val _ = composeRule.onNodeWithTag("calendar_upcoming_empty").assertIsDisplayed()
+    }
+
+    @Test
+    fun pickerDialogShowsExactAlarmWarningAndClearsOnResumeAfterGrant() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val lifecycleOwner = object : LifecycleOwner {
+            val registry: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var settingsClicks = 0
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Sunset Ball",
+            startAt = Instant.now().plusSeconds(7200),
+            durationMinutes = 60L,
+            where = "secondlife://Sunset%20Isle/128/128/25",
+            details = "Formal attire",
+            id = "event_exact_dialog",
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                EventReminderPickerDialog(
+                    draft = draft,
+                    existingReminder = null,
+                    onSelectLeadTime = {},
+                    onCancelReminder = {},
+                    onDismiss = {},
+                    onOpenExactAlarmSettings = { settingsClicks++ },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("event_reminder_exact_alarm_warning").assertIsDisplayed()
+        val settingsBtn = composeRule.onNodeWithTag("event_reminder_exact_alarm_settings_button")
+        val _ = settingsBtn.assertIsDisplayed()
+        val _ = settingsBtn.performClick()
+        assertEquals(1, settingsClicks)
+
+        // Simulate user granting Alarms & reminders in system settings and returning to the dialog.
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("event_reminder_exact_alarm_warning").assertDoesNotExist()
+        composeRule.onNodeWithTag("event_reminder_exact_alarm_settings_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun resolveReminderScheduleFeedbackDistinguishesExactApproximateAndDenied() {
+        val exact = resolveReminderScheduleFeedback(
+            usedExactAlarm = true,
+            hasNotificationPermission = true,
+            exactScheduledMessage = "exact",
+            approximateScheduledMessage = "approx",
+            permissionDeniedMessage = "denied",
+        )
+        assertEquals("exact", exact.message)
+        assertFalse(exact.isError)
+        assertFalse(exact.showExactAlarmSettingsAction)
+
+        val approx = resolveReminderScheduleFeedback(
+            usedExactAlarm = false,
+            hasNotificationPermission = true,
+            exactScheduledMessage = "exact",
+            approximateScheduledMessage = "approx",
+            permissionDeniedMessage = "denied",
+        )
+        assertEquals("approx", approx.message)
+        assertFalse(approx.isError)
+        assertTrue(approx.showExactAlarmSettingsAction)
+
+        val denied = resolveReminderScheduleFeedback(
+            usedExactAlarm = false,
+            hasNotificationPermission = false,
+            exactScheduledMessage = "exact",
+            approximateScheduledMessage = "approx",
+            permissionDeniedMessage = "denied",
+        )
+        assertEquals("denied", denied.message)
+        assertTrue(denied.isError)
+        assertFalse(denied.showExactAlarmSettingsAction)
+    }
+
+    @Test
+    fun calendarScreenShowsApproximateTimingFeedbackAndSettingsShortcutWhenExactDenied() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        composeRule.setContent {
+            CalendarScreen(host = app.host)
+        }
+
+        composeRule.onNodeWithTag("calendar_title_input").performScrollTo().performTextInput("Grid Gala")
+        composeRule.onNodeWithTag("calendar_start_input").performScrollTo().performTextInput("2027-06-15 20:00")
+        val _ = composeRule.onNodeWithTag("calendar_remind_me_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("event_reminder_exact_alarm_warning").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("event_reminder_lead_15").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("calendar_status_feedback")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.event_reminder_scheduled_approximate_feedback))
+        val _ = composeRule.onNodeWithTag("calendar_exact_alarm_settings_button")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test

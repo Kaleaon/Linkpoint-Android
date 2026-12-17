@@ -63,6 +63,7 @@ class ForegroundAlertRouterTest {
         val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
         val isGroupMuted: (UUID) -> Boolean = { false },
         val isMcpApprovalsEnabled: () -> Boolean = { true },
+        val isInPictureInPictureMode: () -> Boolean = { false },
     ) {
         val chat = MutableStateFlow(initialChat)
         val groupChat = MutableStateFlow(initialGroupChat)
@@ -108,6 +109,7 @@ class ForegroundAlertRouterTest {
             isGroupMuted = isGroupMuted,
             mcpPendingApprovals = mcpPendingApprovals,
             isMcpApprovalsEnabled = isMcpApprovalsEnabled,
+            isInPictureInPictureMode = isInPictureInPictureMode,
             experiencePermissions = experiencePermissions,
         )
     }
@@ -845,5 +847,36 @@ class ForegroundAlertRouterTest {
         runCurrent()
         assertEquals(2, fixture.played.size)
         assertEquals(AlertBackgroundChannel.WORLD_ALERTS, fixture.playedChannels.last())
+    }
+
+    @Test
+    fun `mcp pending approvals suppress in-app chime during Picture-in-Picture and chime in foreground`() = runTest {
+        var inPip = true
+        val fixture = RouterFixture(
+            scope = this,
+            isInPictureInPictureMode = { inPip },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // While in Picture-in-Picture, McpApprovalNotificationController owns the OS alert so
+        // ForegroundAlertRouter must emit zero in-app chimes.
+        val pipApproval = sampleMcpApproval(id = "req-pip")
+        fixture.mcpPendingApprovals.value = listOf(pipApproval)
+        runCurrent()
+        assertTrue("In-app MCP chime must be suppressed during PiP", fixture.played.isEmpty())
+
+        // Returning to full-screen foreground does not replay a chime for the already-seen approval.
+        inPip = false
+        fixture.mcpPendingApprovals.value = listOf(pipApproval.copy(expiresAtMs = 100_000L, extensionsUsed = 1))
+        runCurrent()
+        assertTrue("Exiting PiP must not replay chime for an approval already alerted in PiP", fixture.played.isEmpty())
+
+        // A new approval arriving in non-PiP foreground plays the in-app chime.
+        val foregroundApproval = sampleMcpApproval(id = "req-fg")
+        fixture.mcpPendingApprovals.value = listOf(pipApproval, foregroundApproval)
+        runCurrent()
+        assertEquals(listOf(SoundCall(UiSoundEffect.ALERT, null, true)), fixture.played)
+        assertEquals(listOf(AlertBackgroundChannel.MCP_APPROVALS), fixture.playedChannels)
     }
 }
