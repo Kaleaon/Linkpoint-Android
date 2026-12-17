@@ -388,6 +388,358 @@ class ServerDmHistoryTest {
     }
 
     @Test
+    fun `ChatHistoryDeduplicator normalizeText matches legacy whitespace and newline collapsing`() {
+        val legacyRegex = Regex("\\s+")
+        fun legacyNormalize(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n').trim().replace(legacyRegex, " ")
+
+        val samples = listOf(
+            "",
+            "   ",
+            "\r\n\t  \r ",
+            "hello",
+            "hello world",
+            "  hello world  ",
+            "hello  world",
+            "hello   world   again",
+            "line1\r\nline2\rline3\nline4",
+            "  \tMeet\r\nat  \t the\nsandbox! \r\n",
+            "a\tb\nc\rd\r\ne",
+            "already normalized text 123",
+        )
+        for (sample in samples) {
+            assertEquals("Mismatch for sample: ${sample.replace("\r", "\\r").replace("\n", "\\n")}", legacyNormalize(sample), ChatHistoryDeduplicator.normalizeText(sample))
+        }
+    }
+
+    @Test
+    fun `ChatHistoryDeduplicator matches brute-force reference semantics across randomized inputs`() {
+        fun referenceMerge(
+            primary: List<ChatEntry>,
+            secondary: List<ChatEntry>,
+            windowMs: Long,
+        ): List<ChatEntry> {
+            if (primary.isEmpty()) return secondary.sortedBy { it.timestampMs }
+            if (secondary.isEmpty()) return primary.sortedBy { it.timestampMs }
+            val merged = ArrayList<ChatEntry>(primary.size + secondary.size)
+            val primaryIms = ArrayList<ChatEntry>()
+            for (entry in primary) {
+                merged.add(entry)
+                if (entry.kind == ChatKind.IM) primaryIms.add(entry)
+            }
+            val consumed = BooleanArray(primaryIms.size)
+            val matched = BooleanArray(secondary.size)
+            for (sIdx in secondary.indices) {
+                val sec = secondary[sIdx]
+                val secId = sec.serverMessageId?.takeIf { it.isNotBlank() } ?: continue
+                if (sec.kind != ChatKind.IM) continue
+                val matchIdx = primaryIms.indices.firstOrNull { pIdx ->
+                    !consumed[pIdx] && primaryIms[pIdx].serverMessageId == secId
+                }
+                if (matchIdx != null) {
+                    consumed[matchIdx] = true
+                    matched[sIdx] = true
+                }
+            }
+            for (sIdx in secondary.indices) {
+                if (matched[sIdx]) continue
+                val sec = secondary[sIdx]
+                if (sec.kind != ChatKind.IM) {
+                    merged.add(sec)
+                    continue
+                }
+                var bestIdx = -1
+                var bestDelta = Long.MAX_VALUE
+                for (pIdx in primaryIms.indices) {
+                    if (consumed[pIdx]) continue
+                    val pri = primaryIms[pIdx]
+                    if (ChatHistoryDeduplicator.isDuplicateIm(pri, sec, windowMs)) {
+                        val delta = kotlin.math.abs(pri.timestampMs - sec.timestampMs)
+                        if (delta < bestDelta) {
+                            bestDelta = delta
+                            bestIdx = pIdx
+                        }
+                    }
+                }
+                if (bestIdx >= 0) {
+                    consumed[bestIdx] = true
+                    matched[sIdx] = true
+                } else {
+                    merged.add(sec)
+                }
+            }
+            merged.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
+            return merged
+        }
+
+        val rng = java.util.Random(42L)
+        val sessions = listOf(
+            Messages.imSessionId(agentId, peerId),
+            Messages.imSessionId(agentId, secondPeerId),
+            null,
+        )
+        val texts = listOf("ok", "  ok ", "ok\r\n", "hello  world", "hello\tworld", "unique")
+        val msgIds = listOf(null, "", "   ", msgId1, msgId2, msgId3, "srv-shared-1", "srv-shared-2")
+        val kinds = listOf(ChatKind.IM, ChatKind.IM, ChatKind.IM, ChatKind.LOCAL, ChatKind.SYSTEM)
+        val baseTs = 1_700_000_000_000L
+
+        fun randomEntries(count: Int, idOffset: Long): List<ChatEntry> = List(count) { idx ->
+            ChatEntry(
+                id = idOffset - idx.toLong(),
+                kind = kinds[rng.nextInt(kinds.size)],
+                fromId = peerId,
+                fromName = "Peer",
+                text = texts[rng.nextInt(texts.size)],
+                sessionId = sessions[rng.nextInt(sessions.size)],
+                outgoing = rng.nextBoolean(),
+                timestampMs = baseTs + (rng.nextInt(25) - 12) * 10_000L,
+                isHistorical = true,
+                serverMessageId = msgIds[rng.nextInt(msgIds.size)],
+            )
+        }
+
+        for (windowMs in listOf(-1L, 0L, 10_000L, ChatHistoryDeduplicator.DEFAULT_TIMESTAMP_WINDOW_MS)) {
+            repeat(15) { trial ->
+                val primary = randomEntries(35, -1_000L * (trial + 1))
+                val secondary = randomEntries(30, -50_000L * (trial + 1))
+                val expected = referenceMerge(primary, secondary, windowMs)
+                val actual = ChatHistoryDeduplicator.mergeImSources(primary, secondary, windowMs)
+                assertEquals("mergeImSources mismatch on window=$windowMs trial=$trial", expected, actual)
+            }
+        }
+    }
+
+    @Test
+    fun `ChatHistoryDeduplicator preserves edge-case semantics for ties, distinct serverMessageIds, repeats, and non-IMs`() {
+        val imSession = Messages.imSessionId(agentId, peerId)
+        val baseTs = 1_700_000_000_000L
+
+        // Timestamp window boundary in isDuplicateIm
+        val baseIm = ChatEntry(
+            id = -1L,
+            kind = ChatKind.IM,
+            fromId = peerId,
+            fromName = "Aria Vance",
+            text = "Boundary check",
+            sessionId = imSession,
+            outgoing = false,
+            timestampMs = baseTs,
+            isHistorical = true,
+        )
+        assertTrue(
+            ChatHistoryDeduplicator.isDuplicateIm(
+                baseIm,
+                baseIm.copy(id = -2L, timestampMs = baseTs + ChatHistoryDeduplicator.DEFAULT_TIMESTAMP_WINDOW_MS),
+            ),
+        )
+        assertFalse(
+            ChatHistoryDeduplicator.isDuplicateIm(
+                baseIm,
+                baseIm.copy(id = -3L, timestampMs = baseTs + ChatHistoryDeduplicator.DEFAULT_TIMESTAMP_WINDOW_MS + 1L),
+            ),
+        )
+
+        // Distinct non-blank serverMessageIds never match heuristically even with identical text and timestamp.
+        val serverA = baseIm.copy(id = -10L, text = "ok", timestampMs = baseTs, serverMessageId = msgId1)
+        val serverB = baseIm.copy(id = -11L, text = "ok", timestampMs = baseTs, serverMessageId = msgId2)
+        assertFalse(ChatHistoryDeduplicator.isDuplicateIm(serverA, serverB))
+
+        val distinctIdMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(serverA),
+            secondary = listOf(serverB),
+        )
+        assertEquals(listOf(-11L, -10L), distinctIdMerged.map { it.id })
+
+        val distinctIdFiltered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+            historical = listOf(serverA),
+            live = listOf(serverB.copy(isHistorical = false)),
+        )
+        assertEquals(listOf(-10L), distinctIdFiltered.map { it.id })
+
+        // Exact serverMessageId match takes precedence over a closer-timestamp heuristic candidate.
+        val priExactId = baseIm.copy(
+            id = -20L,
+            text = "edited text",
+            timestampMs = baseTs + 500_000L, // outside heuristic window
+            serverMessageId = msgId3,
+        )
+        val priHeuristic = baseIm.copy(
+            id = -21L,
+            text = "hello",
+            timestampMs = baseTs,
+            serverMessageId = null,
+        )
+        val secExactId = baseIm.copy(
+            id = -22L,
+            text = "hello",
+            timestampMs = baseTs,
+            serverMessageId = msgId3,
+        )
+        val secHeuristic = baseIm.copy(
+            id = -23L,
+            text = "hello",
+            timestampMs = baseTs + 1_000L,
+            serverMessageId = null,
+        )
+        val precedenceMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(priExactId, priHeuristic),
+            secondary = listOf(secExactId, secHeuristic),
+        )
+        // secExactId consumes priExactId by serverMessageId, leaving priHeuristic to consume secHeuristic.
+        assertEquals(listOf(-21L, -20L), precedenceMerged.map { it.id })
+
+        // Clock-skew tie-breaking: equidistant primary entries break ties by lowest original primary index.
+        val tieEarlier = baseIm.copy(id = -30L, text = "tie", timestampMs = baseTs - 10_000L)
+        val tieLater = baseIm.copy(id = -31L, text = "tie", timestampMs = baseTs + 10_000L)
+        val secMiddle = baseIm.copy(id = -32L, text = "tie", timestampMs = baseTs)
+        val secCloserToEarlier = baseIm.copy(id = -33L, text = "tie", timestampMs = baseTs - 12_000L)
+        val tieMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(tieLater, tieEarlier), // tieLater is index 0, tieEarlier is index 1
+            secondary = listOf(secMiddle, secCloserToEarlier),
+        )
+        // secMiddle ties between tieLater (idx 0) and tieEarlier (idx 1) -> consumes tieLater (idx 0);
+        // secCloserToEarlier then consumes tieEarlier (idx 1).
+        assertEquals(listOf(-30L, -31L), tieMerged.map { it.id })
+
+        // Repeated identical text: 2 in primary, 3 in secondary -> 1-to-1 consumption leaves 3 total.
+        val repPri = listOf(
+            baseIm.copy(id = -40L, text = "ok", timestampMs = baseTs),
+            baseIm.copy(id = -41L, text = "ok", timestampMs = baseTs + 5_000L),
+        )
+        val repSec = listOf(
+            baseIm.copy(id = -42L, text = "  ok ", timestampMs = baseTs + 1_000L),
+            baseIm.copy(id = -43L, text = "ok\r\n", timestampMs = baseTs + 6_000L),
+            baseIm.copy(id = -44L, text = "ok", timestampMs = baseTs + 7_000L),
+        )
+        val repMerged = ChatHistoryDeduplicator.mergeImSources(primary = repPri, secondary = repSec)
+        assertEquals(listOf(-40L, -41L, -44L), repMerged.map { it.id })
+
+        // Non-IM entries pass through untouched in both mergeImSources and filterHistoricalDuplicatesAgainstLive.
+        val localChatPri = ChatEntry(
+            id = -50L,
+            kind = ChatKind.LOCAL,
+            fromId = peerId,
+            fromName = "Aria Vance",
+            text = "Local line",
+            timestampMs = baseTs,
+            isHistorical = true,
+        )
+        val localChatSec = localChatPri.copy(id = -51L)
+        val systemSec = ChatEntry(
+            id = -52L,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = "Notice",
+            timestampMs = baseTs + 1_000L,
+            isHistorical = true,
+        )
+        val nonImMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(localChatPri, baseIm),
+            secondary = listOf(localChatSec, systemSec),
+        )
+        assertEquals(listOf(-51L, -50L, -1L, -52L), nonImMerged.map { it.id })
+
+        val nonImFiltered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+            historical = listOf(localChatPri, baseIm, systemSec),
+            live = listOf(localChatPri.copy(isHistorical = false), baseIm.copy(id = 100L, isHistorical = false)),
+        )
+        assertEquals(listOf(-50L, -52L), nonImFiltered.map { it.id })
+    }
+
+    @Test
+    fun `ChatHistoryDeduplicator handles 2000-by-1000 merge and live filtering within tight latency budget`() {
+        val threadCount = 20
+        val sessions = List(threadCount) { idx ->
+            val peer = UUID(0L, (idx + 100).toLong())
+            peer to Messages.imSessionId(agentId, peer)
+        }
+        val baseTs = 1_700_000_000_000L
+
+        val primary = ArrayList<ChatEntry>(2_000)
+        for (i in 0 until 2_000) {
+            val (peer, sessionId) = sessions[i % threadCount]
+            // Mix unique messages with dense repeated "ok" messages to exercise bucket lookup & skip pointers.
+            val text = if (i % 10 == 0) "ok" else "Server message #$i\r\nwith  spacing"
+            primary.add(
+                ChatEntry(
+                    id = -(i + 1).toLong(),
+                    kind = ChatKind.IM,
+                    fromId = if (i % 2 == 0) peer else agentId,
+                    fromName = "Peer ${i % threadCount}",
+                    text = text,
+                    sessionId = sessionId,
+                    outgoing = i % 2 == 1,
+                    timestampMs = baseTs + i * 1_000L,
+                    isHistorical = true,
+                    serverMessageId = "srv-msg-$i",
+                ),
+            )
+        }
+
+        val secondary = ArrayList<ChatEntry>(1_000)
+        for (i in 0 until 1_000) {
+            val (peer, sessionId) = sessions[i % threadCount]
+            val isDuplicate = i < 700
+            val text = when {
+                !isDuplicate -> "Local-only message #$i"
+                i % 10 == 0 -> "  ok  "
+                else -> "Server message #$i with spacing"
+            }
+            secondary.add(
+                ChatEntry(
+                    id = -(10_000 + i).toLong(),
+                    kind = ChatKind.IM,
+                    fromId = if (i % 2 == 0) peer else agentId,
+                    fromName = "Peer ${i % threadCount}",
+                    text = text,
+                    sessionId = sessionId,
+                    outgoing = i % 2 == 1,
+                    timestampMs = baseTs + i * 1_000L + 2_500L, // 2.5s skew
+                    isHistorical = true,
+                    serverMessageId = if (isDuplicate && i % 3 == 0) "srv-msg-$i" else null,
+                ),
+            )
+        }
+
+        val live = ArrayList<ChatEntry>(500)
+        for (i in 1_500 until 2_000) {
+            val (peer, sessionId) = sessions[i % threadCount]
+            val text = if (i % 10 == 0) "ok" else "Server message #$i with spacing"
+            live.add(
+                ChatEntry(
+                    id = (i + 1).toLong(),
+                    kind = ChatKind.IM,
+                    fromId = if (i % 2 == 0) peer else agentId,
+                    fromName = "Peer ${i % threadCount}",
+                    text = text,
+                    sessionId = sessionId,
+                    outgoing = i % 2 == 1,
+                    timestampMs = baseTs + i * 1_000L + 1_000L,
+                    isHistorical = false,
+                ),
+            )
+        }
+
+        // Warm up JIT before timing.
+        val warmupMerged = ChatHistoryDeduplicator.mergeImSources(primary, secondary)
+        val warmupFiltered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(warmupMerged, live)
+        assertEquals(2_300, warmupMerged.size)
+        assertEquals(1_800, warmupFiltered.size)
+
+        val startNanos = System.nanoTime()
+        val merged = ChatHistoryDeduplicator.mergeImSources(primary, secondary)
+        val filtered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(merged, live)
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        assertEquals(2_300, merged.size)
+        assertEquals(1_800, filtered.size)
+        assertTrue(
+            "Expected indexed 2,000x1,000 merge + live filter to complete within 500ms, took ${elapsedMs}ms",
+            elapsedMs < 500L,
+        )
+    }
+
+    @Test
     fun `ViewerSession hydrateChatHistory deduplicates against live IMs and clearHistoricalChat wipes server DMs`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
