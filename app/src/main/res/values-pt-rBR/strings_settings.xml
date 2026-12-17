@@ -483,8 +483,9 @@
     <string name="settings_graphics_badge_battery_saver">Economia de bateria</string>
     <string name="settings_graphics_badge_constrained_tier">Nível limitado</string>
     <string name="settings_graphics_badge_filament_only">Somente Filament</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Economia de bateria (30 FPS)"</string>
-    <string name="settings_graphics_battery_saver_summary_active">Ativo — resolução 3D reduzida (escala 50%–72%) e taxa limitada a 30 FPS para prolongar a bateria</string>
+    <string name="settings_graphics_battery_saver_summary_active" formatted="false">Ativo — resolução 3D reduzida (escala 50%–72%) e taxa limitada a 30 FPS para prolongar a bateria</string>
     <string name="settings_graphics_battery_saver_summary_off">Desativado — reduz a resolução 3D e limita os quadros a 30 FPS para economizar bateria</string>
     <string name="settings_graphics_bloom_strength_label">Intensidade do brilho Bloom</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Pausado enquanto a Economia de bateria estiver ativa</string>
@@ -537,6 +538,10 @@
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Desativado</string>
     <string name="settings_graphics_panel_subtitle">%1$s · %2$dm visão · %3$d objs · %4$sx LOD%5$s</string>
     <string name="settings_graphics_panel_title">Gráficos e qualidade</string>
+    <string name="settings_graphics_pbr_materials_summary_off">Desativado — usa materiais difusos e terreno legados padrão</string>
+    <string name="settings_graphics_pbr_materials_summary_on">Ativo — renderiza materiais glTF 2.0 PBR e camadas de terreno PBR</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Desativado automaticamente em %1$s (requer Vulkan 1.2+) — usando materiais e terreno padrão sem PBR</string>
+    <string name="settings_graphics_pbr_materials_title">Materiais e terreno PBR</string>
     <string name="settings_graphics_perf_vs_quality_custom_summary">Configurações personalizadas — mova o controle ou escolha um nível para aplicar um perfil padrão do Second Life</string>
     <string name="settings_graphics_perf_vs_quality_label">Desempenho vs. qualidade</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Economia de bateria ativa — os controles de raios solares, aurora e bloom ficam pausados até desativá-la.</string>
@@ -1063,6 +1068,9 @@
     <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
     <string name="settings_parcel_script_info_unavailable">As informações de scripts do terreno não estão disponíveis nesta grade ou desconectado.</string>
     <string name="settings_parcel_terraform_mode_tab">Pincel de terraformação</string>
+    <string name="settings_privacy_system_search_summary_off">Desativado. Todos os marcos, amigos e roupas indexados são removidos da busca do Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Indexa marcos salvos, amigos e roupas na busca do Android. Mensagens de chat e credenciais nunca são indexadas.</string>
+    <string name="settings_privacy_system_search_title">Indexação na busca do sistema</string>
     <string name="settings_reduce_motion">Reduzir o movimento</string>
     <string name="settings_reduce_motion_disabled_summary">Segue Android Remove Animações configuração; ligue para desativar movimento não essencial em Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Activadas: animações decorativas de branding e recuperação se encaixam em quadros estáticos imediatamente.</string>
@@ -1237,6 +1245,9 @@
     <string name="theme_studio_color_picker_hex_label">Cor hexadecimal</string>
     <string name="theme_studio_color_picker_hue">Matiz</string>
     <string name="theme_studio_color_picker_saturation">Saturação</string>
+    <string name="theme_studio_contrast_err_bg">Perigo sobre fundo</string>
+    <string name="theme_studio_contrast_err_surf">Perigo sobre superfície</string>
+    <string name="theme_studio_contrast_err_surf2">Perigo sobre superfície elevada</string>
     <string name="theme_studio_contrast_ink2_bg">Texto suave sobre fundo</string>
     <string name="theme_studio_contrast_ink2_surf">Texto suave sobre superfície</string>
     <string name="theme_studio_contrast_ink2_surf2">Texto suave sobre superfície elevada</string>
@@ -1253,6 +1264,9 @@
     <string name="theme_studio_contrast_muted_bg">Texto de carimbo de hora sobre fundo</string>
     <string name="theme_studio_contrast_muted_surf">Texto de carimbo de hora sobre superfície</string>
     <string name="theme_studio_contrast_muted_surf2">Texto de carimbo de hora sobre superfície elevada</string>
+    <string name="theme_studio_contrast_ok_bg">Sucesso sobre fundo</string>
+    <string name="theme_studio_contrast_ok_surf">Sucesso sobre superfície</string>
+    <string name="theme_studio_contrast_ok_surf2">Sucesso sobre superfície elevada</string>
     <string name="theme_studio_contrast_onerr_err">Texto de perigo sobre perigo</string>
     <string name="theme_studio_contrast_onok_ok">Texto de sucesso sobre sucesso</string>
     <string name="theme_studio_contrast_onwarn_warn">Texto de aviso sobre aviso</string>
@@ -1262,6 +1276,9 @@
     <string name="theme_studio_contrast_sec2_surf">Destaque sobre superfície</string>
     <string name="theme_studio_contrast_sec_bg">Secundária sobre fundo</string>
     <string name="theme_studio_contrast_sec_surf">Secundária sobre superfície</string>
+    <string name="theme_studio_contrast_warn_bg">Aviso sobre fundo</string>
+    <string name="theme_studio_contrast_warn_surf">Aviso sobre superfície</string>
+    <string name="theme_studio_contrast_warn_surf2">Aviso sobre superfície elevada</string>
     <string name="theme_studio_dismiss_error">Dispensar erro</string>
     <string name="theme_studio_error_empty_input">O arquivo está vazio ou tem conteúdo inválido.</string>
     <string name="theme_studio_error_export_failed">Falha ao exportar: %1$s</string>

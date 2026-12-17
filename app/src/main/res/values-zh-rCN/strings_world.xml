@@ -220,6 +220,7 @@
     <string name="world_action_sheet_resident_distance">居民 · %1$s 米</string>
     <string name="world_action_sit_blocked_rlva">坐下已被 RLVa 阻止</string>
     <string name="world_action_sit_blocked_rlva_max">坐下已被 RLVa 阻止（最远 %1$.1f m）</string>
+    <string name="world_action_stand_blocked_rlva">RLVa 已阻止站起</string>
     <string name="world_action_take_chip">拾取</string>
     <string name="world_action_take_copy_chip">获取副本</string>
     <string name="world_action_unpack_chip">解包</string>
@@ -250,6 +251,7 @@
     <string name="world_ao_yield_hud_title">让位于已穿戴的 HUD AO</string>
     <string name="world_area_search_action_beacon">信标</string>
     <string name="world_area_search_action_clear_beacon">清除信标</string>
+    <string name="world_area_search_action_deselect">取消选择</string>
     <string name="world_area_search_action_focus">聚焦</string>
     <string name="world_area_search_action_inspect">检查对象</string>
     <string name="world_area_search_action_more">更多操作</string>
@@ -264,19 +266,78 @@
     <string name="world_area_search_back_to_nearby">返回附近</string>
     <string name="world_area_search_beacon_suffix">" · 信标：%1$s"</string>
     <string name="world_area_search_browse_nearby">浏览附近</string>
+    <string name="world_area_search_build_studio_title">建造工作室</string>
+    <string name="world_area_search_bulk_action_blacklist">加入黑名单</string>
+    <plurals name="world_area_search_bulk_status_blacklisted">
+        <item quantity="other">已将 %1$d 个物体加入黑名单</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_deleted">
+        <item quantity="other">已删除 %1$d 个物体</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_muted">
+        <item quantity="other">已屏蔽 %1$d 个物体</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_returned">
+        <item quantity="other">已归还 %1$d 个物体</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_took">
+        <item quantity="other">已拿取 %1$d 个物体</item>
+    </plurals>
     <string name="world_area_search_clear_active_beacon">清除活动信标 (%1$s)</string>
+    <plurals name="world_area_search_confirm_blacklist_message">
+        <item quantity="other">确定将选中的 %1$d 个物体永久加入黑名单并取消渲染吗？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_blacklist_title">
+        <item quantity="other">将 %1$d 个物体加入黑名单？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_message">
+        <item quantity="other">确定从区域中永久删除选中的 %1$d 个物体吗？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_title">
+        <item quantity="other">删除 %1$d 个物体？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_message">
+        <item quantity="other">确定屏蔽选中的 %1$d 个物体吗？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_title">
+        <item quantity="other">屏蔽 %1$d 个物体？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_message">
+        <item quantity="other">确定将选中的 %1$d 个物体归还给所有者吗？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_title">
+        <item quantity="other">归还 %1$d 个物体？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_message">
+        <item quantity="other">确定将选中的 %1$d 个物体收到库存中吗？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_title">
+        <item quantity="other">拿取 %1$d 个物体？</item>
+    </plurals>
     <string name="world_area_search_empty_selection">尚未选择对象。请从附近列表中选择对象，或检查最近的对象。</string>
-    <string name="world_area_search_filters_subtitle">按元数据、权限与售价筛选</string>
+    <string name="world_area_search_filter_creator_placeholder">创建者名称或 UUID…</string>
+    <string name="world_area_search_filter_description_placeholder">包含描述文本…</string>
+    <string name="world_area_search_filter_group_placeholder">群组名称或 UUID…</string>
+    <string name="world_area_search_filter_my_objects">我的物体</string>
+    <string name="world_area_search_filter_owner_placeholder">所有者名称或 UUID…</string>
+    <string name="world_area_search_filter_permissions_header">权限</string>
+    <string name="world_area_search_filter_reset">重置筛选</string>
+    <string name="world_area_search_filters_subtitle">按元数据、权限和售价筛选</string>
     <string name="world_area_search_filters_title">区域搜索筛选</string>
     <string name="world_area_search_freeze_order">冻结命令</string>
     <string name="world_area_search_hover_text">隐藏文本</string>
+    <plurals name="world_area_search_hydrating_creator">
+        <item quantity="other">正在加载创建者元数据（剩余 %1$d 个）…</item>
+    </plurals>
     <string name="world_area_search_inspect_nearest">检查最近</string>
+    <string name="world_area_search_inspector_subtitle_empty">从附近列表选择一个物体进行检查</string>
     <string name="world_area_search_lights">灯光</string>
     <string name="world_area_search_matches_in_region">区域内有 %1$d 个匹配项</string>
     <string name="world_area_search_matches_within">%2$d 米内有 %1$d 个匹配项</string>
     <string name="world_area_search_no_matching_objects_or_residents">附近没有匹配对象或居民.</string>
     <string name="world_area_search_object_inspector_title">物体检查器</string>
     <string name="world_area_search_objects">物体</string>
+    <string name="world_area_search_order_frozen">排序已锁定</string>
     <string name="world_area_search_order_frozen_suffix">" · 排序已锁定"</string>
     <string name="world_area_search_range_256m">256 米</string>
     <string name="world_area_search_range_512m">512 米</string>
@@ -287,6 +348,13 @@
     <string name="world_area_search_select_done">完成</string>
     <string name="world_area_search_select_mode">选择</string>
     <string name="world_area_search_select_object_to_inspect">从附近列表中选择一个物体以查看详情</string>
+    <plurals name="world_area_search_selected_count">
+        <item quantity="other">已选择 %1$d 项</item>
+    </plurals>
+    <string name="world_area_search_sort_distance">排序：距离</string>
+    <string name="world_area_search_sort_name">排序：名称 (A–Z)</string>
+    <string name="world_area_search_subtitle_beacon">信标：%1$s</string>
+    <string name="world_area_search_tag_group">群组：%1$s</string>
     <string name="world_area_search_teleport_blocked_rlva">传送被 RLVa 限制</string>
     <string name="world_area_search_teleport_disconnected">传送前请先连接到区域</string>
     <string name="world_area_search_teleport_failed">无法传送到此位置</string>
@@ -927,7 +995,11 @@
     <string name="world_lsl_script_editor_find_toggle">查找和替换</string>
     <string name="world_lsl_script_editor_goto_action">跳转</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行号</string>
+    <string name="world_lsl_script_editor_indent">增加缩进</string>
     <string name="world_lsl_script_editor_jump_to_error_action">跳转到第 %1$d 行，第 %2$d 列</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s 服务器上的直播脚本没有变化.</string>
     <string name="world_lsl_script_editor_load_error_fallback">模拟资产下载失败</string>
     <string name="world_lsl_script_editor_load_error_title">无法装入脚本源</string>
@@ -937,9 +1009,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">无法从模拟器获取脚本资产 ID</string>
     <string name="world_lsl_script_editor_mono">单声道</string>
+    <string name="world_lsl_script_editor_outdent">减少缩进</string>
     <string name="world_lsl_script_editor_read_only_badge">只读</string>
     <string name="world_lsl_script_editor_read_only_body">此脚本未授予修改权限。无法编辑或覆盖其源代码，但你仍可查看或切换其运行状态。</string>
     <string name="world_lsl_script_editor_read_only_title">脚本为只读（不可修改）</string>
+    <string name="world_lsl_script_editor_redo">重做</string>
     <string name="world_lsl_script_editor_replace_action">替换</string>
     <string name="world_lsl_script_editor_replace_all_action">全部</string>
     <string name="world_lsl_script_editor_replace_placeholder">替换为…</string>
@@ -949,6 +1023,9 @@
     <string name="world_lsl_script_editor_running">运行</string>
     <string name="world_lsl_script_editor_save_compile">保存编译( C)</string>
     <string name="world_lsl_script_editor_saving">正在保存…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">此区域不支持 SLua</string>
+    <string name="world_lsl_script_editor_snippets">插入代码片段</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">编译失败( %1$d 错误)</item>
     </plurals>
@@ -962,6 +1039,12 @@
     <string name="world_lsl_script_editor_status_save_failed">保存失败</string>
     <string name="world_lsl_script_editor_status_stopped">已停止 ^ %1$s</string>
     <string name="world_lsl_script_editor_stopped">已停止</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">插入 %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">编译器目标：%1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">撤销</string>
     <string name="world_lsl_script_editor_unsaved_changes">未保存的更改</string>
     <string name="world_lsl_source_code_cd">LSL 脚本源代码</string>
     <string name="world_map_action_pan_east">泛东</string>
@@ -1367,9 +1450,11 @@
     <string name="world_sound_explorer_blacklisted">已拉黑</string>
     <string name="world_sound_explorer_category_avatar">虚拟化身</string>
     <string name="world_sound_explorer_category_object">物体</string>
+    <string name="world_sound_explorer_collapse_details">折叠详情</string>
     <string name="world_sound_explorer_copy_uuid">复制声音 UUID</string>
     <string name="world_sound_explorer_empty">此区域未记录到最近的声音。</string>
     <string name="world_sound_explorer_empty_filtered">没有符合当前筛选条件的声音。</string>
+    <string name="world_sound_explorer_expand_details">展开详情</string>
     <string name="world_sound_explorer_filter_all">全部</string>
     <string name="world_sound_explorer_filter_avatars">虚拟化身</string>
     <string name="world_sound_explorer_filter_objects">物体</string>

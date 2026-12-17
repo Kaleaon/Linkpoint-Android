@@ -1,12 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -16,7 +23,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -366,5 +380,229 @@ class ResponsiveLayoutsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertExists()
         val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureConstrainsAssetBlacklistScreenTo520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                AssetBlacklistScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("asset_blacklist_screen", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureConstrainsCalendarScreenTo520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                CalendarScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("calendar_screen_content", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureConstrainsContactsScreenTo520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ContactsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("contacts_screen_content", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureConstrainsExperiencesScreenTo520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ExperiencesScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("experiences_screen", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureConstrainsMcpControlCenterScreenTo520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                McpControlCenterScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("mcp_control_center_list", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureConstrainsOfflineCompanionHubScreenTo520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                OfflineCompanionHubScreen(
+                    host = app.host,
+                    currentGridKey = "agni",
+                    currentResidentName = "Test Resident",
+                    onConnectAndTeleport = { _, _ -> },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("offline_hub_screen", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureConstrainsRoutinesAndRulesContentTo520dpOn1024dpViewport() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                RoutinesAndRulesContent(
+                    allRoutines = emptyList(),
+                    customRoutines = emptyList(),
+                    rules = emptyList(),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("routines_rules_screen", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun alertToastHostCapsWidthTo460dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val toastId = "responsive-toast-cap-test"
+        app.host.notificationPresentation.onLiveNotification(
+            NotificationRecord(
+                id = toastId,
+                category = NotificationCategory.ALERTS,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "Region Notice",
+                body = "Simulator restart scheduled in 15 minutes.",
+                timestampMs = 1_700_000_000_000L,
+                modal = false,
+            ),
+        )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.fillMaxSize()) {
+                        AlertToastHost(
+                            host = app.host,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("alert_toast_host").assertIsDisplayed()
+            assertNodeWidthAtMost("alert_toast_host", 460f)
+        } finally {
+            app.host.dismissAlertToast(toastId)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun m3ExpressiveShellNavigationBarClearsDisplayCutoutInsets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.CHAT,
+                onSelectDestination = {},
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("m3_expressive")) {
+                M3ExpressiveShell(state = state) {
+                    Text("M3 Body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val leftCutoutDp = 36f
+        val rightCutoutDp = 24f
+        val bottomCutoutDp = 28f
+
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 0, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.captionBar(), Insets.of(0, 0, 0, 0))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(
+                        (leftCutoutDp * density).toInt(),
+                        0,
+                        (rightCutoutDp * density).toInt(),
+                        (bottomCutoutDp * density).toInt(),
+                    ),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_m3_expressive_dock").getUnclippedBoundsInRoot()
+        val firstTabTag = "nav_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}"
+        val lastTabTag = "nav_tab_${NavDestination.COMPACT_ITEMS.last().testTagKey}"
+        val firstTabBounds = composeRule.onNodeWithTag(firstTabTag).getUnclippedBoundsInRoot()
+        val lastTabBounds = composeRule.onNodeWithTag(lastTabTag).getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected first NavigationBar item left (${firstTabBounds.left.value} dp) to clear left cutout ($leftCutoutDp dp)",
+            firstTabBounds.left.value >= leftCutoutDp - 1f,
+        )
+        assertTrue(
+            "Expected last NavigationBar item right (${lastTabBounds.right.value} dp) to clear right cutout ($rightCutoutDp dp from ${dockBounds.right.value} dp)",
+            lastTabBounds.right.value <= dockBounds.right.value - rightCutoutDp + 1f,
+        )
+        assertTrue(
+            "Expected NavigationBar bottom inset (${dockBounds.bottom.value - firstTabBounds.bottom.value} dp) to clear bottom cutout ($bottomCutoutDp dp)",
+            dockBounds.bottom.value - firstTabBounds.bottom.value >= bottomCutoutDp - 2f,
+        )
     }
 }

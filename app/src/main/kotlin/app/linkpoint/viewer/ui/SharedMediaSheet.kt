@@ -54,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -1229,14 +1231,24 @@ fun SharedMediaSheet(
                                 enabled = durationMs > 0L && canControl,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(28.dp)
+                                    .testTag("shared_media_scrubber")
                                     .semantics(
+                                        mergeDescendants = true,
                                         properties = AccessibleControlsDefaults.buildSliderSemantics(
                                             label = scrubberLabel,
                                             formattedState = scrubberState,
                                         ),
                                     )
-                                    .testTag("shared_media_scrubber"),
+                                    .layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints)
+                                        val minHeightPx = 48.dp.roundToPx()
+                                        val finalHeight = maxOf(placeable.height, minHeightPx)
+                                        layout(placeable.width, finalHeight) {
+                                            placeable.placeRelative(0, (finalHeight - placeable.height) / 2)
+                                        }
+                                    }
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .minimumInteractiveComponentSize(),
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

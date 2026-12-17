@@ -645,8 +645,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_before_logging_in_read_the">Prima di accedere, leggi i Termini di servizio pubblicati da %1$s sul proprio sito web.</string>
     <string name="shell_login_biometric_cancelled">Sblocco biometrico annullato. Inserisci la password manualmente o riprova.</string>
     <string name="shell_login_biometric_failed">Sblocco biometrico non riuscito: %1$s</string>
+    <string name="shell_login_biometric_not_found">Nessuna password salvata trovata per questo account. Inserisci la password manualmente.</string>
     <string name="shell_login_biometric_subtitle">Verifica la tua identità per compilare la password salvata di %1$s</string>
     <string name="shell_login_biometric_title">Sblocca account salvato</string>
+    <string name="shell_login_biometric_unavailable">Lo sblocco biometrico non è disponibile. Inserisci la password manualmente.</string>
     <string name="shell_login_blocker_accept_grid_tos">Accetta i Termini di servizio di %1$s per accedere.</string>
     <string name="shell_login_blocker_accept_tos">Accetta i Termini di servizio della grid per accedere.</string>
     <string name="shell_login_blocker_enter_mfa_code">Inserisci il codice dalla tua app di autenticazione per verificare e accedere.</string>

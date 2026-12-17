@@ -656,8 +656,10 @@
     <string name="shell_login_before_logging_in_read_the">Перед входом ознакомьтесь с Условиями использования, опубликованными %1$s на официальном сайте.</string>
     <string name="shell_login_biometric_cancelled">Биометрическая разблокировка отменена. Введите пароль вручную или попробуйте снова.</string>
     <string name="shell_login_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
+    <string name="shell_login_biometric_not_found">Сохранённый пароль для этого аккаунта не найден. Введите пароль вручную.</string>
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_title">Разблокировка сохранённого аккаунта</string>
+    <string name="shell_login_biometric_unavailable">Биометрическая разблокировка недоступна. Введите пароль вручную.</string>
     <string name="shell_login_blocker_accept_grid_tos">Примите Условия использования %1$s для входа.</string>
     <string name="shell_login_blocker_accept_tos">Примите Условия использования грида для входа.</string>
     <string name="shell_login_blocker_enter_mfa_code">Введите код из приложения-аутентификатора для подтверждения входа.</string>

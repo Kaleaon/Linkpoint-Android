@@ -1,4 +1,12 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="commerce_area_search_bulk_status_purchased">Purchased %1$s for %2$s</string>
+    <string name="commerce_area_search_buy_price">Buy %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">Buy \"%1$s\" (%2$s) for %3$s?</string>
+    <string name="commerce_area_search_confirm_buy_title">Buy %1$s?</string>
+    <string name="commerce_area_search_filter_max_price">Max L$</string>
+    <string name="commerce_area_search_filter_min_price">Min L$</string>
+    <string name="commerce_area_search_filter_sale_header">Sale</string>
+    <string name="commerce_area_search_sale_badge">For Sale · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convert .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Converting Collada XML geometries, normals, UVs, and materials to binary glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Mesh ready (%1$s tris)</string>
@@ -222,6 +230,7 @@
     <string name="commerce_upload_refresh_balance">Refresh Balance</string>
     <string name="commerce_upload_request_quote">Request Quote</string>
     <string name="commerce_upload_server_fee_quote">SERVER FEE QUOTE</string>
+    <string name="commerce_upload_slua_preflight_title">SLua Script Pre-Flight</string>
     <string name="transactions_30d_inflow">30-Day Inflow</string>
     <string name="transactions_30d_outflow">30-Day Outflow</string>
     <string name="transactions_7d_inflow">7-Day Inflow</string>

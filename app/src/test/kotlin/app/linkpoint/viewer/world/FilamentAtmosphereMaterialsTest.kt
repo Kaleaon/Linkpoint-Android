@@ -194,17 +194,50 @@ class FilamentAtmosphereMaterialsTest {
             "water.mat must premultiply RGB by alpha for Filament transparent blending",
             water.fragmentCode.contains("material.baseColor = vec4(color * alpha, alpha);"),
         )
+        assertFalse(
+            "water.mat must retain the Filament fog shader variant so distant water blends into horizon fog",
+            water.variantFilter.any { it.equals("fog", ignoreCase = true) },
+        )
+        assertTrue(
+            "water.mat must use Filament per-view getWorldCameraPosition()",
+            "getWorldCameraPosition()" in water.fragmentCode,
+        )
+        assertFalse(
+            "water.mat must not declare or read mono uCameraPos",
+            "uCameraPos" in waterRaw,
+        )
 
-        val underwater = MatFileParser.parse(readCanonicalMat("underwater.mat"))
+        val underwaterRaw = readCanonicalMat("underwater.mat")
+        val underwater = MatFileParser.parse(underwaterRaw)
         assertEquals("underwater", underwater.name)
         assertEquals("unlit", underwater.shadingModel)
         assertEquals("transparent", underwater.blending)
         assertTrue(underwater.depthCulling)
         assertEquals(false, underwater.depthWrite)
         assertTrue(
+            "underwater.mat must strip the Filament fog variant",
+            underwater.variantFilter.any { it.equals("fog", ignoreCase = true) },
+        )
+        assertTrue(
             "underwater.mat must premultiply exposed RGB by opacity for Filament transparent blending",
             underwater.fragmentCode.contains("material.baseColor = vec4(color * getExposure() * opacity, opacity);"),
         )
+        assertTrue(
+            "underwater.mat must use Filament per-view getWorldCameraPosition()",
+            "getWorldCameraPosition()" in underwater.fragmentCode,
+        )
+        assertFalse(
+            "underwater.mat must not declare or read mono uCameraPos",
+            "uCameraPos" in underwaterRaw,
+        )
+
+        for (skyName in listOf("sky.mat", "clouds.mat", "stars.mat", "aurora_sky.mat", "god_rays.mat")) {
+            val skyMat = MatFileParser.parse(readCanonicalMat(skyName))
+            assertTrue(
+                "$skyName must keep the Filament fog variant stripped so the sky dome stays crisp",
+                skyMat.variantFilter.any { it.equals("fog", ignoreCase = true) },
+            )
+        }
     }
 
     @Test

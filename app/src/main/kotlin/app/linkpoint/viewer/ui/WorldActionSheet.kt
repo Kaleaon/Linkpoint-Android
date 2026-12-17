@@ -276,6 +276,24 @@ internal fun canPerformWorldObjectInventoryActions(
 ): Boolean = !obj.isAvatar && attachRoot == null
 
 /**
+ * Resolves a non-avatar [PickHit] to its linkset root in [scene], keeping [hit] unchanged when
+ * it is an avatar, already the root, or missing its parent chain in [scene].
+ */
+internal fun resolveLinksetRootHit(
+    scene: app.linkpoint.core.scene.SceneStore,
+    hit: PickHit,
+    liveObj: SimObject = hit.obj,
+): PickHit {
+    if (hit.isAvatar) return hit
+    val resolvedObj = scene.linksetRoot(liveObj) ?: liveObj
+    return if (resolvedObj.localId == hit.obj.localId) {
+        hit
+    } else {
+        hit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
+    }
+}
+
+/**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
  * viewport (or presses Interact via reticle / keyboard / gamepad). Shows object name, owner,
  * distance, and grouped Primary, Build & Inventory, and Danger & Moderation actions (or
@@ -1378,11 +1396,24 @@ fun WorldActionSheet(
 
             // Dedicated purchase preview modal
             if (showBuyConfirm && props != null && props.isForSale && !hit.isAvatar) {
+                val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
+                val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
+                val buyProps = (
+                    buyTargetId?.let { propsMap[it] }
+                        ?: session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
+                    )
+                    ?.takeIf { it.isForSale }
+                    ?: props
+                val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
+                    displayName
+                } else {
+                    resolveObjectDisplayName(buyHit.obj, buyProps, knownNames)
+                }
                 ObjectBuySheet(
                     host = host,
-                    hit = hit,
-                    props = props,
-                    displayName = displayName,
+                    hit = buyHit,
+                    props = buyProps,
+                    displayName = buyDisplayName,
                     onDismiss = { showBuyConfirm = false },
                     onPurchased = { msg ->
                         statusMsg = msg
@@ -2002,11 +2033,24 @@ fun ObjectDetailsDialog(
     }
 
     if (showBuySheet && props != null && props.isForSale) {
+        val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
+        val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
+        val buyProps = (
+            buyTargetId?.let { propsMap[it] }
+                ?: session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
+            )
+            ?.takeIf { it.isForSale }
+            ?: props
+        val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
+            displayName
+        } else {
+            resolveObjectDisplayName(buyHit.obj, buyProps, knownNames)
+        }
         ObjectBuySheet(
             host = host,
-            hit = hit,
-            props = props,
-            displayName = displayName,
+            hit = buyHit,
+            props = buyProps,
+            displayName = buyDisplayName,
             onDismiss = { showBuySheet = false },
             onPurchased = { msg ->
                 feedback = msg

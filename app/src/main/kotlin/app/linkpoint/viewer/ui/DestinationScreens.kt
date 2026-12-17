@@ -344,9 +344,23 @@ internal object TransactionsLogic {
             locale = locale,
         )
         val signedAmount = when (notice.direction) {
-            PaymentDirection.OUTGOING -> "-L$ ${notice.amount}"
-            PaymentDirection.INCOMING -> "+L$ ${notice.amount}"
-            PaymentDirection.SYSTEM -> if (notice.amount > 0) "L$ ${notice.amount}" else "L$ —"
+            PaymentDirection.OUTGOING -> LocaleFormatters.formatLinden(
+                notice.amount,
+                template = "-L$ %s",
+                locale = locale,
+            )
+
+            PaymentDirection.INCOMING -> LocaleFormatters.formatLinden(
+                notice.amount,
+                template = "+L$ %s",
+                locale = locale,
+            )
+
+            PaymentDirection.SYSTEM -> if (notice.amount > 0) {
+                LocaleFormatters.formatLinden(notice.amount, locale = locale)
+            } else {
+                "L$ —"
+            }
         }
         return buildString {
             appendLine("Transaction ID: ${notice.id}")
@@ -354,7 +368,9 @@ internal object TransactionsLogic {
             appendLine("Amount: $signedAmount")
             appendLine("Status: ${notice.status.name}")
             appendLine("Timestamp: $timeText")
-            notice.balanceAfter?.let { appendLine("Balance After: L$ $it") }
+            notice.balanceAfter?.let {
+                appendLine("Balance After: ${LocaleFormatters.formatLinden(it, locale = locale)}")
+            }
             val detail = notice.description.ifBlank { notice.simulatorMessage }
             if (detail.isNotBlank()) {
                 appendLine("Details: $detail")
@@ -581,7 +597,7 @@ fun TransactionsScreen(
                                     )
                                     Text(
                                         text = balance?.let { LocaleFormatters.formatLinden(it) }
-                                            ?: stringResource(R.string.commerce_linden_placeholder),
+                                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
                                         style = MaterialTheme.typography.headlineSmall.copy(
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
@@ -686,10 +702,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = stringResource(
-                                        R.string.commerce_linden_inflow_amount,
-                                        LocaleFormatters.formatLinden(totals.inflow),
-                                    ),
+                                    text = LocaleFormatters.formatSignedLinden(totals.inflow, alwaysShowPositiveSign = true),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -715,10 +728,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = stringResource(
-                                        R.string.commerce_linden_outflow_amount,
-                                        LocaleFormatters.formatLinden(totals.outflow),
-                                    ),
+                                    text = LocaleFormatters.formatSignedLinden(-totals.outflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -749,10 +759,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = stringResource(
-                                        R.string.commerce_linden_outflow_amount,
-                                        LocaleFormatters.formatLinden(todayOutflow),
-                                    ),
+                                    text = LocaleFormatters.formatSignedLinden(-todayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -776,10 +783,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = stringResource(
-                                        R.string.commerce_linden_outflow_amount,
-                                        LocaleFormatters.formatLinden(sevenDayOutflow),
-                                    ),
+                                    text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -858,7 +862,7 @@ fun TransactionsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "${recipient.name} (${LocaleFormatters.formatInteger(recipient.count)})",
+                                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = cs.onSurface,
                                             maxLines = 1,
@@ -866,10 +870,7 @@ fun TransactionsScreen(
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = stringResource(
-                                                R.string.commerce_linden_outflow_amount,
-                                                LocaleFormatters.formatLinden(recipient.totalOutflow),
-                                            ),
+                                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.SemiBold,
@@ -952,6 +953,10 @@ fun TransactionsScreen(
                 }
                 if (filtered.isEmpty()) {
                     item(key = "empty_notices") {
+                        // scrollable = false: this item lives in the
+                        // transactions LazyColumn, which already scrolls;
+                        // LinkpointStateBlock's default inner verticalScroll
+                        // would be measured with infinite height here.
                         LinkpointStateBlock(
                             kind = StateBlockKind.EMPTY,
                             title = stringResource(R.string.dest_transactions_title),
@@ -963,6 +968,7 @@ fun TransactionsScreen(
                                 },
                             ),
                             icon = Icons.Filled.AccountBalanceWallet,
+                            scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("transactions_empty_notices"),

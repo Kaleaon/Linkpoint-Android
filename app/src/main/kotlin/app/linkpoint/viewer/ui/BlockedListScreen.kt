@@ -75,7 +75,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,6 +95,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -159,6 +159,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -340,8 +341,10 @@ internal fun BlockedListScreen(host: ViewerHost) {
     var search by rememberSaveable { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
 
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = java.util.Locale.getDefault()
     val filtered =
-        remember(entries, filter, search) {
+        remember(entries, filter, search, activeLocaleTags, defaultLocale) {
             val q = search.trim().lowercase()
             entries
                 .filter { e ->
@@ -362,7 +365,11 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                         .contains(q)
                                 )
                     typeOk && queryOk
-                }.sortedWith(compareBy<MuteEntry> { it.type.code }.thenBy { it.name.lowercase() })
+                }.sortedWith(
+                    compareBy<MuteEntry> { it.type.code }
+                        .thenBy(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.name }
+                        .thenBy { it.id },
+                )
         }
 
     ResponsiveScreenContainer(

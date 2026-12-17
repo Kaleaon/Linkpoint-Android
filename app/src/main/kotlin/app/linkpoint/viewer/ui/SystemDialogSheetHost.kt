@@ -243,10 +243,18 @@ fun AutoPilotFloatingChip(
     val cs = MaterialTheme.colorScheme
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
-            "Following ${autoPilot.targetName} · ${LocaleFormatters.formatMeters(autoPilot.distanceMeters)}"
+            stringResource(
+                R.string.autopilot_following_status,
+                autoPilot.targetName,
+                LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+            )
 
         is AutoPilotState.WalkingTo ->
-            "Walking to ${autoPilot.label} · ${LocaleFormatters.formatMeters(autoPilot.distanceMeters)}"
+            stringResource(
+                R.string.autopilot_walking_status,
+                autoPilot.label,
+                LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+            )
 
         AutoPilotState.Idle -> ""
     }
@@ -596,9 +604,10 @@ private fun RegionRestartSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val headline = record.title.ifBlank { "Region restart warning" }
+    val headline = record.title.ifBlank { stringResource(R.string.system_dialog_region_restart_fallback) }
+    val announcementText = stringResource(R.string.system_dialog_estate_message_announcement, headline, record.body)
     SystemDialogSheetContainer(
-        categoryLabel = "ESTATE MESSAGE",
+        categoryLabel = stringResource(R.string.system_dialog_category_estate_message),
         icon = Icons.Filled.Warning,
         queueSize = queueSize,
         onClose = onDismiss,
@@ -620,7 +629,7 @@ private fun RegionRestartSheetContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.linkpointAssertiveAlert(
-                    announcement = "Estate message: $headline. ${record.body}",
+                    announcement = announcementText,
                 ),
             )
         }
@@ -670,7 +679,11 @@ private fun SimulatorAlertSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     SystemDialogSheetContainer(
-        categoryLabel = if (record.senderIsObject) "OBJECT ALERT" else "SIMULATOR ALERT",
+        categoryLabel = if (record.senderIsObject) {
+            stringResource(R.string.system_dialog_category_object_alert)
+        } else {
+            stringResource(R.string.system_dialog_category_simulator_alert)
+        },
         icon = Icons.Filled.NotificationsActive,
         queueSize = queueSize,
         onClose = onDismiss,
@@ -738,22 +751,28 @@ private fun OfferSheetContent(
     }
 
     val (categoryLabel, icon) = when (offer) {
-        is PendingOffer.Lure -> "TELEPORT LURE" to Icons.Filled.Place
+        is PendingOffer.Lure -> stringResource(R.string.system_dialog_category_teleport_lure) to Icons.Filled.Place
 
-        is PendingOffer.TeleportRequest -> "TELEPORT REQUEST" to Icons.Filled.Place
+        is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to Icons.Filled.Place
 
-        is PendingOffer.Friend -> "FRIENDSHIP OFFER" to Icons.Filled.Groups
+        is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to Icons.Filled.Groups
 
         is PendingOffer.InventoryOffer ->
-            (if (offer.isTaskOffer) "OBJECT INVENTORY OFFER" else "INVENTORY OFFER") to Icons.Filled.Inventory2
+            (
+                if (offer.isTaskOffer) {
+                    stringResource(R.string.system_dialog_category_object_inventory_offer)
+                } else {
+                    stringResource(R.string.system_dialog_category_inventory_offer)
+                }
+                ) to Icons.Filled.Inventory2
 
-        is PendingOffer.GroupInvitation -> "GROUP INVITATION" to Icons.Filled.Groups
+        is PendingOffer.GroupInvitation -> stringResource(R.string.system_dialog_category_group_invitation) to Icons.Filled.Groups
 
-        is PendingOffer.ConferenceInvitation -> "CONFERENCE INVITATION" to Icons.Filled.Groups
+        is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to Icons.Filled.Groups
     }
 
     val displaySender = if (hideNames && offer !is PendingOffer.InventoryOffer) {
-        "A resident"
+        stringResource(R.string.system_dialog_anonymous_resident)
     } else {
         offer.fromName.ifBlank { "—" }
     }
@@ -838,9 +857,15 @@ private fun OfferSheetContent(
                 ) {
                     Text(
                         text = if (paid) {
-                            stringResource(R.string.social_dialog_enrollment_fee_paid, offer.membershipFee)
+                            stringResource(
+                                R.string.system_dialog_group_enrollment_fee_paid,
+                                LocaleFormatters.formatLinden(offer.membershipFee),
+                            )
                         } else {
-                            stringResource(R.string.social_dialog_enrollment_fee_free)
+                            stringResource(
+                                R.string.system_dialog_group_enrollment_fee_free,
+                                LocaleFormatters.formatLinden(0),
+                            )
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
@@ -859,7 +884,7 @@ private fun OfferSheetContent(
 
             is PendingOffer.ConferenceInvitation -> {
                 Text(
-                    text = offer.sessionName.ifBlank { stringResource(R.string.notif_fallback_conference) },
+                    text = offer.sessionName.ifBlank { stringResource(R.string.system_dialog_conference_fallback) },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -880,9 +905,9 @@ private fun OfferSheetContent(
 
             is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
                 val what = when (offer) {
-                    is PendingOffer.Lure -> "offered a teleport"
-                    is PendingOffer.TeleportRequest -> "requested a teleport"
-                    else -> "sent a friend request"
+                    is PendingOffer.Lure -> stringResource(R.string.system_dialog_offer_action_lure)
+                    is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_offer_action_tp_request)
+                    else -> stringResource(R.string.system_dialog_offer_action_friend)
                 }
                 Text(
                     text = stringResource(R.string.system_dialog_offer_sender_action, displaySender, what),
@@ -909,15 +934,22 @@ private fun OfferSheetContent(
 
         val acceptLabel = when (offer) {
             is PendingOffer.GroupInvitation ->
-                if (offer.membershipFee > 0) "Pay L$${offer.membershipFee} & Join" else "Join Group"
+                if (offer.membershipFee > 0) {
+                    stringResource(
+                        R.string.system_dialog_offer_pay_and_join,
+                        LocaleFormatters.formatLinden(offer.membershipFee),
+                    )
+                } else {
+                    stringResource(R.string.system_dialog_offer_join_group)
+                }
 
-            is PendingOffer.ConferenceInvitation -> "Join"
+            is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_offer_join)
 
-            is PendingOffer.TeleportRequest -> "Send Teleport"
+            is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_offer_send_teleport)
 
-            is PendingOffer.Lure -> "Teleport"
+            is PendingOffer.Lure -> stringResource(R.string.system_dialog_offer_teleport)
 
-            else -> "Accept"
+            else -> stringResource(R.string.system_dialog_offer_accept)
         }
 
         FlowRow(
@@ -990,12 +1022,18 @@ private fun ScriptPermissionSheetContent(
     onDisconnected: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
-    val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
+    val objectLabel = prompt.objectName.ifBlank { stringResource(R.string.system_dialog_scripted_object_fallback) }
+    val ownerLabel = prompt.objectOwner.ifBlank { stringResource(R.string.system_dialog_unknown_fallback) }
     val permsLabel = prompt.permissionLabels.joinToString(", ")
+    val permissionAnnouncement = stringResource(
+        R.string.system_dialog_script_permission_announcement,
+        objectLabel,
+        ownerLabel,
+        permsLabel,
+    )
 
     SystemDialogSheetContainer(
-        categoryLabel = "SCRIPT PERMISSION",
+        categoryLabel = stringResource(R.string.system_dialog_category_script_permission),
         icon = Icons.Filled.Security,
         queueSize = queueSize,
         onClose = {
@@ -1031,7 +1069,7 @@ private fun ScriptPermissionSheetContent(
             text = stringResource(R.string.social_social_and_rlva_requests, permsLabel),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.linkpointAssertiveAlert(
-                announcement = "Script permission request from $objectLabel, owner $ownerLabel. Requests: $permsLabel",
+                announcement = permissionAnnouncement,
             ),
         )
         Row(
@@ -1125,7 +1163,7 @@ internal fun ExperiencePermissionSheetContent(
     }
 
     SystemDialogSheetContainer(
-        categoryLabel = "EXPERIENCE PERMISSION",
+        categoryLabel = stringResource(R.string.system_dialog_category_experience_permission),
         icon = Icons.Filled.Security,
         queueSize = queueSize,
         onClose = { submitDecision(ExperiencePermissionDecision.IGNORE) },
@@ -1275,8 +1313,13 @@ private fun ScriptDialogSheetContent(
     val ownerId = dialog.ownerId?.takeIf { it != UUID(0, 0) && it != session.selfId }
     val ownerMuted = ownerId != null && ownerId in mutedIds
 
+    val objectFallback = stringResource(R.string.system_dialog_object_fallback)
     SystemDialogSheetContainer(
-        categoryLabel = if (dialog.isTextBox) "SCRIPT TEXT BOX" else "SCRIPT DIALOG",
+        categoryLabel = if (dialog.isTextBox) {
+            stringResource(R.string.system_dialog_category_script_text_box)
+        } else {
+            stringResource(R.string.system_dialog_category_script_dialog)
+        },
         icon = Icons.Filled.Terminal,
         queueSize = queueSize,
         onClose = { session.dismissDialog(dialog) },
@@ -1285,7 +1328,7 @@ private fun ScriptDialogSheetContent(
         transitionAudioKey = "script_dialog:${dialog.objectId}:${dialog.channel}",
     ) {
         Text(
-            text = dialog.objectName.ifBlank { stringResource(R.string.report_abuse_object_label) },
+            text = dialog.objectName.ifBlank { objectFallback },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.linkpointHeading(),
@@ -1346,9 +1389,9 @@ private fun ScriptDialogSheetContent(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     if (objectMuted) {
-                        stringResource(R.string.social_dialog_unblock_object)
+                        stringResource(R.string.system_dialog_unblock_object)
                     } else {
-                        stringResource(R.string.social_dialog_block_object)
+                        stringResource(R.string.system_dialog_block_object)
                     },
                 )
             }
@@ -1373,9 +1416,9 @@ private fun ScriptDialogSheetContent(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         if (ownerMuted) {
-                            stringResource(R.string.social_dialog_unblock_owner)
+                            stringResource(R.string.system_dialog_unblock_owner)
                         } else {
-                            stringResource(R.string.social_dialog_block_owner)
+                            stringResource(R.string.system_dialog_block_owner)
                         },
                     )
                 }

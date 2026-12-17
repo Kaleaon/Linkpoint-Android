@@ -483,8 +483,9 @@
     <string name="settings_graphics_badge_battery_saver">Économie d’énergie</string>
     <string name="settings_graphics_badge_constrained_tier">Palier limité</string>
     <string name="settings_graphics_badge_filament_only">Filament uniquement</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Économie d\'énergie (30 FPS)"</string>
-    <string name="settings_graphics_battery_saver_summary_active">Actif — résolution 3D réduite (échelle 50%–72%) et cadence limitée à 30 FPS pour préserver la batterie</string>
+    <string name="settings_graphics_battery_saver_summary_active" formatted="false">Actif — résolution 3D réduite (échelle 50%–72%) et cadence limitée à 30 FPS pour préserver la batterie</string>
     <string name="settings_graphics_battery_saver_summary_off">Désactivé — réduit la résolution 3D et limite à 30 FPS pour économiser la batterie mobile</string>
     <string name="settings_graphics_bloom_strength_label">Intensité de la lueur Bloom</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">En pause lorsque l’économie d’énergie est active</string>
@@ -537,6 +538,10 @@
     <string name="settings_graphics_openxr_stereo_summary_off">Moteur : %1$s · Désactivé</string>
     <string name="settings_graphics_panel_subtitle">%1$s · %2$dm vue · %3$d objs · %4$sx LOD%5$s</string>
     <string name="settings_graphics_panel_title">Graphismes et qualité</string>
+    <string name="settings_graphics_pbr_materials_summary_off">Désactivé — utilise les matériaux diffus et le terrain classiques standard</string>
+    <string name="settings_graphics_pbr_materials_summary_on">Actif — affiche les matériaux glTF 2.0 PBR et les couches de terrain PBR</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Désactivé automatiquement sur %1$s (requiert Vulkan 1.2+) — utilise les matériaux et le terrain standard sans PBR</string>
+    <string name="settings_graphics_pbr_materials_title">Matériaux et terrain PBR</string>
     <string name="settings_graphics_perf_vs_quality_custom_summary">Réglages personnalisés — déplacez le curseur ou choisissez un palier pour appliquer un profil Second Life standard</string>
     <string name="settings_graphics_perf_vs_quality_label">Performance vs qualité</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Économie d’énergie active — les réglages de rayons solaires, d’aurore et de bloom sont en pause jusqu’à sa désactivation.</string>
@@ -1063,6 +1068,9 @@
     <string name="settings_parcel_script_info_toggle_show">Infos scripts</string>
     <string name="settings_parcel_script_info_unavailable">Les infos scripts de la parcelle sont indisponibles sur cette grille ou hors ligne.</string>
     <string name="settings_parcel_terraform_mode_tab">Pinceau de terraformation</string>
+    <string name="settings_privacy_system_search_summary_off">Désactivé. Tous les repères, amis et tenues indexés sont effacés de la recherche Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Indexer les repères, amis et tenues enregistrés pour la recherche Android. Les messages et identifiants ne sont jamais indexés.</string>
+    <string name="settings_privacy_system_search_title">Indexation dans la recherche système</string>
     <string name="settings_reduce_motion">Réduire le mouvement</string>
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — les animations de marque décorative et de récupération s\'activent immédiatement sur les cadres statiques</string>
@@ -1237,6 +1245,9 @@
     <string name="theme_studio_color_picker_hex_label">Couleur hexadécimale</string>
     <string name="theme_studio_color_picker_hue">Teinte</string>
     <string name="theme_studio_color_picker_saturation">Saturation des couleurs</string>
+    <string name="theme_studio_contrast_err_bg">Erreur critique sur arrière-plan</string>
+    <string name="theme_studio_contrast_err_surf">Erreur critique sur surface</string>
+    <string name="theme_studio_contrast_err_surf2">Erreur critique sur surface surélevée</string>
     <string name="theme_studio_contrast_ink2_bg">Texte atténué sur arrière-plan</string>
     <string name="theme_studio_contrast_ink2_surf">Texte atténué sur surface</string>
     <string name="theme_studio_contrast_ink2_surf2">Texte atténué sur surface surélevée</string>
@@ -1253,6 +1264,9 @@
     <string name="theme_studio_contrast_muted_bg">Texte d\'horodatage sur arrière-plan</string>
     <string name="theme_studio_contrast_muted_surf">Texte d\'horodatage sur surface</string>
     <string name="theme_studio_contrast_muted_surf2">Texte d\'horodatage sur surface surélevée</string>
+    <string name="theme_studio_contrast_ok_bg">Succès sur arrière-plan</string>
+    <string name="theme_studio_contrast_ok_surf">Succès sur surface</string>
+    <string name="theme_studio_contrast_ok_surf2">Succès sur surface surélevée</string>
     <string name="theme_studio_contrast_onerr_err">Texte d\'erreur sur erreur critique</string>
     <string name="theme_studio_contrast_onok_ok">Texte de succès sur succès</string>
     <string name="theme_studio_contrast_onwarn_warn">Texte d\'avertissement sur avertissement</string>
@@ -1262,6 +1276,9 @@
     <string name="theme_studio_contrast_sec2_surf">Accentuation sur surface</string>
     <string name="theme_studio_contrast_sec_bg">Secondaire sur arrière-plan</string>
     <string name="theme_studio_contrast_sec_surf">Secondaire sur surface</string>
+    <string name="theme_studio_contrast_warn_bg">Avertissement sur arrière-plan</string>
+    <string name="theme_studio_contrast_warn_surf">Avertissement sur surface</string>
+    <string name="theme_studio_contrast_warn_surf2">Avertissement sur surface surélevée</string>
     <string name="theme_studio_dismiss_error">Fermer l\'erreur</string>
     <string name="theme_studio_error_empty_input">Le fichier est vide ou son contenu est invalide.</string>
     <string name="theme_studio_error_export_failed">Échec de l\'exportation : %1$s</string>

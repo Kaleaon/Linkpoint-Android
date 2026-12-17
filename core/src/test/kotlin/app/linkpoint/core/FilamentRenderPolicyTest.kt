@@ -22,6 +22,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterAabb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -59,43 +61,51 @@ class FilamentRenderPolicyTest {
     )
 
     @Test
-    fun `view fog is disabled by default for Z-up worlds and always disabled underwater`() {
-        val frame = sampleAuroraFrame(fogDensity = 0.04f, underwater = false)
+    fun `view fog is enabled by default above water with Z-up-safe bounds and disabled underwater or at zero density`() {
+        val frame = sampleAuroraFrame(fogDensity = 0.5f, underwater = false)
         val defaultPlan = FilamentRenderPolicy.resolveViewFog(
             auroraFrame = frame,
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
             filter = RenderDebugFilter(),
         )
-        assertFalse("Y-up Filament View.FogOptions must be disabled by default", defaultPlan.enabled)
-        assertEquals(0f, defaultPlan.heightFalloff, 0.0001f)
-        assertFalse("IBL fog color injection must be off", defaultPlan.fogColorFromIbl)
-        assertTrue("Radial in-scattering must be disabled", defaultPlan.inScatteringSize < 0f)
+        assertTrue("Z-up-safe Filament View.FogOptions must be enabled by default above water", defaultPlan.enabled)
+        assertEquals("heightFalloff must stay 0 in Z-up world space", 0f, defaultPlan.heightFalloff, 0.0001f)
+        assertEquals("height must stay 0 in Z-up world space", 0f, defaultPlan.height, 0.0001f)
+        assertFalse("fogColorFromIbl must stay false", defaultPlan.fogColorFromIbl)
+        assertTrue("inScatteringSize must stay negative", defaultPlan.inScatteringSize < 0f)
+        assertTrue("maximumOpacity must stay bounded <= 0.45", defaultPlan.maximumOpacity in 0.04f..0.45f)
+        assertTrue("density must stay bounded <= 0.012", defaultPlan.density in 0.0005f..0.012f)
 
-        val underwaterOptIn = FilamentRenderPolicy.resolveViewFog(
+        val underwaterPlan = FilamentRenderPolicy.resolveViewFog(
             auroraFrame = sampleAuroraFrame(fogDensity = 0.08f, underwater = true),
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
-            filter = RenderDebugFilter(showFilamentViewFog = true),
+            filter = RenderDebugFilter(),
         )
-        assertFalse("Filament View.FogOptions must stay disabled underwater", underwaterOptIn.enabled)
+        assertFalse("Filament View.FogOptions must stay disabled underwater", underwaterPlan.enabled)
+
+        val zeroDensityPlan = FilamentRenderPolicy.resolveViewFog(
+            auroraFrame = sampleAuroraFrame(fogDensity = 0.0005f, underwater = false),
+            drawDistanceMeters = 128f,
+            cameraFar = 1100f,
+            filter = RenderDebugFilter(),
+        )
+        assertFalse("Filament View.FogOptions must disable cleanly when fogDensity <= 0.0005", zeroDensityPlan.enabled)
     }
 
     @Test
-    fun `diagnostic view fog opt-in enforces Z-up-safe flat distance fog without IBL or in-scattering`() {
-        val plan = FilamentRenderPolicy.resolveViewFog(
-            auroraFrame = sampleAuroraFrame(fogDensity = 0.5f, underwater = false),
+    fun `diagnostic view fog opt-out disables Filament View FogOptions above water`() {
+        val optOutPlan = FilamentRenderPolicy.resolveViewFog(
+            auroraFrame = sampleAuroraFrame(fogDensity = 0.08f, underwater = false),
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
-            filter = RenderDebugFilter(showFilamentViewFog = true),
+            filter = RenderDebugFilter(showFilamentViewFog = false),
         )
-        assertTrue(plan.enabled)
-        assertEquals("heightFalloff must stay 0 in Z-up world space", 0f, plan.heightFalloff, 0.0001f)
-        assertEquals("height must stay 0 in Z-up world space", 0f, plan.height, 0.0001f)
-        assertFalse("fogColorFromIbl must stay false", plan.fogColorFromIbl)
-        assertTrue("inScatteringSize must stay negative", plan.inScatteringSize < 0f)
-        assertTrue("maximumOpacity must stay bounded <= 0.45", plan.maximumOpacity in 0.04f..0.45f)
-        assertTrue("density must stay bounded <= 0.012", plan.density in 0.0005f..0.012f)
+        assertFalse("Diagnostic opt-out must disable Filament View.FogOptions", optOutPlan.enabled)
+        assertEquals(0f, optOutPlan.heightFalloff, 0.0001f)
+        assertFalse("IBL fog color injection must be off", optOutPlan.fogColorFromIbl)
+        assertTrue("Radial in-scattering must be disabled", optOutPlan.inScatteringSize < 0f)
     }
 
     @Test
@@ -351,7 +361,8 @@ class FilamentRenderPolicyTest {
         assertTrue(midHigh.ssaoEnabled)
         assertEquals(FilamentQualityLevel.MEDIUM, midHigh.ssaoQuality)
         assertFalse(midHigh.ssrEnabled)
-        assertEquals(FilamentShadowType.DPCF, midHigh.shadowType)
+        assertEquals(FilamentShadowType.PCF, midHigh.shadowType)
+        assertNull(midHigh.softShadowOptions)
 
         val high = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, dynamicSkyIbl = true)
         assertTrue(high.msaaEnabled)
@@ -360,7 +371,8 @@ class FilamentRenderPolicyTest {
         assertEquals(FilamentQualityLevel.HIGH, high.ssaoQuality)
         assertEquals(1.0f, high.ssaoResolution, 0.001f)
         assertTrue(high.ssrEnabled)
-        assertEquals(FilamentShadowType.DPCF, high.shadowType)
+        assertEquals(FilamentShadowType.PCF, high.shadowType)
+        assertNull(high.softShadowOptions)
 
         val highUltra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, dynamicSkyIbl = true)
         assertTrue(highUltra.msaaEnabled)
@@ -368,26 +380,65 @@ class FilamentRenderPolicyTest {
         assertTrue(highUltra.ssaoEnabled)
         assertEquals(FilamentQualityLevel.HIGH, highUltra.ssaoQuality)
         assertTrue(highUltra.ssrEnabled)
-        assertEquals(FilamentShadowType.DPCF, highUltra.shadowType)
+        assertEquals(FilamentShadowType.PCF, highUltra.shadowType)
+        assertNull(highUltra.softShadowOptions)
 
-        val ultra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true)
-        assertTrue(ultra.msaaEnabled)
-        assertEquals(4, ultra.msaaSampleCount)
-        assertTrue(ultra.ssaoEnabled)
-        assertEquals(FilamentQualityLevel.ULTRA, ultra.ssaoQuality)
-        assertEquals(1.0f, ultra.ssaoResolution, 0.001f)
-        assertTrue(ultra.ssrEnabled)
-        assertEquals(FilamentShadowType.PCSS, ultra.shadowType)
+        val ultraStandard = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true)
+        assertTrue(ultraStandard.msaaEnabled)
+        assertEquals(4, ultraStandard.msaaSampleCount)
+        assertTrue(ultraStandard.ssaoEnabled)
+        assertEquals(FilamentQualityLevel.ULTRA, ultraStandard.ssaoQuality)
+        assertEquals(1.0f, ultraStandard.ssaoResolution, 0.001f)
+        assertTrue(ultraStandard.ssrEnabled)
+        assertEquals(FilamentShadowType.PCF, ultraStandard.shadowType)
+        assertNull(ultraStandard.softShadowOptions)
+
+        val highUltraHighEnd = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 5,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(FilamentShadowType.PCSS, highUltraHighEnd.shadowType)
+        assertNotNull(highUltraHighEnd.softShadowOptions)
+
+        val ultraHighEnd = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(FilamentShadowType.PCSS, ultraHighEnd.shadowType)
+        assertNotNull(ultraHighEnd.softShadowOptions)
 
         // SSR stays off when Dynamic Sky IBL is disabled.
         val ultraNoIbl = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = false)
         assertFalse(ultraNoIbl.ssrEnabled)
 
-        // Battery saver, GPU overload, and thermal throttling all disable MSAA/SSAO/SSR and step PCSS down to PCF.
+        // Battery saver, GPU overload, thermal throttling, and conserve mode all disable MSAA/SSAO/SSR and step PCSS down to PCF.
         val throttledCases = listOf(
-            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true, batterySaver = true),
-            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true, gpuOverloaded = true),
-            FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, dynamicSkyIbl = true, thermalThrottling = true),
+            FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                batterySaver = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+            FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                gpuOverloaded = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+            FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                thermalThrottling = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+            FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                powerPolicy = FilamentPowerLoadPolicy(conserveMode = true),
+            ),
         )
         for (plan in throttledCases) {
             assertEquals(FilamentAntiAliasing.FXAA, plan.antiAliasing)
@@ -397,7 +448,53 @@ class FilamentRenderPolicyTest {
             assertFalse(plan.ssaoEnabled)
             assertFalse(plan.ssrEnabled)
             assertEquals(FilamentShadowType.PCF, plan.shadowType)
+            assertNull(plan.softShadowOptions)
         }
+    }
+
+    @Test
+    fun `shadow types never expose DPCF or PCFd and soft shadow plus sun bulb radius stay within safe non-default ranges`() {
+        val enumNames = FilamentShadowType.entries.map { it.name }.toSet()
+        assertEquals(setOf("PCF", "PCSS"), enumNames)
+        assertFalse("DPCF" in enumNames)
+        assertFalse("PCFd" in enumNames)
+
+        for (deviceTier in DeviceTier.entries) {
+            for (preset in 0..6) {
+                val plan = FilamentRenderPolicy.resolveViewQuality(
+                    presetLevel = preset,
+                    dynamicSkyIbl = true,
+                    deviceTier = deviceTier,
+                )
+                if (deviceTier != DeviceTier.HIGH_END || preset < 5) {
+                    assertEquals(FilamentShadowType.PCF, plan.shadowType)
+                    assertNull(plan.softShadowOptions)
+                } else {
+                    assertEquals(FilamentShadowType.PCSS, plan.shadowType)
+                    val soft = requireNotNull(plan.softShadowOptions)
+                    assertTrue(soft.penumbraScale > 0f && soft.penumbraScale < 1.0f)
+                    assertTrue(soft.penumbraRatioScale > 0f && soft.penumbraRatioScale < 1.0f)
+                    assertTrue(
+                        "maxPenumbraRatio must be capped to prevent foliage ghosting",
+                        soft.maxPenumbraRatio > 0f && soft.maxPenumbraRatio <= FilamentRenderPolicy.MAX_SAFE_PCSS_PENUMBRA_RATIO,
+                    )
+                    assertTrue(
+                        "maxSearchRadius must stay bounded for mobile PCSS",
+                        soft.maxSearchRadius > 0f && soft.maxSearchRadius <= FilamentRenderPolicy.MAX_SAFE_PCSS_SEARCH_RADIUS,
+                    )
+                }
+            }
+        }
+
+        assertNull(FilamentRenderPolicy.resolveSoftShadowOptions(presetLevel = 6, shadowType = FilamentShadowType.PCF))
+
+        val sunBulbRadius = FilamentRenderPolicy.resolveSunShadowBulbRadius()
+        assertTrue(sunBulbRadius.isFinite())
+        assertTrue(
+            "Directional sun shadowBulbRadius must stay well below Filament's 1.0 rad default",
+            sunBulbRadius in FilamentRenderPolicy.MIN_SAFE_SUN_SHADOW_BULB_RADIUS_RADIANS..FilamentRenderPolicy.MAX_SAFE_SUN_SHADOW_BULB_RADIUS_RADIANS,
+        )
+        assertTrue(sunBulbRadius < 0.1f)
     }
 
     @Test
@@ -488,12 +585,13 @@ class FilamentRenderPolicyTest {
 
     @Test
     fun `render debug filter reports active overrides for every Filament pass toggle`() {
+        assertTrue(RenderDebugFilter().showFilamentViewFog)
         assertFalse(RenderDebugFilter().hasActiveOverrides)
         assertTrue(RenderDebugFilter(showCloudsAndStars = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(showSkyAurora = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(showGodRays = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(showFilamentBloom = false).hasActiveOverrides)
-        assertTrue(RenderDebugFilter(showFilamentViewFog = true).hasActiveOverrides)
+        assertTrue(RenderDebugFilter(showFilamentViewFog = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(enableDynamicResolution = false).hasActiveOverrides)
     }
 
@@ -1600,7 +1698,8 @@ class FilamentRenderPolicyTest {
             assertEquals(FilamentDithering.TEMPORAL, policy.dithering)
             assertEquals(4, policy.maxSunShadowCascades)
             assertEquals(2048, policy.maxShadowMapSize)
-            assertEquals(FilamentShadowType.PCSS, policy.maxShadowType)
+            val expectedShadowType = if (tier == DeviceTier.HIGH_END) FilamentShadowType.PCSS else FilamentShadowType.PCF
+            assertEquals(expectedShadowType, policy.maxShadowType)
             assertTrue(policy.allowWaterRefraction)
             assertTrue(policy.allowHeavyPostAndAa)
             assertFalse(policy.capOptionalPostFx)
@@ -1670,7 +1769,8 @@ class FilamentRenderPolicyTest {
             assertTrue(ultra.msaaEnabled)
             assertTrue(ultra.ssaoEnabled)
             assertTrue(ultra.ssrEnabled)
-            assertEquals(FilamentShadowType.PCSS, ultra.shadowType)
+            val expectedShadowType = if (tier == DeviceTier.HIGH_END) FilamentShadowType.PCSS else FilamentShadowType.PCF
+            assertEquals(expectedShadowType, ultra.shadowType)
         }
     }
 

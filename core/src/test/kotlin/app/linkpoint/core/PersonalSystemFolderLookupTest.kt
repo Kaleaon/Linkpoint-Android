@@ -12,6 +12,8 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -260,12 +262,19 @@ class PersonalSystemFolderLookupTest {
             val trashBody = sim.awaitPacket(Msg.DeRezObject)
             assertEquals(personalTrashId, readDeRezDestFolderId(trashBody))
 
-            // buyObject (Copy) -> personal Objects
+            // buyObject (Copy) -> personal Received Items
             sim.packets.clear()
             sim.received.clear()
             val buyResult = session.buyObject(localId = objLocalId, saleType = 2, salePrice = 0, objectName = "Box")
-            assertEquals(personalObjectsId, (buyResult as BuyObjectResult.Sent).destinationFolderId)
-            assertEquals(personalObjectsId, readObjectBuyCategoryId(sim.awaitPacket(Msg.ObjectBuy)))
+            assertEquals(personalReceivedId, (buyResult as BuyObjectResult.Sent).destinationFolderId)
+            assertEquals(personalReceivedId, readObjectBuyCategoryId(sim.awaitPacket(Msg.ObjectBuy)))
+
+            // buyObjectAsync (Copy) -> personal Received Items
+            sim.packets.clear()
+            sim.received.clear()
+            val buyCopyAsyncResult = session.buyObjectAsync(localId = objLocalId, saleType = 2, salePrice = 0, objectName = "Box")
+            assertEquals(personalReceivedId, (buyCopyAsyncResult as BuyObjectResult.Sent).destinationFolderId)
+            assertEquals(personalReceivedId, readObjectBuyCategoryId(sim.awaitPacket(Msg.ObjectBuy)))
 
             // buyObjectAsync (Original) -> personal Objects
             sim.packets.clear()
@@ -359,6 +368,165 @@ class PersonalSystemFolderLookupTest {
             sim.close()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun buyObjectEncodesActiveGroupIdAndResolvesLinksetRoot() = runBlocking {
+        val sim = FakeSim()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val lr = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 92,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://sim.test/seed",
+                firstName = "Test",
+                lastName = "Buyer",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = listOf(InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)),
+                libraryRootId = libRootId.toString(),
+                libraryOwnerId = libOwnerId.toString(),
+                librarySkeleton = listOf(InventoryFolder(libRootId, UUID(0, 0), "Library", 8, 1)),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(lr)
+            val _ = session.state.awaitState(what = "CONNECTED") { it == app.linkpoint.core.model.ConnectionState.CONNECTED }
+
+            @Suppress("UNCHECKED_CAST")
+            val invFlow = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+                .get(session) as MutableStateFlow<InventoryState>
+            invFlow.value = buildLibraryFirstState(includePersonalSystemFolders = true)
+
+            @Suppress("UNCHECKED_CAST")
+            val activeGroupFlow = ViewerSession::class.java.getDeclaredField("_activeGroupId").apply { isAccessible = true }
+                .get(session) as MutableStateFlow<UUID?>
+            val activeGroupId = UUID.fromString("00000000-0000-4000-8000-000000000777")
+            activeGroupFlow.value = activeGroupId
+
+            val rootLocalId = 5001L
+            val childLocalId = 5002L
+            val orphanChildLocalId = 5003L
+            val rootFullId = UUID.fromString("00000000-0000-4000-8000-000000005001")
+            val childFullId = UUID.fromString("00000000-0000-4000-8000-000000005002")
+            val orphanFullId = UUID.fromString("00000000-0000-4000-8000-000000005003")
+
+            session.scene.putForTest(SimObject(localId = rootLocalId, fullId = rootFullId, pcode = PCode.PRIM))
+            session.scene.putForTest(SimObject(localId = childLocalId, fullId = childFullId, parentId = rootLocalId, pcode = PCode.PRIM))
+            session.scene.putForTest(SimObject(localId = orphanChildLocalId, fullId = orphanFullId, parentId = 9999L, pcode = PCode.PRIM))
+
+            // buyObjectAsync on child prim resolves linkset root, encodes active groupId, routes Copy to Received Items
+            sim.packets.clear()
+            sim.received.clear()
+            val asyncRes = session.buyObjectAsync(
+                localId = childLocalId,
+                saleType = 2,
+                salePrice = 10,
+                objectName = "Vendor",
+                objectId = childFullId,
+            ) as BuyObjectResult.Sent
+            assertEquals(personalReceivedId, asyncRes.destinationFolderId)
+            assertEquals(rootFullId, asyncRes.notice?.targetId)
+            val asyncPacket = readObjectBuyPacket(sim.awaitPacket(Msg.ObjectBuy))
+            assertEquals(activeGroupId, asyncPacket.groupId)
+            assertEquals(personalReceivedId, asyncPacket.categoryId)
+            assertEquals(rootLocalId, asyncPacket.localId)
+            assertEquals(2, asyncPacket.saleType)
+            assertEquals(10, asyncPacket.salePrice)
+
+            // buyObject on child prim resolves linkset root, encodes active groupId, routes Original to Objects
+            sim.packets.clear()
+            sim.received.clear()
+            val syncRes = session.buyObject(
+                localId = childLocalId,
+                saleType = 1,
+                salePrice = 25,
+                objectName = "Original Lamp",
+                objectId = childFullId,
+            ) as BuyObjectResult.Sent
+            assertEquals(personalObjectsId, syncRes.destinationFolderId)
+            assertEquals(rootFullId, syncRes.notice?.targetId)
+            val syncPacket = readObjectBuyPacket(sim.awaitPacket(Msg.ObjectBuy))
+            assertEquals(activeGroupId, syncPacket.groupId)
+            assertEquals(personalObjectsId, syncPacket.categoryId)
+            assertEquals(rootLocalId, syncPacket.localId)
+            assertEquals(1, syncPacket.saleType)
+            assertEquals(25, syncPacket.salePrice)
+
+            // Missing parent chain in scene falls back to tapped localId and NULL_UUID when activeGroupId is null
+            activeGroupFlow.value = null
+            sim.packets.clear()
+            sim.received.clear()
+            val orphanRes = session.buyObjectAsync(
+                localId = orphanChildLocalId,
+                saleType = 2,
+                salePrice = 5,
+                objectName = "Orphan Prim",
+                objectId = orphanFullId,
+            ) as BuyObjectResult.Sent
+            assertEquals(orphanFullId, orphanRes.notice?.targetId)
+            val orphanPacket = readObjectBuyPacket(sim.awaitPacket(Msg.ObjectBuy))
+            assertEquals(Messages.NULL_UUID, orphanPacket.groupId)
+            assertEquals(orphanChildLocalId, orphanPacket.localId)
+        } finally {
+            val _ = runCatching { session.logout() }
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    private data class DecodedObjectBuy(
+        val groupId: UUID,
+        val categoryId: UUID,
+        val localId: Long,
+        val saleType: Int,
+        val salePrice: Int,
+    )
+
+    private fun readObjectBuyPacket(body: ByteArray): DecodedObjectBuy {
+        val r = WireReader(body)
+        r.uuid() // AgentID
+        r.uuid() // SessionID
+        val groupId = r.uuid() // GroupID
+        val categoryId = r.uuid() // CategoryID
+        val count = r.u8()
+        assertEquals(1, count)
+        val localId = r.u32()
+        val saleType = r.u8()
+        val salePrice = r.s32()
+        return DecodedObjectBuy(
+            groupId = groupId,
+            categoryId = categoryId,
+            localId = localId,
+            saleType = saleType,
+            salePrice = salePrice,
+        )
     }
 
     private fun readDeRezDestFolderId(body: ByteArray): UUID {

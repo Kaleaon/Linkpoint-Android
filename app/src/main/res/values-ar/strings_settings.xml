@@ -516,8 +516,9 @@
     <string name="settings_graphics_badge_battery_saver">موفر البطارية</string>
     <string name="settings_graphics_badge_constrained_tier">فئة محدودة</string>
     <string name="settings_graphics_badge_filament_only">Filament فقط</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · توفير البطارية (30 إطاراً/ث)"</string>
-    <string name="settings_graphics_battery_saver_summary_active">نشط — تقليل دقة 3D (50%–72%) وتحديد الإطارات عند 30 إطاراً/ث لإطالة عمر البطارية</string>
+    <string name="settings_graphics_battery_saver_summary_active" formatted="false">نشط — تقليل دقة 3D (50%–72%) وتحديد الإطارات عند 30 إطاراً/ث لإطالة عمر البطارية</string>
     <string name="settings_graphics_battery_saver_summary_off">متوقف — يقلل دقة العرض 3D ويحدد الإطارات عند 30 إطاراً/ث لتوفير الطاقة</string>
     <string name="settings_graphics_bloom_strength_label">قوة توهج الإضاءة</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية</string>
@@ -570,6 +571,10 @@
     <string name="settings_graphics_openxr_stereo_summary_off">بيئة التشغيل: %1$s · متوقف</string>
     <string name="settings_graphics_panel_subtitle">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</string>
     <string name="settings_graphics_panel_title">الرسومات والجودة</string>
+    <string name="settings_graphics_pbr_materials_summary_off">متوقف — يستخدم مواد وتضاريس منتشرة تقليدية قياسية</string>
+    <string name="settings_graphics_pbr_materials_summary_on">نشط — يعرض مواد glTF 2.0 PBR وطبقات تضاريس PBR</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">معطل تلقائيا على %1$s (يتطلب Vulkan 1.2+) — يستخدم مواد وتضاريس قياسية بدون PBR</string>
+    <string name="settings_graphics_pbr_materials_title">مواد وتضاريس PBR</string>
     <string name="settings_graphics_perf_vs_quality_custom_summary">إعدادات مخصصة — حرّك الشريط أو اختر مستوى لتطبيق ملف جودة قياسي</string>
     <string name="settings_graphics_perf_vs_quality_label">الأداء مقابل الجودة</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">موفر البطارية نشط — تم إيقاف عناصر تحكم أشعة الشمس وشفق السماء والتوهج مؤقتاً حتى إيقاف موفر البطارية.</string>
@@ -1117,6 +1122,9 @@
     <string name="settings_parcel_script_info_toggle_show">معلومات السكربتات</string>
     <string name="settings_parcel_script_info_unavailable">معلومات سكربتات القطعة غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="settings_parcel_terraform_mode_tab">فرشاة تشكيل الأرض</string>
+    <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
+    <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>
+    <string name="settings_privacy_system_search_title">فهرسة بحث النظام</string>
     <string name="settings_reduce_motion">خفض الطلب</string>
     <string name="settings_reduce_motion_disabled_summary">وضع أهداف إزالة الكويكبات؛ التحول إلى حركة غير أساسية لا يمكن الاستغناء عنها في Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">علامــة مــن الممكــن - الماركــة الزيتيــة والتحسيــن المتحركــة إلى أطار ثابتة على الفور</string>
@@ -1291,6 +1299,9 @@
     <string name="theme_studio_color_picker_hex_label">اللون الست عشري</string>
     <string name="theme_studio_color_picker_hue">درجة اللون</string>
     <string name="theme_studio_color_picker_saturation">التشبع</string>
+    <string name="theme_studio_contrast_err_bg">لون الخطر على الخلفية</string>
+    <string name="theme_studio_contrast_err_surf">لون الخطر على السطح</string>
+    <string name="theme_studio_contrast_err_surf2">لون الخطر على السطح البارز</string>
     <string name="theme_studio_contrast_ink2_bg">النص الخافت على الخلفية</string>
     <string name="theme_studio_contrast_ink2_surf">النص الخافت على السطح</string>
     <string name="theme_studio_contrast_ink2_surf2">النص الخافت على السطح البارز</string>
@@ -1307,6 +1318,9 @@
     <string name="theme_studio_contrast_muted_bg">نص الطابع الزمني على الخلفية</string>
     <string name="theme_studio_contrast_muted_surf">نص الطابع الزمني على السطح</string>
     <string name="theme_studio_contrast_muted_surf2">نص الطابع الزمني على السطح البارز</string>
+    <string name="theme_studio_contrast_ok_bg">لون النجاح على الخلفية</string>
+    <string name="theme_studio_contrast_ok_surf">لون النجاح على السطح</string>
+    <string name="theme_studio_contrast_ok_surf2">لون النجاح على السطح البارز</string>
     <string name="theme_studio_contrast_onerr_err">نص الخطر على لون الخطر</string>
     <string name="theme_studio_contrast_onok_ok">نص النجاح على لون النجاح</string>
     <string name="theme_studio_contrast_onwarn_warn">نص التحذير على لون التحذير</string>
@@ -1316,6 +1330,9 @@
     <string name="theme_studio_contrast_sec2_surf">لون التمييز على السطح</string>
     <string name="theme_studio_contrast_sec_bg">اللون الثانوي على الخلفية</string>
     <string name="theme_studio_contrast_sec_surf">اللون الثانوي على السطح</string>
+    <string name="theme_studio_contrast_warn_bg">لون التحذير على الخلفية</string>
+    <string name="theme_studio_contrast_warn_surf">لون التحذير على السطح</string>
+    <string name="theme_studio_contrast_warn_surf2">لون التحذير على السطح البارز</string>
     <string name="theme_studio_dismiss_error">تجاهل الخطأ</string>
     <string name="theme_studio_error_empty_input">الملف فارغ أو يحتوي على محتوى غير صالح.</string>
     <string name="theme_studio_error_export_failed">فشل التصدير: %1$s</string>

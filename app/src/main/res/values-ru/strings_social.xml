@@ -978,6 +978,7 @@
     <string name="social_voice_resume_audio_cd">Голосовой звук приостановлен другим приложением. Нажмите, чтобы возобновить звук.</string>
     <string name="social_voice_route_bluetooth">Bluetooth-гарнитура</string>
     <string name="social_voice_route_earpiece">Разговорный динамик</string>
+    <string name="social_voice_route_hearing_aid">Слуховой аппарат</string>
     <string name="social_voice_route_speaker">Динамик</string>
     <string name="social_voice_route_usb_headset">USB-гарнитура</string>
     <string name="social_voice_route_wired_headset">Проводная гарнитура</string>

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">%1$s acheté pour %2$s</string>
+    <string name="commerce_area_search_buy_price">Acheter %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">Acheter « %1$s » (%2$s) pour %3$s ?</string>
+    <string name="commerce_area_search_confirm_buy_title">Acheter %1$s ?</string>
+    <string name="commerce_area_search_filter_max_price">L$ max.</string>
+    <string name="commerce_area_search_filter_min_price">L$ min.</string>
+    <string name="commerce_area_search_filter_sale_header">Vente</string>
+    <string name="commerce_area_search_sale_badge">À vendre · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convertir .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Convertir les géométries XML de Collada, les normales, les UV et les matériaux en glTF 2.0 binaire (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Maillage prêt (%1$s tris)</string>
@@ -224,6 +232,7 @@
     <string name="commerce_upload_refresh_balance">Restaurer l\'équilibre</string>
     <string name="commerce_upload_request_quote">Demander un devis</string>
     <string name="commerce_upload_server_fee_quote">QUOTE DE FOIS DU SERVEUR</string>
+    <string name="commerce_upload_slua_preflight_title">Vérification préalable du script SLua</string>
     <string name="transactions_30d_inflow">Recettes (30 j)</string>
     <string name="transactions_30d_outflow">Dépenses (30 j)</string>
     <string name="transactions_7d_inflow">Recettes (7 j)</string>

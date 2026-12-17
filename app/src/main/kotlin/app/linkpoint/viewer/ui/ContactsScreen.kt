@@ -73,7 +73,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +93,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -158,7 +158,9 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -215,125 +217,138 @@ internal fun ContactsScreen(host: ViewerHost) {
     val snack = hostSnack ?: fallbackSnack
 
     Box(Modifier.fillMaxSize()) {
-        val e = editing
-        when {
-            e != null -> {
-                ContactEditor(e, onSave = {
-                    host.saveContact(it)
-                    editing = null
-                }, onCancel = { editing = null })
-            }
+        ResponsiveScreenContainer(
+            modifier = Modifier.fillMaxSize(),
+            contentModifier = Modifier.testTag("contacts_screen_content"),
+        ) {
+            val e = editing
+            when {
+                e != null -> {
+                    ContactEditor(e, onSave = {
+                        host.saveContact(it)
+                        editing = null
+                    }, onCancel = { editing = null })
+                }
 
-            contacts.isEmpty() -> {
-                LinkpointStateBlock(
-                    message = "Save friends from the People tab to keep them here.",
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+                contacts.isEmpty() -> {
+                    LinkpointStateBlock(
+                        message = "Save friends from the People tab to keep them here.",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
 
-            else -> {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
-                        val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
-                        val blocked = contactUuid != null && contactUuid in mutedIds
-                        val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
-                        val displayName = resolvedSet.displayName(c.name)
-                        SafeListItem(
-                            headlineContent = {
-                                Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = listOf(
-                                            if (resolvedSet.hasAlias) c.name else null,
-                                            c.note.takeIf { it.isNotBlank() },
-                                            c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
-                                        ).filterNotNull().joinToString(" · ").ifBlank {
-                                            stringResource(R.string.social_contacts_no_note_or_links)
-                                        },
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (!blocked && resolvedSet.sets.isNotEmpty()) {
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            for (set in resolvedSet.sets.take(3)) {
-                                                ContactSetBadge(
-                                                    set = set,
-                                                    modifier = Modifier.testTag("contact_set_badge_${c.id}_${set.id}"),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (contactUuid != null) {
-                                        ThemedIconButton(
-                                            onClick = { host.imTarget.value = contactUuid to c.name },
-                                            modifier =
-                                            Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("contact_im_${c.id}"),
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.Chat,
-                                                contentDescription = stringResource(R.string.social_contacts_send_im_cd, c.name),
-                                            )
-                                        }
-                                        ThemedIconButton(
-                                            onClick = { host.openProfile(contactUuid, c.name) },
-                                            modifier =
-                                            Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("contact_open_profile_${c.id}"),
-                                        ) {
-                                            Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.social_contacts_open_profile_cd, c.name))
-                                        }
-                                    }
-                                    ThemedIconButton(
-                                        onClick = {
-                                            val removed = c
-                                            host.deleteContact(removed.id)
-                                            val msg =
-                                                ctx.getString(
-                                                    R.string.shell_more_contact_deleted_undo,
-                                                    removed.name,
-                                                )
-                                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                            scope.launch {
-                                                showUndoSnackbar(snack, msg, undoLabel) {
-                                                    host.saveContact(removed)
+                else -> {
+                    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                    val defaultLocale = java.util.Locale.getDefault()
+                    val sortedContacts = remember(contacts, activeLocaleTags, defaultLocale) {
+                        contacts.sortedWith(
+                            compareBy<Contact, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.name }
+                                .thenBy { it.id },
+                        )
+                    }
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(sortedContacts, key = { it.id }) { c ->
+                            val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
+                            val blocked = contactUuid != null && contactUuid in mutedIds
+                            val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
+                            val displayName = resolvedSet.displayName(c.name)
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = listOf(
+                                                if (resolvedSet.hasAlias) c.name else null,
+                                                c.note.takeIf { it.isNotBlank() },
+                                                c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
+                                            ).filterNotNull().joinToString(" · ").ifBlank {
+                                                stringResource(R.string.social_contacts_no_note_or_links)
+                                            },
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (!blocked && resolvedSet.sets.isNotEmpty()) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                for (set in resolvedSet.sets.take(3)) {
+                                                    ContactSetBadge(
+                                                        set = set,
+                                                        modifier = Modifier.testTag("contact_set_badge_${c.id}_${set.id}"),
+                                                    )
                                                 }
                                             }
-                                        },
-                                        modifier =
-                                        Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("contact_delete_${c.id}"),
-                                    ) { Icon(Icons.Filled.Delete, "Delete") }
+                                        }
+                                    }
+                                },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (contactUuid != null) {
+                                            ThemedIconButton(
+                                                onClick = { host.imTarget.value = contactUuid to c.name },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("contact_im_${c.id}"),
+                                            ) {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.Chat,
+                                                    contentDescription = stringResource(R.string.social_contacts_send_im_cd, c.name),
+                                                )
+                                            }
+                                            ThemedIconButton(
+                                                onClick = { host.openProfile(contactUuid, c.name) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("contact_open_profile_${c.id}"),
+                                            ) {
+                                                Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.social_contacts_open_profile_cd, c.name))
+                                            }
+                                        }
+                                        ThemedIconButton(
+                                            onClick = {
+                                                val removed = c
+                                                host.deleteContact(removed.id)
+                                                val msg =
+                                                    ctx.getString(
+                                                        R.string.shell_more_contact_deleted_undo,
+                                                        removed.name,
+                                                    )
+                                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                                scope.launch {
+                                                    showUndoSnackbar(snack, msg, undoLabel) {
+                                                        host.saveContact(removed)
+                                                    }
+                                                }
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_delete_${c.id}"),
+                                        ) { Icon(Icons.Filled.Delete, "Delete") }
+                                    }
+                                },
+                                modifier = Modifier.clickable(role = Role.Button) { editing = c },
+                            )
+                            Row(
+                                Modifier.padding(start = 16.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                for (l in c.links.filter { it.url != null }) {
+                                    ThemedChip(onClick = {
+                                        // Only validated http(s) links are ever stored, so this cannot open anything else.
+                                        ctx.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                checkNotNull(l.url).toUri(),
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }, label = { Text(l.label) })
                                 }
-                            },
-                            modifier = Modifier.clickable(role = Role.Button) { editing = c },
-                        )
-                        Row(
-                            Modifier.padding(start = 16.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            for (l in c.links.filter { it.url != null }) {
-                                ThemedChip(onClick = {
-                                    // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                    ctx.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            checkNotNull(l.url).toUri(),
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }, label = { Text(l.label) })
                             }
                         }
                     }

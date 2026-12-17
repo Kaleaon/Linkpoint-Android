@@ -332,14 +332,15 @@ class UiLocalizationCoverageTest {
         val total = localizedCount + hardcodedEnglishCount
         assertTrue("Expected localized string calls across viewer files", total > 0)
         val coverage = localizedCount.toDouble() / total.toDouble()
+        val maxAllowed = 0
 
         assertTrue(
-            "UI string localization coverage dropped to ${"%.2f".format(coverage * 100.0)}% " +
-                "($localizedCount / $total; $hardcodedEnglishCount hardcoded English Text literals; " +
+            "Hardcoded English Text literals exceeded zero-literal guardrail of $maxAllowed " +
+                "(coverage=${"%.2f".format(coverage * 100.0)}%, $localizedCount / $total; " +
+                "$hardcodedEnglishCount hardcoded English Text literals; " +
                 "$conditionalHardcodedCount conditional/dynamic Text literals). " +
-                "Minimum required is 95.00% and conditional/dynamic Text literals must be 0. " +
                 "Sample offenders: $offenders; conditional offenders: $conditionalOffenders",
-            coverage >= 0.95 && conditionalHardcodedCount == 0,
+            hardcodedEnglishCount <= maxAllowed && conditionalHardcodedCount == 0,
         )
     }
 
@@ -421,6 +422,7 @@ class UiLocalizationCoverageTest {
         )
 
         for (surfacePath in listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
@@ -1592,6 +1594,65 @@ class UiLocalizationCoverageTest {
             "Found hardcoded Locale.US in viewer/ui. " +
                 "Use LocaleFormatters for user-facing text or Locale.ROOT for ASCII protocol/diagnostic formatting. " +
                 "Violations: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
+        val scanRoots = listOf(
+            "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
+            "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
+        )
+        val lineCommentRegex = Regex("""//[^\n]*""")
+        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
+        val forbiddenPatterns = listOf(
+            "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
+            "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
+            "lowercase_in_sorter" to Regex(
+                """\b(?:sortedBy|sortedByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.lowercase\s*\(""",
+            ),
+            "lowercase_before_compareTo" to Regex("""\.lowercase\s*\([^)]*\)\s*\.compareTo\s*\("""),
+            "lowercase_inside_compareTo" to Regex("""\.compareTo\s*\([^)]*\.lowercase\s*\("""),
+        )
+        val violations = mutableListOf<String>()
+
+        for ((label, rootDir) in scanRoots) {
+            assertTrue("Directory must exist: ${rootDir.path}", rootDir.isDirectory)
+            val kotlinFiles = rootDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+            for (file in kotlinFiles) {
+                val relative = "$label/${file.relativeTo(rootDir).path.replace('\\', '/')}"
+                val rawSource = Files.readString(file.toPath())
+                val codeOnly = blockCommentRegex.replace(rawSource) { match ->
+                    match.value.replace(Regex("""[^\n]"""), " ")
+                }.let { withoutBlock ->
+                    lineCommentRegex.replace(withoutBlock) { match ->
+                        " ".repeat(match.value.length)
+                    }
+                }
+                for ((ruleName, regex) in forbiddenPatterns) {
+                    var match = regex.find(codeOnly)
+                    while (match != null) {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                        match = match.next()
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Found raw UTF-16 / lowercase list sorters in viewer/ui or viewer/data. " +
+                "Use LocaleFormatters / LocaleCollation (Collator.SECONDARY) instead. " +
+                "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

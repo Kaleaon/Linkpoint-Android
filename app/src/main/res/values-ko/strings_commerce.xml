@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">%1$s을(를) %2$s에 구매했습니다</string>
+    <string name="commerce_area_search_buy_price">%1$s 구매</string>
+    <string name="commerce_area_search_confirm_buy_message">\"%1$s\" (%2$s)을(를) %3$s에 구매하시겠습니까?</string>
+    <string name="commerce_area_search_confirm_buy_title">%1$s을(를) 구매하시겠습니까?</string>
+    <string name="commerce_area_search_filter_max_price">최대 L$</string>
+    <string name="commerce_area_search_filter_min_price">최소 L$</string>
+    <string name="commerce_area_search_filter_sale_header">판매</string>
+    <string name="commerce_area_search_sale_badge">판매 중 · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">변환 .대 → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Collada XML 형상, 정상, UV 및 이진 glTF 2.0 (.glb)에 재료를 변환 …</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">메쉬 준비 (%1$s tris)</string>
@@ -222,6 +230,7 @@
     <string name="commerce_upload_refresh_balance">새로 고침 균형</string>
     <string name="commerce_upload_request_quote">견적 요청</string>
     <string name="commerce_upload_server_fee_quote">SERVER FEE 쿼터</string>
+    <string name="commerce_upload_slua_preflight_title">SLua 스크립트 사전 검사</string>
     <string name="transactions_30d_inflow">30일 수입</string>
     <string name="transactions_30d_outflow">30일 지출</string>
     <string name="transactions_7d_inflow">7일 수입</string>

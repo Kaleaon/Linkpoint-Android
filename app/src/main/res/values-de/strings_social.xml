@@ -934,6 +934,7 @@
     <string name="social_voice_resume_audio_cd">Sprachaudio durch eine andere App pausiert. Tippen zum Fortsetzen.</string>
     <string name="social_voice_route_bluetooth">Bluetooth-Headset</string>
     <string name="social_voice_route_earpiece">Hörmuschel</string>
+    <string name="social_voice_route_hearing_aid">Hörgerät</string>
     <string name="social_voice_route_speaker">Lautsprecher</string>
     <string name="social_voice_route_usb_headset">USB-Headset</string>
     <string name="social_voice_route_wired_headset">Kabel-Headset</string>

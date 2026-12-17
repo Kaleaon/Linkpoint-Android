@@ -46,6 +46,7 @@ class LitShaderContractTest {
         LitShaderSpec("prim_lit.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_mask.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_blend.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
+        LitShaderSpec("prim_lit_blend_2pass.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
     )
 
     private val primMaterials = listOf(
@@ -61,6 +62,7 @@ class LitShaderContractTest {
         "prim_lit",
         "prim_lit_mask",
         "prim_lit_blend",
+        "prim_lit_blend_2pass",
         "terrain",
         "prim_mirror",
     )
@@ -343,7 +345,7 @@ class LitShaderContractTest {
                 replacementRequiresShaderSrgbDecode = true,
             ),
         )
-        // Normal maps, metallic-roughness maps, and unlit materials are untouched during replacement.
+        // Normal maps and metallic-roughness maps are untouched during replacement.
         assertEquals(
             null,
             TextureRebindLogic.resolveRebindUseFlag(
@@ -362,13 +364,23 @@ class LitShaderContractTest {
                 replacementRequiresShaderSrgbDecode = true,
             ),
         )
+        // Unlit materials share the hardware sRGB / RGB565 uUseTexture contract.
         assertEquals(
-            null,
+            2f,
             TextureRebindLogic.resolveRebindUseFlag(
                 hasReplacement = true,
                 isLitMaterial = false,
                 useFlagParam = "uUseTexture",
                 replacementRequiresShaderSrgbDecode = true,
+            ),
+        )
+        assertEquals(
+            1f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = false,
+                useFlagParam = "uUseTexture",
+                replacementRequiresShaderSrgbDecode = false,
             ),
         )
     }

@@ -623,8 +623,10 @@
     <string name="shell_login_before_logging_in_read_the">ログインする前に、%1$s が公開するサービスの利用規約をウェブサイトでお読みください。</string>
     <string name="shell_login_biometric_cancelled">生体認証によるロック解除がキャンセルされました。パスワードを手動で入力するか、もう一度お試しください。</string>
     <string name="shell_login_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
+    <string name="shell_login_biometric_not_found">このアカウントの保存済みパスワードが見つかりませんでした。パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_subtitle">%1$s の保存済みパスワードを入力するため本人確認を行ってください</string>
     <string name="shell_login_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="shell_login_biometric_unavailable">生体認証によるロック解除を利用できません。パスワードを手動で入力してください。</string>
     <string name="shell_login_blocker_accept_grid_tos">ログインするには %1$s の利用規約に同意してください。</string>
     <string name="shell_login_blocker_accept_tos">ログインするにはグリッドの利用規約に同意してください。</string>
     <string name="shell_login_blocker_enter_mfa_code">認証アプリのコードを入力して確認・ログインしてください。</string>

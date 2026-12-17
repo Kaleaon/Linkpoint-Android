@@ -636,8 +636,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_before_logging_in_read_the">Before logging in, read the Terms of Service published by %1$s on its website.</string>
     <string name="shell_login_biometric_cancelled">Biometric unlock cancelled. Enter your password manually or try again.</string>
     <string name="shell_login_biometric_failed">Biometric unlock failed: %1$s</string>
+    <string name="shell_login_biometric_not_found">No saved password was found for this account. Enter your password manually.</string>
     <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
     <string name="shell_login_biometric_title">Unlock Saved Account</string>
+    <string name="shell_login_biometric_unavailable">Biometric unlock is unavailable. Enter your password manually.</string>
     <string name="shell_login_blocker_accept_grid_tos">Accept %1$s Terms of Service to log in.</string>
     <string name="shell_login_blocker_accept_tos">Accept the grid Terms of Service to log in.</string>
     <string name="shell_login_blocker_enter_mfa_code">Enter the code from your authenticator app to verify and log in.</string>

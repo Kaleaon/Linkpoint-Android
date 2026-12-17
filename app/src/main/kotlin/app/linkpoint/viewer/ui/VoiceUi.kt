@@ -513,7 +513,7 @@ fun IncomingVoiceCallBanner(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.badgeShape)
                         .background(cs.primaryContainer.copy(alpha = 0.25f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1421,10 +1421,11 @@ private fun ParticipantMixerRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val initialsBadgeShape = LocalLinkpointLook.current.badgeShape
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
+                        .clip(initialsBadgeShape)
                         .background(
                             if (participant.speaking) {
                                 cs.primaryContainer.copy(alpha = 0.25f)
@@ -1435,7 +1436,7 @@ private fun ParticipantMixerRow(
                         .border(
                             width = if (participant.speaking) 2.dp else 1.dp,
                             color = if (participant.speaking) cs.primary else cs.outlineVariant,
-                            shape = CircleShape,
+                            shape = initialsBadgeShape,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2689,6 +2690,10 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                         route.productName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.social_voice_route_bluetooth)
 
+                    VoiceAudioRouteKind.HEARING_AID ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_hearing_aid)
+
                     VoiceAudioRouteKind.WIRED_HEADSET ->
                         route.productName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.social_voice_route_wired_headset)
@@ -2703,6 +2708,8 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
 
                     VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
+
+                    VoiceAudioRouteKind.HEARING_AID -> Icons.Filled.Hearing
 
                     VoiceAudioRouteKind.WIRED_HEADSET,
                     VoiceAudioRouteKind.USB_HEADSET,

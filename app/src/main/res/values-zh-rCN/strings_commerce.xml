@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">已以 %2$s 购买 %1$s</string>
+    <string name="commerce_area_search_buy_price">购买 %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">确定以 %3$s 购买“%1$s”(%2$s) 吗？</string>
+    <string name="commerce_area_search_confirm_buy_title">购买 %1$s？</string>
+    <string name="commerce_area_search_filter_max_price">最高 L$</string>
+    <string name="commerce_area_search_filter_min_price">最低 L$</string>
+    <string name="commerce_area_search_filter_sale_header">出售</string>
+    <string name="commerce_area_search_sale_badge">出售中 · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">转换.dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">将 Collada XML 几何美图、常态、紫外线和材料转换为 二进制 glTF 2.0 (. glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">网格准备( %1$s 三进制)</string>
@@ -222,6 +230,7 @@
     <string name="commerce_upload_refresh_balance">刷新余额</string>
     <string name="commerce_upload_request_quote">获取报价</string>
     <string name="commerce_upload_server_fee_quote">莎芙丽·夸特</string>
+    <string name="commerce_upload_slua_preflight_title">SLua 脚本预检</string>
     <string name="transactions_30d_inflow">30日收入</string>
     <string name="transactions_30d_outflow">30日支出</string>
     <string name="transactions_7d_inflow">7日收入</string>

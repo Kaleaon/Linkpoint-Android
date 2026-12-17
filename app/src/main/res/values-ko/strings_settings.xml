@@ -461,8 +461,9 @@
     <string name="settings_graphics_badge_battery_saver">배터리 절약</string>
     <string name="settings_graphics_badge_constrained_tier">제한 등급</string>
     <string name="settings_graphics_badge_filament_only">Filament 전용</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 배터리 절약 (30 FPS)"</string>
-    <string name="settings_graphics_battery_saver_summary_active">켜짐 — 3D 해상도를 낮추고 (50%–72%) 30 FPS로 제한하여 모바일 배터리를 절약합니다</string>
+    <string name="settings_graphics_battery_saver_summary_active" formatted="false">켜짐 — 3D 해상도를 낮추고 (50%–72%) 30 FPS로 제한하여 모바일 배터리를 절약합니다</string>
     <string name="settings_graphics_battery_saver_summary_off">꺼짐 — 3D 렌더링 해상도를 줄이고 30 FPS로 제한해 전력 효율을 높입니다</string>
     <string name="settings_graphics_bloom_strength_label">블룸 발광 강도</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
@@ -515,6 +516,10 @@
     <string name="settings_graphics_openxr_stereo_summary_off">런타임: %1$s · 꺼짐</string>
     <string name="settings_graphics_panel_subtitle">%1$s · 가시 %2$dm · %3$d개 · LOD %4$sx%5$s</string>
     <string name="settings_graphics_panel_title">그래픽 및 품질</string>
+    <string name="settings_graphics_pbr_materials_summary_off">꺼짐 — 표준 기존 디퓨즈 재질과 지형을 사용합니다</string>
+    <string name="settings_graphics_pbr_materials_summary_on">활성 — glTF 2.0 PBR 재질과 PBR 지형 레이어를 렌더링합니다</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">%1$s에서 자동 비활성화됨(Vulkan 1.2 이상 필요) — 표준 비-PBR 재질 및 지형 사용 중</string>
+    <string name="settings_graphics_pbr_materials_title">PBR 재질 및 지형</string>
     <string name="settings_graphics_perf_vs_quality_custom_summary">사용자 지정 — 슬라이더나 단계를 선택해 표준 Second Life 품질 프로필을 적용하세요</string>
     <string name="settings_graphics_perf_vs_quality_label">성능 대 품질</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
@@ -1027,6 +1032,9 @@
     <string name="settings_parcel_script_info_toggle_show">스크립트 정보</string>
     <string name="settings_parcel_script_info_unavailable">이 그리드 또는 오프라인 상태에서는 구획 스크립트 정보를 사용할 수 없습니다.</string>
     <string name="settings_parcel_terraform_mode_tab">지형 편집 브러시</string>
+    <string name="settings_privacy_system_search_summary_off">꺼짐. 인덱싱된 모든 랜드마크, 친구, 의상이 Android 시스템 검색에서 삭제됩니다.</string>
+    <string name="settings_privacy_system_search_summary_on">저장된 랜드마크, 친구, 의상을 Android 시스템 검색에 인덱싱합니다. 채팅 내용과 자격 증명은 절대 인덱싱되지 않습니다.</string>
+    <string name="settings_privacy_system_search_title">시스템 검색 인덱싱</string>
     <string name="settings_reduce_motion">감소 모션</string>
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — 장식적인 브랜딩 및 복구 애니메이션은 즉시 정적 프레임에 스냅</string>
@@ -1201,6 +1209,9 @@
     <string name="theme_studio_color_picker_hex_label">16진수 색상</string>
     <string name="theme_studio_color_picker_hue">색조</string>
     <string name="theme_studio_color_picker_saturation">채도</string>
+    <string name="theme_studio_contrast_err_bg">배경 위의 위험</string>
+    <string name="theme_studio_contrast_err_surf">표면 위의 위험</string>
+    <string name="theme_studio_contrast_err_surf2">강조 표면 위의 위험</string>
     <string name="theme_studio_contrast_ink2_bg">배경 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf">표면 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf2">강조 표면 위의 흐린 텍스트</string>
@@ -1217,6 +1228,9 @@
     <string name="theme_studio_contrast_muted_bg">배경 위의 타임스탬프 텍스트</string>
     <string name="theme_studio_contrast_muted_surf">표면 위의 타임스탬프 텍스트</string>
     <string name="theme_studio_contrast_muted_surf2">강조 표면 위의 타임스탬프 텍스트</string>
+    <string name="theme_studio_contrast_ok_bg">배경 위의 성공</string>
+    <string name="theme_studio_contrast_ok_surf">표면 위의 성공</string>
+    <string name="theme_studio_contrast_ok_surf2">강조 표면 위의 성공</string>
     <string name="theme_studio_contrast_onerr_err">위험 배경 위의 위험 텍스트</string>
     <string name="theme_studio_contrast_onok_ok">성공 배경 위의 성공 텍스트</string>
     <string name="theme_studio_contrast_onwarn_warn">경고 배경 위의 경고 텍스트</string>
@@ -1226,6 +1240,9 @@
     <string name="theme_studio_contrast_sec2_surf">표면 위의 강조 색상</string>
     <string name="theme_studio_contrast_sec_bg">배경 위의 보조 색상</string>
     <string name="theme_studio_contrast_sec_surf">표면 위의 보조 색상</string>
+    <string name="theme_studio_contrast_warn_bg">배경 위의 경고</string>
+    <string name="theme_studio_contrast_warn_surf">표면 위의 경고</string>
+    <string name="theme_studio_contrast_warn_surf2">강조 표면 위의 경고</string>
     <string name="theme_studio_dismiss_error">오류 닫기</string>
     <string name="theme_studio_error_empty_input">파일이 비어 있거나 내용이 올바르지 않습니다.</string>
     <string name="theme_studio_error_export_failed">내보내기 실패: %1$s</string>

@@ -67,6 +67,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,6 +107,7 @@ import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -125,9 +128,8 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -1924,14 +1926,20 @@ internal fun resolveNotificationToneTitle(
     }.getOrNull() ?: defaultLabel
 }
 
-private val SOUND_EXPLORER_TIME_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
-
-internal fun formatSoundExplorerTime(timestampMs: Long): String = if (timestampMs <= 0L) {
+internal fun formatSoundExplorerTime(
+    timestampMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String = if (timestampMs <= 0L) {
     "—"
 } else {
-    runCatching { SOUND_EXPLORER_TIME_FORMATTER.format(Instant.ofEpochMilli(timestampMs)) }
-        .getOrDefault("—")
+    runCatching {
+        LocaleFormatters.formatLocalizedTime(
+            timestampMs = timestampMs,
+            zoneId = zoneId,
+            locale = locale,
+        )
+    }.getOrDefault("—")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -2078,6 +2086,10 @@ internal fun SoundExplorerSection(
                 modifier = Modifier.testTag("sound_explorer_empty"),
             )
         } else {
+            val expandedStateLabel = stringResource(R.string.world_action_accordion_expanded)
+            val collapsedStateLabel = stringResource(R.string.world_action_accordion_collapsed)
+            val expandDetailsLabel = stringResource(R.string.world_sound_explorer_expand_details)
+            val collapseDetailsLabel = stringResource(R.string.world_sound_explorer_collapse_details)
             for (entry in displayedEntries) {
                 val isExpanded = expandedEntryId == entry.id
                 val isPreviewing = previewingSoundId == entry.soundId
@@ -2140,9 +2152,15 @@ internal fun SoundExplorerSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) {
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (isExpanded) collapseDetailsLabel else expandDetailsLabel,
+                                ) {
                                     performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     expandedEntryId = if (isExpanded) null else entry.id
+                                }
+                                .semantics(mergeDescendants = true) {
+                                    stateDescription = if (isExpanded) expandedStateLabel else collapsedStateLabel
                                 }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                                 .testTag("sound_explorer_row_${entry.id}"),

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">Se compró %1$s por %2$s</string>
+    <string name="commerce_area_search_buy_price">Comprar %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">¿Comprar \"%1$s\" (%2$s) por %3$s?</string>
+    <string name="commerce_area_search_confirm_buy_title">¿Comprar %1$s?</string>
+    <string name="commerce_area_search_filter_max_price">Máx. L$</string>
+    <string name="commerce_area_search_filter_min_price">Mín. L$</string>
+    <string name="commerce_area_search_filter_sale_header">Venta</string>
+    <string name="commerce_area_search_sale_badge">En venta · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convertir .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Convertir geometrías XML de Collada, normales, UV y materiales en binario glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Mesh listo (%1$s tris)</string>
@@ -224,6 +232,7 @@
     <string name="commerce_upload_refresh_balance">Saldo de referencia</string>
     <string name="commerce_upload_request_quote">Solicitar presupuesto</string>
     <string name="commerce_upload_server_fee_quote">COTIZACIÓN DE TARIFA DEL SERVIDOR</string>
+    <string name="commerce_upload_slua_preflight_title">Verificación previa de script SLua</string>
     <string name="transactions_30d_inflow">Ingresos (30 días)</string>
     <string name="transactions_30d_outflow">Gasto (30 días)</string>
     <string name="transactions_7d_inflow">Ingresos (7 días)</string>

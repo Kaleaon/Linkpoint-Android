@@ -636,7 +636,7 @@ internal fun NonMeshAssetInspectionCard(
                             modifier = Modifier.testTag("upload_anim_loop_switch"),
                         )
                     }
-                    inspection.warning?.let { warn ->
+                    (inspection.warningIssue?.formatLocalized() ?: inspection.warning)?.let { warn ->
                         InlineWarningBanner(warn)
                     }
                 }
@@ -666,7 +666,7 @@ internal fun NonMeshAssetInspectionCard(
                             "$tag${AssetUploadLogic.formatByteSize(it.size)}"
                         } ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
                     )
-                    inspection.warning?.let { warn ->
+                    (inspection.warningIssue?.formatLocalized() ?: inspection.warning)?.let { warn ->
                         InlineWarningBanner(warn)
                     }
                 }
@@ -711,14 +711,18 @@ internal fun NonMeshAssetInspectionCard(
                 }
 
                 is AssetInspection.Text -> {
-                    ThemedSectionTitle(
-                        if (inspection.isLslScript) {
-                            stringResource(R.string.commerce_upload_lsl_preflight_title)
-                        } else {
-                            stringResource(R.string.commerce_upload_notecard_preflight_title)
-                        },
-                    )
-                    TelemetryStatRow("Detected Type", if (inspection.isLslScript) "LSL Script (.lsl)" else "Notecard (.txt)")
+                    val preflightTitle = when {
+                        inspection.isSluaScript -> stringResource(R.string.commerce_upload_slua_preflight_title)
+                        inspection.isLslScript -> stringResource(R.string.commerce_upload_lsl_preflight_title)
+                        else -> stringResource(R.string.commerce_upload_notecard_preflight_title)
+                    }
+                    val detectedType = when {
+                        inspection.isSluaScript -> "SLua Script (.luau / .slua)"
+                        inspection.isLslScript -> "LSL Script (.lsl)"
+                        else -> "Notecard (.txt)"
+                    }
+                    ThemedSectionTitle(preflightTitle)
+                    TelemetryStatRow("Detected Type", detectedType)
                     TelemetryStatRow("Lines / Characters", "${inspection.lineCount} lines · ${inspection.charCount} chars")
                     TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
                     if (inspection.previewSnippet.isNotBlank()) {
@@ -957,23 +961,23 @@ internal fun ServerFeeQuoteTray(
                     color = cs.onSurfaceVariant,
                 )
                 val (badgeLabel, badgeTint) = when (quoteState) {
-                    UploadQuoteState.Idle -> "Unquoted" to cs.onSurfaceVariant
+                    UploadQuoteState.Idle -> stringResource(R.string.upload_quote_badge_unquoted) to cs.onSurfaceVariant
 
-                    UploadQuoteState.Quoting -> "Quoting…" to cs.primary
+                    UploadQuoteState.Quoting -> stringResource(R.string.upload_quote_badge_quoting) to cs.primary
 
                     is UploadQuoteState.Quoted -> if (quoteState.quote.uploadPrice == 0) {
-                        "Free Upload" to lp.ok
+                        stringResource(R.string.upload_quote_badge_free) to lp.ok
                     } else {
-                        "Quoted" to lp.ok
+                        stringResource(R.string.upload_quote_badge_quoted) to lp.ok
                     }
 
-                    is UploadQuoteState.Confirming -> "Confirming…" to cs.primary
+                    is UploadQuoteState.Confirming -> stringResource(R.string.upload_quote_badge_confirming) to cs.primary
 
-                    is UploadQuoteState.Uploading -> "Uploading…" to cs.primary
+                    is UploadQuoteState.Uploading -> stringResource(R.string.upload_quote_badge_uploading) to cs.primary
 
-                    is UploadQuoteState.Expired -> "Quote Expired" to cs.error
+                    is UploadQuoteState.Expired -> stringResource(R.string.upload_quote_badge_expired) to cs.error
 
-                    is UploadQuoteState.Failed -> "Quote Failed" to cs.error
+                    is UploadQuoteState.Failed -> stringResource(R.string.upload_quote_badge_failed) to cs.error
                 }
                 Surface(
                     shape = MaterialTheme.shapes.extraSmall,
@@ -1039,7 +1043,7 @@ internal fun ServerFeeQuoteTray(
 
             if (quoteState is UploadQuoteState.Failed) {
                 Text(
-                    text = quoteState.message,
+                    text = quoteState.reason.formatLocalized(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
                     modifier = Modifier
@@ -1048,7 +1052,7 @@ internal fun ServerFeeQuoteTray(
                 )
             } else if (quoteState is UploadQuoteState.Expired) {
                 Text(
-                    text = quoteState.message,
+                    text = quoteState.reason.formatLocalized(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
                     modifier = Modifier
@@ -1059,9 +1063,12 @@ internal fun ServerFeeQuoteTray(
 
             if (shortfall > 0 || needsBalanceForPaidQuote) {
                 val shortfallMessage = if (shortfall > 0) {
-                    "Insufficient L$ balance (shortfall: ${AssetUploadLogic.formatLindenOrPlaceholder(shortfall)})"
+                    stringResource(
+                        R.string.upload_quote_insufficient_balance,
+                        AssetUploadLogic.formatLindenOrPlaceholder(shortfall),
+                    )
                 } else {
-                    "Live L$ balance unavailable — refresh before paying"
+                    stringResource(R.string.upload_quote_balance_unavailable)
                 }
                 ThemedInlineStatusBanner(
                     message = shortfallMessage,

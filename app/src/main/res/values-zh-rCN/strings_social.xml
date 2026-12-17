@@ -912,6 +912,7 @@
     <string name="social_voice_resume_audio_cd">语音音频已被其他应用暂停。轻点以恢复语音音频。</string>
     <string name="social_voice_route_bluetooth">蓝牙耳机</string>
     <string name="social_voice_route_earpiece">听筒</string>
+    <string name="social_voice_route_hearing_aid">助听器</string>
     <string name="social_voice_route_speaker">扬声器</string>
     <string name="social_voice_route_usb_headset">USB耳机</string>
     <string name="social_voice_route_wired_headset">有线耳机</string>

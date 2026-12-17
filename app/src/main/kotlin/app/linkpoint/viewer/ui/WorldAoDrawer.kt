@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -70,6 +71,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * In-world **Client-Side Animation Overrider (AO)** manager sheet docked directly in the World HUD.
@@ -173,9 +175,11 @@ fun WorldAoDrawer(
         }
     }
 
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     var loadedAnimations by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedAnimations by remember { mutableStateOf(false) }
-    LaunchedEffect(collapsed, showAnimPicker, inv.items) {
+    LaunchedEffect(collapsed, showAnimPicker, inv.items, activeLocaleTags, defaultLocale) {
         if (collapsed || !showAnimPicker) {
             hasLoadedAnimations = false
             return@LaunchedEffect
@@ -192,13 +196,14 @@ fun WorldAoDrawer(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_ANIMATION,
             dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
         )
         hasLoadedAnimations = true
     }
 
     var loadedNotecards by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedNotecards by remember { mutableStateOf(false) }
-    LaunchedEffect(collapsed, showNotecardPicker, inv.items) {
+    LaunchedEffect(collapsed, showNotecardPicker, inv.items, activeLocaleTags, defaultLocale) {
         if (collapsed || !showNotecardPicker) {
             hasLoadedNotecards = false
             return@LaunchedEffect
@@ -215,6 +220,7 @@ fun WorldAoDrawer(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_NOTECARD,
             dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
         )
         hasLoadedNotecards = true
     }
