@@ -3017,6 +3017,147 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveQualityPostOptions enables motion vectors with 0_08f feedback for TAA and falls back to 0_12f when unavailable`() {
+        val taaSupported = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = true,
+            stereoActive = false,
+        )
+        assertTrue("TAA with feature level >= 1 and mono view should enable motion vectors", taaSupported.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS,
+            taaSupported.taaFeedback,
+            1e-4f,
+        )
+
+        val taaUnsupportedFeatureLevel = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = false,
+            stereoActive = false,
+        )
+        assertTrue("TAA itself remains enabled when motion vectors are unsupported", taaUnsupportedFeatureLevel.taaEnabled)
+        assertFalse("Feature level < 1 must disable motion vectors", taaUnsupportedFeatureLevel.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            taaUnsupportedFeatureLevel.taaFeedback,
+            1e-4f,
+        )
+        assertTrue(
+            "Changing motionVectorsSupported must break profile equality for dirty tracking",
+            taaSupported != taaUnsupportedFeatureLevel,
+        )
+
+        val taaStereo = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = true,
+            stereoActive = true,
+        )
+        assertTrue("TAA remains enabled in stereo preview", taaStereo.taaEnabled)
+        assertFalse("Stereo mode must disable motion vectors", taaStereo.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            taaStereo.taaFeedback,
+            1e-4f,
+        )
+        assertTrue(
+            "Toggling stereoActive must break profile equality for dirty tracking",
+            taaSupported != taaStereo,
+        )
+
+        val taaNoPost = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = false,
+            dynamicSkyIbl = true,
+            postProcessingActive = false,
+            motionVectorsSupported = true,
+            stereoActive = false,
+        )
+        assertFalse(taaNoPost.taaEnabled)
+        assertFalse(taaNoPost.taaMotionVectorsEnabled)
+        assertEquals(4, taaNoPost.msaaSampleCount)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            taaNoPost.taaFeedback,
+            1e-4f,
+        )
+
+        for (mode in listOf(AntiAliasingMode.NONE, AntiAliasingMode.FXAA, AntiAliasingMode.MSAA_4X)) {
+            val nonTaa = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = mode,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                motionVectorsSupported = true,
+                stereoActive = false,
+            )
+            assertFalse("$mode must keep motion vectors disabled", nonTaa.taaMotionVectorsEnabled)
+            assertEquals(
+                WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+                nonTaa.taaFeedback,
+                1e-4f,
+            )
+        }
+
+        val throttledProfiles = listOf(
+            "batterySaver" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                batterySaverEnabled = true,
+                motionVectorsSupported = true,
+            ),
+            "thermalThrottling" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                thermalThrottling = true,
+                motionVectorsSupported = true,
+            ),
+            "gpuOverloaded" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                gpuOverloaded = true,
+                motionVectorsSupported = true,
+            ),
+            "CONSTRAINED" to WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                motionVectorsSupported = true,
+            ),
+        )
+        for ((label, profile) in throttledProfiles) {
+            assertFalse("$label must disable TAA", profile.taaEnabled)
+            assertFalse("$label must disable motion vectors", profile.taaMotionVectorsEnabled)
+            assertEquals(
+                WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+                profile.taaFeedback,
+                1e-4f,
+            )
+        }
+    }
+
+    @Test
     fun `resolveSsctLightDirection negates and normalizes active sun and moon vectors`() {
         val overhead = resolveSsctLightDirection(floatArrayOf(0f, 0f, 1f))
         assertEquals(0f, overhead[0], 1e-6f)
@@ -3143,6 +3284,81 @@ class WorldRenderOptimizationTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun `resolveWorldViewAntiAliasing propagates motion vectors and feedback and clamps them when throttled`() {
+        val unthrottledTaa = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = true,
+            stereoActive = false,
+        )
+        val resolvedSupported = resolveWorldViewAntiAliasing(
+            profile = unthrottledTaa,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(resolvedSupported.taaEnabled)
+        assertTrue(resolvedSupported.taaMotionVectorsEnabled)
+        assertFalse(resolvedSupported.fxaaEnabled)
+        assertFalse(resolvedSupported.msaaEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS,
+            resolvedSupported.taaFeedback,
+            1e-4f,
+        )
+
+        val fallbackProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            motionVectorsSupported = false,
+            stereoActive = false,
+        )
+        val resolvedFallback = resolveWorldViewAntiAliasing(
+            profile = fallbackProfile,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(resolvedFallback.taaEnabled)
+        assertFalse(resolvedFallback.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            resolvedFallback.taaFeedback,
+            1e-4f,
+        )
+
+        val clampedByPower = resolveWorldViewAntiAliasing(
+            profile = unthrottledTaa,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertFalse(clampedByPower.taaEnabled)
+        assertFalse(clampedByPower.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            clampedByPower.taaFeedback,
+            1e-4f,
+        )
+
+        val clampedByTier = resolveWorldViewAntiAliasing(
+            profile = unthrottledTaa,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(clampedByTier.taaEnabled)
+        assertFalse(clampedByTier.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            clampedByTier.taaFeedback,
+            1e-4f,
+        )
     }
 
     @Test
