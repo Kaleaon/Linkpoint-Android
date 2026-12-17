@@ -3435,6 +3435,12 @@ object CanonicalPalettes {
                     enabled = true,
                     radius = 16.0f,
                 ),
+                overlays = OverlayEffect(
+                    enabled = true,
+                    color = 0xFF5CCBFF,
+                    opacity = 0.16f,
+                    blendMode = "screen",
+                ),
             ),
         ),
         PaletteDef(
@@ -3538,6 +3544,12 @@ object CanonicalPalettes {
                 blur = BlurEffect(
                     enabled = true,
                     radius = 14.0f,
+                ),
+                overlays = OverlayEffect(
+                    enabled = true,
+                    color = 0xFF56DCFF,
+                    opacity = 0.16f,
+                    blendMode = "screen",
                 ),
             ),
         ),
