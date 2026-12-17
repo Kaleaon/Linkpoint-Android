@@ -118,7 +118,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "STANDARD",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "pipboy",
@@ -153,7 +154,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "STANDARD",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "retro_os",
@@ -188,7 +190,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "STANDARD",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "BEVEL"
     },
     {
       "canonicalId": "swiss",
@@ -223,7 +226,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMFORTABLE",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "brutalist",
@@ -258,7 +262,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "NONE"
     },
     {
       "canonicalId": "skeuomorph",
@@ -293,7 +298,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "STANDARD",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "lcars",
@@ -328,7 +334,8 @@
       },
       "cornerProfile": "PILLED",
       "densityProfile": "COMPACT",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "NONE"
     },
     {
       "canonicalId": "metro",
@@ -363,7 +370,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "NONE"
     },
     {
       "canonicalId": "frutiger_aero",
@@ -398,7 +406,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "COMFORTABLE",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "art_deco",
@@ -433,7 +442,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "press",
@@ -469,7 +479,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "modern_glass",
@@ -504,7 +515,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "COMFORTABLE",
-      "motionProfile": "EXPRESSIVE"
+      "motionProfile": "EXPRESSIVE",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "material3",
@@ -539,7 +551,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "COMFORTABLE",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "cyberpunk",
@@ -574,7 +587,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
-      "motionProfile": "EXPRESSIVE"
+      "motionProfile": "EXPRESSIVE",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "polished",
@@ -609,7 +623,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "COMFORTABLE",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "orbital",
@@ -644,7 +659,8 @@
       },
       "cornerProfile": "PILLED",
       "densityProfile": "STANDARD",
-      "motionProfile": "EXPRESSIVE"
+      "motionProfile": "EXPRESSIVE",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "compact",
@@ -679,7 +695,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "COMPACT",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "stargate",
@@ -714,7 +731,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
-      "motionProfile": "EXPRESSIVE"
+      "motionProfile": "EXPRESSIVE",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "winamp",
@@ -749,7 +767,8 @@
       },
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "psp_xmb",
@@ -784,7 +803,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "STANDARD",
-      "motionProfile": "EXPRESSIVE"
+      "motionProfile": "EXPRESSIVE",
+      "shadowPolicy": "ELEVATED"
     },
     {
       "canonicalId": "mac_aqua",
@@ -819,7 +839,8 @@
       },
       "cornerProfile": "ROUNDED",
       "densityProfile": "STANDARD",
-      "motionProfile": "STANDARD"
+      "motionProfile": "STANDARD",
+      "shadowPolicy": "ELEVATED"
     }
   ],
   "palettes": [

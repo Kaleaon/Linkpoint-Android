@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -59,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -310,13 +309,11 @@ internal fun PostDisconnectChatSheet(
                 PostDisconnectChatTab.LOCAL -> Unit
 
                 PostDisconnectChatTab.IM -> if (imThreads.size > 1) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup()
                             .testTag("post_disconnect_chat_im_threads"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (thread in imThreads) {
                             ThemedHudChip(
@@ -332,13 +329,11 @@ internal fun PostDisconnectChatSheet(
                 }
 
                 PostDisconnectChatTab.GROUPS -> if (groupThreads.size > 1) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup()
                             .testTag("post_disconnect_chat_group_threads"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (thread in groupThreads) {
                             ThemedHudChip(
