@@ -61,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
@@ -103,6 +105,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** Maximum number of top-level primary action chips rendered before progressive disclosure accordions (PR #225). */
@@ -291,8 +295,11 @@ fun WorldActionSheet(
     onDismiss: () -> Unit,
 ) {
     val session = host.session
+    val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val capabilities by session.capabilities.collectAsState()
+    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
@@ -1233,6 +1240,52 @@ fun WorldActionSheet(
                     },
                     modifier = Modifier.testTag("world_action_accordion_details"),
                 ) {
+                    var detailsCostState by remember(obj.localId, targetId) {
+                        mutableStateOf<ResourceLoadState<ObjectCostData>>(
+                            liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                                ?: if (!isConnected || !hasObjectCostCap) {
+                                    ResourceLoadState.Unavailable
+                                } else {
+                                    ResourceLoadState.Idle
+                                },
+                        )
+                    }
+                    fun refreshDetailsCost() {
+                        if (!isConnected || !hasObjectCostCap || targetId == null) {
+                            detailsCostState = liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                                ?: ResourceLoadState.Unavailable
+                            return
+                        }
+                        detailsCostState = ResourceLoadState.Loading
+                        scope.launch {
+                            detailsCostState = try {
+                                session.requestObjectCostResult(targetId).toResourceLoadState()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                ResourceLoadState.Error(e.message ?: "Request failed")
+                            }
+                        }
+                    }
+                    LaunchedEffect(obj.localId, targetId, isConnected, hasObjectCostCap) {
+                        val cached = liveObj.costData
+                        if (cached != null) {
+                            detailsCostState = ResourceLoadState.Loaded(cached)
+                            return@LaunchedEffect
+                        }
+                        if (!isConnected || !hasObjectCostCap || targetId == null) {
+                            detailsCostState = ResourceLoadState.Unavailable
+                            return@LaunchedEffect
+                        }
+                        detailsCostState = ResourceLoadState.Loading
+                        detailsCostState = try {
+                            session.requestObjectCostResult(targetId).toResourceLoadState()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            ResourceLoadState.Error(e.message ?: "Request failed")
+                        }
+                    }
                     val creatorName =
                         creatorId?.let { id ->
                             if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
@@ -1248,6 +1301,8 @@ fun WorldActionSheet(
                         creatorName = creatorName,
                         mediaFace = mediaFace,
                         mediaImpl = mediaImpl,
+                        costState = detailsCostState,
+                        onRefreshCost = ::refreshDetailsCost,
                         onEditPermissions = { onOpenBuildStudio(hit, BuildStudioTab.PERMISSIONS) },
                     )
                     val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
@@ -1513,11 +1568,14 @@ internal fun ObjectDetailsSummary(
     creatorName: String = "—",
     mediaFace: SharedMediaLogic.ResolvedMediaFace? = null,
     mediaImpl: ObjectMediaPlayback.MediaImplState? = null,
+    costState: ResourceLoadState<ObjectCostData>? = null,
+    onRefreshCost: (() -> Unit)? = null,
     onEditPermissions: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
+    var showWeightsBreakdown by remember(obj.localId, targetId) { mutableStateOf(false) }
     val resolvedMedia = mediaFace ?: SharedMediaLogic.resolveMediaFace(obj, hit.faceIndex)
     val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
     val kind = objectGeometryKindLabel(obj)
@@ -1578,6 +1636,39 @@ internal fun ObjectDetailsSummary(
         DetailRow("Geometry", "$kind · %.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
         DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
         DetailRow("Traits", traits)
+        val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
+        if (effectiveCostState != null) {
+            val loadedCost = (effectiveCostState as? ResourceLoadState.Loaded)?.data
+            DetailRow(
+                label = stringResource(R.string.world_object_weights_land_impact),
+                value = loadedCost?.landImpact?.toString() ?: "—",
+            )
+            ThemedButton(
+                onClick = { showWeightsBreakdown = !showWeightsBreakdown },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_details_weights_toggle"),
+            ) {
+                Text(
+                    stringResource(
+                        if (showWeightsBreakdown) {
+                            R.string.world_object_weights_less_info
+                        } else {
+                            R.string.world_object_weights_more_info
+                        },
+                    ),
+                )
+            }
+            if (showWeightsBreakdown) {
+                ObjectWeightsBreakdownCard(
+                    state = effectiveCostState,
+                    onRefresh = onRefreshCost,
+                    cardTestTag = "world_details_weights_card",
+                    refreshTestTag = "world_details_weights_refresh",
+                )
+            }
+        }
         Text(
             text = stringResource(R.string.world_world_action_uuid, targetId?.toString() ?: "—"),
             style = MaterialTheme.typography.labelSmall,
@@ -1623,8 +1714,11 @@ fun ObjectDetailsDialog(
     onDismiss: () -> Unit,
 ) {
     val session = host.session
+    val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val capabilities by session.capabilities.collectAsState()
+    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
@@ -1692,6 +1786,54 @@ fun ObjectDetailsDialog(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
     var showBuySheet by remember(hit) { mutableStateOf(false) }
+    var dialogCostState by remember(obj.localId, targetId) {
+        mutableStateOf<ResourceLoadState<ObjectCostData>>(
+            liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                ?: if (!isConnected || !hasObjectCostCap) {
+                    ResourceLoadState.Unavailable
+                } else {
+                    ResourceLoadState.Idle
+                },
+        )
+    }
+
+    fun refreshDialogCost() {
+        if (!isConnected || !hasObjectCostCap || targetId == null) {
+            dialogCostState = liveObj.costData?.let { ResourceLoadState.Loaded(it) }
+                ?: ResourceLoadState.Unavailable
+            return
+        }
+        dialogCostState = ResourceLoadState.Loading
+        scope.launch {
+            dialogCostState = try {
+                session.requestObjectCostResult(targetId).toResourceLoadState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ResourceLoadState.Error(e.message ?: "Request failed")
+            }
+        }
+    }
+
+    LaunchedEffect(obj.localId, targetId, isConnected, hasObjectCostCap) {
+        val cached = liveObj.costData
+        if (cached != null) {
+            dialogCostState = ResourceLoadState.Loaded(cached)
+            return@LaunchedEffect
+        }
+        if (!isConnected || !hasObjectCostCap || targetId == null) {
+            dialogCostState = ResourceLoadState.Unavailable
+            return@LaunchedEffect
+        }
+        dialogCostState = ResourceLoadState.Loading
+        dialogCostState = try {
+            session.requestObjectCostResult(targetId).toResourceLoadState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ResourceLoadState.Error(e.message ?: "Request failed")
+        }
+    }
 
     ThemedDialog(
         title = displayName,
@@ -1712,6 +1854,8 @@ fun ObjectDetailsDialog(
                 creatorName = creatorName,
                 mediaFace = dialogMediaFace,
                 mediaImpl = dialogMediaImpl,
+                costState = dialogCostState,
+                onRefreshCost = ::refreshDialogCost,
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

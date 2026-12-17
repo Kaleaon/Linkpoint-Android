@@ -227,7 +227,9 @@ fun OutfitLookbookSheet(
     val pinnedIds by host.pinnedOutfitIds.collectAsState()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = isOutfitMutationBusy
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
 
     var localExpanded by rememberSaveable { mutableStateOf(true) }
@@ -303,7 +305,7 @@ fun OutfitLookbookSheet(
             ThemedHudChip(
                 label = stringResource(R.string.outfits_save_as),
                 icon = Icons.Filled.PhotoCamera,
-                enabled = isConnected,
+                enabled = isConnected && !isOutfitMutationBusy,
                 accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
                 onClick = {
                     scope.launch {
@@ -334,6 +336,7 @@ fun OutfitLookbookSheet(
                     searchOpen = !searchOpen
                     if (!searchOpen) searchQuery = ""
                 },
+                checked = searchOpen,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("outfit_lookbook_search_toggle"),

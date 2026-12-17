@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Checkroom
@@ -681,6 +682,24 @@ fun WorldScreen(
     LaunchedEffect(renderer, batterySaver) { renderer.batterySaverEnabled = batterySaver }
     val isInPip by host.isInPictureInPictureMode.collectAsState()
     LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
+    val externalPresentationState by host.externalPresentationState.collectAsState()
+    DisposableEffect(renderer) {
+        host.registerActiveWorldRenderEngine(renderer)
+        onDispose {
+            host.unregisterActiveWorldRenderEngine(renderer)
+        }
+    }
+    LaunchedEffect(
+        renderer,
+        externalPresentationState.isPresentingExternally,
+        externalPresentationState.externalSurfaceReady,
+    ) {
+        renderer.externalDisplayOnlyMode = externalPresentationState.isPresentingExternally &&
+            externalPresentationState.externalSurfaceReady
+    }
+    LaunchedEffect(renderer, externalPresentationState.showWornHudsOnExternalDisplay) {
+        renderer.showWornHudsOnExternalDisplay = externalPresentationState.showWornHudsOnExternalDisplay
+    }
     val vsyncMode by host.vsyncMode.collectAsState()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val frameRateCap by host.frameRateCap.collectAsState()
@@ -999,15 +1018,10 @@ fun WorldScreen(
     var hudPanExpanded by remember { mutableStateOf(false) }
     var hudScalePercent by remember { mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt()) }
     var detachedSessionHuds by remember { mutableStateOf<List<HudOption>>(emptyList()) }
-    var hudPanelStatusMessage by remember { mutableStateOf<String?>(null) }
-    var hudPanelStatusIsError by remember { mutableStateOf(false) }
-    val inventoryState by host.session.inventory.collectAsState()
     val recentTeleports by host.recentTeleportLocations.collectAsState()
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED) {
             detachedSessionHuds = emptyList()
-            hudPanelStatusMessage = null
-            hudPanelStatusIsError = false
         }
     }
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
@@ -2784,6 +2798,9 @@ fun WorldScreen(
     val layout by host.activeLayoutPack.collectAsState()
     val look = LocalLinkpointLook.current
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    val theaterCockpitActive = isActive && !isInPip && externalPresentationState.isPresentingExternally
+    val hidePrimarySurfaceForExternal = theaterCockpitActive && externalPresentationState.externalSurfaceReady
+    val showPrimarySurface = isActive && !hidePrimarySurfaceForExternal
 
     Box(Modifier.fillMaxSize()) {
         key(renderEngineBackend, filamentGraphicsApi) {
@@ -2793,7 +2810,8 @@ fun WorldScreen(
                 AndroidView(
                     factory = { c ->
                         WorldSurfaceView(c).also { sv ->
-                            sv.visibility = if (isActive) View.VISIBLE else View.GONE
+                            val baseVisibility = if (isActive) View.VISIBLE else View.GONE
+                            sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
                             surfaceViewRef = sv
                             sv.onViewportFocusChanged = { gained ->
                                 surfaceHasViewFocus = gained
@@ -2850,7 +2868,7 @@ fun WorldScreen(
                         }
                     },
                     update = { sv ->
-                        val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
+                        val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
                         if (sv.visibility != desiredVisibility) {
                             sv.visibility = desiredVisibility
                             if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
@@ -2861,7 +2879,7 @@ fun WorldScreen(
                                 }
                             }
                         }
-                        if (isActive) {
+                        if (showPrimarySurface) {
                             val currentFocus = hostWindowView.findFocus()
                             if (currentFocus == null || currentFocus === sv) {
                                 surfaceHasViewFocus = true
@@ -2881,7 +2899,8 @@ fun WorldScreen(
             }
         }
 
-        if (isActive && !isInPip) {
+        val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
+        if (showStandardWorldHud) {
             // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
             // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
             ProjectedWorldLabelOverlay(
@@ -3083,6 +3102,24 @@ fun WorldScreen(
                                     .focusRequester(toolsMenuTriggerFocusRequester)
                                     .testTag("world_tools_menu_chip"),
                             )
+                            if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
+                                val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_theater_mode_chip),
+                                    icon = Icons.Filled.Cast,
+                                    checked = externalPresentationState.isPresentingExternally,
+                                    accent = cs.primary,
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.toggleTheaterMode()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = theaterModeCd }
+                                        .testTag("world_theater_mode_chip"),
+                                )
+                            }
                             if (stereoEnabled) {
                                 ThemedHudChip(
                                     label = "Recenter XR",
@@ -4401,8 +4438,6 @@ fun WorldScreen(
                                 selected = visibleHudIds.isNotEmpty(),
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
-                                    hudPanelStatusMessage = null
-                                    hudPanelStatusIsError = false
                                     hudMenuOpen = true
                                 },
                                 shape = MaterialTheme.shapes.small,
@@ -5444,474 +5479,124 @@ fun WorldScreen(
                 if (!zenMode && pick == null) {
                     if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                         ThemedBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
                             sheetState = toolSheetState,
+                            title = if (isToolsMenu) stringResource(R.string.world_tools_sheet_title) else null,
+                            accentColor = cs.primary,
+                            onClose = if (isToolsMenu) ({ activeTool = ActiveWorldTool.NONE }) else null,
+                            closeTestTag = if (isToolsMenu) "world_tools_close_button" else null,
+                            closeContentDescription = if (isToolsMenu) stringResource(R.string.world_tools_close_cd) else null,
+                            scrollableBody = isToolsMenu,
                             playTransitionSound = false,
-                            modifier = Modifier.testTag(
-                                if (activeTool == ActiveWorldTool.TOOLS_MENU) "world_tools_drawer" else "world_active_tool_sheet",
-                            ),
+                            headerFocusRequester = activeDrawerFocusRequester,
+                            modifier = Modifier
+                                .testTag(if (isToolsMenu) "world_tools_drawer" else "world_active_tool_sheet")
+                                .predictiveBackSheetPreview(
+                                    progress = worldBackPreviewState.progress,
+                                    reducedMotion = worldReducedMotion,
+                                ),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .imePadding()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .predictiveBackSheetPreview(
-                                        progress = worldBackPreviewState.progress,
-                                        reducedMotion = worldReducedMotion,
-                                    ),
-                            ) {
-                                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
-                                    when (activeTool) {
-                                        ActiveWorldTool.TOOLS_MENU -> {
-                                            var showTeleportHistorySubPanel by remember(activeTool) { mutableStateOf(false) }
-                                            val hasSafetyIntegrations = rlvaEnabled ||
-                                                lovenseConfig.enabled ||
-                                                mcpStatus is McpRuntimeStatus.Running ||
-                                                mcpKillSwitchEngaged
+                            when (activeTool) {
+                                ActiveWorldTool.TOOLS_MENU -> {
+                                    WorldToolsMenuSheetContent(
+                                        avatarPoseEnabled = avatarPoseState.enabled,
+                                        aoEnabled = aoRuntime.enabled,
+                                        aoSlotShortLabel = aoRuntime.detectedSlot.shortLabel,
+                                        activeTool = activeTool,
+                                        miniMapVisible = miniMapState.visible,
+                                        quickTouch = quickTouch,
+                                        statsVisible = showRenderStats || perfMonitorEnabled,
+                                        developerMode = developerMode,
+                                        diagnosticPickMode = diagnosticPickMode,
+                                        rlvaEnabled = rlvaEnabled,
+                                        rlvaRestrictionsCount = rlvaRestrictions.size,
+                                        lovenseEnabled = lovenseConfig.enabled,
+                                        lovensePanicStopped = lovenseStatus.panicStopped,
+                                        mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
+                                        recentTeleports = recentTeleports,
+                                        canTeleportNow = PlacesUiLogic.canExecuteLocationTeleport(
+                                            connectionState = connectionState,
+                                            rlvaEnabled = rlvaEnabled,
+                                            canTeleportLocation = host.session.rlva.canTeleportLocation(),
+                                        ),
+                                        rlvaTeleportBlocked = rlvaEnabled && !host.session.rlva.canTeleportLocation(),
+                                        isOffline = connectionState != ConnectionState.CONNECTED,
+                                        onSelectTool = { tool ->
+                                            selectedPick = null
+                                            activeTool = tool
+                                        },
+                                        onToggleMiniMap = {
+                                            val enable = !miniMapState.visible
+                                            host.setMiniMapVisible(enable)
+                                            if (enable) {
+                                                selectedPick = null
+                                                activeTool = ActiveWorldTool.NONE
+                                            }
+                                        },
+                                        onToggleQuickTouch = { host.setQuickTouchEnabled(!quickTouch) },
+                                        onToggleStats = {
                                             val statsVisible = showRenderStats || perfMonitorEnabled
-                                            if (showTeleportHistorySubPanel) {
-                                                val canTeleportNow = PlacesUiLogic.canExecuteLocationTeleport(
-                                                    connectionState = connectionState,
-                                                    rlvaEnabled = rlvaEnabled,
-                                                    canTeleportLocation = host.session.rlva.canTeleportLocation(),
-                                                )
-                                                WorldToolsTeleportHistoryPanel(
-                                                    entries = recentTeleports,
-                                                    canTeleport = canTeleportNow,
-                                                    rlvaBlocked = rlvaEnabled && !host.session.rlva.canTeleportLocation(),
-                                                    isOffline = connectionState != ConnectionState.CONNECTED,
-                                                    onBack = { showTeleportHistorySubPanel = false },
-                                                    onClose = { activeTool = ActiveWorldTool.NONE },
-                                                    onTeleport = { entry ->
-                                                        performHaptic(HapticEffect.CONFIRM)
-                                                        activeTool = ActiveWorldTool.NONE
-                                                        host.teleportToHistoryLocation(entry)
-                                                    },
-                                                    onOpenFullHistory = {
-                                                        performHaptic(HapticEffect.CHIP_TAP)
-                                                        host.openPlacesDrawer(PlacesTab.HISTORY)
-                                                        openTool(ActiveWorldTool.PLACES)
-                                                    },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                )
+                                            if (statsVisible) {
+                                                host.setShowRenderStats(false)
+                                                if (perfMonitorEnabled) host.setPerformanceMonitorEnabled(false)
                                             } else {
-                                                ThemedToolPanel(
-                                                    title = stringResource(R.string.world_tools_sheet_title),
-                                                    accentColor = cs.primary,
-                                                    onClose = { activeTool = ActiveWorldTool.NONE },
-                                                    closeTestTag = "world_tools_close_button",
-                                                    closeContentDescription = stringResource(R.string.world_tools_close_cd),
-                                                    scrollableBody = true,
-                                                    embeddedInSheet = true,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .testTag("world_tools_bottom_sheet_content"),
-                                                ) {
-                                                    // Category 1: Camera & Photo
-                                                    Column(
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                                        modifier = Modifier.testTag("world_tools_category_camera_photo"),
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.world_tools_category_camera_photo),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = cs.onSurfaceVariant,
-                                                            modifier = Modifier.semantics { heading() },
-                                                        )
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        ) {
-                                                            WorldToolGridChip(
-                                                                label = stringResource(R.string.world_tools_photo),
-                                                                icon = Icons.Filled.CameraAlt,
-                                                                selected = false,
-                                                                onClick = {
-                                                                    selectedPick = null
-                                                                    activeTool = ActiveWorldTool.PHOTOTOOLS
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_phototools_chip"),
-                                                            )
-                                                            WorldToolGridChip(
-                                                                label = stringResource(
-                                                                    if (avatarPoseState.enabled) {
-                                                                        R.string.world_tools_poser_on
-                                                                    } else {
-                                                                        R.string.world_tools_poser
-                                                                    },
-                                                                ),
-                                                                icon = Icons.Filled.AccessibilityNew,
-                                                                selected = avatarPoseState.enabled,
-                                                                onClick = {
-                                                                    selectedPick = null
-                                                                    activeTool = ActiveWorldTool.POSER
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_poser_chip"),
-                                                            )
-                                                        }
-                                                    }
-
-                                                    // Category 2: Avatar & Appearance
-                                                    Column(
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                                        modifier = Modifier.testTag("world_tools_category_avatar_appearance"),
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.world_tools_category_avatar_appearance),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = cs.onSurfaceVariant,
-                                                            modifier = Modifier.semantics { heading() },
-                                                        )
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        ) {
-                                                            WorldToolGridChip(
-                                                                label = if (aoRuntime.enabled) "${stringResource(R.string.world_tools_ao)} · ${aoRuntime.detectedSlot.shortLabel}" else stringResource(R.string.world_tools_ao),
-                                                                icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                                                                selected = aoRuntime.enabled,
-                                                                onClick = {
-                                                                    selectedPick = null
-                                                                    activeTool = ActiveWorldTool.AO
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_ao_chip"),
-                                                            )
-                                                            WorldToolGridChip(
-                                                                label = stringResource(R.string.settings_outfits_appearance_outfits),
-                                                                icon = Icons.Filled.Checkroom,
-                                                                selected = activeTool == ActiveWorldTool.OUTFITS,
-                                                                onClick = {
-                                                                    selectedPick = null
-                                                                    activeTool = ActiveWorldTool.OUTFITS
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_outfits_chip"),
-                                                            )
-                                                            WorldToolGridChip(
-                                                                label = stringResource(R.string.settings_outfits_appearance_body_shape),
-                                                                icon = Icons.Filled.Tune,
-                                                                selected = activeTool == ActiveWorldTool.BODY_SHAPE,
-                                                                onClick = {
-                                                                    selectedPick = null
-                                                                    activeTool = ActiveWorldTool.BODY_SHAPE
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_body_shape_chip"),
-                                                            )
-                                                        }
-                                                    }
-
-                                                    // Category 3: Navigation & World
-                                                    Column(
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                                        modifier = Modifier.testTag("world_tools_category_navigation_world"),
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.world_tools_category_navigation_world),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = cs.onSurfaceVariant,
-                                                            modifier = Modifier.semantics { heading() },
-                                                        )
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        ) {
-                                                            WorldToolGridChip(
-                                                                label = stringResource(
-                                                                    if (miniMapState.visible) {
-                                                                        R.string.world_tools_minimap_on
-                                                                    } else {
-                                                                        R.string.world_tools_minimap
-                                                                    },
-                                                                ),
-                                                                icon = Icons.Filled.Map,
-                                                                selected = miniMapState.visible,
-                                                                onClick = {
-                                                                    val enable = !miniMapState.visible
-                                                                    host.setMiniMapVisible(enable)
-                                                                    if (enable) {
-                                                                        selectedPick = null
-                                                                        activeTool = ActiveWorldTool.NONE
-                                                                    }
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_minimap_chip"),
-                                                            )
-                                                            WorldToolGridChip(
-                                                                label = stringResource(R.string.world_tools_teleports),
-                                                                icon = Icons.Filled.Explore,
-                                                                selected = false,
-                                                                onClick = {
-                                                                    performHaptic(HapticEffect.CHIP_TAP)
-                                                                    showTeleportHistorySubPanel = true
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_teleports_chip"),
-                                                            )
-                                                        }
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        ) {
-                                                            WorldToolGridChip(
-                                                                label = stringResource(R.string.world_tools_quick_touch),
-                                                                icon = Icons.Filled.TouchApp,
-                                                                selected = quickTouch,
-                                                                onClick = { host.setQuickTouchEnabled(!quickTouch) },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_quick_touch_chip"),
-                                                            )
-                                                            WorldToolGridChip(
-                                                                label = stringResource(R.string.world_tools_quick_routines),
-                                                                icon = Icons.Filled.AutoAwesome,
-                                                                selected = false,
-                                                                onClick = {
-                                                                    selectedPick = null
-                                                                    activeTool = ActiveWorldTool.QUICK_PREFS
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_quick_routines_chip"),
-                                                            )
-                                                        }
-                                                    }
-
-                                                    // Category 4: Diagnostics
-                                                    Column(
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                                        modifier = Modifier.testTag("world_tools_category_diagnostics"),
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.world_tools_category_diagnostics),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = cs.onSurfaceVariant,
-                                                            modifier = Modifier.semantics { heading() },
-                                                        )
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        ) {
-                                                            WorldToolGridChip(
-                                                                label = stringResource(
-                                                                    if (statsVisible) {
-                                                                        R.string.world_tools_stats_on
-                                                                    } else {
-                                                                        R.string.world_tools_stats
-                                                                    },
-                                                                ),
-                                                                icon = Icons.Filled.Speed,
-                                                                selected = statsVisible,
-                                                                onClick = {
-                                                                    if (statsVisible) {
-                                                                        host.setShowRenderStats(false)
-                                                                        if (perfMonitorEnabled) host.setPerformanceMonitorEnabled(false)
-                                                                    } else {
-                                                                        host.setShowRenderStats(true)
-                                                                    }
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .semantics {
-                                                                        stateDescription = if (statsVisible) {
-                                                                            "Filament and OpenGL ES render stats visible"
-                                                                        } else {
-                                                                            "Filament and OpenGL ES render stats hidden"
-                                                                        }
-                                                                    }
-                                                                    .testTag("world_stats_toggle_chip"),
-                                                            )
-                                                            WorldToolGridChip(
-                                                                label = stringResource(R.string.world_tools_avatar_health),
-                                                                icon = Icons.Filled.HealthAndSafety,
-                                                                selected = activeTool == ActiveWorldTool.AVATAR_HEALTH,
-                                                                onClick = {
-                                                                    selectedPick = null
-                                                                    activeTool = ActiveWorldTool.AVATAR_HEALTH
-                                                                },
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .testTag("world_avatar_health_chip"),
-                                                            )
-                                                            if (developerMode) {
-                                                                WorldToolGridChip(
-                                                                    label = stringResource(R.string.world_world_diagnostics_inspect),
-                                                                    icon = Icons.Filled.CenterFocusWeak,
-                                                                    selected = diagnosticPickMode,
-                                                                    onClick = {
-                                                                        diagnosticPickMode = !diagnosticPickMode
-                                                                        activeTool = ActiveWorldTool.NONE
-                                                                    },
-                                                                    modifier = Modifier
-                                                                        .weight(1f)
-                                                                        .testTag("world_inspect_3d_button"),
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-
-                                                    // Section 5: Safety & Integrations (shown only when enabled/active; <= 2 taps from HUD)
-                                                    if (hasSafetyIntegrations) {
-                                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                            Text(
-                                                                text = stringResource(R.string.world_tools_section_safety),
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = cs.onSurfaceVariant,
-                                                                modifier = Modifier.semantics { heading() },
-                                                            )
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .horizontalScroll(rememberScrollState()),
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                            ) {
-                                                                if (rlvaEnabled) {
-                                                                    WorldToolSafetyPill(
-                                                                        label = if (rlvaRestrictions.isEmpty()) {
-                                                                            stringResource(R.string.world_tools_rlva)
-                                                                        } else {
-                                                                            stringResource(R.string.world_tools_rlva_count, rlvaRestrictions.size)
-                                                                        },
-                                                                        icon = Icons.Filled.Shield,
-                                                                        isDestructive = false,
-                                                                        onClick = {
-                                                                            selectedPick = null
-                                                                            activeTool = ActiveWorldTool.RLVA_AUDIT
-                                                                        },
-                                                                        modifier = Modifier.testTag("world_rlva_badge"),
-                                                                    )
-                                                                }
-                                                                if (lovenseConfig.enabled) {
-                                                                    WorldToolSafetyPill(
-                                                                        label = stringResource(
-                                                                            if (lovenseStatus.panicStopped) {
-                                                                                R.string.world_tools_lovense_paused
-                                                                            } else {
-                                                                                R.string.world_tools_lovense
-                                                                            },
-                                                                        ),
-                                                                        icon = Icons.Filled.Vibration,
-                                                                        isDestructive = false,
-                                                                        onClick = {
-                                                                            selectedPick = null
-                                                                            activeTool = ActiveWorldTool.LOVENSE_CONTROL
-                                                                        },
-                                                                        modifier = Modifier.testTag("world_lovense_badge"),
-                                                                    )
-                                                                    WorldToolSafetyPill(
-                                                                        label = stringResource(R.string.world_tools_panic_stop),
-                                                                        icon = Icons.Filled.StopCircle,
-                                                                        isDestructive = true,
-                                                                        onClick = { host.panicStopLovense() },
-                                                                        modifier = Modifier.testTag("world_lovense_panic_stop_chip"),
-                                                                    )
-                                                                }
-                                                                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
-                                                                    WorldToolSafetyPill(
-                                                                        label = stringResource(R.string.world_tools_kill_switch),
-                                                                        icon = Icons.Filled.PowerSettingsNew,
-                                                                        isDestructive = true,
-                                                                        onClick = {
-                                                                            host.triggerMcpKillSwitch("World Tools")
-                                                                            activeTool = ActiveWorldTool.NONE
-                                                                        },
-                                                                        modifier = Modifier.testTag("world_mcp_kill_switch_chip"),
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-
-                                                    // Section 6: Open in More (canonical deep links with 1-tap Return to World)
-                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        Text(
-                                                            text = stringResource(R.string.world_tools_section_more),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = cs.onSurfaceVariant,
-                                                            modifier = Modifier.semantics { heading() },
-                                                        )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        ) {
-                                                            WorldToolMoreLinkPill(
-                                                                label = stringResource(R.string.world_tools_more_gestures),
-                                                                onClick = {
-                                                                    activeTool = ActiveWorldTool.NONE
-                                                                    onOpenMoreDestination("GESTURES")
-                                                                },
-                                                                modifier = Modifier.testTag("world_gestures_chip"),
-                                                            )
-                                                            WorldToolMoreLinkPill(
-                                                                label = stringResource(R.string.world_tools_more_area_search),
-                                                                onClick = {
-                                                                    activeTool = ActiveWorldTool.NONE
-                                                                    if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                                                        onOpenDockedPane(SplitCockpitPane.OBJECTS)
-                                                                    } else {
-                                                                        onOpenMoreDestination("AREA_SEARCH")
-                                                                    }
-                                                                },
-                                                                modifier = Modifier.testTag("world_area_search_chip"),
-                                                            )
-                                                            WorldToolMoreLinkPill(
-                                                                label = stringResource(R.string.world_tools_more_asset_blacklist),
-                                                                onClick = {
-                                                                    activeTool = ActiveWorldTool.NONE
-                                                                    onOpenMoreDestination("ASSET_BLACKLIST")
-                                                                },
-                                                                modifier = Modifier.testTag("world_asset_blacklist_chip"),
-                                                            )
-                                                            WorldToolMoreLinkPill(
-                                                                label = stringResource(R.string.world_tools_more_mcp_agent),
-                                                                onClick = {
-                                                                    activeTool = ActiveWorldTool.NONE
-                                                                    onOpenMoreDestination("MCP_AGENT")
-                                                                },
-                                                                modifier = Modifier.testTag("world_mcp_agent_chip"),
-                                                            )
-                                                            WorldToolMoreLinkPill(
-                                                                label = stringResource(R.string.world_tools_more_diagnostics),
-                                                                onClick = {
-                                                                    activeTool = ActiveWorldTool.NONE
-                                                                    scope.launch {
-                                                                        surfaceViewRef?.let {
-                                                                            SnapshotCapture.captureBugReportSnapshot(it)
-                                                                                ?.let(host::updateCachedViewportSnapshot)
-                                                                        }
-                                                                    }
-                                                                    onOpenMoreDestination("DIAGNOSTICS")
-                                                                },
-                                                                modifier = Modifier.testTag("world_diagnostics_more_chip"),
-                                                            )
-                                                        }
-                                                    }
-                                                    Spacer(Modifier.height(8.dp))
+                                                host.setShowRenderStats(true)
+                                            }
+                                        },
+                                        onToggleDiagnosticPick = {
+                                            diagnosticPickMode = !diagnosticPickMode
+                                            activeTool = ActiveWorldTool.NONE
+                                        },
+                                        onPanicStopLovense = { host.panicStopLovense() },
+                                        onTriggerMcpKillSwitch = {
+                                            host.triggerMcpKillSwitch("World Tools")
+                                            activeTool = ActiveWorldTool.NONE
+                                        },
+                                        onOpenMoreDestination = { dest ->
+                                            activeTool = ActiveWorldTool.NONE
+                                            onOpenMoreDestination(dest)
+                                        },
+                                        onOpenAreaSearch = {
+                                            activeTool = ActiveWorldTool.NONE
+                                            if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                                onOpenDockedPane(SplitCockpitPane.OBJECTS)
+                                            } else {
+                                                onOpenMoreDestination("AREA_SEARCH")
+                                            }
+                                        },
+                                        onOpenDiagnosticsMore = {
+                                            activeTool = ActiveWorldTool.NONE
+                                            scope.launch {
+                                                surfaceViewRef?.let {
+                                                    SnapshotCapture.captureBugReportSnapshot(it)
+                                                        ?.let(host::updateCachedViewportSnapshot)
                                                 }
                                             }
-                                        }
+                                            onOpenMoreDestination("DIAGNOSTICS")
+                                        },
+                                        onTeleportHistoryEntry = { entry ->
+                                            performHaptic(HapticEffect.CONFIRM)
+                                            activeTool = ActiveWorldTool.NONE
+                                            host.teleportToHistoryLocation(entry)
+                                        },
+                                        onOpenFullTeleportHistory = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            host.openPlacesDrawer(PlacesTab.HISTORY)
+                                            openTool(ActiveWorldTool.PLACES)
+                                        },
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        onHapticChipTap = { performHaptic(HapticEffect.CHIP_TAP) },
+                                    )
+                                }
 
+                                else -> Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                ) {
+                                    when (activeTool) {
                                         ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
                                             VoiceControlsSheet(
                                                 host = host,
@@ -5954,179 +5639,54 @@ fun WorldScreen(
                     }
 
                     if (!showSnapshotPreview && hudMenuOpen) {
-                        val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        val viewportHeightPx = surfaceViewRef?.height?.takeIf { it > 0 } ?: LocalView.current.height
-                        val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
-                        val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
-                            wornHuds.associate { option ->
-                                option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
-                                    scene = host.session.scene,
-                                    rootLocalId = option.localId,
-                                )
-                            }
-                        }
-                        ThemedBottomSheet(
-                            onDismissRequest = { hudMenuOpen = false },
-                            sheetState = hudSheetState,
-                            playTransitionSound = false,
-                            modifier = Modifier.testTag("world_worn_hud_sheet"),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .imePadding()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                            ) {
-                                WornHudPanel(
-                                    wornHuds = wornHuds,
-                                    visibleHudIds = visibleHudIds,
-                                    detachedHuds = detachedSessionHuds,
-                                    viewportHeightPx = viewportHeightPx,
-                                    hudScaleFor = { hudOverlayLayout.globalScale },
-                                    canReattach = { option ->
-                                        val itemId = option.attachItemId
-                                        itemId != null && inventoryState.findItem(itemId) != null
-                                    },
-                                    hasSharedMedia = { option ->
-                                        hudMediaByLocalId[option.localId] != null
-                                    },
-                                    statusMessage = hudPanelStatusMessage,
-                                    statusIsError = hudPanelStatusIsError,
-                                    showAllTestTag = "world_hud_show_all",
-                                    hideAllTestTag = "world_hud_hide_all",
-                                    onShowAll = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        renderer.showAllHuds()
-                                        visibleHudIds = renderer.visibleHudIds
-                                        displayedHud = renderer.displayedHudId
-                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                    },
-                                    onHideAll = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        renderer.hideAllHuds()
-                                        visibleHudIds = renderer.visibleHudIds
-                                        displayedHud = renderer.displayedHudId
-                                        hudEditLayoutMode = false
-                                        hudMenuOpen = false
-                                    },
-                                    onOpenScaleAndPadding = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        hudMenuOpen = false
-                                        selectedPick = null
-                                        camControlsExpanded = false
-                                        activeTool = ActiveWorldTool.QUICK_PREFS
-                                    },
-                                    onToggleHudVisibility = { option ->
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        renderer.toggleHudVisibility(option.localId)
-                                        visibleHudIds = renderer.visibleHudIds
-                                        displayedHud = renderer.displayedHudId
-                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                        if (displayedHud == null) hudEditLayoutMode = false
-                                    },
-                                    onOpenHudMedia = { option ->
-                                        val hudMediaMatch = hudMediaByLocalId[option.localId]
-                                            ?: SharedMediaLogic.findFirstLinksetMediaFace(
-                                                scene = host.session.scene,
-                                                rootLocalId = option.localId,
-                                            )
-                                        if (hudMediaMatch != null) {
-                                            performHaptic(HapticEffect.CHIP_TAP)
-                                            val (mediaObj, faceIndex) = hudMediaMatch
-                                            host.session.requestObjectProperties(mediaObj.localId, mediaObj.fullId)
-                                            quickTouchBanner = null
-                                            selectedPick = null
-                                            quickBuyTarget = null
-                                            hudEditLayoutMode = false
-                                            activeTool = ActiveWorldTool.NONE
-                                            hudMenuOpen = false
-                                            sharedMediaTarget = SharedMediaTarget(
-                                                hit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
-                                                faceIndex = faceIndex,
-                                                isHud = true,
-                                            )
-                                        }
-                                    },
-                                    onAdjustHud = { option ->
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        renderer.startEditingHud(option.localId)
-                                        visibleHudIds = renderer.visibleHudIds
-                                        displayedHud = renderer.displayedHudId
-                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                        hudEditLayoutMode = true
-                                        hudMenuOpen = false
-                                    },
-                                    onDetachHud = { option ->
-                                        val result = host.session.detachWornObjectResult(
-                                            localId = option.localId,
-                                            attachmentPointName = option.pointName,
-                                        )
-                                        performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                                        when (result) {
-                                            is OutfitActionResult.Success -> {
-                                                detachedSessionHuds = recordDetachedHud(detachedSessionHuds, option)
-                                                hudPanelStatusMessage = null
-                                                hudPanelStatusIsError = false
-                                            }
-
-                                            is OutfitActionResult.BlockedByRlva -> {
-                                                hudPanelStatusMessage = result.reason
-                                                hudPanelStatusIsError = true
-                                            }
-
-                                            is OutfitActionResult.Failed -> {
-                                                hudPanelStatusMessage = result.reason
-                                                hudPanelStatusIsError = true
-                                            }
-
-                                            else -> {
-                                                hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
-                                                hudPanelStatusIsError = true
-                                            }
-                                        }
-                                    },
-                                    onReattachHud = { option ->
-                                        val item = option.attachItemId?.let { inventoryState.findItem(it) }
-                                        if (item == null) {
-                                            performHaptic(HapticEffect.REJECT)
-                                            hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
-                                            hudPanelStatusIsError = true
-                                        } else {
-                                            val result = host.session.attachInventoryItemResult(
-                                                item = item,
-                                                attachmentPt = option.pointId,
-                                                add = true,
-                                            )
-                                            performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                                            when (result) {
-                                                is OutfitActionResult.Success -> {
-                                                    detachedSessionHuds = detachedSessionHuds.filterNot { it.attachItemId == option.attachItemId && it.localId == option.localId }
-                                                    hudPanelStatusMessage = null
-                                                    hudPanelStatusIsError = false
-                                                }
-
-                                                is OutfitActionResult.BlockedByRlva -> {
-                                                    hudPanelStatusMessage = result.reason
-                                                    hudPanelStatusIsError = true
-                                                }
-
-                                                is OutfitActionResult.Failed -> {
-                                                    hudPanelStatusMessage = result.reason
-                                                    hudPanelStatusIsError = true
-                                                }
-
-                                                else -> {
-                                                    hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
-                                                    hudPanelStatusIsError = true
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onClose = { hudMenuOpen = false },
-                                )
-                            }
-                        }
+                        WorldWornHudSheet(
+                            host = host,
+                            renderer = renderer,
+                            ctx = ctx,
+                            connectionState = connectionState,
+                            surfaceViewHeightPx = surfaceViewRef?.height?.takeIf { it > 0 },
+                            wornHuds = wornHuds,
+                            visibleHudIds = visibleHudIds,
+                            detachedSessionHuds = detachedSessionHuds,
+                            hudGlobalScale = hudOverlayLayout.globalScale,
+                            performHaptic = performHaptic,
+                            onDetachedSessionHudsChanged = { detachedSessionHuds = it },
+                            onSyncHudState = {
+                                visibleHudIds = renderer.visibleHudIds
+                                displayedHud = renderer.displayedHudId
+                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                if (displayedHud == null) hudEditLayoutMode = false
+                            },
+                            onHideAllHuds = {
+                                visibleHudIds = renderer.visibleHudIds
+                                displayedHud = renderer.displayedHudId
+                                hudEditLayoutMode = false
+                                hudMenuOpen = false
+                            },
+                            onOpenScaleAndPadding = {
+                                hudMenuOpen = false
+                                selectedPick = null
+                                camControlsExpanded = false
+                                activeTool = ActiveWorldTool.QUICK_PREFS
+                            },
+                            onOpenHudMediaTarget = { mediaTarget ->
+                                quickTouchBanner = null
+                                selectedPick = null
+                                quickBuyTarget = null
+                                hudEditLayoutMode = false
+                                activeTool = ActiveWorldTool.NONE
+                                hudMenuOpen = false
+                                sharedMediaTarget = mediaTarget
+                            },
+                            onStartEditingHud = {
+                                visibleHudIds = renderer.visibleHudIds
+                                displayedHud = renderer.displayedHudId
+                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                hudEditLayoutMode = true
+                                hudMenuOpen = false
+                            },
+                            onDismiss = { hudMenuOpen = false },
+                        )
                     }
                 }
 
@@ -6250,6 +5810,97 @@ fun WorldScreen(
                         )
                     }
                 }
+            }
+        }
+        if (isActive && !isInPip) {
+            if (theaterCockpitActive) {
+                WorldTouchCockpit(
+                    host = host,
+                    presentationState = externalPresentationState,
+                    cameraRig = renderer.cameraRig,
+                    lookSensitivity = inputConfig.lookSensitivity,
+                    invertLookY = inputConfig.invertLookY,
+                    phototoolsContent = {
+                        PhototoolsDrawer(
+                            host = host,
+                            cameraRig = renderer.cameraRig,
+                            capturing = capturingPhoto,
+                            captureStatus = captureStatus,
+                            selectedFormat = selectedSnapshotFormat,
+                            selectedResolution = selectedSnapshotResolution,
+                            onSelectFormat = { selectedSnapshotFormat = it },
+                            onSelectResolution = { selectedSnapshotResolution = it },
+                            onCapture2d = { trigger2dSnapshot() },
+                            onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
+                            onCapture360 = { trigger360Panorama() },
+                            onOpenEepEditor = {
+                                if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                                    activeTool = ActiveWorldTool.EEP_EDITOR
+                                }
+                            },
+                            onHideHud = { host.setExternalDisplayShowWornHuds(false) },
+                            onCameraChanged = {},
+                            onClose = {},
+                            embeddedInSheet = true,
+                            gyroViewfinderState = gyroViewfinderState,
+                            onToggleGyroViewfinder = { enabled ->
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                gyroViewfinder.setEnabled(enabled)
+                                if (enabled) {
+                                    renderer.cameraRig.beginGyroViewfinder()
+                                } else {
+                                    renderer.cameraRig.endGyroViewfinder()
+                                }
+                            },
+                            onRecenterGyroViewfinder = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                gyroViewfinder.recenter()
+                            },
+                            onToggleGyroLock = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                val nextLocked = !gyroViewfinderState.locked
+                                if (!nextLocked) {
+                                    renderer.cameraRig.beginGyroViewfinder()
+                                }
+                                gyroViewfinder.setLocked(nextLocked)
+                            },
+                            onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
+                            onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
+                            captureMode = phototoolsCaptureMode,
+                            onSelectCaptureMode = { phototoolsCaptureMode = it },
+                            videoRecordingSupported = renderer.supportsViewportVideoRecording,
+                            videoRecordingState = videoRecordingState,
+                            selectedVideoResolution = selectedVideoResolution,
+                            onSelectVideoResolution = { selectedVideoResolution = it },
+                            onStartVideoRecording = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                val started = renderer.startVideoRecording(
+                                    resolution = selectedVideoResolution,
+                                    metadata = currentSnapshotMetadata(),
+                                )
+                                if (!started) {
+                                    performHaptic(HapticEffect.REJECT)
+                                }
+                            },
+                            onStopVideoRecording = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+                            },
+                            onShareVideoClip = { clip ->
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                ViewportVideoMediaStore.launchVideoShareIntent(
+                                    context = ctx,
+                                    clip = clip,
+                                    chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(hudInsetModifier),
+                )
             }
         }
         if (showSnapshotPreview && !isInPip) {
@@ -7456,6 +7107,581 @@ private data class SharedMediaTarget(
     val faceIndex: Int,
     val isHud: Boolean = false,
 )
+
+@Composable
+private fun WorldToolsMenuSheetContent(
+    avatarPoseEnabled: Boolean,
+    aoEnabled: Boolean,
+    aoSlotShortLabel: String,
+    activeTool: ActiveWorldTool,
+    miniMapVisible: Boolean,
+    quickTouch: Boolean,
+    statsVisible: Boolean,
+    developerMode: Boolean,
+    diagnosticPickMode: Boolean,
+    rlvaEnabled: Boolean,
+    rlvaRestrictionsCount: Int,
+    lovenseEnabled: Boolean,
+    lovensePanicStopped: Boolean,
+    mcpActiveOrKilled: Boolean,
+    recentTeleports: List<TeleportHistoryEntry>,
+    canTeleportNow: Boolean,
+    rlvaTeleportBlocked: Boolean,
+    isOffline: Boolean,
+    onSelectTool: (ActiveWorldTool) -> Unit,
+    onToggleMiniMap: () -> Unit,
+    onToggleQuickTouch: () -> Unit,
+    onToggleStats: () -> Unit,
+    onToggleDiagnosticPick: () -> Unit,
+    onPanicStopLovense: () -> Unit,
+    onTriggerMcpKillSwitch: () -> Unit,
+    onOpenMoreDestination: (String) -> Unit,
+    onOpenAreaSearch: () -> Unit,
+    onOpenDiagnosticsMore: () -> Unit,
+    onTeleportHistoryEntry: (TeleportHistoryEntry) -> Unit,
+    onOpenFullTeleportHistory: () -> Unit,
+    onClose: () -> Unit,
+    onHapticChipTap: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var showTeleportHistorySubPanel by remember(activeTool) { mutableStateOf(false) }
+    val hasSafetyIntegrations = rlvaEnabled || lovenseEnabled || mcpActiveOrKilled
+    if (showTeleportHistorySubPanel) {
+        WorldToolsTeleportHistoryPanel(
+            entries = recentTeleports,
+            canTeleport = canTeleportNow,
+            rlvaBlocked = rlvaTeleportBlocked,
+            isOffline = isOffline,
+            onBack = { showTeleportHistorySubPanel = false },
+            onClose = onClose,
+            onTeleport = onTeleportHistoryEntry,
+            onOpenFullHistory = onOpenFullTeleportHistory,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("world_tools_bottom_sheet_content"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Category 1: Camera & Photo
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("world_tools_category_camera_photo"),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_tools_category_camera_photo),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_photo),
+                        icon = Icons.Filled.CameraAlt,
+                        selected = false,
+                        onClick = { onSelectTool(ActiveWorldTool.PHOTOTOOLS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_phototools_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(
+                            if (avatarPoseEnabled) {
+                                R.string.world_tools_poser_on
+                            } else {
+                                R.string.world_tools_poser
+                            },
+                        ),
+                        icon = Icons.Filled.AccessibilityNew,
+                        selected = avatarPoseEnabled,
+                        onClick = { onSelectTool(ActiveWorldTool.POSER) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_poser_chip"),
+                    )
+                }
+            }
+
+            // Category 2: Avatar & Appearance
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("world_tools_category_avatar_appearance"),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_tools_category_avatar_appearance),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldToolGridChip(
+                        label = if (aoEnabled) "${stringResource(R.string.world_tools_ao)} · $aoSlotShortLabel" else stringResource(R.string.world_tools_ao),
+                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                        selected = aoEnabled,
+                        onClick = { onSelectTool(ActiveWorldTool.AO) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_ao_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.settings_outfits_appearance_outfits),
+                        icon = Icons.Filled.Checkroom,
+                        selected = activeTool == ActiveWorldTool.OUTFITS,
+                        onClick = { onSelectTool(ActiveWorldTool.OUTFITS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_outfits_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.settings_outfits_appearance_body_shape),
+                        icon = Icons.Filled.Tune,
+                        selected = activeTool == ActiveWorldTool.BODY_SHAPE,
+                        onClick = { onSelectTool(ActiveWorldTool.BODY_SHAPE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_body_shape_chip"),
+                    )
+                }
+            }
+
+            // Category 3: Navigation & World
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("world_tools_category_navigation_world"),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_tools_category_navigation_world),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldToolGridChip(
+                        label = stringResource(
+                            if (miniMapVisible) {
+                                R.string.world_tools_minimap_on
+                            } else {
+                                R.string.world_tools_minimap
+                            },
+                        ),
+                        icon = Icons.Filled.Map,
+                        selected = miniMapVisible,
+                        onClick = onToggleMiniMap,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_minimap_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_teleports),
+                        icon = Icons.Filled.Explore,
+                        selected = false,
+                        onClick = {
+                            onHapticChipTap()
+                            showTeleportHistorySubPanel = true
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_teleports_chip"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_quick_touch),
+                        icon = Icons.Filled.TouchApp,
+                        selected = quickTouch,
+                        onClick = onToggleQuickTouch,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_quick_touch_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_quick_routines),
+                        icon = Icons.Filled.AutoAwesome,
+                        selected = false,
+                        onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_quick_routines_chip"),
+                    )
+                }
+            }
+
+            // Category 4: Diagnostics
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("world_tools_category_diagnostics"),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_tools_category_diagnostics),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldToolGridChip(
+                        label = stringResource(
+                            if (statsVisible) {
+                                R.string.world_tools_stats_on
+                            } else {
+                                R.string.world_tools_stats
+                            },
+                        ),
+                        icon = Icons.Filled.Speed,
+                        selected = statsVisible,
+                        onClick = onToggleStats,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics {
+                                stateDescription = if (statsVisible) {
+                                    "Filament and OpenGL ES render stats visible"
+                                } else {
+                                    "Filament and OpenGL ES render stats hidden"
+                                }
+                            }
+                            .testTag("world_stats_toggle_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_avatar_health),
+                        icon = Icons.Filled.HealthAndSafety,
+                        selected = activeTool == ActiveWorldTool.AVATAR_HEALTH,
+                        onClick = { onSelectTool(ActiveWorldTool.AVATAR_HEALTH) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_avatar_health_chip"),
+                    )
+                    if (developerMode) {
+                        WorldToolGridChip(
+                            label = stringResource(R.string.world_world_diagnostics_inspect),
+                            icon = Icons.Filled.CenterFocusWeak,
+                            selected = diagnosticPickMode,
+                            onClick = onToggleDiagnosticPick,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("world_inspect_3d_button"),
+                        )
+                    }
+                }
+            }
+
+            // Section 5: Safety & Integrations (shown only when enabled/active; <= 2 taps from HUD)
+            if (hasSafetyIntegrations) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.world_tools_section_safety),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (rlvaEnabled) {
+                            WorldToolSafetyPill(
+                                label = if (rlvaRestrictionsCount == 0) {
+                                    stringResource(R.string.world_tools_rlva)
+                                } else {
+                                    stringResource(R.string.world_tools_rlva_count, rlvaRestrictionsCount)
+                                },
+                                icon = Icons.Filled.Shield,
+                                isDestructive = false,
+                                onClick = { onSelectTool(ActiveWorldTool.RLVA_AUDIT) },
+                                modifier = Modifier.testTag("world_rlva_badge"),
+                            )
+                        }
+                        if (lovenseEnabled) {
+                            WorldToolSafetyPill(
+                                label = stringResource(
+                                    if (lovensePanicStopped) {
+                                        R.string.world_tools_lovense_paused
+                                    } else {
+                                        R.string.world_tools_lovense
+                                    },
+                                ),
+                                icon = Icons.Filled.Vibration,
+                                isDestructive = false,
+                                onClick = { onSelectTool(ActiveWorldTool.LOVENSE_CONTROL) },
+                                modifier = Modifier.testTag("world_lovense_badge"),
+                            )
+                            WorldToolSafetyPill(
+                                label = stringResource(R.string.world_tools_panic_stop),
+                                icon = Icons.Filled.StopCircle,
+                                isDestructive = true,
+                                onClick = onPanicStopLovense,
+                                modifier = Modifier.testTag("world_lovense_panic_stop_chip"),
+                            )
+                        }
+                        if (mcpActiveOrKilled) {
+                            WorldToolSafetyPill(
+                                label = stringResource(R.string.world_tools_kill_switch),
+                                icon = Icons.Filled.PowerSettingsNew,
+                                isDestructive = true,
+                                onClick = onTriggerMcpKillSwitch,
+                                modifier = Modifier.testTag("world_mcp_kill_switch_chip"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Section 6: Open in More (canonical deep links with 1-tap Return to World)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.world_tools_section_more),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldToolMoreLinkPill(
+                        label = stringResource(R.string.world_tools_more_gestures),
+                        onClick = { onOpenMoreDestination("GESTURES") },
+                        modifier = Modifier.testTag("world_gestures_chip"),
+                    )
+                    WorldToolMoreLinkPill(
+                        label = stringResource(R.string.world_tools_more_area_search),
+                        onClick = onOpenAreaSearch,
+                        modifier = Modifier.testTag("world_area_search_chip"),
+                    )
+                    WorldToolMoreLinkPill(
+                        label = stringResource(R.string.world_tools_more_asset_blacklist),
+                        onClick = { onOpenMoreDestination("ASSET_BLACKLIST") },
+                        modifier = Modifier.testTag("world_asset_blacklist_chip"),
+                    )
+                    WorldToolMoreLinkPill(
+                        label = stringResource(R.string.world_tools_more_mcp_agent),
+                        onClick = { onOpenMoreDestination("MCP_AGENT") },
+                        modifier = Modifier.testTag("world_mcp_agent_chip"),
+                    )
+                    WorldToolMoreLinkPill(
+                        label = stringResource(R.string.world_tools_more_diagnostics),
+                        onClick = onOpenDiagnosticsMore,
+                        modifier = Modifier.testTag("world_diagnostics_more_chip"),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorldWornHudSheet(
+    host: ViewerHost,
+    renderer: WorldRenderEngine,
+    ctx: android.content.Context,
+    connectionState: ConnectionState,
+    surfaceViewHeightPx: Int?,
+    wornHuds: List<HudOption>,
+    visibleHudIds: List<Long>,
+    detachedSessionHuds: List<HudOption>,
+    hudGlobalScale: Float,
+    performHaptic: (HapticEffect) -> Unit,
+    onDetachedSessionHudsChanged: (List<HudOption>) -> Unit,
+    onSyncHudState: () -> Unit,
+    onHideAllHuds: () -> Unit,
+    onOpenScaleAndPadding: () -> Unit,
+    onOpenHudMediaTarget: (SharedMediaTarget) -> Unit,
+    onStartEditingHud: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
+    val inventoryState by host.session.inventory.collectAsState()
+    val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
+    val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
+        wornHuds.associate { option ->
+            option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
+                scene = host.session.scene,
+                rootLocalId = option.localId,
+            )
+        }
+    }
+    var hudPanelStatusMessage by remember { mutableStateOf<String?>(null) }
+    var hudPanelStatusIsError by remember { mutableStateOf(false) }
+    LaunchedEffect(connectionState) {
+        if (connectionState == ConnectionState.DISCONNECTED) {
+            hudPanelStatusMessage = null
+            hudPanelStatusIsError = false
+        }
+    }
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = hudSheetState,
+        playTransitionSound = false,
+        modifier = Modifier.testTag("world_worn_hud_sheet"),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            WornHudPanel(
+                wornHuds = wornHuds,
+                visibleHudIds = visibleHudIds,
+                detachedHuds = detachedSessionHuds,
+                viewportHeightPx = viewportHeightPx,
+                hudScaleFor = { hudGlobalScale },
+                canReattach = { option ->
+                    val itemId = option.attachItemId
+                    itemId != null && inventoryState.findItem(itemId) != null
+                },
+                hasSharedMedia = { option ->
+                    hudMediaByLocalId[option.localId] != null
+                },
+                statusMessage = hudPanelStatusMessage,
+                statusIsError = hudPanelStatusIsError,
+                showAllTestTag = "world_hud_show_all",
+                hideAllTestTag = "world_hud_hide_all",
+                onShowAll = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    renderer.showAllHuds()
+                    onSyncHudState()
+                },
+                onHideAll = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    renderer.hideAllHuds()
+                    onHideAllHuds()
+                },
+                onOpenScaleAndPadding = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    onOpenScaleAndPadding()
+                },
+                onToggleHudVisibility = { option ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    renderer.toggleHudVisibility(option.localId)
+                    onSyncHudState()
+                },
+                onOpenHudMedia = { option ->
+                    val hudMediaMatch = hudMediaByLocalId[option.localId]
+                        ?: SharedMediaLogic.findFirstLinksetMediaFace(
+                            scene = host.session.scene,
+                            rootLocalId = option.localId,
+                        )
+                    if (hudMediaMatch != null) {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        val (mediaObj, faceIndex) = hudMediaMatch
+                        host.session.requestObjectProperties(mediaObj.localId, mediaObj.fullId)
+                        onOpenHudMediaTarget(
+                            SharedMediaTarget(
+                                hit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
+                                faceIndex = faceIndex,
+                                isHud = true,
+                            ),
+                        )
+                    }
+                },
+                onAdjustHud = { option ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    renderer.startEditingHud(option.localId)
+                    onStartEditingHud()
+                },
+                onDetachHud = { option ->
+                    val result = host.session.detachWornObjectResult(
+                        localId = option.localId,
+                        attachmentPointName = option.pointName,
+                    )
+                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                    when (result) {
+                        is OutfitActionResult.Success -> {
+                            onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
+                            hudPanelStatusMessage = null
+                            hudPanelStatusIsError = false
+                        }
+
+                        is OutfitActionResult.BlockedByRlva -> {
+                            hudPanelStatusMessage = result.reason
+                            hudPanelStatusIsError = true
+                        }
+
+                        is OutfitActionResult.Failed -> {
+                            hudPanelStatusMessage = result.reason
+                            hudPanelStatusIsError = true
+                        }
+
+                        else -> {
+                            hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
+                            hudPanelStatusIsError = true
+                        }
+                    }
+                },
+                onReattachHud = { option ->
+                    val item = option.attachItemId?.let { inventoryState.findItem(it) }
+                    if (item == null) {
+                        performHaptic(HapticEffect.REJECT)
+                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
+                        hudPanelStatusIsError = true
+                    } else {
+                        val result = host.session.attachInventoryItemResult(
+                            item = item,
+                            attachmentPt = option.pointId,
+                            add = true,
+                        )
+                        performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                        when (result) {
+                            is OutfitActionResult.Success -> {
+                                onDetachedSessionHudsChanged(
+                                    detachedSessionHuds.filterNot {
+                                        it.attachItemId == option.attachItemId && it.localId == option.localId
+                                    },
+                                )
+                                hudPanelStatusMessage = null
+                                hudPanelStatusIsError = false
+                            }
+
+                            is OutfitActionResult.BlockedByRlva -> {
+                                hudPanelStatusMessage = result.reason
+                                hudPanelStatusIsError = true
+                            }
+
+                            is OutfitActionResult.Failed -> {
+                                hudPanelStatusMessage = result.reason
+                                hudPanelStatusIsError = true
+                            }
+
+                            else -> {
+                                hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
+                                hudPanelStatusIsError = true
+                            }
+                        }
+                    }
+                },
+                onClose = onDismiss,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun WorldToolsTeleportHistoryPanel(

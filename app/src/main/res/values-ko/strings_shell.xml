@@ -90,6 +90,9 @@
     <string name="event_reminder_countdown_in_progress">진행 중</string>
     <string name="event_reminder_countdown_minutes">%1$d분 후</string>
     <string name="event_reminder_countdown_starting_soon">곧 시작</string>
+    <string name="event_reminder_cross_grid_body">이 알림은 %1$s 그리드용으로 예약되었지만 현재 %2$s에 있습니다. 그래도 텔레포트를 계속할까요?</string>
+    <string name="event_reminder_cross_grid_confirm">계속 진행</string>
+    <string name="event_reminder_cross_grid_title">다른 그리드 알림</string>
     <string name="event_reminder_exact_alarm_denied_notice">Android 설정에서 정확한 알람이 비활성화되어 있습니다. 기기가 대기 상태일 때 알림이 늦게 도착할 수 있습니다.</string>
     <string name="event_reminder_exact_alarm_settings_action">정확한 알람 허용</string>
     <string name="event_reminder_existing_lead_time">현재 알림: 시작 %1$d분 전</string>
