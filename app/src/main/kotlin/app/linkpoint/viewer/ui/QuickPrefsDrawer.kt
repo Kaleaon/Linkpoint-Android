@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
@@ -39,6 +37,7 @@ import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -167,7 +166,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Presence quick bar
-            ThemedSectionTitle("Presence")
+            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -176,7 +175,7 @@ fun QuickPrefsDrawer(
                     ThemedChip(
                         selected = presenceCfg.status == status,
                         onClick = { host.setPresenceStatus(status) },
-                        label = { Text(status.shortLabel) },
+                        label = { Text(status.localizedShortLabel()) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_presence_${status.name.lowercase()}"),
@@ -186,7 +185,7 @@ fun QuickPrefsDrawer(
             ThemedChip(
                 selected = presenceCfg.autoResponseEnabled,
                 onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
-                label = { Text("Auto-Response") },
+                label = { Text(stringResource(R.string.world_quick_prefs_presence_auto_response)) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_prefs_presence_auto_response"),
@@ -345,7 +344,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // EEP Sky Quick Presets
-            ThemedSectionTitle("Sky & Lighting")
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_sky_lighting))
             if (envLockedByRlva) {
                 Text(
                     text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
@@ -399,7 +398,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Graphics & Performance Sliders
-            ThemedSectionTitle("Graphics & Performance")
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
             ThemedLabeledSlider(
                 label = "Draw Distance",
                 value = drawDistance,
@@ -419,13 +418,13 @@ fun QuickPrefsDrawer(
                 sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
             )
             ThemedSwitchRow(
-                title = "Glow / Bloom",
+                title = stringResource(R.string.settings_graphics_glow_bloom),
                 checked = glowOn,
                 onCheckedChange = host::setGlowOn,
                 modifier = Modifier.testTag("quick_prefs_glow"),
             )
             ThemedSwitchRow(
-                title = "Battery Saver (30 FPS)",
+                title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
                 checked = batterySaver,
                 onCheckedChange = host::setBatterySaverEnabled,
                 modifier = Modifier.testTag("quick_prefs_battery_saver"),

@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import org.junit.Assert.assertEquals
@@ -80,14 +81,22 @@ class WorldRenderOptimizationTest {
                 "${curr.label} anisotropy level should not regress",
                 curr.anisotropyLevel >= prev.anisotropyLevel,
             )
+            assertTrue(
+                "${curr.label} terrain triplanar should not regress",
+                !prev.terrainTriplanarEnabled || curr.terrainTriplanarEnabled,
+            )
         }
 
         assertEquals(0f, GraphicsPreset.LOW.anisotropyLevel, 0.001f)
         assertEquals(2f, GraphicsPreset.LOW_MID.anisotropyLevel, 0.001f)
         assertEquals(4f, GraphicsPreset.MID.anisotropyLevel, 0.001f)
         assertEquals(4f, GraphicsPreset.MID_HIGH.anisotropyLevel, 0.001f)
+        for (preset in listOf(GraphicsPreset.LOW, GraphicsPreset.LOW_MID, GraphicsPreset.MID, GraphicsPreset.MID_HIGH)) {
+            assertFalse("${preset.label} should disable terrain triplanar", preset.terrainTriplanarEnabled)
+        }
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
             assertEquals(8f, preset.anisotropyLevel, 0.001f)
+            assertTrue("${preset.label} should enable terrain triplanar", preset.terrainTriplanarEnabled)
         }
 
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
@@ -2916,6 +2925,9 @@ class WorldRenderOptimizationTest {
                 assertEquals("${preset.name} on $tier profile bentNormals", expectBentNormals, profile.ssaoBentNormals)
                 assertEquals("${preset.name} on $tier view bentNormals", expectBentNormals, resolvedSsao.bentNormals)
 
+                val expectTriplanar = preset.level >= GraphicsPreset.HIGH.level
+                assertEquals("${preset.name} on $tier profile terrainTriplanarEnabled", expectTriplanar, profile.terrainTriplanarEnabled)
+
                 val expectSsct = preset.level >= GraphicsPreset.HIGH_ULTRA.level
                 assertEquals("${preset.name} on $tier profile ssct", expectSsct, profile.ssaoSsctEnabled)
                 assertEquals("${preset.name} on $tier view ssct", expectSsct, resolvedSsao.ssctEnabled)
@@ -2985,6 +2997,7 @@ class WorldRenderOptimizationTest {
             assertFalse("$label view bentNormals must be disabled", resolvedSsao.bentNormals)
             assertFalse("$label profile ssct must be disabled", profile.ssaoSsctEnabled)
             assertFalse("$label view ssct must be disabled", resolvedSsao.ssctEnabled)
+            assertFalse("$label profile terrainTriplanarEnabled must be disabled", profile.terrainTriplanarEnabled)
         }
 
         // Dirty-tracking equality: identical inputs produce equal profiles/plans, while HDR/SSCT transitions differ.
@@ -3243,6 +3256,261 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `isBlendShaderPath recognizes prim_blend_highlight alongside standard blend shaders`() {
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_blend"))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_lit_blend"))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_blend_highlight"))
+
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_lit"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_lit_mask"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_mask"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_mirror"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("hidden"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("hidden_water_prim"))
+    }
+
+    @Test
+    fun `shouldRebindForBlendTierChange skips prim_blend_highlight on allowLitBlend transitions`() {
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+                appliedShaderPath = "prim_blend_highlight",
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = false,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_blend_highlight",
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+                appliedShaderPath = "prim_lit_blend",
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = false,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_blend",
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_lit_blend",
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+                appliedShaderPath = "prim_lit",
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldHighlightTransparentFace unifies eligibility across opaque, masked, NONE, PBR blend, and hidden faces`() {
+        // Highlight disabled, HUD, and mirror probes never highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = false,
+                faceAlpha = 0.5f,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                hud = true,
+                faceAlpha = 0.5f,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                isMirror = true,
+                faceAlpha = 0.5f,
+            ),
+        )
+
+        // Plain opaque prim does not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = false,
+            ),
+        )
+
+        // Alpha-masked foliage (glTF PBR MASK and legacy MASK) with alpha-channel texture does not highlight when lit.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                pbrAlphaMode = AlphaMode.MASK,
+                fullbright = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                legacyAlphaMode = LegacyAlphaMode.MASK,
+                fullbright = false,
+            ),
+        )
+        // Fullbright MASK routes to UNLIT_MASK (prim_mask) in Filament, so it does not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                pbrAlphaMode = AlphaMode.MASK,
+                fullbright = true,
+            ),
+        )
+
+        // AlphaMode.OPAQUE and LegacyAlphaMode.NONE / EMISSIVE ignore texture alpha and do not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                pbrAlphaMode = AlphaMode.OPAQUE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                legacyAlphaMode = LegacyAlphaMode.NONE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                legacyAlphaMode = LegacyAlphaMode.EMISSIVE,
+            ),
+        )
+
+        // Clear-alpha BoM skin stays opaque and does not highlight.
+        assertFalse(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                isBom = true,
+                textureHasAlpha = true,
+                textureFullyTransparent = true,
+            ),
+        )
+
+        // Blended PBR glass with faceAlpha == 1f and no texture alpha still highlights consistently.
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = false,
+                pbrAlphaMode = AlphaMode.BLEND,
+            ),
+        )
+
+        // Translucent faceAlpha < 0.99f, alpha-bearing prim texture, and hidden faces all highlight.
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 0.5f,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                isInvisibleTexture = true,
+                faceAlpha = 1.0f,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = true,
+                faceAlpha = 1.0f,
+                textureHasAlpha = true,
+                textureFullyTransparent = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveEntityBlendRenderState assigns transparent priority and water caster masks across highlight toggles`() {
+        // Hidden-only or translucent-only entity with Highlight Transparent enabled.
+        val highlightedAll = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("prim_blend_highlight", "prim_blend_highlight"),
+            isMirror = false,
+        )
+        assertTrue(highlightedAll.hasBlend)
+        assertTrue(highlightedAll.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES, highlightedAll.priority)
+        assertEquals(WaterRenderLayers.NON_CASTER_LAYER_VALUES, highlightedAll.waterLayerMaskValues)
+
+        // Disabling Highlight Transparent on a hidden-only entity restores opaque priority and caster mask.
+        val hiddenDisabled = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("hidden", "hidden"),
+            isMirror = false,
+        )
+        assertFalse(hiddenDisabled.hasBlend)
+        assertFalse(hiddenDisabled.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, hiddenDisabled.priority)
+        assertEquals(WaterRenderLayers.CASTER_LAYER_VALUES, hiddenDisabled.waterLayerMaskValues)
+
+        // Mixed opaque + highlighted entity uses transparent priority but remains a water caster.
+        val mixed = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("prim_lit", "prim_blend_highlight"),
+            isMirror = false,
+        )
+        assertTrue(mixed.hasBlend)
+        assertFalse(mixed.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES, mixed.priority)
+        assertEquals(WaterRenderLayers.CASTER_LAYER_VALUES, mixed.waterLayerMaskValues)
+
+        // Mirror reflection probes preserve their dedicated mirror layer ownership.
+        val mirror = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = arrayOf("prim_blend_highlight"),
+            isMirror = true,
+        )
+        assertTrue(mirror.hasBlend)
+        assertTrue(mirror.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES, mirror.priority)
+        assertNull(mirror.waterLayerMaskValues)
+
+        // Empty shader paths default to opaque world priority and caster layer.
+        val empty = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = emptyArray(),
+            isMirror = false,
+        )
+        assertFalse(empty.hasBlend)
+        assertFalse(empty.allBlend)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, empty.priority)
+        assertEquals(WaterRenderLayers.CASTER_LAYER_VALUES, empty.waterLayerMaskValues)
+    }
+
+    @Test
     fun `live maxTextureDimension preserves LOW for customized 256px snapshots and matches HIGH through ULTRA at 1024px`() {
         val lowExact = GraphicsPreset.LOW.toSnapshot()
         assertEquals(GraphicsPreset.LOW, WorldRenderOptimization.matchingPreset(lowExact))
@@ -3425,6 +3693,173 @@ class WorldRenderOptimizationTest {
                 preset.level >= GraphicsPreset.HIGH_ULTRA.level,
                 viewQuality.ssaoSsctEnabled,
             )
+        }
+    }
+
+    @Test
+    fun `evaluateEarlyRefreshFaceGuard handles Highlight Transparent toggles across face types`() {
+        // 1. staticHidden face: toggling Highlight Transparent on and off breaks early-exit equality.
+        val staticHiddenOn = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = true,
+            staticHidden = true,
+            faceAlpha = 0f,
+            appliedShaderPath = "hidden",
+            appliedHighlightTransparent = false,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertTrue(staticHiddenOn.wantEarlyHighlight)
+        assertFalse(staticHiddenOn.blendTierChanged)
+
+        val staticHiddenOff = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = false,
+            staticHidden = true,
+            faceAlpha = 0f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertFalse(staticHiddenOff.wantEarlyHighlight)
+        assertFalse(staticHiddenOff.blendTierChanged)
+
+        // 2. Semi-transparent non-staticHidden face (0.01 < alpha < 0.99): toggling on forces rebind.
+        val semiTransparentOn = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = true,
+            staticHidden = false,
+            faceAlpha = 0.5f,
+            appliedShaderPath = "prim_lit_blend",
+            appliedHighlightTransparent = false,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertTrue(semiTransparentOn.wantEarlyHighlight)
+        assertFalse(semiTransparentOn.blendTierChanged)
+
+        val semiTransparentOff = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = false,
+            staticHidden = false,
+            faceAlpha = 0.5f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertFalse(semiTransparentOff.wantEarlyHighlight)
+        assertFalse(semiTransparentOff.blendTierChanged)
+
+        // 3. Blended face with full face alpha (e.g. alpha-textured BoM hair / eyelashes / PBR BLEND).
+        for (blendPath in listOf("prim_blend", "prim_lit_blend")) {
+            val blendedOn = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = true,
+                staticHidden = false,
+                faceAlpha = 1f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+            )
+            assertTrue("Expected highlight for $blendPath", blendedOn.wantEarlyHighlight)
+            assertFalse(blendedOn.blendTierChanged)
+        }
+
+        // 4. Already-highlighted face (shader path is "prim_blend_highlight", faceAlpha == 1f):
+        //    stays on the fast path while Highlight Transparent stays on, and rebinds when turned off.
+        val highlightedSteady = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = true,
+            staticHidden = false,
+            faceAlpha = 1f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertTrue(highlightedSteady.wantEarlyHighlight)
+        assertFalse(highlightedSteady.blendTierChanged)
+
+        val highlightedTurnedOff = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = false,
+            staticHidden = false,
+            faceAlpha = 1f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertFalse(highlightedTurnedOff.wantEarlyHighlight)
+        assertFalse(highlightedTurnedOff.blendTierChanged)
+
+        // 5. Opaque face stays on the fast path whether Highlight Transparent is on or off.
+        for (opaquePath in listOf("prim_lit", "prim", "prim_lit_mask")) {
+            for (highlight in listOf(false, true)) {
+                val opaqueGuard = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                    highlightTransparent = highlight,
+                    staticHidden = false,
+                    faceAlpha = 1f,
+                    appliedShaderPath = opaquePath,
+                    appliedHighlightTransparent = false,
+                    appliedLitBlendAllowed = true,
+                    allowLitBlend = true,
+                )
+                assertFalse("Opaque $opaquePath should not highlight when highlight=$highlight", opaqueGuard.wantEarlyHighlight)
+                assertFalse(opaqueGuard.blendTierChanged)
+            }
+        }
+    }
+
+    @Test
+    fun `evaluateEarlyRefreshFaceGuard detects allowLitBlend tier changes on blended faces only`() {
+        // Blended faces must bypass the early exit when allowLitBlend flips in either direction.
+        for (blendPath in listOf("prim_lit_blend", "prim_blend")) {
+            val downTier = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+            )
+            assertFalse(downTier.wantEarlyHighlight)
+            assertTrue("Expected blendTierChanged on $blendPath when allowLitBlend true -> false", downTier.blendTierChanged)
+
+            val upTier = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = false,
+                allowLitBlend = true,
+            )
+            assertFalse(upTier.wantEarlyHighlight)
+            assertTrue("Expected blendTierChanged on $blendPath when allowLitBlend false -> true", upTier.blendTierChanged)
+
+            val steadyTier = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = false,
+                allowLitBlend = false,
+            )
+            assertFalse(steadyTier.wantEarlyHighlight)
+            assertFalse("Expected no blendTierChanged on $blendPath when allowLitBlend unchanged", steadyTier.blendTierChanged)
+        }
+
+        // Opaque and already-highlighted faces do not report blendTierChanged when allowLitBlend flips.
+        for (nonBlendPath in listOf("prim_lit", "prim", "prim_lit_mask", "prim_blend_highlight", "hidden")) {
+            val guard = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = nonBlendPath == "prim_blend_highlight",
+                staticHidden = nonBlendPath == "hidden",
+                faceAlpha = 1f,
+                appliedShaderPath = nonBlendPath,
+                appliedHighlightTransparent = nonBlendPath == "prim_blend_highlight",
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+            )
+            assertFalse("Non-blend $nonBlendPath should not trigger blendTierChanged", guard.blendTierChanged)
         }
     }
 }

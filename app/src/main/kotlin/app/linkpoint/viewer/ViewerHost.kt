@@ -1,8 +1,11 @@
 package app.linkpoint.viewer
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioDeviceInfo
 import android.os.Build
 import android.os.StatFs
@@ -228,7 +231,12 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.LoginCredentialCodec
+import app.linkpoint.viewer.security.LoginCredentialGateway
+import app.linkpoint.viewer.security.LoginCredentialPolicy
+import app.linkpoint.viewer.security.PendingCredentialSave
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.DeviceHardwareTier
@@ -455,6 +463,7 @@ data class DisconnectNotice(
     val reason: String,
     val regionName: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
+    val kicked: Boolean = false,
 ) {
     fun formattedDetail(): String {
         val cleanReason = reason.trim().ifBlank { "The simulator stopped responding" }.trimEnd('.')
@@ -466,6 +475,40 @@ data class DisconnectNotice(
         }
     }
 }
+
+/**
+ * Controls the login disconnect banner may offer. A kick is
+ * acknowledge-only: auto-reconnect is already cancelled and the
+ * session must not be resumed from the banner, so neither
+ * Reconnect, the dismiss X, nor retained chat is offered — the
+ * single Acknowledge control returns to the login form.
+ */
+internal data class DisconnectBannerActions(
+    val showReconnect: Boolean,
+    val showDismiss: Boolean,
+    val showAcknowledge: Boolean,
+    val showViewChat: Boolean,
+)
+
+internal fun disconnectBannerActions(
+    kicked: Boolean,
+    hasRetainedChat: Boolean,
+): DisconnectBannerActions =
+    if (kicked) {
+        DisconnectBannerActions(
+            showReconnect = false,
+            showDismiss = false,
+            showAcknowledge = true,
+            showViewChat = false,
+        )
+    } else {
+        DisconnectBannerActions(
+            showReconnect = true,
+            showDismiss = true,
+            showAcknowledge = false,
+            showViewChat = hasRetainedChat,
+        )
+    }
 
 internal fun hasRetainedLiveChat(
     chat: List<ChatEntry>,
@@ -588,7 +631,6 @@ class ScreenSubViewRegistry(
             SCREEN_TRANSACTIONS,
             SCREEN_MUTE_LIST,
             SCREEN_SEARCH,
-            SCREEN_TELEPORT,
             SCREEN_SETTINGS,
             SCREEN_CACHE,
             SCREEN_DIAGNOSTICS,
@@ -749,6 +791,7 @@ class ViewerHost(
     private val httpOverride: Http? = null,
     initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    credentialGatewayOverride: LoginCredentialGateway? = null,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -1086,6 +1129,7 @@ class ViewerHost(
         maxRetainedGroupChatSessions = prefs.deviceTierDefaults.maxRetainedGroupChatSessions,
         maxRetainedConferenceChatSessions = prefs.deviceTierDefaults.maxRetainedConferenceChatSessions,
         maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
+        presenceNoticeFormatter = AndroidPresenceNoticeFormatter(app),
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -1376,6 +1420,16 @@ class ViewerHost(
         }
     }
 
+    /** Plays the foreground chime for a firing scheduled event reminder via [LocalUiSounds]. */
+    fun playEventReminderForegroundChime() {
+        playUiSound(
+            effect = UiSoundEffect.ALERT,
+            respectDoNotDisturb = true,
+            channel = BackgroundNotificationChannel.EVENT_REMINDERS,
+            cooldownBucket = UiSoundCooldownBucket.EVENT_REMINDER,
+        )
+    }
+
     /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
     val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
@@ -1498,6 +1552,38 @@ class ViewerHost(
         notificationPresentation.dismissWebLinkCaution(markRead = markRead)
     }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+
+    /** Testable Jetpack Credential Manager gateway; overridable in JVM/Robolectric tests. */
+    @Volatile
+    var credentialGateway: LoginCredentialGateway = credentialGatewayOverride ?: AndroidLoginCredentialGateway()
+
+    @Volatile
+    internal var credentialAutoPromptAttemptedThisSession: Boolean = false
+        private set
+
+    @Volatile
+    internal var credentialPromptDismissedThisSession: Boolean = false
+        private set
+
+    internal fun markCredentialAutoPromptAttempted() {
+        credentialAutoPromptAttemptedThisSession = true
+    }
+
+    internal fun markCredentialPromptDismissed() {
+        credentialAutoPromptAttemptedThisSession = true
+        credentialPromptDismissedThisSession = true
+    }
+
+    private val _pendingCredentialSave = MutableStateFlow<PendingCredentialSave?>(null)
+
+    /** One-shot request emitted after a successful remote login with a manually entered/edited password. */
+    val pendingCredentialSave: StateFlow<PendingCredentialSave?> = _pendingCredentialSave.asStateFlow()
+
+    fun consumePendingCredentialSave(id: String? = null) {
+        if (id == null || _pendingCredentialSave.value?.id == id) {
+            _pendingCredentialSave.value = null
+        }
+    }
 
     /**
      * In-memory login credential draft preserved across Activity recreation (e.g. locale changes).
@@ -1893,6 +1979,7 @@ class ViewerHost(
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
     val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
+    val notifyEventReminders = MutableStateFlow(prefs.notifyEventReminders)
     val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
     val radarAlertDrawDistance = MutableStateFlow(prefs.radarAlertDrawDistance)
     val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
@@ -1961,6 +2048,7 @@ class ViewerHost(
         audioFocusCoordinator = audioFocusCoordinator,
         policyGate = systemAudioPolicyGate,
         ringtoneUriProvider = { incomingVoiceCallRingtoneUri.value },
+        scope = scope,
     )
 
     /** True while the foreground incoming-call ringtone is actively playing. */
@@ -2316,6 +2404,7 @@ class ViewerHost(
             scheduleBackgroundWorldTeardown()
         }
         if (inForeground) {
+            clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
@@ -2412,7 +2501,47 @@ class ViewerHost(
 
     private fun activeGridLabel(): String = activeGrid.value.label
 
-    private fun syncForegroundService(
+    @Volatile
+    internal var foregroundServiceTimedOut: Boolean = false
+        private set
+
+    @Volatile
+    internal var timedOutForegroundServiceTypes: Int = 0
+        private set
+
+    internal fun onForegroundServiceTimeout(
+        timedOutFgsTypes: Int,
+        serviceStopped: Boolean,
+    ) {
+        bugReporter.recordBreadcrumb(
+            "service",
+            "Foreground service timeout: types=$timedOutFgsTypes stopped=$serviceStopped",
+        )
+        timedOutForegroundServiceTypes = timedOutForegroundServiceTypes or timedOutFgsTypes
+        val actions = resolveForegroundServiceTimeoutActions(
+            timedOutFgsTypes = timedOutFgsTypes,
+            serviceStopped = serviceStopped,
+        )
+        if (actions.markServiceTimedOut) {
+            foregroundServiceTimedOut = true
+        }
+        if (actions.stopVoice) {
+            hangUpVoiceCall()
+        }
+        if (actions.stopMedia) {
+            parcelAudio.stopFromMediaControls()
+            val nm = app.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.cancel(ViewerService.MEDIA_NOTIFICATION_ID) }
+        }
+    }
+
+    internal fun clearForegroundServiceTimeoutState() {
+        foregroundServiceTimedOut = false
+        timedOutForegroundServiceTypes = 0
+        ViewerService.clearTimedOutTypes()
+    }
+
+    internal fun syncForegroundService(
         statusOverride: String? = null,
         foregroundEligible: Boolean = appInForeground.value,
         autoReconnectActive: Boolean = isAutoReconnectActive(),
@@ -2456,6 +2585,13 @@ class ViewerHost(
                     clearVoiceCallLabel = resolvedVoiceCallLabel == null,
                 )
             }
+            return
+        }
+        if (!shouldStartForegroundServiceInSync(serviceRunning = false, foregroundEligible = foregroundEligible)) {
+            bugReporter.recordBreadcrumb(
+                "service",
+                "Foreground service start skipped while backgrounded (timedOut=$foregroundServiceTimedOut)",
+            )
             return
         }
         val intent = Intent(app, ViewerService::class.java)
@@ -2772,6 +2908,9 @@ class ViewerHost(
     /** Active inventory share picker modal target (recipient resident), or null when closed. */
     val inventoryShareTarget = MutableStateFlow<InventoryShareTarget?>(null)
 
+    /** Pending inventory drag payload dropped onto the Chat tab selector to be handled by ChatScreen. */
+    val pendingChatDropPayload = MutableStateFlow<app.linkpoint.viewer.ui.InventoryDragPayload?>(null)
+
     /** Latest inventory share outcome reported to the originating social surface. */
     val inventoryShareFeedback = MutableStateFlow<InventoryShareFeedback?>(null)
     private var inventoryShareFeedbackSeq = 0L
@@ -2990,6 +3129,8 @@ class ViewerHost(
             uiSounds.release()
             notificationTonePreview.release()
             inventorySoundPreview.release()
+            incomingCallRingtone.release()
+            audioFocusCoordinator.release()
         }
         val _ = scope.launch {
             session.region
@@ -3290,8 +3431,13 @@ class ViewerHost(
         }
         scope.launch {
             session.appearanceSyncState.collect { syncState ->
-                val currentShapeItemId = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-                appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
+                val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                appearanceDraft.onSyncStateChanged(
+                    syncState = syncState,
+                    shapeItemId = wornShape?.itemId,
+                    shapeName = wornShape?.name,
+                    ownerId = session.selfId,
+                )
             }
         }
         scope.launch {
@@ -3303,6 +3449,13 @@ class ViewerHost(
         scope.launch {
             session.capabilitiesSettled.collect { settled ->
                 if (settled && session.state.value == ConnectionState.CONNECTED) {
+                    val _ = flushOutboundChatQueueOnConnect()
+                }
+            }
+        }
+        scope.launch {
+            session.readyGroupSessions.collect { readyGroups ->
+                if (readyGroups.isNotEmpty() && session.capabilitiesSettled.value && session.state.value == ConnectionState.CONNECTED) {
                     val _ = flushOutboundChatQueueOnConnect()
                 }
             }
@@ -3432,10 +3585,6 @@ class ViewerHost(
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
-                    parcelAudio.resetMeteredAudioOverride()
-                    if (seenNonDisconnectedState) {
-                        clearUntilRelogGroupSnoozes()
-                    }
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
                     serverDmHydrationJob?.cancel()
@@ -3493,6 +3642,7 @@ class ViewerHost(
                     parcelInspectorState.value = null
                     paymentTarget.value = null
                     inventoryShareTarget.value = null
+                    pendingChatDropPayload.value = null
                     inventoryShareFeedback.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
@@ -3510,7 +3660,11 @@ class ViewerHost(
                         mcpApprovalNotifications.cancelForSessionReset()
                     }
                     if (!willAutoReconnect) {
-                        chatTranslationController.resetSessionState()
+                        if (seenNonDisconnectedState) {
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
+                            chatTranslationController.resetSessionState()
+                        }
                         if (wasUserInitiatedLogout) {
                             clearSessionNotifications()
                         } else {
@@ -3523,7 +3677,9 @@ class ViewerHost(
                     silencedIncomingCallId.value = null
                     incomingCallRingtone.stop()
                     VoiceCallNotifications.dismissIncomingCall(app)
-                    subViews.reset()
+                    if (seenNonDisconnectedState) {
+                        subViews.reset()
+                    }
                     boxUnpackCoordinator.reset()
                     miniMapState.update {
                         it.copy(
@@ -3833,6 +3989,9 @@ class ViewerHost(
                         if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
                             syncForegroundService()
                         }
+                        if (session.state.value == ConnectionState.CONNECTED) {
+                            val _ = flushOutboundChatQueueOnConnect()
+                        }
                     }
                 }
         }
@@ -3944,11 +4103,14 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
                         }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
                                 reason = notice.reason,
                                 regionName = session.region.value?.name ?: lastKnownRegionName,
+                                kicked = notice.kicked,
                             )
                         }
                     }
@@ -4448,6 +4610,7 @@ class ViewerHost(
         savePassword: Boolean = prefs.savePasswordEnabled,
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
         isAutoReconnect: Boolean = false,
+        passwordEditedManually: Boolean = false,
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
@@ -4474,6 +4637,8 @@ class ViewerHost(
             autoReconnectController.cancel()
             outboundChatQueue.clear()
             clearSessionNotifications()
+            parcelAudio.resetMeteredAudioOverride()
+            clearUntilRelogGroupSnoozes()
         }
         userWantsConnected = true
         lastDisconnectWasKick = false
@@ -4567,6 +4732,22 @@ class ViewerHost(
                     } else {
                         prefs.clearSavedPassword(grid.key, name)
                     }
+                    if (LoginCredentialPolicy.shouldOfferSave(
+                            gridKey = grid.key,
+                            residentName = name,
+                            password = password,
+                            passwordEditedManually = passwordEditedManually,
+                            isAutoReconnect = isAutoReconnect,
+                        )
+                    ) {
+                        val trimmedName = name.trim()
+                        _pendingCredentialSave.value = PendingCredentialSave(
+                            id = LoginCredentialCodec.formatIdentifier(trimmedName, grid.key),
+                            gridKey = LoginCredentialCodec.normalizeGridKey(grid.key),
+                            residentName = trimmedName,
+                            password = password,
+                        )
+                    }
                 }
                 if (remember && name.trim().isNotEmpty()) {
                     savedAccounts.value = prefs.upsertSavedAccount(
@@ -4584,15 +4765,28 @@ class ViewerHost(
                 val nextSessionGridKey = OutboundChatQueue.normalizeGridKey(grid.key)
                 val priorSelfId = session.selfId
                 val nextSelfId = runCatching { UUID.fromString(result.agentId) }.getOrNull()
-                if ((priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
-                    (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
-                ) {
+                val sessionChanged =
+                    (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
+                        (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
+                if (sessionChanged) {
                     outboundChatQueue.clear()
                     clearSessionNotifications()
+                    parcelAudio.resetMeteredAudioOverride()
+                    clearUntilRelogGroupSnoozes()
+                }
+                val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
+                    isAutoReconnect = isAutoReconnect,
+                    sessionChanged = sessionChanged,
+                )
+                if (clearTransientForRelog) {
+                    parcelAudio.resetMeteredAudioOverride()
                 }
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
-                switchActiveGridCache(grid)
+                switchActiveGridCache(
+                    grid = grid,
+                    clearUntilRelogGroupSnoozes = clearTransientForRelog,
+                )
                 session.connect(result, grid)
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
@@ -4673,6 +4867,8 @@ class ViewerHost(
         clearSessionNotifications()
         session.clearReconnectSnapshot()
         chatTranslationController.resetSessionState()
+        parcelAudio.resetMeteredAudioOverride()
+        clearUntilRelogGroupSnoozes()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
@@ -4788,9 +4984,14 @@ class ViewerHost(
     internal suspend fun switchActiveGridCache(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+        clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
         gridCacheMutex.withLock {
-            switchActiveGridCacheLocked(grid, updateLindenSession = updateLindenSession)
+            switchActiveGridCacheLocked(
+                grid = grid,
+                updateLindenSession = updateLindenSession,
+                clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+            )
         }
     }
 
@@ -4810,11 +5011,15 @@ class ViewerHost(
         automationRulesState.value = reloadedRules
     }
 
-    private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
+    private fun reloadGridScopedPrefs(
+        targetKey: String,
+        gridKey: String,
+        clearUntilRelogGroupSnoozes: Boolean = true,
+    ) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
-        reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = true)
+        reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
         rlvaTrustedOwners.value = reloadedRlvaOwners
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
@@ -4841,10 +5046,16 @@ class ViewerHost(
     private suspend fun switchActiveGridCacheLocked(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+        clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
+        val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         prefs.activeGridCacheKey = targetKey
-        reloadGridScopedPrefs(targetKey, grid.key)
+        reloadGridScopedPrefs(
+            targetKey = targetKey,
+            gridKey = grid.key,
+            clearUntilRelogGroupSnoozes = effectiveClearUntilRelog,
+        )
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -4865,6 +5076,7 @@ class ViewerHost(
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
         withContext(Dispatchers.Main) {
+            parcelAudio.resetMeteredAudioOverride()
             parcelAudio.release()
             webViewStorage.onGridSwitched(targetKey)
         }
@@ -4905,7 +5117,6 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
-            soundController.clearStagedSounds()
         }
     }
 
@@ -5025,7 +5236,6 @@ class ViewerHost(
                         CacheBucket.SOUNDS -> {
                             inventorySoundPreview.stop()
                             sounds.clear()
-                            soundController.clearStagedSounds()
                         }
 
                         CacheBucket.TEXTURES -> {
@@ -5047,6 +5257,7 @@ class ViewerHost(
                         CacheBucket.GLTF_ASSETS -> {
                             materials.clear()
                             legacyMaterials.clear()
+                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                         }
 
                         CacheBucket.DOWNLOADS -> {
@@ -5239,6 +5450,15 @@ class ViewerHost(
         }
     }
 
+    internal fun configureAutoReconnectContextForTesting(grid: Grid, name: String, secret: String) {
+        retainedGrid = grid
+        retainedName = name
+        retainedSecret = secret
+        userWantsConnected = true
+        prefs.autoReconnect = true
+        autoReconnect.value = true
+    }
+
     private fun canAutoReconnect(): Boolean {
         val grid = retainedGrid ?: return false
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, retainedName) }
@@ -5258,6 +5478,7 @@ class ViewerHost(
     }
 
     private fun stopViewerService() {
+        clearForegroundServiceTimeoutState()
         connectivityObserver.stop()
         powerAndWifiLocks.releaseAll()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
@@ -5322,6 +5543,8 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
                         },
                         onPermanentFailure = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
@@ -5331,6 +5554,8 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
                         },
                         onTimeoutCleanup = {
                             loginJob?.cancel()
@@ -5352,6 +5577,8 @@ class ViewerHost(
                 }
                 session.clearReconnectSnapshot()
                 chatTranslationController.resetSessionState()
+                parcelAudio.resetMeteredAudioOverride()
+                clearUntilRelogGroupSnoozes()
             },
         )
     }
@@ -5544,6 +5771,7 @@ class ViewerHost(
         profileTarget.value = null
         imTarget.value = null
         inventoryShareTarget.value = null
+        pendingChatDropPayload.value = null
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
         abuseReportTarget.value = null
@@ -5565,6 +5793,7 @@ class ViewerHost(
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
         clearAccountScopedState()
+        parcelAudio.resetMeteredAudioOverride()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
@@ -6333,7 +6562,26 @@ class ViewerHost(
             currentAccountId = currentAccountId,
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
             isItemReady = { queued ->
-                queued.target !is OutboundChatTarget.GroupChat || session.capabilitiesSettled.value
+                when (val target = queued.target) {
+                    is OutboundChatTarget.GroupChat -> {
+                        if (!session.capabilitiesSettled.value) {
+                            false
+                        } else if (session.isGroupSessionReady(target.groupId)) {
+                            true
+                        } else {
+                            try {
+                                session.startGroupSession(target.groupId)
+                                session.isGroupSessionReady(target.groupId)
+                            } catch (_: IllegalStateException) {
+                                false
+                            }
+                        }
+                    }
+
+                    is OutboundChatTarget.LocalChat -> target.regionName.isNullOrBlank() || currentRegionName != null
+
+                    is OutboundChatTarget.PrivateIm -> true
+                }
             },
         ) { queued ->
             when (val target = queued.target) {
@@ -7102,6 +7350,10 @@ class ViewerHost(
         prefs.notifyMcpApprovals = on
         notifyMcpApprovals.value = on
     }
+    fun setNotifyEventReminders(on: Boolean) {
+        prefs.notifyEventReminders = on
+        notifyEventReminders.value = on
+    }
     fun setRadarAlertChatRange(on: Boolean) {
         prefs.radarAlertChatRange = on
         radarAlertChatRange.value = on
@@ -7184,151 +7436,282 @@ class ViewerHost(
         chatBarCommandLineEnabled.value = on
     }
 
+    internal var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
+    private val toneRotationLock = Any()
+    private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
+    private val toneRequestSeq = HashMap<String, Long>()
+
+    private fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
+        val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
+        val _ = toneRequestSeq.put(channelKey, next)
+        next
+    }
+
+    private fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
+        toneRequestSeq[channelKey] == seq
+    }
+
+    private fun enqueueToneRotation(
+        channelKey: String,
+        block: suspend () -> Unit,
+    ) {
+        val _ = synchronized(toneRotationLock) {
+            val previous = toneRotationJobs[channelKey]
+            val job = scope.launch(toneRotationDispatcher) {
+                previous?.join()
+                block()
+            }
+            val _ = toneRotationJobs.put(channelKey, job)
+            val _ = job.invokeOnCompletion {
+                synchronized(toneRotationLock) {
+                    if (toneRotationJobs[channelKey] === job) {
+                        val _ = toneRotationJobs.remove(channelKey)
+                    }
+                }
+            }
+            job
+        }
+    }
+
+    internal suspend fun awaitPendingToneRotations() {
+        while (true) {
+            val snapshot = synchronized(toneRotationLock) { toneRotationJobs.values.toList() }
+            if (snapshot.isEmpty()) return
+            for (job in snapshot) {
+                job.join()
+            }
+        }
+    }
+
     /**
-     * Persists [toneUri] for [channel], increments its Android notification channel revision
-     * counter, creates the new versioned channel preserving OS customizations, and deletes the
-     * prior channel ID so API 26+ devices immediately play the new tone. Returns early without
-     * rotating when the normalized tone matches the currently active tone and the OS channel
-     * sound has not been overridden.
+     * Updates UI state immediately for [channel] and asynchronously persists [toneUri], increments
+     * its Android notification channel revision counter, creates the new versioned channel
+     * preserving OS customizations, and deletes the prior channel ID on [Dispatchers.IO] in strict
+     * per-channel order. Returns early without rotating when the normalized tone matches the
+     * currently active tone and the OS channel sound has not been overridden.
      */
     fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
-        val cleanUri = normalizeNotificationToneUri(toneUri)
-        val currentRaw = if (notificationToneUris.value.containsKey(channel)) {
-            notificationToneUris.value[channel]
-        } else {
-            prefs.notificationToneUri(channel.channelId)
-        }
-        val currentUri = normalizeNotificationToneUri(currentRaw)
-        val previousRevision = (
-            notificationChannelRevisions.value[channel]
-                ?: prefs.notificationChannelRevision(channel.channelId)
-            ).coerceAtLeast(1)
-        if (
-            cleanUri == currentUri &&
-            backgroundNotifications.currentChannelSoundMatches(
-                channel = channel,
-                revision = previousRevision,
-                expectedToneUri = cleanUri,
-            )
-        ) {
-            return
-        }
-        val nextRevision = previousRevision + 1
-        prefs.setNotificationToneUri(channel.channelId, cleanUri)
-        prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-        notificationToneUris.update { it + (channel to cleanUri) }
-        notificationChannelRevisions.update { it + (channel to nextRevision) }
-        backgroundNotifications.rotateChannelTone(
-            channel = channel,
-            previousRevision = previousRevision,
-            newRevision = nextRevision,
-            toneUri = cleanUri,
+        val channelKey = channel.channelId
+        val seq = nextToneRequestSeq(channelKey)
+        val optimisticUri = normalizeNotificationToneUri(
+            toneUri = toneUri,
+            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
         )
+        notificationToneUris.update { it + (channel to optimisticUri) }
+        enqueueToneRotation(channelKey) {
+            val defaultNotificationUri = runCatching {
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
+            }.getOrNull()
+            val cleanUri = normalizeNotificationToneUri(
+                toneUri = toneUri,
+                systemDefaultUri = defaultNotificationUri,
+            )
+            val currentUri = normalizeNotificationToneUri(
+                toneUri = prefs.notificationToneUri(channel.channelId),
+                systemDefaultUri = defaultNotificationUri,
+            )
+            val previousRevision = (
+                notificationChannelRevisions.value[channel]
+                    ?: prefs.notificationChannelRevision(channel.channelId)
+                ).coerceAtLeast(1)
+            if (
+                cleanUri == currentUri &&
+                backgroundNotifications.currentChannelSoundMatches(
+                    channel = channel,
+                    revision = previousRevision,
+                    expectedToneUri = cleanUri,
+                )
+            ) {
+                if (isLatestToneRequest(channelKey, seq)) {
+                    notificationToneUris.update { it + (channel to cleanUri) }
+                }
+                return@enqueueToneRotation
+            }
+            val nextRevision = previousRevision + 1
+            prefs.setNotificationToneUri(channel.channelId, cleanUri)
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+            if (isLatestToneRequest(channelKey, seq)) {
+                notificationToneUris.update { it + (channel to cleanUri) }
+            }
+            notificationChannelRevisions.update { it + (channel to nextRevision) }
+            backgroundNotifications.rotateChannelTone(
+                channel = channel,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = cleanUri,
+            )
+        }
     }
 
     /**
-     * Persists [toneUri] for incoming voice calls, increments the device-local incoming call
-     * channel revision counter, creates the new `voice_incoming_call_v<revision>` channel with
-     * `USAGE_NOTIFICATION_RINGTONE`, and deletes the superseded channel ID.
+     * Updates incoming voice call ringtone UI state immediately and asynchronously persists
+     * [toneUri], increments the device-local incoming call channel revision counter, creates the
+     * new `voice_incoming_call_v<revision>` channel with `USAGE_NOTIFICATION_RINGTONE`, and
+     * deletes the superseded channel ID on [Dispatchers.IO] in strict revision order.
      */
     fun setIncomingVoiceCallRingtone(toneUri: String?) {
-        val defaultRingtoneUri = runCatching {
-            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
-        }.getOrNull()
-        val cleanUri = normalizeNotificationToneUri(toneUri, systemDefaultUri = defaultRingtoneUri)
-        val currentUri = normalizeNotificationToneUri(
-            toneUri = incomingVoiceCallRingtoneUri.value,
-            systemDefaultUri = defaultRingtoneUri,
+        val channelKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID
+        val seq = nextToneRequestSeq(channelKey)
+        val optimisticUri = normalizeNotificationToneUri(
+            toneUri = toneUri,
+            systemDefaultUri = android.provider.Settings.System.DEFAULT_RINGTONE_URI?.toString(),
         )
-        val previousRevision = incomingVoiceCallChannelRevision.value
-            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        if (
-            cleanUri == currentUri &&
-            VoiceCallNotifications.currentIncomingCallChannelSoundMatches(
-                context = app,
-                revision = previousRevision,
-                expectedToneUri = cleanUri,
+        incomingVoiceCallRingtoneUri.value = optimisticUri
+        enqueueToneRotation(channelKey) {
+            val defaultRingtoneUri = runCatching {
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
+            }.getOrNull()
+            val cleanUri = normalizeNotificationToneUri(
+                toneUri = toneUri,
+                systemDefaultUri = defaultRingtoneUri,
             )
-        ) {
-            return
+            val currentUri = normalizeNotificationToneUri(
+                toneUri = prefs.incomingVoiceCallRingtoneUri,
+                systemDefaultUri = defaultRingtoneUri,
+            )
+            val previousRevision = incomingVoiceCallChannelRevision.value
+                .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            if (
+                cleanUri == currentUri &&
+                VoiceCallNotifications.currentIncomingCallChannelSoundMatches(
+                    context = app,
+                    revision = previousRevision,
+                    expectedToneUri = cleanUri,
+                )
+            ) {
+                if (isLatestToneRequest(channelKey, seq)) {
+                    incomingVoiceCallRingtoneUri.value = cleanUri
+                }
+                return@enqueueToneRotation
+            }
+            val nextRevision = previousRevision + 1
+            prefs.incomingVoiceCallRingtoneUri = cleanUri
+            prefs.incomingVoiceCallChannelRevision = nextRevision
+            if (isLatestToneRequest(channelKey, seq)) {
+                incomingVoiceCallRingtoneUri.value = cleanUri
+            }
+            incomingVoiceCallChannelRevision.value = nextRevision
+            val _ = VoiceCallNotifications.rotateIncomingCallChannel(
+                context = app,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = cleanUri,
+            )
         }
-        val nextRevision = previousRevision + 1
-        prefs.incomingVoiceCallRingtoneUri = cleanUri
-        prefs.incomingVoiceCallChannelRevision = nextRevision
-        incomingVoiceCallRingtoneUri.value = cleanUri
-        incomingVoiceCallChannelRevision.value = nextRevision
-        val _ = VoiceCallNotifications.rotateIncomingCallChannel(
-            context = app,
-            previousRevision = previousRevision,
-            newRevision = nextRevision,
-            toneUri = cleanUri,
-        )
     }
 
     /**
-     * Persists [toneUri] for missed voice calls, increments the device-local missed call
-     * channel revision counter, creates the new `voice_missed_call_v<revision>` channel with
-     * `USAGE_NOTIFICATION`, and deletes the superseded channel ID.
+     * Updates missed voice call tone UI state immediately and asynchronously persists [toneUri],
+     * increments the device-local missed call channel revision counter, creates the new
+     * `voice_missed_call_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the
+     * superseded channel ID on [Dispatchers.IO] in strict revision order.
      */
     fun setMissedVoiceCallTone(toneUri: String?) {
-        val cleanUri = normalizeNotificationToneUri(toneUri)
-        val currentUri = normalizeNotificationToneUri(missedVoiceCallToneUri.value)
-        val previousRevision = missedVoiceCallChannelRevision.value
-            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-        if (
-            cleanUri == currentUri &&
-            VoiceCallNotifications.currentMissedCallChannelSoundMatches(
-                context = app,
-                revision = previousRevision,
-                expectedToneUri = cleanUri,
-            )
-        ) {
-            return
-        }
-        val nextRevision = previousRevision + 1
-        prefs.missedVoiceCallToneUri = cleanUri
-        prefs.missedVoiceCallChannelRevision = nextRevision
-        missedVoiceCallToneUri.value = cleanUri
-        missedVoiceCallChannelRevision.value = nextRevision
-        val _ = VoiceCallNotifications.rotateMissedCallChannel(
-            context = app,
-            previousRevision = previousRevision,
-            newRevision = nextRevision,
-            toneUri = cleanUri,
+        val channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID
+        val seq = nextToneRequestSeq(channelKey)
+        val optimisticUri = normalizeNotificationToneUri(
+            toneUri = toneUri,
+            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
         )
+        missedVoiceCallToneUri.value = optimisticUri
+        enqueueToneRotation(channelKey) {
+            val defaultNotificationUri = runCatching {
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
+            }.getOrNull()
+            val cleanUri = normalizeNotificationToneUri(
+                toneUri = toneUri,
+                systemDefaultUri = defaultNotificationUri,
+            )
+            val currentUri = normalizeNotificationToneUri(
+                toneUri = prefs.missedVoiceCallToneUri,
+                systemDefaultUri = defaultNotificationUri,
+            )
+            val previousRevision = missedVoiceCallChannelRevision.value
+                .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+            if (
+                cleanUri == currentUri &&
+                VoiceCallNotifications.currentMissedCallChannelSoundMatches(
+                    context = app,
+                    revision = previousRevision,
+                    expectedToneUri = cleanUri,
+                )
+            ) {
+                if (isLatestToneRequest(channelKey, seq)) {
+                    missedVoiceCallToneUri.value = cleanUri
+                }
+                return@enqueueToneRotation
+            }
+            val nextRevision = previousRevision + 1
+            prefs.missedVoiceCallToneUri = cleanUri
+            prefs.missedVoiceCallChannelRevision = nextRevision
+            if (isLatestToneRequest(channelKey, seq)) {
+                missedVoiceCallToneUri.value = cleanUri
+            }
+            missedVoiceCallChannelRevision.value = nextRevision
+            val _ = VoiceCallNotifications.rotateMissedCallChannel(
+                context = app,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = cleanUri,
+            )
+        }
     }
 
     /**
-     * Persists [toneUri] for app updates, increments the device-local app updates channel
-     * revision counter, creates the new `app_updates_v<revision>` channel with
-     * `USAGE_NOTIFICATION`, and deletes the superseded channel ID.
+     * Updates app updates tone UI state immediately and asynchronously persists [toneUri],
+     * increments the device-local app updates channel revision counter, creates the new
+     * `app_updates_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the superseded
+     * channel ID on [Dispatchers.IO] in strict revision order.
      */
     fun setAppUpdatesTone(toneUri: String?) {
-        val cleanUri = normalizeNotificationToneUri(toneUri)
-        val currentUri = normalizeNotificationToneUri(appUpdatesToneUri.value)
-        val previousRevision = appUpdatesChannelRevision.value
-            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-        if (
-            cleanUri == currentUri &&
-            UpdateNotifications.currentChannelSoundMatches(
-                context = app,
-                revision = previousRevision,
-                expectedToneUri = cleanUri,
-            )
-        ) {
-            return
-        }
-        val nextRevision = previousRevision + 1
-        prefs.appUpdatesToneUri = cleanUri
-        prefs.appUpdatesChannelRevision = nextRevision
-        appUpdatesToneUri.value = cleanUri
-        appUpdatesChannelRevision.value = nextRevision
-        val _ = UpdateNotifications.rotateChannel(
-            context = app,
-            previousRevision = previousRevision,
-            newRevision = nextRevision,
-            toneUri = cleanUri,
+        val channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID
+        val seq = nextToneRequestSeq(channelKey)
+        val optimisticUri = normalizeNotificationToneUri(
+            toneUri = toneUri,
+            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
         )
+        appUpdatesToneUri.value = optimisticUri
+        enqueueToneRotation(channelKey) {
+            val defaultNotificationUri = runCatching {
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
+            }.getOrNull()
+            val cleanUri = normalizeNotificationToneUri(
+                toneUri = toneUri,
+                systemDefaultUri = defaultNotificationUri,
+            )
+            val currentUri = normalizeNotificationToneUri(
+                toneUri = prefs.appUpdatesToneUri,
+                systemDefaultUri = defaultNotificationUri,
+            )
+            val previousRevision = appUpdatesChannelRevision.value
+                .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+            if (
+                cleanUri == currentUri &&
+                UpdateNotifications.currentChannelSoundMatches(
+                    context = app,
+                    revision = previousRevision,
+                    expectedToneUri = cleanUri,
+                )
+            ) {
+                if (isLatestToneRequest(channelKey, seq)) {
+                    appUpdatesToneUri.value = cleanUri
+                }
+                return@enqueueToneRotation
+            }
+            val nextRevision = previousRevision + 1
+            prefs.appUpdatesToneUri = cleanUri
+            prefs.appUpdatesChannelRevision = nextRevision
+            if (isLatestToneRequest(channelKey, seq)) {
+                appUpdatesToneUri.value = cleanUri
+            }
+            appUpdatesChannelRevision.value = nextRevision
+            val _ = UpdateNotifications.rotateChannel(
+                context = app,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = cleanUri,
+            )
+        }
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
@@ -8837,6 +9220,19 @@ class ViewerHost(
         session.recordUserActivity()
     }
 
+    /** Re-reads presence auto-reply defaults from [prefs] after an in-app or system locale change. */
+    fun refreshPresenceConfigForLocale() {
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                awayMessage = prefs.awayMessage,
+                busyMessage = prefs.busyMessage,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+            ),
+        )
+    }
+
     fun setAutoResponseEnabled(enabled: Boolean) {
         prefs.autoResponseEnabled = enabled
         session.updatePresenceConfig(
@@ -9699,6 +10095,49 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
 ): Boolean = appInForeground || serviceRunning
 
 /**
+ * Pure teardown decision for [ViewerHost.onForegroundServiceTimeout], extracted so JVM unit tests
+ * can verify partial microphone/media timeouts and full-service stop handling deterministically.
+ */
+internal data class ForegroundServiceTimeoutActions(
+    val stopVoice: Boolean,
+    val stopMedia: Boolean,
+    val markServiceTimedOut: Boolean,
+)
+
+@SuppressLint("InlinedApi")
+internal fun resolveForegroundServiceTimeoutActions(
+    timedOutFgsTypes: Int,
+    serviceStopped: Boolean,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): ForegroundServiceTimeoutActions {
+    if (serviceStopped) {
+        return ForegroundServiceTimeoutActions(
+            stopVoice = true,
+            stopMedia = true,
+            markServiceTimedOut = true,
+        )
+    }
+    val micTimedOut = sdkInt >= Build.VERSION_CODES.R &&
+        (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
+    val mediaTimedOut = (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0
+    return ForegroundServiceTimeoutActions(
+        stopVoice = micTimedOut,
+        stopMedia = mediaTimedOut,
+        markServiceTimedOut = false,
+    )
+}
+
+/**
+ * Returns true when [ViewerHost.syncForegroundService] may invoke `app.startForegroundService`:
+ * only when [ViewerService] is not already running and the app is [foregroundEligible].
+ * Prevents background `ForegroundServiceStartNotAllowedException` restart loops after an OS timeout.
+ */
+internal fun shouldStartForegroundServiceInSync(
+    serviceRunning: Boolean,
+    foregroundEligible: Boolean,
+): Boolean = !serviceRunning && foregroundEligible
+
+/**
  * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
  * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
  * either the app is in the foreground or [LocalGridService] is already running (safe to update in
@@ -10322,6 +10761,11 @@ internal fun shouldClearSessionStateOnLogin(
     val nextName = targetResidentName?.trim().orEmpty()
     return prevName.isNotEmpty() && nextName.isNotEmpty() && !prevName.equals(nextName, ignoreCase = true)
 }
+
+internal fun shouldClearSessionAudioAndSnoozesOnLogin(
+    isAutoReconnect: Boolean,
+    sessionChanged: Boolean,
+): Boolean = !isAutoReconnect || sessionChanged
 
 /**
  * Resolves a human-readable display label for a per-grid cache directory key by matching built-in

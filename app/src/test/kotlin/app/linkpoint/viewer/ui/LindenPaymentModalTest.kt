@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentValidationResult
+import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -186,5 +188,40 @@ class LindenPaymentModalTest {
             9,
             Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""").findAll(rootShellsSrc).count(),
         )
+    }
+
+    @Test
+    fun paymentModalUsesExplicitDismissalAndAdaptiveCommerceBreakpoints() {
+        val props = CommerceConfirmationDialogDefaults.dialogProperties(canDismiss = true)
+        assertFalse(props.dismissOnClickOutside)
+        assertTrue(props.dismissOnBackPress)
+        assertFalse(props.usePlatformDefaultWidth)
+        assertFalse(props.decorFitsSystemWindows)
+        assertEquals(440.dp, CommerceConfirmationDialogDefaults.adaptiveMaxWidth(700.dp))
+        assertEquals(460.dp, CommerceConfirmationDialogDefaults.adaptiveMaxWidth(900.dp))
+
+        // While biometric authentication is in flight the modal locks dismissal:
+        // Back/Escape cannot dismiss, and outside taps never dismiss either way.
+        val locked = CommerceConfirmationDialogDefaults.dialogProperties(canDismiss = false)
+        assertFalse(locked.dismissOnClickOutside)
+        assertFalse(locked.dismissOnBackPress)
+    }
+
+    @Test
+    fun biometricAttemptGuardDropsSupersededAndPostDismissalCallbacks() {
+        val guard = BiometricPaymentAttemptGuard()
+        val first = guard.begin()
+        assertTrue(guard.isCurrent(first))
+
+        // A newer prompt supersedes the earlier attempt.
+        val second = guard.begin()
+        assertFalse(guard.isCurrent(first))
+        assertTrue(guard.isCurrent(second))
+
+        // Dismissal/disposal invalidates the in-flight attempt for good:
+        // a late biometric success must never transmit.
+        guard.invalidate()
+        assertFalse(guard.isCurrent(second))
+        assertFalse(guard.isCurrent(guard.begin()))
     }
 }

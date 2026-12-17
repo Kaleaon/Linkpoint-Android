@@ -450,7 +450,7 @@ fun ProfileExtrasDialog(
                                 ProfileTexturePreview(
                                     host = host,
                                     textureId = p?.imageId,
-                                    contentDescription = "$resolvedTitle profile picture",
+                                    contentDescription = stringResource(R.string.social_profile_extras_picture_cd, resolvedTitle),
                                     isAvatarPortrait = true,
                                     modifier = Modifier
                                         .size(88.dp)
@@ -513,14 +513,14 @@ fun ProfileExtrasDialog(
                             }
 
                             if (!editingBio) {
-                                ThemedSectionTitle("Second Life")
+                                ThemedSectionTitle(stringResource(R.string.social_profile_portrait_second_life))
                                 Text(
                                     text = p?.about?.ifBlank { "No profile biography." } ?: "No profile biography.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                                 if (!p?.flAbout.isNullOrBlank() || p?.flImageId != null) {
-                                    ThemedSectionTitle("First Life")
+                                    ThemedSectionTitle(stringResource(R.string.social_profile_portrait_first_life))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -530,7 +530,7 @@ fun ProfileExtrasDialog(
                                             ProfileTexturePreview(
                                                 host = host,
                                                 textureId = p.flImageId,
-                                                contentDescription = "First Life photo",
+                                                contentDescription = stringResource(R.string.social_profile_extras_first_life_photo_cd),
                                                 isAvatarPortrait = true,
                                                 modifier = Modifier
                                                     .size(64.dp)
@@ -794,7 +794,7 @@ fun ProfileExtrasDialog(
                                     )
                                 }
                                 ThemedSwitchRow(
-                                    title = "Show profile in grid search",
+                                    title = stringResource(R.string.social_profile_extras_show_in_search),
                                     checked = editAllowPublish,
                                     onCheckedChange = { editAllowPublish = it },
                                     modifier = Modifier.testTag("profile_allow_publish_switch"),
@@ -1020,7 +1020,7 @@ fun ProfileExtrasDialog(
                             )
                             if (isEditingPick) {
                                 ThemedSwitchRow(
-                                    title = "Set to current in-world location",
+                                    title = stringResource(R.string.social_profile_extras_set_current_location),
                                     summary = currentRegion?.name?.let { "Current region: $it" },
                                     checked = pickUseCurrentLoc,
                                     onCheckedChange = { pickUseCurrentLoc = it },
@@ -1153,7 +1153,7 @@ fun ProfileExtrasDialog(
                                                         setStatus(del.exceptionOrNull()?.message ?: "Could not delete pick.", isError = true)
                                                     }
                                                 },
-                                            ) { Icon(Icons.Filled.Delete, contentDescription = "Delete pick") }
+                                            ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_pick_cd)) }
                                         }
                                     }
                                 }
@@ -1175,7 +1175,7 @@ fun ProfileExtrasDialog(
                                 ProfileTexturePreview(
                                     host = host,
                                     textureId = d.snapshotId,
-                                    contentDescription = "${d.name.ifBlank { "Pick" }} snapshot",
+                                    contentDescription = stringResource(R.string.social_profile_extras_item_snapshot_cd, d.name.ifBlank { stringResource(R.string.social_profile_extras_pick_default) }),
                                     modifier = Modifier.size(64.dp),
                                 )
                             }
@@ -1321,20 +1321,20 @@ fun ProfileExtrasDialog(
                                 }
                             }
                             ThemedSwitchRow(
-                                title = "Auto-renew weekly",
+                                title = stringResource(R.string.social_profile_extras_auto_renew_weekly),
                                 checked = adAutoRenew,
                                 onCheckedChange = { adAutoRenew = it },
                                 modifier = Modifier.testTag("profile_classified_autorenew_switch"),
                             )
                             ThemedSwitchRow(
-                                title = "Mature content listing",
+                                title = stringResource(R.string.social_profile_extras_mature_listing),
                                 checked = adMature,
                                 onCheckedChange = { adMature = it },
                                 modifier = Modifier.testTag("profile_classified_mature_switch"),
                             )
                             if (isEditingAd) {
                                 ThemedSwitchRow(
-                                    title = "Set to current in-world location",
+                                    title = stringResource(R.string.social_profile_extras_set_current_location),
                                     summary = currentRegion?.name?.let { "Current region: $it" },
                                     checked = adUseCurrentLoc,
                                     onCheckedChange = { adUseCurrentLoc = it },
@@ -1483,7 +1483,7 @@ fun ProfileExtrasDialog(
                                                         setStatus(del.exceptionOrNull()?.message ?: "Could not delete classified.", isError = true)
                                                     }
                                                 },
-                                            ) { Icon(Icons.Filled.Delete, contentDescription = "Delete classified") }
+                                            ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_classified_cd)) }
                                         }
                                     }
                                 }
@@ -1505,7 +1505,7 @@ fun ProfileExtrasDialog(
                                 ProfileTexturePreview(
                                     host = host,
                                     textureId = d.snapshotId,
-                                    contentDescription = "${d.name.ifBlank { "Classified" }} snapshot",
+                                    contentDescription = stringResource(R.string.social_profile_extras_item_snapshot_cd, d.name.ifBlank { stringResource(R.string.social_profile_extras_classified_default) }),
                                     modifier = Modifier.size(64.dp),
                                 )
                             }

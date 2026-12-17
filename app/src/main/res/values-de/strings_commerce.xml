@@ -44,6 +44,7 @@
     <string name="commerce_grid_search_invite_only">Nur einladen</string>
     <string name="commerce_grid_search_joining_group">Beitreten…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">Der Beitritt zu %1$s hat einen Mitgliedsbeitrag von L$%2$s. Tap Bestätigen Sie, dass Sie fortfahren.</string>
+    <string name="commerce_grid_search_land_type">Landtyp</string>
     <string name="commerce_grid_search_loading">Lädt</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Erwachsene (A)</string>
@@ -70,6 +71,7 @@
     <string name="commerce_grid_search_reset_filters">Zurücksetzen</string>
     <string name="commerce_grid_search_search">Suche nach %1$s</string>
     <string name="commerce_grid_search_show_on_map">Auf Karte zeigen</string>
+    <string name="commerce_grid_search_sort">Sortieren</string>
     <string name="commerce_grid_search_teleport">Teleport</string>
     <string name="commerce_guardrail_ack_label">Ich habe diese Warnung geprüft und möchte fortfahren</string>
     <string name="commerce_guardrail_adjust_button">Ausgabenlimits anpassen</string>
@@ -79,6 +81,14 @@
     <string name="commerce_guardrail_hard_block_title">Durch Ausgabenlimit blockiert</string>
     <string name="commerce_guardrail_single_limit_exceeded">Diese Zahlung (L$ %1$d) erreicht oder überschreitet die Einzelzahlungsgrenze von L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Ausgabenlimit-Warnung</string>
+    <string name="commerce_inv_alpha_chip">Alphakanal</string>
+    <string name="commerce_inv_dismiss_unpack_cd">Entpackstatus schließen</string>
+    <string name="commerce_inv_pan_down_cd">Nach unten schwenken</string>
+    <string name="commerce_inv_pan_left_cd">Nach links schwenken</string>
+    <string name="commerce_inv_pan_right_cd">Nach rechts schwenken</string>
+    <string name="commerce_inv_pan_up_cd">Nach oben schwenken</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">Zoom und Ausschnitt zurücksetzen</string>
+    <string name="commerce_inv_texture_preview_cd">Texturvorschau von %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s Bytes UTF-8</string>
@@ -87,6 +97,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Titel der Notizkarte</string>
     <string name="commerce_inventory_shopping_too_retry">Erneut versuchen</string>
     <string name="commerce_inventory_shopping_too_saving">Rettung…</string>
+    <string name="commerce_ledger_amount">Betrag</string>
+    <string name="commerce_ledger_projected_balance">Voraussichtliches Guthaben</string>
+    <string name="commerce_ledger_projected_balance_on_sale">Voraussichtliches Guthaben nach Verkauf</string>
     <string name="commerce_linden_payment_biometric_cancelled">Biometrische Bestätigung abgebrochen. Zahlung wurde nicht gesendet.</string>
     <string name="commerce_linden_payment_biometric_failed">Biometrische Bestätigung fehlgeschlagen: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Vor dem Senden von L$ %1$d wird eine biometrische oder Geräte-Bestätigung angefordert.</string>
@@ -147,6 +160,8 @@
     <string name="commerce_object_buy_remaining_label">\"Verbleibend:\"</string>
     <string name="commerce_object_buy_sale_type">\"Verkaufsart: %1$s · \"</string>
     <string name="commerce_object_buy_your_balance_label">\"Ihr Gleichgewicht:\"</string>
+    <string name="commerce_refresh_linden_balance_cd">L$-Guthaben aktualisieren</string>
+    <string name="commerce_session_payment_notices_section">Zahlungshinweise der Sitzung (%1$d)</string>
     <string name="commerce_spend_today_summary">Heutige Ausgaben: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">Heutige Ausgaben: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Animationspriorität (0–6)</string>

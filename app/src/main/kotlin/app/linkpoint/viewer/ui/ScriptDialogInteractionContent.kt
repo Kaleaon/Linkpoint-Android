@@ -125,7 +125,11 @@ internal fun ScriptDialogInteractionContent(
                 supportingText = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${byteState.byteCount} / ${byteState.maxBytes} bytes",
+                            text = stringResource(
+                                R.string.world_script_dialog_byte_count,
+                                byteState.byteCount,
+                                byteState.maxBytes,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (byteState.isOverLimit) {
                                 MaterialTheme.colorScheme.error

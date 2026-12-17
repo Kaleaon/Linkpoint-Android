@@ -1053,7 +1053,7 @@ fun AssetUploadScreen(
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: "Current Folder"
         } else {
-            inventory.folders.values.firstOrNull { it.typeDefault == kind.defaultFolderType }?.name
+            inventory.personalSystemFolder(kind.defaultFolderType)?.name
                 ?: kind.defaultFolderLabel
         }
     }
@@ -1269,7 +1269,7 @@ fun AssetUploadScreen(
 
     val sourceAndConversionPane: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemedSectionTitle("1. Select Asset Category")
+            ThemedSectionTitle(stringResource(R.string.world_upload_step_select_category))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -1313,7 +1313,7 @@ fun AssetUploadScreen(
                 color = cs.onSurfaceVariant,
             )
 
-            ThemedSectionTitle("2. Choose Local File")
+            ThemedSectionTitle(stringResource(R.string.world_upload_step_choose_file))
             if (kind == UploadAssetKind.IMAGE) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1641,7 +1641,7 @@ fun AssetUploadScreen(
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.AccountBalanceWallet,
-                                contentDescription = "Refresh L$ balance",
+                                contentDescription = stringResource(R.string.commerce_refresh_linden_balance_cd),
                                 tint = cs.primary,
                                 modifier = Modifier.size(15.dp),
                             )
@@ -1664,8 +1664,8 @@ fun AssetUploadScreen(
                     )
                 },
                 modifier = Modifier
-                    .fillMaxSize()
                     .widthIn(max = if (isWide) 1160.dp else 720.dp)
+                    .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
                 Column(

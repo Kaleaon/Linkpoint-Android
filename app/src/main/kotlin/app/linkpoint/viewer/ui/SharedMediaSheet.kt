@@ -876,8 +876,9 @@ fun SharedMediaSheet(
             stopAllPlayback()
             onDismiss()
         },
-        sheetState = sheetState,
         title = displayName,
+        paneTitleText = displayName,
+        sheetState = sheetState,
         subtitle = if (isHud) {
             stringResource(R.string.world_shared_media_hud_subtitle, ownerName, activeFaceIndex)
         } else {
@@ -960,7 +961,7 @@ fun SharedMediaSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Reload",
+                                contentDescription = stringResource(R.string.world_places_destinations_reload),
                                 tint = cs.onSurfaceVariant,
                             )
                         }
@@ -1281,21 +1282,21 @@ fun SharedMediaSheet(
             if (canNavigate) {
                 TransportCircleButton(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.world_map_back),
                     enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoBack,
                     onClick = { webViewRef?.goBack() },
                     testTag = "shared_media_back",
                 )
                 TransportCircleButton(
                     icon = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Forward",
+                    contentDescription = stringResource(R.string.world_shared_media_forward_cd),
                     enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoForward,
                     onClick = { webViewRef?.goForward() },
                     testTag = "shared_media_forward",
                 )
                 TransportCircleButton(
                     icon = Icons.Filled.Home,
-                    contentDescription = "Home",
+                    contentDescription = stringResource(R.string.automation_landmark_home_chip),
                     enabled = activeEntry.homeUrl.isNotBlank(),
                     onClick = { navigateFromControls(activeEntry.homeUrl) },
                     testTag = "shared_media_home",
@@ -1363,7 +1364,7 @@ fun SharedMediaSheet(
 
             TransportCircleButton(
                 icon = Icons.Filled.Stop,
-                contentDescription = "Stop",
+                contentDescription = stringResource(R.string.world_sound_explorer_stop),
                 enabled = canControl && activeUrl.isNotBlank(),
                 onClick = { stopAllPlayback() },
                 testTag = "shared_media_stop",

@@ -259,6 +259,7 @@ fun ScriptCautionModal(
         maxWidth = 440.dp,
         modifier = Modifier.testTag("script_caution_modal"),
         dismissButton = {
+            val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, objectLabel, ownerLabel)
             ThemedButton(
                 onClick = onGrant,
                 variant = ThemedButtonVariant.OUTLINED,
@@ -266,7 +267,7 @@ fun ScriptCautionModal(
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
+                        contentDescription = grantPermCd
                     }
                     .testTag("script_caution_grant"),
             ) {
@@ -274,6 +275,7 @@ fun ScriptCautionModal(
             }
         },
         confirmButton = {
+            val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, objectLabel, ownerLabel)
             ThemedButton(
                 onClick = onDeny,
                 colors = ButtonDefaults.buttonColors(
@@ -284,7 +286,7 @@ fun ScriptCautionModal(
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
+                        contentDescription = denyPermCd
                     }
                     .testTag("script_caution_deny"),
             ) {
@@ -854,8 +856,8 @@ fun NotificationCenterDrawer(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 420.dp),
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(0.88f),
         ) {
             Surface(
                 shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
@@ -910,7 +912,7 @@ fun NotificationCenterDrawer(
                                     .testTag("notification_drawer_close"),
                                 playInteractionSound = false,
                             ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.social_notifications_close_cd))
                             }
                         }
                     }

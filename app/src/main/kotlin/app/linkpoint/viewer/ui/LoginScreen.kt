@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -86,6 +88,7 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.locale.AppLanguages
@@ -93,7 +96,11 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.CredentialGetResult
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.security.LoginCredentialCodec
+import app.linkpoint.viewer.security.LoginCredentialPolicy
+import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -117,6 +124,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -206,6 +214,9 @@ fun LoginScreen(host: ViewerHost) {
     }
     var passwordVisible by remember { mutableStateOf(initialDraft?.passwordVisible ?: false) }
     var passwordEditedManually by remember { mutableStateOf(initialDraft?.passwordEditedManually ?: false) }
+    val credentialScope = rememberCoroutineScope()
+    var credentialManagerLoading by remember { mutableStateOf(false) }
+    var credentialManagerFilledAccountKey by remember { mutableStateOf<String?>(null) }
     var start by rememberSaveable { mutableStateOf(prefs.startLocation) }
     val favoriteOptions = remember(gridKey, name, cachedFavoritesRevision, savedAccounts) {
         LoginStartSelectorLogic.buildFavoriteOptions(prefs.loadCachedFavoriteLandmarks(gridKey, name))
@@ -288,6 +299,72 @@ fun LoginScreen(host: ViewerHost) {
     LaunchedEffect(working) {
         if (working) {
             pendingRemoveAccount = null
+        }
+    }
+
+    val requestSavedCredentialManagerLogin: (Boolean) -> Unit = { isAutoPrompt ->
+        if (!working && !credentialManagerLoading && grid.kind == DestinationKind.LINDEN_GRID) {
+            val activity = context.findActivity()
+            if (activity != null) {
+                credentialManagerLoading = true
+                credentialScope.launch {
+                    try {
+                        when (val result = host.credentialGateway.getPasswordCredential(activity)) {
+                            is CredentialGetResult.Success -> {
+                                val resolved = LoginCredentialCodec.parseIdentifier(
+                                    rawId = result.id,
+                                    fallbackGridKey = gridKey,
+                                    availableGrids = customGrids,
+                                )
+                                if (gridKey != resolved.gridKey && !customStartMode && start.startsWith("uri:", ignoreCase = true)) {
+                                    start = "last"
+                                    selectedDest = null
+                                    selectedFavoriteName = null
+                                }
+                                val filledAccountKey = "${resolved.gridKey}|${resolved.residentName}"
+                                credentialManagerFilledAccountKey = filledAccountKey
+                                gridKey = resolved.gridKey
+                                prefs.gridKey = resolved.gridKey
+                                name = resolved.residentName
+                                password = result.password
+                                passwordEditedManually = false
+                                biometricUnlockError = null
+                                host.clearLoginPrompt()
+                            }
+
+                            CredentialGetResult.Cancelled -> {
+                                host.markCredentialPromptDismissed()
+                            }
+
+                            CredentialGetResult.NoCredential,
+                            CredentialGetResult.Unsupported,
+                            is CredentialGetResult.Failed,
+                            -> {
+                                if (isAutoPrompt) {
+                                    host.markCredentialAutoPromptAttempted()
+                                }
+                            }
+                        }
+                    } finally {
+                        credentialManagerLoading = false
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(savedAccounts.isEmpty(), grid.kind) {
+        if (LoginCredentialPolicy.shouldAutoPromptOnLaunch(
+                savedAccountsEmpty = savedAccounts.isEmpty(),
+                passwordBlank = password.isBlank(),
+                isWorking = working,
+                isLindenGrid = grid.kind == DestinationKind.LINDEN_GRID,
+                alreadyAttemptedThisSession = host.credentialAutoPromptAttemptedThisSession,
+                dismissedThisSession = host.credentialPromptDismissedThisSession,
+            )
+        ) {
+            host.markCredentialAutoPromptAttempted()
+            requestSavedCredentialManagerLogin(true)
         }
     }
 
@@ -380,6 +457,9 @@ fun LoginScreen(host: ViewerHost) {
             if (unlockedAccountKey != currentAccountKey) {
                 unlockedAccountKey = null
             }
+            if (credentialManagerFilledAccountKey != currentAccountKey) {
+                credentialManagerFilledAccountKey = null
+            }
         }
         val hasStored = prefs.hasSavedPassword(gridKey, name)
         hasSavedPasswordForAccount = hasStored
@@ -388,25 +468,27 @@ fun LoginScreen(host: ViewerHost) {
             hasSavedCredential = hasStored,
             capability = BiometricGate.capability(context),
         )
-        if (hasStored) {
-            if (decision is GateDecision.RequirePrompt && unlockedAccountKey != currentAccountKey) {
-                if (!passwordEditedManually) {
-                    password = ""
-                }
-            } else {
-                val stored = prefs.savedPassword(gridKey, name)
-                hasSavedPasswordForAccount = stored.isNotEmpty()
-                if (!passwordEditedManually) {
-                    if (stored.isNotEmpty()) {
-                        password = stored
-                        passwordEditedManually = false
-                    } else {
+        if (credentialManagerFilledAccountKey != currentAccountKey) {
+            if (hasStored) {
+                if (decision is GateDecision.RequirePrompt && unlockedAccountKey != currentAccountKey) {
+                    if (!passwordEditedManually) {
                         password = ""
                     }
+                } else {
+                    val stored = prefs.savedPassword(gridKey, name)
+                    hasSavedPasswordForAccount = stored.isNotEmpty()
+                    if (!passwordEditedManually) {
+                        if (stored.isNotEmpty()) {
+                            password = stored
+                            passwordEditedManually = false
+                        } else {
+                            password = ""
+                        }
+                    }
                 }
+            } else if (!passwordEditedManually) {
+                password = ""
             }
-        } else if (!passwordEditedManually) {
-            password = ""
         }
         if (accountChanged) {
             mfa = ""
@@ -1070,7 +1152,7 @@ fun LoginScreen(host: ViewerHost) {
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(CircleShape)
                                     .background(cs.primary),
                             )
                             Text(
@@ -1340,7 +1422,10 @@ fun LoginScreen(host: ViewerHost) {
             }
 
             disconnectNotice?.let { notice ->
-                val canReconnect = !working && name.isNotBlank() && (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
+                val bannerActions = disconnectBannerActions(notice.kicked, hasRetainedDisconnectChat)
+                val canReconnect =
+                    bannerActions.showReconnect && !working && name.isNotBlank() &&
+                        (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
                 val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
                     stringResource(R.string.login_reconnect_region, notice.regionName)
                 } else {
@@ -1381,7 +1466,13 @@ fun LoginScreen(host: ViewerHost) {
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = stringResource(R.string.login_disconnect_title),
+                                        text = stringResource(
+                                            if (notice.kicked) {
+                                                R.string.login_disconnect_kicked_title
+                                            } else {
+                                                R.string.login_disconnect_title
+                                            },
+                                        ),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = cs.error,
@@ -1394,7 +1485,7 @@ fun LoginScreen(host: ViewerHost) {
                                     )
                                 }
                             }
-                            ThemedIconButton(
+                            if (bannerActions.showDismiss) ThemedIconButton(
                                 onClick = { host.dismissDisconnectNotice() },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1407,9 +1498,19 @@ fun LoginScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        ThemedButton(
+                        if (bannerActions.showReconnect) ThemedButton(
                             onClick = {
-                                host.login(grid, name, password, rememberMe, "last", mfa, savePassword, effectiveTosAccepted)
+                                host.login(
+                                    grid,
+                                    name,
+                                    password,
+                                    rememberMe,
+                                    "last",
+                                    mfa,
+                                    savePassword,
+                                    effectiveTosAccepted,
+                                    passwordEditedManually = passwordEditedManually,
+                                )
                             },
                             enabled = canReconnect,
                             modifier = Modifier
@@ -1425,7 +1526,18 @@ fun LoginScreen(host: ViewerHost) {
                             Spacer(Modifier.width(8.dp))
                             Text(reconnectLabel)
                         }
-                        if (hasRetainedDisconnectChat) {
+                        if (bannerActions.showAcknowledge) {
+                            ThemedButton(
+                                onClick = { host.dismissDisconnectNotice() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("login_disconnect_acknowledge"),
+                            ) {
+                                Text(stringResource(R.string.login_disconnect_acknowledge))
+                            }
+                        }
+                        if (bannerActions.showViewChat) {
                             ThemedButton(
                                 onClick = { showDisconnectChatSheet = true },
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1453,7 +1565,17 @@ fun LoginScreen(host: ViewerHost) {
                         canReconnect = canReconnect,
                         onDismiss = { showDisconnectChatSheet = false },
                         onReconnect = {
-                            host.login(grid, name, password, rememberMe, "last", mfa, savePassword, effectiveTosAccepted)
+                            host.login(
+                                grid,
+                                name,
+                                password,
+                                rememberMe,
+                                "last",
+                                mfa,
+                                savePassword,
+                                effectiveTosAccepted,
+                                passwordEditedManually = passwordEditedManually,
+                            )
                         },
                     )
                 }
@@ -1497,6 +1619,7 @@ fun LoginScreen(host: ViewerHost) {
                                             gridKey = account.gridKey
                                             prefs.gridKey = account.gridKey
                                             name = account.residentName
+                                            credentialManagerFilledAccountKey = null
                                             passwordEditedManually = false
                                             biometricUnlockError = null
                                             start = account.startLocation
@@ -1581,7 +1704,7 @@ fun LoginScreen(host: ViewerHost) {
                         .fillMaxWidth()
                         .testTag("login_grid_selector"),
                 )
-                ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                ThemedExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     for (g in presetGrids) {
                         ThemedDropdownMenuItem(
                             text = { Text(g.label) },
@@ -1706,7 +1829,17 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 val canSubmit = submitBlocker == null
                 val submitLogin = {
-                    host.login(grid, name, password, rememberMe, start, mfa, savePassword, effectiveTosAccepted)
+                    host.login(
+                        grid,
+                        name,
+                        password,
+                        rememberMe,
+                        start,
+                        mfa,
+                        savePassword,
+                        effectiveTosAccepted,
+                        passwordEditedManually = passwordEditedManually,
+                    )
                 }
                 ThemedTextField(
                     value = name,
@@ -1728,6 +1861,7 @@ fun LoginScreen(host: ViewerHost) {
                     onValueChange = {
                         password = it
                         passwordEditedManually = true
+                        credentialManagerFilledAccountKey = null
                     },
                     label = {
                         Text(
@@ -1768,6 +1902,23 @@ fun LoginScreen(host: ViewerHost) {
                         .linkpointAutofill(ContentType.Password)
                         .testTag("login_password_input"),
                 )
+                ThemedButton(
+                    onClick = { requestSavedCredentialManagerLogin(false) },
+                    enabled = !working && !credentialManagerLoading,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("login_use_saved_credential_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Key,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.shell_login_use_saved_login))
+                }
                 val savedPasswordLocked =
                     hasSavedPasswordForAccount &&
                         password.isEmpty() &&
@@ -1908,7 +2059,7 @@ fun LoginScreen(host: ViewerHost) {
                             .fillMaxWidth()
                             .testTag("login_start_selector"),
                     )
-                    ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
+                    ThemedExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                         val isLastSelected = startSelectionKind == StartSelectionKind.LAST
                         ThemedDropdownMenuItem(
                             selected = isLastSelected,
@@ -2308,6 +2459,7 @@ fun LoginScreen(host: ViewerHost) {
                                     host.clearLoginFormDraft()
                                     hasSavedPasswordForAccount = false
                                     unlockedAccountKey = null
+                                    credentialManagerFilledAccountKey = null
                                     biometricUnlockError = null
                                     password = ""
                                     passwordEditedManually = false
@@ -2800,8 +2952,8 @@ fun LoginScreen(host: ViewerHost) {
             // layout/palette chip absorb remaining space (or wrap cleanly via FlowRow on narrow screens / large font scales).
             val audioSettings by host.audioSettings.collectAsState()
             val topBarModifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = if (wideLayout) 1100.dp else 540.dp)
+                .fillMaxWidth()
             val masterMuteButton: @Composable () -> Unit = {
                 MasterAudioMuteButton(
                     muted = audioSettings.masterMuted,
@@ -2934,8 +3086,8 @@ fun LoginScreen(host: ViewerHost) {
             PostCrashLoginBanner(
                 host = host,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = if (wideLayout) 1100.dp else 520.dp)
+                    .fillMaxWidth()
                     .padding(bottom = 12.dp),
             )
 
@@ -2949,7 +3101,7 @@ fun LoginScreen(host: ViewerHost) {
             if (wideLayout) {
                 if (supportsGridSplash) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().widthIn(max = 1100.dp),
+                        modifier = Modifier.widthIn(max = 1100.dp).fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
@@ -2974,16 +3126,16 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 } else {
-                    loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                    loginFormCard(Modifier.widthIn(max = 520.dp).fillMaxWidth())
                 }
             } else if (!supportsGridSplash) {
-                loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                loginFormCard(Modifier.widthIn(max = 520.dp).fillMaxWidth())
             } else {
                 // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 520.dp)
+                        .fillMaxWidth()
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -3008,7 +3160,7 @@ fun LoginScreen(host: ViewerHost) {
                 Spacer(Modifier.height(10.dp))
 
                 if (compactPane == CompactLoginPane.SIGN_IN) {
-                    loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                    loginFormCard(Modifier.widthIn(max = 520.dp).fillMaxWidth())
                 } else {
                     GridSplashPanel(
                         host = host,
@@ -3027,7 +3179,7 @@ fun LoginScreen(host: ViewerHost) {
                             customStartInput = ""
                             start = "last"
                         },
-                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                        modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
                     )
                 }
             }

@@ -96,8 +96,6 @@ internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
 internal const val SETTINGS_CONNECTION_PANEL_KEY = "settings_connection_panel"
 
-private const val TOTAL_NOTIFICATION_CHANNELS = 7
-
 @Composable
 internal fun resolveKeywordAlertStyle(
     style: KeywordHighlightStyle,
@@ -147,9 +145,12 @@ internal fun KeywordAlertsSettingsPanel(
     val isSilent = Prefs.isSilentNotificationTone(storedTone)
     val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)
     val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
-    val resolvedToneTitle = remember(ctx, storedTone, defaultToneLabel, silentToneLabel) {
-        resolveNotificationToneTitle(ctx, storedTone, defaultToneLabel, silentToneLabel)
-    }
+    val resolvedToneTitle = rememberResolvedNotificationToneTitle(
+        context = ctx,
+        toneUri = storedTone,
+        defaultLabel = defaultToneLabel,
+        silentLabel = silentToneLabel,
+    )
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -510,6 +511,8 @@ internal fun NotificationsSettingsPanel(
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
+    val notifyEventReminders by host.notifyEventReminders.collectAsState()
     val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
     val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
     val radarAlertRegion by host.radarAlertRegion.collectAsState()
@@ -545,14 +548,31 @@ internal fun NotificationsSettingsPanel(
         postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
     }
 
-    val activeLabels = buildList {
-        if (notifyPrivateIm) add(stringResource(R.string.sound_notif_channel_private_im_title))
-        if (notifyGroupChat) add(stringResource(R.string.sound_notif_channel_group_chat_title))
-        if (notifyInventoryOffers) add(stringResource(R.string.sound_notif_channel_inventory_offers_title))
-        if (notifyWorldAlerts) add(stringResource(R.string.sound_notif_channel_world_alerts_title))
-        if (notifyLocalChat) add(stringResource(R.string.sound_notif_channel_local_chat_title))
-        if (notifyRadarAlerts) add(stringResource(R.string.sound_notif_channel_radar_alerts_title))
-        if (keywordAlertConfig.enabled) add(stringResource(R.string.sound_notif_channel_keyword_alerts_title))
+    val totalNotificationChannels = BackgroundNotificationChannel.entries.size
+    val activeLabels = BackgroundNotificationChannel.entries.mapNotNull { channel ->
+        val enabled = when (channel) {
+            BackgroundNotificationChannel.PRIVATE_IM -> notifyPrivateIm
+            BackgroundNotificationChannel.GROUP_CHAT -> notifyGroupChat
+            BackgroundNotificationChannel.LOCAL_CHAT -> notifyLocalChat
+            BackgroundNotificationChannel.INVENTORY_OFFERS -> notifyInventoryOffers
+            BackgroundNotificationChannel.WORLD_ALERTS -> notifyWorldAlerts
+            BackgroundNotificationChannel.RADAR_ALERTS -> notifyRadarAlerts
+            BackgroundNotificationChannel.KEYWORD_ALERTS -> keywordAlertConfig.enabled
+            BackgroundNotificationChannel.MCP_APPROVALS -> notifyMcpApprovals
+            BackgroundNotificationChannel.EVENT_REMINDERS -> notifyEventReminders
+        }
+        if (!enabled) return@mapNotNull null
+        when (channel) {
+            BackgroundNotificationChannel.PRIVATE_IM -> stringResource(R.string.sound_notif_channel_private_im_title)
+            BackgroundNotificationChannel.GROUP_CHAT -> stringResource(R.string.sound_notif_channel_group_chat_title)
+            BackgroundNotificationChannel.LOCAL_CHAT -> stringResource(R.string.sound_notif_channel_local_chat_title)
+            BackgroundNotificationChannel.INVENTORY_OFFERS -> stringResource(R.string.sound_notif_channel_inventory_offers_title)
+            BackgroundNotificationChannel.WORLD_ALERTS -> stringResource(R.string.sound_notif_channel_world_alerts_title)
+            BackgroundNotificationChannel.RADAR_ALERTS -> stringResource(R.string.sound_notif_channel_radar_alerts_title)
+            BackgroundNotificationChannel.KEYWORD_ALERTS -> stringResource(R.string.sound_notif_channel_keyword_alerts_title)
+            BackgroundNotificationChannel.MCP_APPROVALS -> stringResource(R.string.sound_notif_channel_mcp_approvals_title)
+            BackgroundNotificationChannel.EVENT_REMINDERS -> stringResource(R.string.notif_channel_event_reminders_name)
+        }
     }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
@@ -605,9 +625,9 @@ internal fun NotificationsSettingsPanel(
         subtitle = if (osNotificationsEnabled) {
             pluralStringResource(
                 R.plurals.settings_notifications_panel_subtitle,
-                TOTAL_NOTIFICATION_CHANNELS,
+                totalNotificationChannels,
                 activeLabels.size,
-                TOTAL_NOTIFICATION_CHANNELS,
+                totalNotificationChannels,
             )
         } else {
             stringResource(R.string.settings_notifications_panel_subtitle_blocked)

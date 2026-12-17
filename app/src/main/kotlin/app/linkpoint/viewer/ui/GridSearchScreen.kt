@@ -57,9 +57,11 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -306,11 +308,14 @@ fun GridSearchScreen(host: ViewerHost) {
         GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
     }
     val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        maxWidth = 760.dp,
+    ) {
         ThemedToolPanel(
             title = "Grid Search",
             subtitle = "Search Places, Land Sales, Events, Groups, People & Classifieds across the grid",
-            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("grid_search_screen"),
+            modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
@@ -413,7 +418,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Land Type",
+                                text = stringResource(R.string.commerce_grid_search_land_type),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -463,7 +468,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Sort",
+                                text = stringResource(R.string.commerce_grid_search_sort),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -651,7 +656,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_category_chip"),
                             )
-                            DropdownMenu(
+                            ThemedDropdownMenu(
                                 expanded = categoryMenuOpen,
                                 onDismissRequest = { categoryMenuOpen = false },
                             ) {

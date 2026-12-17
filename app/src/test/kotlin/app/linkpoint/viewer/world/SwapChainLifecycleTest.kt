@@ -262,8 +262,8 @@ class SwapChainLifecycleTest {
         assertTrue("attach() located", attachStart in 0 until attachEnd)
         val attachBody = src.substring(attachStart, attachEnd)
         assertTrue(
-            "attach() removes callback from previous surface",
-            attachBody.contains("previous.holder.removeCallback(this)"),
+            "attach() delegates surface replacement and callback deduplication to SurfaceCallbackPolicy.attach",
+            attachBody.contains("SurfaceCallbackPolicy.attach("),
         )
         assertTrue(
             "attach() resets surfaceFrameRateApplier when detaching previous surface",
@@ -366,6 +366,125 @@ class SwapChainLifecycleTest {
             "destroy() tears down all SwapChains via swapChainCoordinator.destroyAll()",
             destroyBody.contains("swapChainCoordinator.destroyAll()"),
         )
+    }
+
+    @Test
+    fun `stale surfaceCreated, surfaceChanged, and surfaceDestroyed from replaced holder leave active SwapChain and viewport intact`() {
+        class FakeHolder(val name: String) {
+            var callbackCount: Int = 0
+        }
+        class FakeSurfaceView(val holder: FakeHolder)
+
+        val destroyedSwapChains = mutableListOf<FakeSwapChain>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { destroyedSwapChains += it },
+        )
+
+        var attachedSurface: FakeSurfaceView? = null
+        var destroyed = false
+        var viewportWidth = 0
+        var viewportHeight = 0
+        var swapChainSeq = 0
+
+        fun attach(sv: FakeSurfaceView) {
+            SurfaceCallbackPolicy.attach(
+                previousSurface = attachedSurface,
+                newSurface = sv,
+                holderOf = { it.holder },
+                removeCallback = { h -> if (h.callbackCount > 0) h.callbackCount-- },
+                addCallback = { h -> h.callbackCount++ },
+                onReplaceSurface = {
+                    val _ = coordinator.onSurfaceDestroyed()
+                    viewportWidth = 0
+                    viewportHeight = 0
+                },
+                onAttachSurface = { next -> attachedSurface = next },
+            )
+        }
+
+        fun surfaceCreated(holder: FakeHolder) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("${holder.name}-${++swapChainSeq}") }
+        }
+
+        fun surfaceChanged(holder: FakeHolder, width: Int, height: Int) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+            if (width <= 0 || height <= 0) {
+                viewportWidth = 0
+                viewportHeight = 0
+                return
+            }
+            viewportWidth = width
+            viewportHeight = height
+        }
+
+        fun surfaceDestroyed(holder: FakeHolder) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+            val _ = coordinator.onSurfaceDestroyed()
+        }
+
+        val holderA = FakeHolder("A")
+        val holderB = FakeHolder("B")
+        val viewA = FakeSurfaceView(holderA)
+        val viewB = FakeSurfaceView(holderB)
+
+        attach(viewA)
+        surfaceCreated(holderA)
+        surfaceChanged(holderA, 1080, 1920)
+        val scA = coordinator.windowSwapChain!!
+        assertEquals(1, holderA.callbackCount)
+        assertEquals(1080, viewportWidth)
+        assertEquals(1920, viewportHeight)
+
+        // Repeated attach with the same view must not tear down the active SwapChain or duplicate callbacks.
+        attach(viewA)
+        assertSame(scA, coordinator.windowSwapChain)
+        assertEquals(1, holderA.callbackCount)
+        assertTrue(destroyedSwapChains.isEmpty())
+        assertEquals(1080, viewportWidth)
+        assertEquals(1920, viewportHeight)
+
+        // Compose replaces viewA with viewB: old callback is removed and old SwapChain is torn down.
+        attach(viewB)
+        assertEquals(0, holderA.callbackCount)
+        assertEquals(1, holderB.callbackCount)
+        assertNull(coordinator.windowSwapChain)
+        assertEquals(listOf(scA), destroyedSwapChains)
+        assertEquals(0, viewportWidth)
+        assertEquals(0, viewportHeight)
+
+        // Active holderB creates and sizes its SwapChain.
+        surfaceCreated(holderB)
+        surfaceChanged(holderB, 1440, 2560)
+        val scB = coordinator.windowSwapChain!!
+        assertEquals("B-2", scB.id)
+        assertEquals(1440, viewportWidth)
+        assertEquals(2560, viewportHeight)
+
+        // Stale surfaceCreated, surfaceChanged, and surfaceDestroyed from holderA are all ignored.
+        surfaceCreated(holderA)
+        assertSame(scB, coordinator.windowSwapChain)
+        assertEquals(listOf(scA), destroyedSwapChains)
+
+        surfaceChanged(holderA, 640, 480)
+        assertEquals(1440, viewportWidth)
+        assertEquals(2560, viewportHeight)
+
+        surfaceDestroyed(holderA)
+        assertSame(scB, coordinator.windowSwapChain)
+        assertEquals(listOf(scA), destroyedSwapChains)
+
+        // After destroy() clears attachedSurface and marks destroyed=true, callbacks from holderB are ignored.
+        destroyed = true
+        attachedSurface = null
+        surfaceCreated(holderB)
+        surfaceChanged(holderB, 800, 600)
+        surfaceDestroyed(holderB)
+        assertSame(scB, coordinator.windowSwapChain)
+        assertEquals(1440, viewportWidth)
+        assertEquals(2560, viewportHeight)
+        assertEquals(listOf(scA), destroyedSwapChains)
     }
 
     @Test

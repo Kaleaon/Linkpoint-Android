@@ -176,6 +176,11 @@ jobs:
           cd "${RUNNER_TEMP}/sync-verify-staging/import-build"
           ./gradlew \
             :app:assembleDebug \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace
+          ./gradlew \
             :app:assembleRelease \
             --dependency-verification=strict \
             --build-cache \

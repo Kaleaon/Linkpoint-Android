@@ -415,4 +415,137 @@ class OutboundChatQueueTest {
         )
         assertTrue(queue.pendingMessages.value.isEmpty())
     }
+
+    @Test
+    fun flushDefersRegionTaggedLocalChatWhenCurrentRegionIsNullOrBlankWhileFlushingOtherTargets() {
+        var seq = 0
+        val queue = OutboundChatQueue(
+            clock = { 6_000L },
+            idGenerator = { "region-gate-${++seq}" },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+
+        val local1 = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = "Sandbox"),
+            text = "Local 1",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val im = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "IM 1",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val local2 = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = "Sandbox"),
+            text = "Local 2",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val group = queue.enqueue(
+            target = OutboundChatTarget.GroupChat(groupId, "Builders"),
+            text = "Group 1",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val untaggedLocal = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = null),
+            text = "Untagged local",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+
+        val sent = mutableListOf<String>()
+        val nullRegionReport = queue.flush(
+            currentRegionName = null,
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+        ) { sent += "${it.clientId}:${it.text}" }
+
+        assertEquals(listOf(im.clientId, group.clientId, untaggedLocal.clientId), nullRegionReport.sentIds)
+        assertTrue(nullRegionReport.discardedRegionMismatchIds.isEmpty())
+        assertEquals(2, nullRegionReport.deferredCount)
+        assertEquals(listOf(local1.clientId, local2.clientId), queue.pendingMessages.value.map { it.clientId })
+        assertTrue(queue.pendingMessages.value.all { it.status == QueuedChatStatus.PENDING })
+
+        val blankRegionReport = queue.flush(
+            currentRegionName = "   ",
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+        ) { sent += "${it.clientId}:${it.text}" }
+
+        assertTrue(blankRegionReport.sentIds.isEmpty())
+        assertTrue(blankRegionReport.discardedRegionMismatchIds.isEmpty())
+        assertEquals(2, blankRegionReport.deferredCount)
+        assertEquals(listOf(local1.clientId, local2.clientId), queue.pendingMessages.value.map { it.clientId })
+
+        val matchedRegionReport = queue.flush(
+            currentRegionName = "sandbox",
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+        ) { sent += "${it.clientId}:${it.text}" }
+
+        assertEquals(listOf(local1.clientId, local2.clientId), matchedRegionReport.sentIds)
+        assertTrue(matchedRegionReport.discardedRegionMismatchIds.isEmpty())
+        assertEquals(0, matchedRegionReport.deferredCount)
+        assertEquals(
+            listOf(
+                "region-gate-2:IM 1",
+                "region-gate-4:Group 1",
+                "region-gate-5:Untagged local",
+                "region-gate-1:Local 1",
+                "region-gate-3:Local 2",
+            ),
+            sent,
+        )
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun flushDiscardsDeferredLocalChatWhenSubsequentRegionMismatches() {
+        val queue = OutboundChatQueue(clock = { 7_000L })
+        val peerId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+
+        val local = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = "Original Region"),
+            text = "Only for original region",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val im = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "IM delivers immediately",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+
+        val sent = mutableListOf<String>()
+        val firstReport = queue.flush(
+            currentRegionName = null,
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+        ) { sent += it.text }
+
+        assertEquals(listOf(im.clientId), firstReport.sentIds)
+        assertEquals(1, firstReport.deferredCount)
+        assertTrue(firstReport.discardedRegionMismatchIds.isEmpty())
+        assertEquals(listOf(local.clientId), queue.pendingMessages.value.map { it.clientId })
+        assertEquals(QueuedChatStatus.PENDING, queue.pendingMessages.value.single().status)
+
+        val secondReport = queue.flush(
+            currentRegionName = "Safe Hub",
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+        ) { sent += it.text }
+
+        assertTrue(secondReport.sentIds.isEmpty())
+        assertEquals(listOf(local.clientId), secondReport.discardedRegionMismatchIds)
+        assertEquals(0, secondReport.deferredCount)
+        assertEquals(listOf("IM delivers immediately"), sent)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
 }

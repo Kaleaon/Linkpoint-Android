@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,6 +100,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -433,7 +433,7 @@ fun FavoritesBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = "Hide Favorites bar",
+                        contentDescription = stringResource(R.string.world_places_hide_favorites_bar_cd),
                         tint = cs.onSurfaceVariant,
                     )
                 }
@@ -510,9 +510,9 @@ fun PlacesDrawer(
     var isMutatingLandmark by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    LocalRecompositionObserver.current?.invoke("PlacesDrawer")
     val currentRegion by host.session.region.collectAsState()
     val currentParcel by host.session.parcel.collectAsState()
-    val currentPos by host.session.agentPosition.collectAsState()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
@@ -534,6 +534,7 @@ fun PlacesDrawer(
 
     fun openCreateLandmarkDialog(pinDefault: Boolean) {
         val regionName = currentRegion?.name?.takeIf { it.isNotBlank() } ?: return
+        val currentPos = host.session.agentPosition.value
         val sx = currentPos?.x?.toInt() ?: 128
         val sy = currentPos?.y?.toInt() ?: 128
         val sz = currentPos?.z?.toInt() ?: 30
@@ -779,6 +780,7 @@ fun PlacesDrawer(
                     }
                     ThemedIconButton(
                         onClick = {
+                            val currentPos = host.session.agentPosition.value
                             val sx = currentPos?.x?.toInt() ?: 128
                             val sy = currentPos?.y?.toInt() ?: 128
                             val sz = currentPos?.z?.toInt() ?: 30
@@ -1945,7 +1947,7 @@ internal fun PlacesLandmarkRow(
                         tint = cs.onSurfaceVariant,
                     )
                 }
-                DropdownMenu(
+                ThemedDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
@@ -2104,7 +2106,7 @@ private fun PlacesHistoryRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Map,
-                    contentDescription = "Preview on World Map",
+                    contentDescription = stringResource(R.string.world_places_preview_world_map_cd),
                     tint = cs.primary,
                 )
             }

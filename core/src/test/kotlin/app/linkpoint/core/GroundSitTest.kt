@@ -202,7 +202,10 @@ class GroundSitTest {
 
                 monoClock.addAndGet(3_000L)
                 val _ = session.isSeated.awaitState(what = "background idle 2000ms restored after ground-sit timeout") {
-                    !it && session.agentUpdateDelayMs() == 2_000L
+                    !it &&
+                        !session.isGroundSitting.value &&
+                        session.sitOnGroundLatchUntilMs == 0L &&
+                        session.agentUpdateDelayMs() == 2_000L
                 }
                 assertFalse("Avatar reverts to standing after unconfirmed ground-sit timeout", session.isSeated.value)
                 assertFalse(session.isGroundSitting.value)
@@ -646,7 +649,7 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Cam Drag", "pw", deviceId = "ground-cam-drag"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(login)
                 val _ = session.scene.awaitObject(40L)
 

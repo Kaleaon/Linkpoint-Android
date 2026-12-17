@@ -1,31 +1,42 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBoxScope
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -34,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -41,6 +53,7 @@ import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,20 +62,23 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -76,17 +92,19 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
@@ -445,10 +463,13 @@ fun ThemedTextField(
 }
 
 /**
- * Accessible look-driven modal dialog wrapper replacing raw Material 3 `AlertDialog` across
- * screens. Wraps [title] with `Modifier.semantics { heading() }` for TalkBack heading navigation
- * (WCAG 2.2 SC 1.3.1, SC 2.4.6), enforces 48dp minimum action button heights, and applies
- * [LocalLinkpointLook.current.panelShape] by default.
+ * Accessible layout-pack modal alert dialog built on [ThemedDialog].
+ *
+ * Applies active layout-pack chrome (`modalChromeTokens`, `themedChromeSurfaceDecoration`,
+ * `PanelSpineContainer`), TalkBack `paneTitle`, initial header focus and restoration via
+ * [NonModalPanelFocusEffect], Escape dismissal via [shouldDismissOverlayOnKeyEvent],
+ * `safeAreaChromePadding()`, `imePadding()`, optional vertical body scrolling via [scrollableBody],
+ * `Modifier.semantics { heading() }` on [title], and 48dp minimum action button heights.
  */
 @Composable
 fun ThemedAlertDialog(
@@ -460,35 +481,112 @@ fun ThemedAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     shape: Shape? = null,
-    containerColor: Color = AlertDialogDefaults.containerColor,
-    iconContentColor: Color = AlertDialogDefaults.iconContentColor,
-    titleContentColor: Color = AlertDialogDefaults.titleContentColor,
-    textContentColor: Color = AlertDialogDefaults.textContentColor,
-    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
-    properties: DialogProperties = DialogProperties(),
+    containerColor: Color = Color.Unspecified,
+    iconContentColor: Color = Color.Unspecified,
+    titleContentColor: Color = Color.Unspecified,
+    textContentColor: Color = Color.Unspecified,
+    tonalElevation: Dp = Dp.Unspecified,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     playTransitionSound: Boolean = true,
+    scrollableBody: Boolean = true,
+    canDismiss: Boolean = true,
+    paneTitleText: String = "Dialog",
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
 ) {
-    val look = LocalLinkpointLook.current
-    val resolvedShape = shape ?: look.panelShape
-    val transitionAudio = rememberModalTransitionAudioController(
-        playTransitionSound = playTransitionSound,
-    )
-    val handleDismissRequest: () -> Unit = {
-        transitionAudio.emitCloseOnce()
-        onDismissRequest()
-    }
-    AlertDialog(
-        onDismissRequest = handleDismissRequest,
-        confirmButton = {
-            SyncDialogWindowSystemBars()
-            Box(
-                modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
-                contentAlignment = Alignment.Center,
-            ) {
-                confirmButton()
+    val accentColor = MaterialTheme.colorScheme.primary
+    ThemedDialog(
+        onDismissRequest = onDismissRequest,
+        headerContent = { style, focusRequester, _ ->
+            if (style.topStripHeight > 0.dp) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(style.topStripHeight)
+                        .background(accentColor),
+                )
+            }
+            if (icon != null || title != null) {
+                val headerBgModifier = when {
+                    style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
+                    style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
+                    else -> Modifier
+                }
+                val resolvedTitleColor = if (titleContentColor != Color.Unspecified) {
+                    titleContentColor
+                } else {
+                    style.titleColor
+                }
+                val resolvedIconColor = if (iconContentColor != Color.Unspecified) {
+                    iconContentColor
+                } else {
+                    resolvedTitleColor
+                }
+                val headerSpacing = if (style.headerSpacing > 0.dp) style.headerSpacing else 10.dp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(headerBgModifier)
+                        .padding(style.headerPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(headerSpacing),
+                ) {
+                    PanelLeadingDecoration(
+                        badge = style.leadingBadge,
+                        accentColor = accentColor,
+                    )
+                    if (icon != null) {
+                        CompositionLocalProvider(LocalContentColor provides resolvedIconColor) {
+                            icon()
+                        }
+                    }
+                    if (title != null) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(focusRequester)
+                                .linkpointFocusable()
+                                .then(Modifier.semantics { heading() }),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalContentColor provides resolvedTitleColor,
+                                LocalTextStyle provides style.titleStyle,
+                            ) {
+                                title()
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .focusRequester(focusRequester)
+                                .linkpointFocusable(),
+                        )
+                    }
+                }
+                PanelDividerRule(style)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .focusRequester(focusRequester)
+                        .linkpointFocusable(),
+                )
             }
         },
         modifier = modifier,
+        accentColor = accentColor,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = textContentColor,
+        tonalElevation = tonalElevation,
+        scrollableBody = scrollableBody,
+        paneTitleText = paneTitleText,
+        properties = properties,
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+        headerFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = focusKey,
         dismissButton = dismissButton?.let { dismissContent ->
             {
                 Box(
@@ -499,22 +597,21 @@ fun ThemedAlertDialog(
                 }
             }
         },
-        icon = icon,
-        title = title?.let { titleContent ->
+        confirmButton = {
+            Box(
+                modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+                contentAlignment = Alignment.Center,
+            ) {
+                confirmButton()
+            }
+        },
+        content = text?.let { bodyContent ->
             {
-                Box(modifier = Modifier.semantics { heading() }) {
-                    titleContent()
+                CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium) {
+                    bodyContent()
                 }
             }
         },
-        text = text,
-        shape = resolvedShape,
-        containerColor = containerColor,
-        iconContentColor = iconContentColor,
-        titleContentColor = titleContentColor,
-        textContentColor = textContentColor,
-        tonalElevation = tonalElevation,
-        properties = properties,
     )
 }
 
@@ -645,6 +742,68 @@ fun ThemedSwitch(
             SkinSwitchIndicator(checked = checked, enabled = enabled)
         }
     }
+}
+
+/**
+ * Standalone skin-native interactive checkbox wrapping [SkinCheckboxIndicator] with >= 48dp
+ * touch target, haptics, and `Role.Checkbox` semantics for inline selection slots where a
+ * full [ThemedCheckboxRow] is not applicable.
+ */
+@Composable
+fun ThemedCheckbox(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (onCheckedChange == null) {
+        SkinCheckboxIndicator(checked = checked, enabled = enabled, modifier = modifier)
+        return
+    }
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
+    CompositionLocalProvider(LocalFocusRingShape provides MaterialTheme.shapes.small) {
+        Box(
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = { next ->
+                        LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                        onCheckedChange(next)
+                        LinkpointUiAudio.performToggle(performUiAudio, next)
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            SkinCheckboxIndicator(checked = checked, enabled = enabled)
+        }
+    }
+}
+
+/**
+ * Themed primary tab row: screen files use this instead of raw Material 3 `PrimaryTabRow`
+ * so tab chrome stays behind the themed-control boundary (LookTokenAndControlContractTest).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemedTabRow(
+    selectedTabIndex: Int,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    contentColor: Color = MaterialTheme.colorScheme.primary,
+    tabs: @Composable () -> Unit,
+) {
+    PrimaryTabRow(
+        selectedTabIndex = selectedTabIndex,
+        modifier = modifier,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        tabs = tabs,
+    )
 }
 
 /**
@@ -910,6 +1069,111 @@ fun ThemedContentColumn(
 }
 
 /**
+ * Resolves the effective maximum content width for a responsive screen container by taking the
+ * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
+ * `520.dp`) whenever both are specified.
+ */
+fun effectiveResponsiveMaxWidth(
+    maxWidth: Dp,
+    lookMeasure: Dp?,
+): Dp = when {
+    lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
+    lookMeasure != null -> lookMeasure
+    else -> maxWidth
+}
+
+/**
+ * Shared responsive screen container that centers its child on wide viewports and applies
+ * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
+ * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`).
+ */
+@Composable
+fun ResponsiveScreenContainer(
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 760.dp,
+    fillMaxHeight: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    recessed: Boolean = false,
+    highlighted: Boolean = false,
+    contentModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val backdropModifier = when {
+        highlighted -> Modifier.background(look.highlightedSurface)
+        recessed -> Modifier.background(look.recessedSurface)
+        else -> Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+            .then(backdropModifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
+                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(contentPadding)
+                .then(contentModifier),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
+ * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
+ * `LocalLinkpointLook.current.measure`.
+ */
+@Composable
+fun ResponsiveLazyColumn(
+    modifier: Modifier = Modifier,
+    listModifier: Modifier = Modifier,
+    maxWidth: Dp = 760.dp,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    recessed: Boolean = false,
+    highlighted: Boolean = false,
+    content: LazyListScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val backdropModifier = when {
+        highlighted -> Modifier.background(look.highlightedSurface)
+        recessed -> Modifier.background(look.recessedSurface)
+        else -> Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .then(backdropModifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .then(listModifier),
+            state = state,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+            content = content,
+        )
+    }
+}
+
+/**
  * Focus-ring-aware wrapper around Material 3 [IconButton] and [IconToggleButton].
  *
  * Material 3 [IconButton] manages its own ripple indication internally and ignores
@@ -1056,6 +1320,116 @@ fun ThemedFilledTonalIconButton(
             content = content,
         )
     }
+}
+
+/**
+ * Resolved container tokens applied by [ThemedDropdownMenu] and [ThemedExposedDropdownMenu].
+ *
+ * Consumes WCAG 2.2 AA contrast-verified [ResolvedLook] panel tokens so popup menus match
+ * sharp, beveled, framed, tonal, and translucent layout packs instead of default Material 3 chrome.
+ */
+internal data class ThemedDropdownContainerStyle(
+    val shape: Shape,
+    val containerColor: Color,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+    val border: BorderStroke?,
+)
+
+internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDropdownContainerStyle = ThemedDropdownContainerStyle(
+    shape = look.panelShape,
+    containerColor = look.panelSurface,
+    tonalElevation = 0.dp,
+    shadowElevation = if (look.elevatedChrome) look.cardElevation else 0.dp,
+    border = look.panelBorder,
+)
+
+/**
+ * Look-driven wrapper around Material 3 [DropdownMenu].
+ *
+ * Defaults [shape], [containerColor], [border], [tonalElevation], and [shadowElevation] from
+ * [LocalLinkpointLook] so popup menus inherit the active layout pack's corner profile,
+ * contrast-verified border, surface color, and pack-conditional shadow.
+ */
+@Composable
+fun ThemedDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    offset: DpOffset = DpOffset(0.dp, 0.dp),
+    scrollState: ScrollState = rememberScrollState(),
+    properties: PopupProperties = PopupProperties(focusable = true),
+    shape: Shape = LocalLinkpointLook.current.panelShape,
+    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
+    border: BorderStroke? = LocalLinkpointLook.current.panelBorder,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.onPreviewKeyEvent { keyEvent ->
+            if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
+                onDismissRequest()
+                true
+            } else {
+                false
+            }
+        },
+        offset = offset,
+        scrollState = scrollState,
+        properties = properties,
+        shape = shape,
+        containerColor = containerColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        content = content,
+    )
+}
+
+/**
+ * Look-driven wrapper around Material 3 [ExposedDropdownMenuBoxScope.ExposedDropdownMenu].
+ *
+ * Applies the same [LocalLinkpointLook] panel shape, surface, border, and elevation tokens as
+ * [ThemedDropdownMenu] so exposed dropdown popups match their styled trigger fields.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    matchTextFieldWidth: Boolean = true,
+    shape: Shape = LocalLinkpointLook.current.panelShape,
+    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
+    border: BorderStroke? = LocalLinkpointLook.current.panelBorder,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ExposedDropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.onPreviewKeyEvent { keyEvent ->
+            if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
+                onDismissRequest()
+                true
+            } else {
+                false
+            }
+        },
+        scrollState = scrollState,
+        matchTextFieldWidth = matchTextFieldWidth,
+        shape = shape,
+        containerColor = containerColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        content = content,
+    )
 }
 
 /**

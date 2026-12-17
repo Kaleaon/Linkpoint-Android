@@ -57,10 +57,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -338,14 +340,21 @@ fun AppearanceBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        val sheetMaxWidth = if (adaptiveSpec.maxWidth != androidx.compose.ui.unit.Dp.Unspecified) {
+            adaptiveSpec.maxWidth
+        } else {
+            640.dp
+        }
         Box(
             modifier = Modifier
+                .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .widthIn(max = 640.dp)
                 .fillMaxHeight(0.88f),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -1230,7 +1239,7 @@ private fun LiveDesignPreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Corners: ${activeLayout.cornerProfile.label}",
+                    text = stringResource(R.string.settings_appearance_corners_value, activeLayout.cornerProfile.label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1240,7 +1249,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = "Density: ${activeLayout.densityProfile.label}",
+                    text = stringResource(R.string.settings_appearance_density_value, activeLayout.densityProfile.label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1250,7 +1259,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = "Motion: ${activeLayout.motionProfile.label}",
+                    text = stringResource(R.string.settings_appearance_motion_value, activeLayout.motionProfile.label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )

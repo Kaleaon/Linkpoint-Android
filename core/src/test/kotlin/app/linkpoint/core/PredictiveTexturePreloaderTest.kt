@@ -853,6 +853,7 @@ class PredictiveTexturePreloaderTest {
         val pbrEmissiveTex = UUID.randomUUID()
         val pbrNormalTex = UUID.randomUUID()
         val pbrMrTex = UUID.randomUUID()
+        val pbrOccTex = UUID.randomUUID()
         val matId = UUID.randomUUID()
 
         val avatarId = UUID.randomUUID()
@@ -895,6 +896,7 @@ class PredictiveTexturePreloaderTest {
                     TextureSlot.EMISSIVE to pbrEmissiveTex,
                     TextureSlot.NORMAL to pbrNormalTex,
                     TextureSlot.METALLIC_ROUGHNESS to pbrMrTex,
+                    TextureSlot.OCCLUSION to pbrOccTex,
                 ),
             )
 
@@ -919,6 +921,7 @@ class PredictiveTexturePreloaderTest {
         assertEquals(PredictiveTextureUsageHint.LINEAR_COLOR, hintsById[fullbrightFaceTex])
         assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[pbrNormalTex])
         assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[pbrMrTex])
+        assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[pbrOccTex])
 
         assertTrue(hintsById[bakedHead]!!.wantsSrgb)
         assertFalse(hintsById[bakedHead]!!.wantsLinear)
@@ -932,6 +935,9 @@ class PredictiveTexturePreloaderTest {
         assertTrue(hintsById[pbrNormalTex]!!.wantsLinear)
         assertFalse(hintsById[pbrNormalTex]!!.allowCompactRgb565)
         assertFalse(hintsById[pbrMrTex]!!.allowCompactRgb565)
+        assertFalse(hintsById[pbrOccTex]!!.wantsSrgb)
+        assertTrue(hintsById[pbrOccTex]!!.wantsLinear)
+        assertFalse(hintsById[pbrOccTex]!!.allowCompactRgb565)
     }
 
     @Test
@@ -1021,6 +1027,7 @@ class PredictiveTexturePreloaderTest {
         val emissiveTex = UUID.randomUUID()
         val normalTex = UUID.randomUUID()
         val mrTex = UUID.randomUUID()
+        val occTex = UUID.randomUUID()
         val materialId = UUID.randomUUID()
 
         val avatarId = UUID.randomUUID()
@@ -1061,6 +1068,7 @@ class PredictiveTexturePreloaderTest {
                     TextureSlot.EMISSIVE to emissiveTex,
                     TextureSlot.NORMAL to normalTex,
                     TextureSlot.METALLIC_ROUGHNESS to mrTex,
+                    TextureSlot.OCCLUSION to occTex,
                 ),
             )
 
@@ -1083,5 +1091,6 @@ class PredictiveTexturePreloaderTest {
         assertEquals(PredictiveTextureUsage.SRGB_COLOR, usageById[emissiveTex])
         assertEquals(PredictiveTextureUsage.LINEAR_DATA, usageById[normalTex])
         assertEquals(PredictiveTextureUsage.LINEAR_DATA, usageById[mrTex])
+        assertEquals(PredictiveTextureUsage.LINEAR_DATA, usageById[occTex])
     }
 }

@@ -857,4 +857,120 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertEquals(1, hungCleanups.get())
         assertEquals(ConnectionState.DISCONNECTED, hungConnectionState.value)
     }
+
+    @Test
+    fun shouldClearSessionAudioAndSnoozesOnLoginPreservesOnlySameSessionAutoReconnect() {
+        assertFalse(
+            "Same-grid same-account auto-reconnect must preserve metered audio override and until-relog snoozes",
+            shouldClearSessionAudioAndSnoozesOnLogin(
+                isAutoReconnect = true,
+                sessionChanged = false,
+            ),
+        )
+        assertTrue(
+            "Auto-reconnect that resolves to a different grid or account must clear session audio and snoozes",
+            shouldClearSessionAudioAndSnoozesOnLogin(
+                isAutoReconnect = true,
+                sessionChanged = true,
+            ),
+        )
+        assertTrue(
+            "Manual relog to the same grid and account must clear session audio and snoozes",
+            shouldClearSessionAudioAndSnoozesOnLogin(
+                isAutoReconnect = false,
+                sessionChanged = false,
+            ),
+        )
+        assertTrue(
+            "Manual login to a different grid or account must clear session audio and snoozes",
+            shouldClearSessionAudioAndSnoozesOnLogin(
+                isAutoReconnect = false,
+                sessionChanged = true,
+            ),
+        )
+    }
+
+    @Test
+    fun terminalReconnectCallbacksClearMeteredAudioAndGroupSnoozesWhileTransientRetryPreservesThem() = runBlocking {
+        var meteredAudioOverride = true
+        var untilRelogSnoozes = setOf("group-1")
+
+        fun clearTransientAudioAndSnoozes() {
+            meteredAudioOverride = false
+            untilRelogSnoozes = emptySet()
+        }
+
+        // 1. Transient failure (RETRY) must preserve both metered audio override and until-relog group snoozes.
+        val retryResult = awaitReconnectAttempt(
+            userWantsConnected = MutableStateFlow(true),
+            connectionState = MutableStateFlow(ConnectionState.DISCONNECTED),
+            loginUiState = MutableStateFlow<LoginUi>(LoginUi.Failed("Temporary network error", code = "network")),
+            onNeedsMfa = ::clearTransientAudioAndSnoozes,
+            onPermanentFailure = { clearTransientAudioAndSnoozes() },
+            onTimeoutCleanup = {},
+            timeoutMs = 5_000L,
+        )
+        assertEquals(ReconnectAttemptResult.RETRY, retryResult)
+        assertTrue("Transient reconnect retry must preserve metered audio override", meteredAudioOverride)
+        assertEquals("Transient reconnect retry must preserve until-relog group snoozes", setOf("group-1"), untilRelogSnoozes)
+
+        // 2. Permanent login failure (e.g. bad credentials) must clear both states.
+        val permanentResult = awaitReconnectAttempt(
+            userWantsConnected = MutableStateFlow(true),
+            connectionState = MutableStateFlow(ConnectionState.DISCONNECTED),
+            loginUiState = MutableStateFlow<LoginUi>(LoginUi.Failed("Invalid credentials", code = "bad_credentials")),
+            onNeedsMfa = ::clearTransientAudioAndSnoozes,
+            onPermanentFailure = { clearTransientAudioAndSnoozes() },
+            onTimeoutCleanup = {},
+            timeoutMs = 5_000L,
+        )
+        assertEquals(ReconnectAttemptResult.ABORT, permanentResult)
+        assertFalse("Permanent reconnect failure must clear metered audio override", meteredAudioOverride)
+        assertTrue("Permanent reconnect failure must clear until-relog group snoozes", untilRelogSnoozes.isEmpty())
+
+        // 3. MFA challenge during auto-reconnect must clear both states.
+        meteredAudioOverride = true
+        untilRelogSnoozes = setOf("group-2")
+        val mfaResult = awaitReconnectAttempt(
+            userWantsConnected = MutableStateFlow(true),
+            connectionState = MutableStateFlow(ConnectionState.DISCONNECTED),
+            loginUiState = MutableStateFlow<LoginUi>(LoginUi.NeedsMfa("MFA required")),
+            onNeedsMfa = ::clearTransientAudioAndSnoozes,
+            onPermanentFailure = { clearTransientAudioAndSnoozes() },
+            onTimeoutCleanup = {},
+            timeoutMs = 5_000L,
+        )
+        assertEquals(ReconnectAttemptResult.ABORT, mfaResult)
+        assertFalse("MFA abort during auto-reconnect must clear metered audio override", meteredAudioOverride)
+        assertTrue("MFA abort during auto-reconnect must clear until-relog group snoozes", untilRelogSnoozes.isEmpty())
+
+        // 4. Exhausted auto-reconnect loop must clear both states via onExhausted.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            meteredAudioOverride = true
+            untilRelogSnoozes = setOf("group-3")
+            val exhaustedSignal = CompletableDeferred<Unit>()
+            val controller = AutoReconnectController(
+                scope = scope,
+                networkMonitor = BasicNetworkMonitor(initialOnline = true),
+                baseDelayMs = 1L,
+                maxDelayMs = 1L,
+                maxAttempts = 1,
+            )
+            val started = controller.start(
+                shouldContinue = { true },
+                attemptReconnect = { ReconnectAttemptResult.RETRY },
+                onExhausted = {
+                    clearTransientAudioAndSnoozes()
+                    exhaustedSignal.complete(Unit)
+                },
+            )
+            assertTrue(started)
+            withTimeout(5_000L) { exhaustedSignal.await() }
+            assertFalse("Exhausted auto-reconnect must clear metered audio override", meteredAudioOverride)
+            assertTrue("Exhausted auto-reconnect must clear until-relog group snoozes", untilRelogSnoozes.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

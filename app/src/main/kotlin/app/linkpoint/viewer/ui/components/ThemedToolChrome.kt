@@ -67,11 +67,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -1003,6 +1005,9 @@ internal fun PanelChromeHeader(
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    topStripHeightOverride: Dp? = null,
+    topStripTestTag: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
     val isCollapsible = collapsible && onToggleExpanded != null
@@ -1046,8 +1051,15 @@ internal fun PanelChromeHeader(
     } else {
         Modifier
     }
-    if (style.topStripHeight > 0.dp) {
-        Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+    val effectiveTopStripHeight = topStripHeightOverride ?: style.topStripHeight
+    if (effectiveTopStripHeight > 0.dp) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(effectiveTopStripHeight)
+                .background(accentColor)
+                .then(if (topStripTestTag != null) Modifier.testTag(topStripTestTag) else Modifier),
+        )
     }
     val headerBgModifier = when {
         style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
@@ -1067,10 +1079,14 @@ internal fun PanelChromeHeader(
             Arrangement.Start
         },
     ) {
-        PanelLeadingDecoration(
-            badge = style.leadingBadge,
-            accentColor = accentColor,
-        )
+        if (leadingHeaderContent != null) {
+            leadingHeaderContent()
+        } else {
+            PanelLeadingDecoration(
+                badge = style.leadingBadge,
+                accentColor = accentColor,
+            )
+        }
         val showSubtitleInHeader = !subtitle.isNullOrBlank() && (
             style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
                 (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
@@ -1574,6 +1590,10 @@ data class TrackSegment(
  * Theme-adapted linear progress/meter track with a recessed [LinkpointColors.trackFill]
  * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
  * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
+ *
+ * Exposes determinate [ProgressBarRangeInfo] semantics in `0f..1f` by default (WCAG 2.2
+ * SC 4.1.2, SC 1.3.1), with optional [contentDescription] and [stateDescription]. Set
+ * [decorative] to `true` to suppress progress semantics on purely ornamental bars.
  */
 @Composable
 fun ThemedLinearTrack(
@@ -1584,13 +1604,30 @@ fun ThemedLinearTrack(
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 6.dp,
     shape: Shape? = null,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+    decorative: Boolean = false,
 ) {
     val look = LocalLinkpointLook.current
     val resolvedShape = shape ?: look.progressTrackShape
     val borderWidth = look.controlBorderWidth
-    val clamped = progress.coerceIn(0f, 1f)
+    val clamped = if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
+    val semanticsModifier = if (decorative) {
+        Modifier.clearAndSetSemantics {}
+    } else {
+        Modifier.semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(current = clamped, range = 0f..1f)
+            if (!contentDescription.isNullOrBlank()) {
+                this.contentDescription = contentDescription
+            }
+            if (!stateDescription.isNullOrBlank()) {
+                this.stateDescription = stateDescription
+            }
+        }
+    }
     Box(
         modifier = modifier
+            .then(semanticsModifier)
             .fillMaxWidth()
             .height(height)
             .clip(resolvedShape)

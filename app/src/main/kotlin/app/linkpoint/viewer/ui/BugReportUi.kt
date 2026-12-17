@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -98,6 +99,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -244,7 +246,7 @@ fun CrashDetectedDialog(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = "Send bug report to GitHub" }
+                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_github_cd) }
                 .testTag("crash_dialog_send_github"),
         ) {
             Icon(Icons.Filled.BugReport, contentDescription = null)
@@ -272,7 +274,7 @@ fun CrashDetectedDialog(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Send crash report to reporting endpoint" }
+                    .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("crash_dialog_upload"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -305,7 +307,7 @@ fun CrashDetectedDialog(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = "Save crash report to Downloads folder" }
+                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_save_crash_downloads_cd) }
                 .testTag("crash_dialog_save_downloads"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
@@ -364,7 +366,7 @@ fun CrashDetectedDialog(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Dismiss crash report prompt" }
+                    .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_dismiss_crash_prompt_cd) }
                     .testTag("crash_dialog_dismiss"),
                 variant = ThemedButtonVariant.TEXT,
             ) {
@@ -439,7 +441,7 @@ fun PostCrashLoginBanner(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Send bug report to GitHub" }
+                    .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_github_cd) }
                     .testTag("login_banner_send_bug_report_button"),
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null)
@@ -456,7 +458,7 @@ fun PostCrashLoginBanner(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Save crash report to Downloads folder" }
+                    .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_save_crash_downloads_cd) }
                     .testTag("login_banner_save_downloads_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
@@ -492,7 +494,7 @@ fun PostCrashLoginBanner(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Send crash report to reporting endpoint" }
+                    .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("login_banner_send_endpoint_button"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -625,11 +627,10 @@ fun DiagnosticsAndBugReportsContent(
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 780.dp)
-                .testTag("diagnostics_bug_list"),
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            listModifier = Modifier.testTag("diagnostics_bug_list"),
+            maxWidth = 780.dp,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -677,7 +678,12 @@ fun DiagnosticsAndBugReportsContent(
                 ) {
                     if (profileLabel != null) {
                         Text(
-                            text = "Environment Profile: $profileLabel · ${profileReports.size} matching report${if (profileReports.size == 1) "" else "s"}",
+                            text = pluralStringResource(
+                                R.plurals.shell_bug_report_env_profile_matches,
+                                profileReports.size,
+                                profileLabel,
+                                profileReports.size,
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
                         )
@@ -816,24 +822,24 @@ fun DiagnosticsAndBugReportsContent(
                     accentColor = cs.primary,
                 ) {
                     ThemedSwitchRow(
-                        title = "Automatic Crash, ANR & Error Capture",
-                        summary = "Captures uncaught exceptions, Android 11+ native/ANR exits, coroutine failures, and shader errors automatically.",
+                        title = stringResource(R.string.shell_bug_report_auto_capture_title),
+                        summary = stringResource(R.string.shell_bug_report_auto_capture_summary),
                         checked = autoCapture,
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_capture_switch"),
                     )
                     HorizontalDivider(color = cs.outlineVariant)
                     ThemedSwitchRow(
-                        title = "Auto-Save Reports to Downloads",
-                        summary = "Automatically saves sanitized Markdown copies to Downloads/Linkpoint when crashes or errors are captured (Android 10+).",
+                        title = stringResource(R.string.shell_bug_report_auto_save_title),
+                        summary = stringResource(R.string.shell_bug_report_auto_save_summary),
                         checked = autoSaveDownloads,
                         onCheckedChange = { host.bugReporter.setAutoSaveToDownloadsEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_save_downloads_switch"),
                     )
                     HorizontalDivider(color = cs.outlineVariant)
                     ThemedSwitchRow(
-                        title = "Auto-Upload to Logging / Reporting Endpoint",
-                        summary = "Automatically POSTs sanitized Schema v1 JSON bug reports in the background at launch, after capture, on login, and when connectivity returns.",
+                        title = stringResource(R.string.shell_bug_report_auto_upload_title),
+                        summary = stringResource(R.string.shell_bug_report_auto_upload_summary),
                         checked = autoUpload,
                         onCheckedChange = { host.bugReporter.setAutoUploadEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_upload_switch"),
@@ -928,7 +934,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Send pending bug reports to configured logging endpoint now" }
+                                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_pending_now_cd) }
                                 .testTag("bug_upload_pending_now"),
                         ) {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -997,15 +1003,15 @@ fun DiagnosticsAndBugReportsContent(
                         modifier = Modifier.fillMaxWidth().testTag("manual_bug_notes"),
                     )
                     ThemedSwitchRow(
-                        title = "Attach Full 3D Scene Report",
-                        summary = "Includes all region objects, attachments, faces, active render filters, shaders & mesh anomalies.",
+                        title = stringResource(R.string.shell_bug_report_attach_scene_title),
+                        summary = stringResource(R.string.shell_bug_report_attach_scene_summary),
                         checked = includeFull3dScene,
                         onCheckedChange = { includeFull3dScene = it },
                         modifier = Modifier.testTag("manual_bug_include_scene_switch"),
                     )
                     HorizontalDivider(color = cs.outlineVariant)
                     ThemedSwitchRow(
-                        title = "Attach Viewport / Photo Snapshot",
+                        title = stringResource(R.string.shell_bug_report_attach_snapshot_title),
                         summary = if (activeSnapshot != null) {
                             "${activeSnapshot.sourceLabel} (${activeSnapshot.width}x${activeSnapshot.height} JPEG)"
                         } else {
@@ -1029,7 +1035,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Pick snapshot image from device gallery" }
+                                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_pick_snapshot_cd) }
                                 .testTag("manual_bug_pick_snapshot"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
@@ -1043,7 +1049,7 @@ fun DiagnosticsAndBugReportsContent(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = "Clear selected snapshot image" }
+                                    .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_clear_snapshot_cd) }
                                     .testTag("manual_bug_clear_snapshot"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
@@ -1068,7 +1074,7 @@ fun DiagnosticsAndBugReportsContent(
                             ) {
                                 Image(
                                     bitmap = activePreviewBitmap,
-                                    contentDescription = "Preview of ${activeSnapshot.sourceLabel}",
+                                    contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, activeSnapshot.sourceLabel),
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1139,7 +1145,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Send bug report to reporting endpoint" }
+                                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_endpoint_cd) }
                                 .testTag("manual_bug_send_endpoint"),
                         ) {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -1193,7 +1199,7 @@ fun DiagnosticsAndBugReportsContent(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Send bug report to GitHub" }
+                            .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_github_cd) }
                             .testTag("manual_bug_send_github"),
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null)
@@ -1246,7 +1252,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Save manual bug report to Downloads folder" }
+                                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_save_manual_downloads_cd) }
                                 .testTag("manual_bug_save_downloads"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
@@ -1324,7 +1330,7 @@ fun DiagnosticsAndBugReportsContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ThemedSectionTitle("Captured Reports (${filteredReports.size})", Modifier.weight(1f))
+                    ThemedSectionTitle(stringResource(R.string.shell_bug_report_captured_section, filteredReports.size), Modifier.weight(1f))
                     if (reports.isNotEmpty()) {
                         ThemedButton(
                             onClick = {
@@ -1333,7 +1339,7 @@ fun DiagnosticsAndBugReportsContent(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Save all captured bug reports to Downloads folder" }
+                                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_save_all_downloads_cd) }
                                 .testTag("bug_export_all_downloads"),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
@@ -1376,7 +1382,7 @@ fun DiagnosticsAndBugReportsContent(
                     horizontalSpacing = 6.dp,
                 ) {
                     ThemedHudChip(
-                        label = "All (${reports.size})",
+                        label = stringResource(R.string.shell_bug_report_all_count, reports.size),
                         selected = severityFilter == null,
                         role = Role.RadioButton,
                         onClick = { severityFilter = null },
@@ -1556,8 +1562,16 @@ private fun BugReportCard(
         }
         if (expanded) {
             Text(
-                text = "Device: ${report.deviceModel} · Android ${report.androidVersion} · ${report.abi}\n" +
-                    "Region: ${report.regionName} · Theme: ${report.layoutPack}/${report.palette} · Materials: ${report.materialStatuses.size}",
+                text = stringResource(
+                    R.string.shell_bug_report_device_summary,
+                    report.deviceModel,
+                    report.androidVersion,
+                    report.abi,
+                    report.regionName,
+                    report.layoutPack,
+                    report.palette,
+                    report.materialStatuses.size,
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1584,7 +1598,7 @@ private fun BugReportCard(
                     ) {
                         Image(
                             bitmap = decodedBitmap,
-                            contentDescription = "Snapshot attached to ${report.title}",
+                            contentDescription = stringResource(R.string.shell_bug_report_snapshot_attached_cd, report.title),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1667,13 +1681,14 @@ private fun BugReportCard(
                 )
             }
         }
+        val sendNamedGitHubCd = stringResource(R.string.shell_bug_report_send_named_github_cd, report.title)
         ThemedButton(
             onClick = onSendGitHub,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = "Send bug report ${report.title} to GitHub" }
+                .semantics { contentDescription = sendNamedGitHubCd }
                 .testTag("bug_card_send_github_${report.fingerprint}"),
         ) {
             Icon(Icons.Filled.BugReport, contentDescription = null)
@@ -1681,6 +1696,7 @@ private fun BugReportCard(
             Text(stringResource(R.string.shell_bug_report_send_bug_report))
         }
         if (canUpload) {
+            val sendNamedEndpointCd = stringResource(R.string.shell_bug_report_send_named_endpoint_cd, report.title)
             ThemedButton(
                 enabled = !uploadingReports,
                 onClick = onUpload,
@@ -1692,7 +1708,7 @@ private fun BugReportCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Send bug report ${report.title} to reporting endpoint" }
+                    .semantics { contentDescription = sendNamedEndpointCd }
                     .testTag("bug_card_send_endpoint_${report.fingerprint}"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -1839,9 +1855,12 @@ fun MeshAssetIntegrityScannerPanel(
                         color = if (summary.flaggedCount > 0) cs.error else extra.ok,
                     )
                     Text(
-                        text = "• Reversed Normals / Winding: ${summary.reversedNormalsCount}\n" +
-                            "• Inverted UV Coordinates: ${summary.invertedUvsCount}\n" +
-                            "• Negative Scaling / Bind-Shape Determinant: ${summary.negativeScalingCount}",
+                        text = stringResource(
+                            R.string.shell_bug_report_mesh_anomaly_counts,
+                            summary.reversedNormalsCount,
+                            summary.invertedUvsCount,
+                            summary.negativeScalingCount,
+                        ),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurface,
                     )
@@ -1965,7 +1984,7 @@ fun MeshAssetIntegrityScannerPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .semantics { contentDescription = "Send 3D mesh diagnostic report to reporting endpoint" }
+                        .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_mesh_diag_cd) }
                         .testTag("mesh_diag_send_endpoint_button"),
                 ) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -2055,23 +2074,27 @@ private fun MeshAssetReportRow(
             )
             if (expanded) {
                 HorizontalDivider(color = cs.outlineVariant)
+                val extraMeshDetail = (
+                    report.bindShapeDeterminant?.let {
+                        " · Bind-Shape Det: ${String.format(java.util.Locale.ROOT, "%.3f", it)}"
+                    } ?: ""
+                    ) +
+                    (
+                        if (report.negativeInverseBindJoints.isNotEmpty()) {
+                            "\nNegative Inv-Bind Joints: ${report.negativeInverseBindJoints.joinToString()}"
+                        } else {
+                            ""
+                        }
+                        )
                 Text(
-                    text = "Asset ID: ${report.assetId}\n" +
-                        "Scale: (${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.x)}, " +
-                        "${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.y)}, " +
-                        "${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.z)})" +
-                        (
-                            report.bindShapeDeterminant?.let {
-                                " · Bind-Shape Det: ${String.format(java.util.Locale.ROOT, "%.3f", it)}"
-                            } ?: ""
-                            ) +
-                        (
-                            if (report.negativeInverseBindJoints.isNotEmpty()) {
-                                "\nNegative Inv-Bind Joints: ${report.negativeInverseBindJoints.joinToString()}"
-                            } else {
-                                ""
-                            }
-                            ) +
+                    text = stringResource(
+                        R.string.shell_bug_report_mesh_asset_detail,
+                        report.assetId,
+                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.x),
+                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.y),
+                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.z),
+                        extraMeshDetail,
+                    ) +
                         (
                             if (report.negativeTextureRepeatFaces.isNotEmpty()) {
                                 "\nInverted TextureEntry Repeat Faces: ${report.negativeTextureRepeatFaces.joinToString()}"

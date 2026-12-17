@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -38,6 +40,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -77,6 +81,8 @@ import app.linkpoint.core.model.isLocalGroupModerator
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.core.tools.LandmarkAssetParser
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.voice.VoiceSessionState
@@ -109,6 +115,7 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -117,6 +124,8 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -136,6 +145,7 @@ import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -178,6 +188,7 @@ fun ChatScreen(host: ViewerHost) {
     var pendingVersion by remember { mutableIntStateOf(0) }
     var activeImThreadName by rememberSaveable { mutableStateOf<String?>(null) }
     var activeGroupThreadName by rememberSaveable { mutableStateOf<String?>(null) }
+    val dragDropState = remember { ChatDragDropState() }
     var isImOrConferenceThreadOpen by rememberSaveable { mutableStateOf(false) }
     var isGroupThreadOpen by rememberSaveable { mutableStateOf(false) }
     val isThreadOpen = when (activeSubView) {
@@ -194,18 +205,23 @@ fun ChatScreen(host: ViewerHost) {
     LaunchedEffect(target) {
         if (target != null) {
             activeImThreadName = target?.second
+            dragDropState.openImRecipient = target
+            dragDropState.openConferenceId = null
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
         }
     }
     LaunchedEffect(conferenceTarget) {
         if (conferenceTarget != null) {
             activeImThreadName = conferenceTarget?.second
+            dragDropState.openConferenceId = conferenceTarget?.first
+            dragDropState.openImRecipient = null
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
         }
     }
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
             activeGroupThreadName = groupTarget?.second
+            dragDropState.openGroupId = groupTarget?.first
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
         }
     }
@@ -257,6 +273,10 @@ fun ChatScreen(host: ViewerHost) {
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
     var showVoiceControlsSheet by rememberSaveable { mutableStateOf(false) }
+    val pendingChatDropPayload by host.pendingChatDropPayload.collectAsState()
+    val chatSnackbarHost = LocalSnackbarHostState.current
+    val shareFailedMsg = stringResource(R.string.inventory_share_failed)
+    val chatContext = LocalContext.current
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
     val scope = rememberCoroutineScope()
     val micPermRequester = rememberMicrophonePermissionRequester(
@@ -264,7 +284,48 @@ fun ChatScreen(host: ViewerHost) {
         reason = MicrophonePermissionReason.VOICE,
     )
 
-    Box(Modifier.fillMaxSize()) {
+    LaunchedEffect(pendingChatDropPayload) {
+        val queued = pendingChatDropPayload ?: return@LaunchedEffect
+        host.pendingChatDropPayload.value = null
+        dragDropState.executeChatDrop(
+            payload = queued,
+            host = host,
+            isConnected = isConnected,
+            activeSubView = activeSubView,
+            chatContext = chatContext,
+            chatSnackbarHost = chatSnackbarHost,
+            scope = scope,
+        )
+    }
+
+    val chatDropTarget = remember(
+        host,
+        isConnected,
+        dragDropState.openImRecipient,
+        dragDropState.openConferenceId,
+        dragDropState.openGroupId,
+        activeSubView,
+        chatSnackbarHost,
+        chatContext,
+    ) {
+        dragDropState.createDropTarget(
+            host = host,
+            isConnected = isConnected,
+            activeSubView = activeSubView,
+            chatContext = chatContext,
+            chatSnackbarHost = chatSnackbarHost,
+            scope = scope,
+        )
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                target = chatDropTarget,
+            ),
+    ) {
         if (liveAnnouncement.isNotBlank()) {
             Box(
                 modifier = Modifier
@@ -355,7 +416,7 @@ fun ChatScreen(host: ViewerHost) {
                             )
                         }
                         ThemedHudChip(
-                            label = "Logs",
+                            label = stringResource(R.string.social_chat_logs_chip),
                             icon = Icons.Filled.History,
                             checked = showLogsSheet,
                             onClick = { showLogsSheet = true },
@@ -403,6 +464,8 @@ fun ChatScreen(host: ViewerHost) {
                         conferenceTarget = conferenceTarget,
                         onOpenFullLog = { showLogsSheet = true },
                         onActiveImChanged = { activeImThreadName = it },
+                        onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
+                        onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
                         onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
                     )
                 }
@@ -413,10 +476,99 @@ fun ChatScreen(host: ViewerHost) {
                     isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
                     onActiveGroupChanged = { activeGroupThreadName = it },
+                    onActiveGroupIdChanged = { dragDropState.openGroupId = it },
                     onThreadOpenChanged = { isGroupThreadOpen = it },
                     onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
             }
+        }
+        dragDropState.activeChatDropPreview?.let { preview ->
+            CockpitDropZoneOverlay(
+                accepted = preview !is ChatDropAction.Rejected,
+                label = preview.label,
+                icon = preview.overlayIcon(),
+                testTag = "chat_drag_drop_overlay",
+            )
+        }
+    }
+
+    dragDropState.pendingShareConfirm?.let { shareAction ->
+        ThemedDialog(
+            title = if (shareAction.requiresNoCopyConfirm) {
+                stringResource(R.string.inventory_share_nocopy_title)
+            } else {
+                stringResource(R.string.inventory_share_picker_title, shareAction.recipientName)
+            },
+            onDismissRequest = { dragDropState.pendingShareConfirm = null },
+            modifier = Modifier.testTag("chat_drop_share_confirm_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        dragDropState.pendingShareConfirm = null
+                        // Re-check live RLVa state at confirm time: a share
+                        // restriction arriving while this dialog was up
+                        // blocks the send, with the same reason the drop
+                        // evaluation would have shown.
+                        if (CockpitDropRouter.isShareBlockedByRlva(
+                                rlvaEnabled = host.rlvaEnabled.value,
+                                rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+                            )
+                        ) {
+                            dragDropState.showChatDropFeedback(
+                                message = CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON,
+                                chatSnackbarHost = chatSnackbarHost,
+                                scope = scope,
+                            )
+                        } else {
+                            val ok = host.session.shareInventoryItem(
+                                shareAction.item.id,
+                                shareAction.recipientId,
+                                shareAction.recipientName,
+                            ) != Messages.NULL_UUID
+                            host.reportInventoryShareFeedback(
+                                recipientId = shareAction.recipientId,
+                                message = if (ok) shareAction.label else shareFailedMsg,
+                                isError = !ok,
+                            )
+                            dragDropState.showChatDropFeedback(
+                                message = if (ok) shareAction.label else shareFailedMsg,
+                                chatSnackbarHost = chatSnackbarHost,
+                                scope = scope,
+                            )
+                        }
+                    },
+                    modifier = Modifier.testTag("chat_drop_share_confirm_button"),
+                ) {
+                    Text(
+                        if (shareAction.requiresNoCopyConfirm) {
+                            stringResource(R.string.inventory_share_nocopy_confirm)
+                        } else {
+                            stringResource(R.string.inventory_share_action_short)
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { dragDropState.pendingShareConfirm = null },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            Text(
+                text = if (shareAction.requiresNoCopyConfirm) {
+                    stringResource(
+                        R.string.inventory_share_nocopy_body,
+                        shareAction.item.name,
+                        shareAction.recipientName,
+                    )
+                } else {
+                    shareAction.label
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 
@@ -450,7 +602,9 @@ fun ChatScreen(host: ViewerHost) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { showVoiceControlsSheet = false },
+            paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
+            delegateHeaderFocus = true,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
         ) {
             Box(
@@ -791,6 +945,7 @@ private fun LocalChat(
                     LocalChatRange.WHISPER -> cs.secondary
                 }
                 val nextRange = range.next()
+                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, range.shortLabel, nextRange.shortLabel)
                 Surface(
                     shape = pillShape,
                     color = pillBg,
@@ -804,7 +959,7 @@ private fun LocalChat(
                             onClick = { range = range.next() },
                         )
                         .semantics {
-                            contentDescription = "${range.shortLabel} mode enabled. Tap to switch to ${nextRange.shortLabel}."
+                            contentDescription = rangeSwitchCd
                         }
                         .testTag("chat_shout_switch"),
                 ) {
@@ -909,6 +1064,8 @@ private fun Messages(
     onOpenFullLog: (() -> Unit)? = null,
     onActiveImChanged: ((String?) -> Unit)? = null,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onActiveImRecipientChanged: ((Pair<UUID, String>?) -> Unit)? = null,
+    onActiveConferenceIdChanged: ((UUID?) -> Unit)? = null,
     onThreadOpenChanged: ((Boolean) -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
@@ -957,6 +1114,21 @@ private fun Messages(
             else -> null
         }
         onActiveImChanged?.invoke(label)
+    }
+    LaunchedEffect(
+        openId,
+        openName,
+        openConferenceId,
+        onActiveImRecipientChanged,
+        onActiveConferenceIdChanged,
+    ) {
+        val activeRecipient = if (openConferenceId == null && openId != null) {
+            openId!! to openName.ifBlank { "Resident" }
+        } else {
+            null
+        }
+        onActiveImRecipientChanged?.invoke(activeRecipient)
+        onActiveConferenceIdChanged?.invoke(openConferenceId)
     }
     val hasOpenImOrConference = openId != null || openConferenceId != null
     LaunchedEffect(hasOpenImOrConference, onThreadOpenChanged) {
@@ -1046,16 +1218,111 @@ private fun Messages(
     val activeConfId = openConferenceId
     val look = LocalLinkpointLook.current
 
+    // Visible-IM announcer (mirror c704): identity-bound to the open
+    // partner. Switching or closing replaces the coalescer, dropping
+    // any pending burst and re-baselining scrollback silently; keeping
+    // the same thread preserves the pending burst. The conference
+    // announcer below is bound the same way to the open conference.
+    val imCoalescer = remember(id) { ChatAnnouncementCoalescer() }
+    var imLiveAnnouncement by remember(id) { mutableStateOf("") }
+    var imPendingVersion by remember(id) { mutableIntStateOf(0) }
+    val imSessionKey = if (id != null) {
+        me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
+    } else {
+        null
+    }
+    val openImLines = imsBySession[imSessionKey].orEmpty()
+
+    LaunchedEffect(openImLines, mutedIds, imCoalescer) {
+        if (id != null && imCoalescer.ingest(openImLines, mutedIds)) {
+            val immediate = imCoalescer.flush(System.currentTimeMillis())
+            if (immediate != null) {
+                imLiveAnnouncement = immediate
+            } else {
+                imPendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(imPendingVersion, imCoalescer) {
+        if (imCoalescer.hasPending) {
+            val waitMs = imCoalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            imCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                imLiveAnnouncement = it
+            }
+        }
+    }
+
+    val confCoalescer = remember(activeConfId) { ChatAnnouncementCoalescer() }
+    var confLiveAnnouncement by remember(activeConfId) { mutableStateOf("") }
+    var confPendingVersion by remember(activeConfId) { mutableIntStateOf(0) }
+    val openConferenceLines = activeConfId?.let { conferenceChat[it] }.orEmpty()
+    val openConferenceTitle = activeConfId?.let { conferenceSessions[it]?.title }
+
+    LaunchedEffect(openConferenceLines, mutedIds, confCoalescer) {
+        val titles = if (activeConfId != null && !openConferenceTitle.isNullOrBlank()) {
+            mapOf(activeConfId to openConferenceTitle)
+        } else {
+            emptyMap()
+        }
+        if (activeConfId != null && confCoalescer.ingestConferenceChat(openConferenceLines, titles, mutedIds)) {
+            val immediate = confCoalescer.flush(System.currentTimeMillis())
+            if (immediate != null) {
+                confLiveAnnouncement = immediate
+            } else {
+                confPendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(confPendingVersion, confCoalescer) {
+        if (confCoalescer.hasPending) {
+            val waitMs = confCoalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            confCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                confLiveAnnouncement = it
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        if (look.look.chips && id == null && activeConfId == null && (threads.isNotEmpty() || sortedConferences.isNotEmpty())) {
+        if (imLiveAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(imLiveAnnouncement)
+                    .testTag("im_chat_live_region"),
+            )
+        }
+        if (confLiveAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(confLiveAnnouncement)
+                    .testTag("conference_chat_live_region"),
+            )
+        }
+        // In-thread switcher strip (mirror c703): the same strip also
+        // renders inside an open IM/conference when more than one entry
+        // exists, so switching never requires returning to the list.
+        // The chips look may hide the list strip, never in-thread
+        // navigation; a lone open thread hides the strip.
+        val switcherTotalEntries = sortedConferences.size + threads.size
+        val switcherInThread = id != null || activeConfId != null
+        if (imSwitcherStripVisible(switcherTotalEntries, switcherInThread, look.look.chips)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val totalEntries = sortedConferences.size + threads.size
                 val partitioned = partitionImSwitcherIndices(
-                    totalCount = totalEntries,
-                    activeIndex = null,
+                    totalCount = switcherTotalEntries,
+                    activeIndex = imSwitcherActiveIndex(
+                        conferenceIds = sortedConferences.map { it.sessionId },
+                        threadPeerIds = threads.map { it.peerId },
+                        openConferenceId = activeConfId,
+                        openPeerId = id,
+                    ),
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
@@ -1068,7 +1335,7 @@ private fun Messages(
                             ThemedHudChip(
                                 label = conf.title,
                                 icon = Icons.Filled.Groups,
-                                selected = false,
+                                selected = conf.sessionId == activeConfId,
                                 role = Role.Tab,
                                 onClick = {
                                     openId = null
@@ -1080,7 +1347,7 @@ private fun Messages(
                             val thread = threads[entryIndex - sortedConferences.size]
                             ThemedHudChip(
                                 label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
-                                selected = false,
+                                selected = thread.peerId == id,
                                 role = Role.Tab,
                                 accent = if (thread.hasPendingLure) {
                                     MaterialTheme.colorScheme.secondary
@@ -1133,7 +1400,10 @@ private fun Messages(
                         }
                         ThemedOverflowActionMenu(
                             actions = overflowActions,
-                            contentDescription = "More conversations (${overflowActions.size})",
+                            contentDescription = stringResource(
+                                R.string.chat_im_switcher_more_cd,
+                                overflowActions.size,
+                            ),
                             triggerTestTag = "im_thread_switcher_overflow_button",
                             menuTestTag = "im_thread_switcher_overflow_menu",
                         )
@@ -1565,7 +1835,7 @@ private fun Messages(
                                 contentDescription = stringResource(R.string.tab_more),
                             )
                         }
-                        DropdownMenu(
+                        ThemedDropdownMenu(
                             expanded = showImOverflowMenu,
                             onDismissRequest = { showImOverflowMenu = false },
                             modifier = Modifier.testTag("im_header_more_menu"),
@@ -1603,6 +1873,7 @@ private fun Messages(
                                 } else {
                                     null
                                 },
+                                selected = imAutoTranslate,
                                 onClick = {
                                     showImOverflowMenu = false
                                     host.toggleChatTranslationThreadAuto(imConversationId)
@@ -2064,7 +2335,7 @@ internal fun ConferenceConversationView(
                         contentDescription = stringResource(R.string.tab_more),
                     )
                 }
-                DropdownMenu(
+                ThemedDropdownMenu(
                     expanded = showConferenceOverflowMenu,
                     onDismissRequest = { showConferenceOverflowMenu = false },
                     modifier = Modifier.testTag("conference_header_more_menu"),
@@ -2345,6 +2616,7 @@ private fun GroupsChat(
     onOpenFullLog: (() -> Unit)? = null,
     onActiveGroupChanged: ((String?) -> Unit)? = null,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onActiveGroupIdChanged: ((UUID?) -> Unit)? = null,
     onThreadOpenChanged: ((Boolean) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
 ) {
@@ -2419,6 +2691,9 @@ private fun GroupsChat(
     LaunchedEffect(openGroupId, openGroupName) {
         val label = if (openGroupId != null) openGroupName.takeIf { it.isNotBlank() } else null
         onActiveGroupChanged?.invoke(label)
+    }
+    LaunchedEffect(openGroupId, onActiveGroupIdChanged) {
+        onActiveGroupIdChanged?.invoke(openGroupId)
     }
     LaunchedEffect(openGroupId, clearNotificationOnOpen) {
         if (clearNotificationOnOpen) {
@@ -2498,22 +2773,53 @@ private fun GroupsChat(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val activeGroupIndex = openGroupId?.let { activeId ->
+                    displayedGroups.indexOfFirst { it.id == activeId }.takeIf { it >= 0 }
+                }
+                val partitionedGroups = partitionImSwitcherIndices(
+                    totalCount = displayedGroups.size,
+                    activeIndex = activeGroupIndex,
+                )
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("group_thread_switcher_strip"),
                 ) {
-                    for (g in displayedGroups) {
+                    for (groupIndex in partitionedGroups.inline) {
+                        val g = displayedGroups[groupIndex]
                         ThemedHudChip(
                             label = g.name.ifBlank { "—" },
                             icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
-                            selected = false,
+                            selected = g.id == openGroupId,
                             role = Role.Tab,
                             onClick = {
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
                             modifier = Modifier.testTag("group_thread_chip_${g.id}"),
+                        )
+                    }
+                    if (partitionedGroups.overflow.isNotEmpty()) {
+                        val overflowActions = partitionedGroups.overflow.map { groupIndex ->
+                            val g = displayedGroups[groupIndex]
+                            OverflowMenuAction(
+                                label = g.name.ifBlank { "—" },
+                                icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                                testTag = "group_thread_overflow_${g.id}",
+                                onClick = {
+                                    openGroupId = g.id
+                                    openGroupName = g.name
+                                },
+                            )
+                        }
+                        ThemedOverflowActionMenu(
+                            actions = overflowActions,
+                            contentDescription = stringResource(
+                                R.string.chat_group_switcher_more_cd,
+                                overflowActions.size,
+                            ),
+                            triggerTestTag = "group_thread_switcher_overflow_button",
+                            menuTestTag = "group_thread_switcher_overflow_menu",
                         )
                     }
                 }
@@ -2859,7 +3165,7 @@ private fun GroupsChat(
                                     contentDescription = stringResource(R.string.tab_more),
                                 )
                             }
-                            DropdownMenu(
+                            ThemedDropdownMenu(
                                 expanded = showGroupOverflowMenu,
                                 onDismissRequest = { showGroupOverflowMenu = false },
                                 modifier = Modifier.testTag("group_header_more_menu"),
@@ -2880,6 +3186,7 @@ private fun GroupsChat(
                                     } else {
                                         null
                                     },
+                                    selected = showRoster,
                                     onClick = {
                                         showGroupOverflowMenu = false
                                         showRoster = !showRoster
@@ -2957,6 +3264,7 @@ private fun GroupsChat(
                                     } else {
                                         null
                                     },
+                                    selected = groupAutoTranslate,
                                     onClick = {
                                         showGroupOverflowMenu = false
                                         host.toggleChatTranslationThreadAuto(groupConversationId)
@@ -2989,6 +3297,7 @@ private fun GroupsChat(
                                     } else {
                                         null
                                     },
+                                    selected = showNotices,
                                     onClick = {
                                         showGroupOverflowMenu = false
                                         showNotices = !showNotices
@@ -3048,7 +3357,7 @@ private fun GroupsChat(
                                     )
                                 }
                             }
-                            DropdownMenu(
+                            ThemedDropdownMenu(
                                 expanded = showGroupMuteMenu,
                                 onDismissRequest = { showGroupMuteMenu = false },
                                 modifier = Modifier.testTag("group_mute_options_menu"),
@@ -3244,7 +3553,9 @@ private fun GroupsChat(
                                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                                 ThemedBottomSheet(
                                     onDismissRequest = { showRoster = false },
+                                    paneTitleText = stringResource(R.string.social_chat_group_roster),
                                     sheetState = sheetState,
+                                    delegateHeaderFocus = true,
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,
@@ -4339,7 +4650,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("group_mute_snooze_chip"),
         )
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
@@ -4401,6 +4712,38 @@ internal fun GroupMuteSnoozeHeaderChip(
 
 internal const val IM_THREAD_SWITCHER_MAX_INLINE = 6
 
+/**
+ * Whether the IM/conference switcher strip renders: on the list it
+ * follows the chips look; inside an open thread it is navigation and
+ * shows whenever another entry exists to switch to.
+ */
+internal fun imSwitcherStripVisible(
+    totalEntries: Int,
+    inThread: Boolean,
+    chipsLook: Boolean,
+): Boolean = totalEntries > 0 && if (inThread) totalEntries > 1 else chipsLook
+
+/**
+ * Index of the open entry in the switcher strip's combined
+ * conferences-then-threads ordering, or null on the list / when the
+ * open entry is no longer present.
+ */
+internal fun imSwitcherActiveIndex(
+    conferenceIds: List<UUID>,
+    threadPeerIds: List<UUID>,
+    openConferenceId: UUID?,
+    openPeerId: UUID?,
+): Int? {
+    if (openConferenceId != null) {
+        return conferenceIds.indexOf(openConferenceId).takeIf { it >= 0 }
+    }
+    if (openPeerId != null) {
+        return threadPeerIds.indexOf(openPeerId).takeIf { it >= 0 }
+            ?.plus(conferenceIds.size)
+    }
+    return null
+}
+
 internal data class PartitionedSwitcherIndices(
     val inline: List<Int>,
     val overflow: List<Int>,
@@ -4430,4 +4773,159 @@ internal fun partitionImSwitcherIndices(
     val inlineSet = inline.toSet()
     val overflow = allIndices.filterNot { it in inlineSet }
     return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
+}
+
+private class ChatDragDropState {
+    var openImRecipient by mutableStateOf<Pair<UUID, String>?>(null)
+    var openConferenceId by mutableStateOf<UUID?>(null)
+    var openGroupId by mutableStateOf<UUID?>(null)
+    var activeChatDropPreview by mutableStateOf<ChatDropAction?>(null)
+    var pendingShareConfirm by mutableStateOf<ChatDropAction.ShareItemWithImRecipient?>(null)
+
+    fun activeChatDraftKey(activeSubView: String): ChatDraftKey = CockpitDropRouter.resolveActiveChatDraftKey(
+        activeSubView = activeSubView,
+        openImRecipient = openImRecipient,
+        openConferenceId = openConferenceId,
+        openGroupId = openGroupId,
+    )
+
+    fun evaluateChatDrop(
+        payload: InventoryDragPayload,
+        host: ViewerHost,
+        isConnected: Boolean,
+        activeSubView: String,
+        chatContext: Context,
+    ): ChatDropAction = CockpitDropRouter.resolveChatDropAction(
+        payload = payload,
+        inv = host.session.inventory.value,
+        isConnected = isConnected,
+        activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
+            activeSubView = activeSubView,
+            openImRecipient = openImRecipient,
+            openConferenceId = openConferenceId,
+        ),
+        selfId = host.session.selfId,
+        rlvaEnabled = host.rlvaEnabled.value,
+        rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+        resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
+    )
+
+    fun showChatDropFeedback(
+        message: String,
+        chatSnackbarHost: SnackbarHostState?,
+        scope: CoroutineScope,
+    ) {
+        if (chatSnackbarHost != null) {
+            scope.launch {
+                val _ = chatSnackbarHost.showSnackbar(message)
+            }
+        }
+    }
+
+    fun executeChatDrop(
+        payload: InventoryDragPayload,
+        host: ViewerHost,
+        isConnected: Boolean,
+        activeSubView: String,
+        chatContext: Context,
+        chatSnackbarHost: SnackbarHostState?,
+        scope: CoroutineScope,
+    ) {
+        when (val action = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)) {
+            is ChatDropAction.InsertLandmarkSlurl -> {
+                val draftKey = activeChatDraftKey(activeSubView)
+                val item = action.item
+                scope.launch {
+                    val hint = LandmarkAssetParser.parseLocationHint(item.name, item.description)
+                    val slurl = if (hint != null) {
+                        MapTiles.formatSlurl(
+                            hint.regionName,
+                            hint.localX.toInt(),
+                            hint.localY.toInt(),
+                            hint.localZ.toInt(),
+                        )
+                    } else {
+                        val assetId = host.session.resolveLandmarkAssetId(item)
+                        val resolved = if (assetId != null) {
+                            try {
+                                val parsed = host.session.fetchLandmarkAsset(assetId)
+                                val gx = parsed?.gridX
+                                val gy = parsed?.gridY
+                                if (parsed != null && gx != null && gy != null) {
+                                    val regionName = host.session.resolveRegionNameByGridCoords(
+                                        gx,
+                                        gy,
+                                    )?.trim()
+                                    if (!regionName.isNullOrEmpty()) {
+                                        MapTiles.formatSlurl(
+                                            regionName,
+                                            parsed.localX.toInt(),
+                                            parsed.localY.toInt(),
+                                            parsed.localZ.toInt(),
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                        resolved ?: item.name
+                    }
+                    val currentDraft = host.chatDrafts.drafts.value[draftKey].orEmpty()
+                    host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendSlurlToDraft(currentDraft, slurl))
+                    showChatDropFeedback(action.label, chatSnackbarHost, scope)
+                }
+            }
+
+            is ChatDropAction.ShareItemWithImRecipient -> {
+                pendingShareConfirm = action
+            }
+
+            is ChatDropAction.Rejected -> {
+                showChatDropFeedback(action.reason, chatSnackbarHost, scope)
+            }
+        }
+    }
+
+    fun createDropTarget(
+        host: ViewerHost,
+        isConnected: Boolean,
+        activeSubView: String,
+        chatContext: Context,
+        chatSnackbarHost: SnackbarHostState?,
+        scope: CoroutineScope,
+    ): DragAndDropTarget = object : DragAndDropTarget {
+        override fun onEntered(event: DragAndDropEvent) {
+            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
+            activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
+        }
+
+        override fun onMoved(event: DragAndDropEvent) {
+            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
+            activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
+        }
+
+        override fun onExited(event: DragAndDropEvent) {
+            activeChatDropPreview = null
+        }
+
+        override fun onEnded(event: DragAndDropEvent) {
+            activeChatDropPreview = null
+        }
+
+        override fun onDrop(event: DragAndDropEvent): Boolean {
+            activeChatDropPreview = null
+            val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
+            executeChatDrop(payload, host, isConnected, activeSubView, chatContext, chatSnackbarHost, scope)
+            return true
+        }
+    }
 }

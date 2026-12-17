@@ -128,6 +128,7 @@ class LocalizedContextAndStringsTest {
 
         val poster = AndroidBackgroundNotificationPoster(
             context = FakeContext(),
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
             localeTagProvider = { currentLocale },
             deleteChannelOverride = { legacyId -> deletedLegacyIds += legacyId },
             createChannelOverride = { ch -> createdChannels += ch },

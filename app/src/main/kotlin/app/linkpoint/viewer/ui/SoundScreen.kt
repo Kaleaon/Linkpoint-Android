@@ -56,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -103,6 +105,8 @@ import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -149,6 +153,8 @@ fun SoundScreen(host: ViewerHost) {
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
 
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
@@ -168,13 +174,11 @@ fun SoundScreen(host: ViewerHost) {
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            listModifier = Modifier.testTag("sound_mixer_list"),
+            maxWidth = 760.dp,
             state = soundListState,
-            modifier =
-            Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .testTag("sound_mixer_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -261,8 +265,8 @@ fun SoundScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSwitchRow(
-                            title = "Music stream",
-                            summary = "Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS & .pls/.m3u",
+                            title = stringResource(R.string.settings_sound_music_stream_title),
+                            summary = stringResource(R.string.settings_sound_music_stream_summary),
                             checked = cfg.musicOn,
                             onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
                             modifier =
@@ -275,7 +279,7 @@ fun SoundScreen(host: ViewerHost) {
                                 onClick = { host.parcelAudio.reconnectMusic() },
                                 modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_music_reconnect"),
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Reconnect stream")
+                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_sound_reconnect_stream_cd))
                             }
                         }
                     }
@@ -440,7 +444,7 @@ fun SoundScreen(host: ViewerHost) {
                     subtitle = if (cfg.effectiveSoundOn) "$playing active channel(s) · Short & 30s loops" else "Off",
                 ) {
                     ThemedSwitchRow(
-                        title = "3D object & ambient sounds",
+                        title = stringResource(R.string.settings_sound_3d_ambient),
                         summary =
                         "Distance rolloff + constant-power stereo panning; " +
                             "hybrid engine plays both short effects and 10–30s ambient loops.",
@@ -457,7 +461,7 @@ fun SoundScreen(host: ViewerHost) {
                         sliderModifier = Modifier.testTag("sound_3d_slider"),
                     )
                     ThemedSwitchRow(
-                        title = "Spatialize from Camera (Ears at Camera)",
+                        title = stringResource(R.string.settings_sound_spatialize_camera),
                         summary = if (cfg.earsAtCamera) {
                             "3D panning follows your camera position & look direction"
                         } else {
@@ -686,7 +690,10 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
                             icon = if (chatToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE) },
+                            onClick = {
+                                host.stopNotificationTonePreview()
+                                host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE)
+                            },
                             enabled = cfg.effectiveUiOn && !chatToneSilent,
                             stateDescription = if (chatToneSilent) silentToneLabel else null,
                             playInteractionSound = false,
@@ -695,7 +702,10 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_im),
                             icon = if (imToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED) },
+                            onClick = {
+                                host.stopNotificationTonePreview()
+                                host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)
+                            },
                             enabled = cfg.effectiveUiOn && !imToneSilent,
                             stateDescription = if (imToneSilent) silentToneLabel else null,
                             playInteractionSound = false,
@@ -704,7 +714,10 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_offer),
                             icon = if (offerToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED) },
+                            onClick = {
+                                host.stopNotificationTonePreview()
+                                host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED)
+                            },
                             enabled = cfg.effectiveUiOn && !offerToneSilent,
                             stateDescription = if (offerToneSilent) silentToneLabel else null,
                             playInteractionSound = false,
@@ -713,7 +726,10 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_payment),
                             icon = Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.playPreview(UiSoundEffect.PAYMENT) },
+                            onClick = {
+                                host.stopNotificationTonePreview()
+                                host.uiSounds.playPreview(UiSoundEffect.PAYMENT)
+                            },
                             enabled = cfg.effectiveUiOn,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_payment"),
@@ -721,7 +737,10 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_teleport),
                             icon = Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.playPreview(UiSoundEffect.TELEPORT) },
+                            onClick = {
+                                host.stopNotificationTonePreview()
+                                host.uiSounds.playPreview(UiSoundEffect.TELEPORT)
+                            },
                             enabled = cfg.effectiveUiOn,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tp"),
@@ -729,7 +748,10 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_shutter),
                             icon = Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.playPreview(UiSoundEffect.SNAPSHOT_SHUTTER) },
+                            onClick = {
+                                host.stopNotificationTonePreview()
+                                host.uiSounds.playPreview(UiSoundEffect.SNAPSHOT_SHUTTER)
+                            },
                             enabled = cfg.effectiveUiOn,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_shutter"),
@@ -737,6 +759,7 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_preview_tab_drawer_cue),
                             onClick = {
+                                host.stopNotificationTonePreview()
                                 host.uiSounds.playInteraction(
                                     sound = UiInteractionSound.DRAWER_OPEN,
                                     navChrome = activePack.navChrome,
@@ -750,6 +773,7 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_preview_pack_switch_cue),
                             onClick = {
+                                host.stopNotificationTonePreview()
                                 host.uiSounds.playInteraction(
                                     sound = UiInteractionSound.LAYOUT_SWITCH,
                                     navChrome = activePack.navChrome,
@@ -782,7 +806,7 @@ fun SoundScreen(host: ViewerHost) {
                     },
                 ) {
                     ThemedSwitchRow(
-                        title = "Parcel media audio & video",
+                        title = stringResource(R.string.settings_sound_parcel_media),
                         checked = cfg.mediaOn,
                         onCheckedChange = { on -> host.setAudio { it.copy(mediaOn = on) } },
                         modifier = Modifier.testTag("sound_media_switch"),
@@ -1130,6 +1154,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
     val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
+    val notifyEventReminders by host.notifyEventReminders.collectAsState()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsState()
@@ -1468,6 +1493,13 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             enabled = notifyMcpApprovals,
             onEnabledChange = host::setNotifyMcpApprovals,
         ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.EVENT_REMINDERS,
+            titleRes = R.string.notif_channel_event_reminders_name,
+            descRes = R.string.notif_channel_event_reminders_desc,
+            enabled = notifyEventReminders,
+            onEnabledChange = host::setNotifyEventReminders,
+        ),
     )
 
     ThemedToolPanel(
@@ -1483,9 +1515,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             val desc = stringResource(spec.descRes)
             val storedUri = toneUris[spec.channel]
             val isSilent = Prefs.isSilentNotificationTone(storedUri)
-            val resolvedToneTitle = remember(ctx, storedUri, defaultToneLabel, silentToneLabel) {
-                resolveNotificationToneTitle(ctx, storedUri, defaultToneLabel, silentToneLabel)
-            }
+            val resolvedToneTitle = rememberResolvedNotificationToneTitle(
+                context = ctx,
+                toneUri = storedUri,
+                defaultLabel = defaultToneLabel,
+                silentLabel = silentToneLabel,
+            )
             val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
             val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
             Column(
@@ -1562,9 +1597,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         val voiceTitle = stringResource(R.string.sound_notif_channel_voice_incoming_call_title)
         val voiceDesc = stringResource(R.string.sound_notif_channel_voice_incoming_call_desc)
         val voiceIsSilent = Prefs.isSilentNotificationTone(incomingVoiceCallRingtoneUri)
-        val resolvedVoiceToneTitle = remember(ctx, incomingVoiceCallRingtoneUri, defaultToneLabel, silentToneLabel) {
-            resolveNotificationToneTitle(ctx, incomingVoiceCallRingtoneUri, defaultToneLabel, silentToneLabel)
-        }
+        val resolvedVoiceToneTitle = rememberResolvedNotificationToneTitle(
+            context = ctx,
+            toneUri = incomingVoiceCallRingtoneUri,
+            defaultLabel = defaultToneLabel,
+            silentLabel = silentToneLabel,
+        )
         val voicePickerTitle = stringResource(R.string.sound_notif_picker_title, voiceTitle)
         val voicePreviewCd = stringResource(R.string.sound_notif_preview_cd, voiceTitle)
         Column(
@@ -1640,9 +1678,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         val missedVoiceTitle = stringResource(R.string.sound_notif_channel_voice_missed_call_title)
         val missedVoiceDesc = stringResource(R.string.sound_notif_channel_voice_missed_call_desc)
         val missedVoiceIsSilent = Prefs.isSilentNotificationTone(missedVoiceCallToneUri)
-        val resolvedMissedVoiceToneTitle = remember(ctx, missedVoiceCallToneUri, defaultToneLabel, silentToneLabel) {
-            resolveNotificationToneTitle(ctx, missedVoiceCallToneUri, defaultToneLabel, silentToneLabel)
-        }
+        val resolvedMissedVoiceToneTitle = rememberResolvedNotificationToneTitle(
+            context = ctx,
+            toneUri = missedVoiceCallToneUri,
+            defaultLabel = defaultToneLabel,
+            silentLabel = silentToneLabel,
+        )
         val missedVoicePickerTitle = stringResource(R.string.sound_notif_picker_title, missedVoiceTitle)
         val missedVoicePreviewCd = stringResource(R.string.sound_notif_preview_cd, missedVoiceTitle)
         Column(
@@ -1724,9 +1765,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         val appUpdatesTitle = stringResource(R.string.sound_notif_channel_app_updates_title)
         val appUpdatesDesc = stringResource(R.string.sound_notif_channel_app_updates_desc)
         val appUpdatesIsSilent = Prefs.isSilentNotificationTone(appUpdatesToneUri)
-        val resolvedAppUpdatesToneTitle = remember(ctx, appUpdatesToneUri, defaultToneLabel, silentToneLabel) {
-            resolveNotificationToneTitle(ctx, appUpdatesToneUri, defaultToneLabel, silentToneLabel)
-        }
+        val resolvedAppUpdatesToneTitle = rememberResolvedNotificationToneTitle(
+            context = ctx,
+            toneUri = appUpdatesToneUri,
+            defaultLabel = defaultToneLabel,
+            silentLabel = silentToneLabel,
+        )
         val appUpdatesPickerTitle = stringResource(R.string.sound_notif_picker_title, appUpdatesTitle)
         val appUpdatesPreviewCd = stringResource(R.string.sound_notif_preview_cd, appUpdatesTitle)
         Column(
@@ -1820,6 +1864,36 @@ internal fun mapPickedNotificationToneUri(
     return Prefs.normalizeNotificationToneUri(cleanPicked)
 }
 
+@Composable
+internal fun rememberResolvedNotificationToneTitle(
+    context: android.content.Context,
+    toneUri: String?,
+    defaultLabel: String,
+    silentLabel: String,
+    ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
+    titleResolver: (android.content.Context, String?, String, String) -> String = ::resolveNotificationToneTitle,
+): String {
+    val fallbackLabel = remember(toneUri, defaultLabel, silentLabel) {
+        if (Prefs.isSilentNotificationTone(toneUri)) silentLabel else defaultLabel
+    }
+    val needsAsyncLookup = remember(toneUri) {
+        !Prefs.isSilentNotificationTone(toneUri) && !toneUri.isNullOrBlank()
+    }
+    val appContext = remember(context) { context.applicationContext ?: context }
+    val resolved by produceState(
+        initialValue = fallbackLabel,
+        keys = arrayOf(appContext, toneUri, defaultLabel, silentLabel),
+    ) {
+        value = fallbackLabel
+        if (needsAsyncLookup) {
+            value = kotlinx.coroutines.withContext(ioDispatcher) {
+                titleResolver(appContext, toneUri, defaultLabel, silentLabel)
+            }
+        }
+    }
+    return if (!needsAsyncLookup) fallbackLabel else resolved
+}
+
 internal fun resolveNotificationToneTitle(
     context: android.content.Context,
     toneUri: String?,
@@ -1872,6 +1946,7 @@ internal fun SoundExplorerSection(
     var sourceFilter by rememberSaveable { mutableStateOf(SoundExplorerFilter.ALL) }
     var deduplicateRepeated by rememberSaveable { mutableStateOf(false) }
     var expandedEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val performUiAudio = rememberUiAudioPerformer()
 
     val displayedEntries = remember(entries, sourceFilter, deduplicateRepeated) {
         filterSoundHistory(
@@ -2053,7 +2128,8 @@ internal fun SoundExplorerSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable {
+                                .clickable(role = Role.Button) {
+                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     expandedEntryId = if (isExpanded) null else entry.id
                                 }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -2133,6 +2209,7 @@ internal fun SoundExplorerSection(
                                             onPlayLocally(entry.soundId)
                                         }
                                     },
+                                    checked = isPreviewing,
                                     variant = if (isPreviewing) {
                                         ThemedButtonVariant.PRIMARY
                                     } else {
@@ -2147,6 +2224,7 @@ internal fun SoundExplorerSection(
                                                 "sound_explorer_play_local_${entry.id}"
                                             },
                                         ),
+                                    playInteractionSound = false,
                                 ) {
                                     Icon(
                                         imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,

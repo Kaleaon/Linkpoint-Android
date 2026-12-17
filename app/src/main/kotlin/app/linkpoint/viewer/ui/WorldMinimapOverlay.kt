@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +103,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -441,7 +441,7 @@ fun WorldMinimapOverlay(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_close_button"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close Mini-Map", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -496,7 +496,7 @@ fun WorldMinimapOverlay(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    DropdownMenu(
+                    ThemedDropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                         modifier = Modifier.testTag("minimap_overflow_menu"),
@@ -508,6 +508,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showChatRings,
                             onClick = { onToggleChatRings(!state.showChatRings) },
                             modifier = Modifier.testTag("minimap_menu_chat_rings"),
                         )
@@ -519,6 +520,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showWhisperRing,
                             onClick = { onToggleWhisperRing(!state.showWhisperRing) },
                             modifier = Modifier.testTag("minimap_menu_whisper_ring"),
                         )
@@ -530,6 +532,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showChatRing,
                             onClick = { onToggleChatRing(!state.showChatRing) },
                             modifier = Modifier.testTag("minimap_menu_chat_ring"),
                         )
@@ -541,6 +544,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showShoutRing,
                             onClick = { onToggleShoutRing(!state.showShoutRing) },
                             modifier = Modifier.testTag("minimap_menu_shout_ring"),
                         )
@@ -552,6 +556,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.autoCenter,
                             onClick = { onToggleAutoCenter(!state.autoCenter) },
                             modifier = Modifier.testTag("minimap_menu_auto_center"),
                         )
@@ -587,6 +592,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showObjects,
                             onClick = { onToggleShowObjects(!state.showObjects) },
                             modifier = Modifier.testTag("minimap_menu_show_objects"),
                         )
@@ -597,6 +603,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showPropertyLines,
                             onClick = { onToggleShowPropertyLines(!state.showPropertyLines) },
                             modifier = Modifier.testTag("minimap_menu_show_property_lines"),
                         )
@@ -607,6 +614,7 @@ fun WorldMinimapOverlay(
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             },
+                            selected = state.showParcelsForSale,
                             onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
                             modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
                         )
@@ -641,7 +649,7 @@ fun WorldMinimapOverlay(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_close_button"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close Mini-Map", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -1639,7 +1647,7 @@ fun WaypointAutopilotStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(Icons.Filled.Navigation, contentDescription = "Autopilot Waypoint", modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.Navigation, contentDescription = stringResource(R.string.world_minimap_autopilot_waypoint_cd), modifier = Modifier.size(16.dp))
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
@@ -1654,7 +1662,7 @@ fun WaypointAutopilotStrip(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = "Stop Autopilot", modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Stop, contentDescription = stringResource(R.string.world_minimap_stop_autopilot_cd), modifier = Modifier.size(18.dp))
             }
         }
     }

@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 
 /**
  * Unit and source-contract tests for WCAG 2.2 SC 1.4.4 (Resize Text) and SC 1.4.10 (Reflow)
@@ -219,5 +221,74 @@ class ReflowAndOverflowUiTest {
         val partitioned = partitionImSwitcherIndices(totalCount = 9, activeIndex = 7, maxInline = 6)
         assertEquals(listOf(0, 1, 2, 3, 4, 7), partitioned.inline)
         assertEquals(listOf(5, 6, 8), partitioned.overflow)
+    }
+
+    @Test
+    fun imSwitcherStripShowsInThreadOnlyWhenAnotherEntryExists() {
+        assertFalse(imSwitcherStripVisible(totalEntries = 1, inThread = true, chipsLook = true))
+        assertTrue(imSwitcherStripVisible(totalEntries = 2, inThread = true, chipsLook = false))
+        assertTrue(imSwitcherStripVisible(totalEntries = 1, inThread = false, chipsLook = true))
+        assertFalse(imSwitcherStripVisible(totalEntries = 3, inThread = false, chipsLook = false))
+        assertFalse(imSwitcherStripVisible(totalEntries = 0, inThread = false, chipsLook = true))
+    }
+
+    @Test
+    fun imSwitcherActiveIndexUsesConferencesThenThreadsOrdering() {
+        val confA = UUID.randomUUID()
+        val confB = UUID.randomUUID()
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val conferences = listOf(confA, confB)
+        val peers = listOf(peerA, peerB)
+        assertEquals(3, imSwitcherActiveIndex(conferences, peers, null, peerB))
+        assertEquals(1, imSwitcherActiveIndex(conferences, peers, confB, null))
+        assertEquals(null, imSwitcherActiveIndex(conferences, peers, null, null))
+        assertEquals(null, imSwitcherActiveIndex(conferences, peers, UUID.randomUUID(), peerA))
+    }
+
+    @Test
+    fun partitionChatLogChannelIndicesKeepsAllAndSelectedChannelInline() {
+        val channels = listOf(
+            ChatLogStore.CHANNEL_ALL to "All",
+            "local" to "Local",
+            "im:1" to "Alice",
+            "im:2" to "Bob",
+            "im:3" to "Carol",
+            "im:4" to "Dave",
+            "im:5" to "Eve",
+            "im:6" to "Frank",
+            "im:7" to "Grace",
+        )
+        val partitioned = partitionChatLogChannelIndices(
+            channels = channels,
+            selectedChannel = "im:6",
+            maxInline = 6,
+        )
+        assertEquals(listOf(0, 1, 2, 3, 4, 7), partitioned.inline)
+        assertEquals(listOf(5, 6, 8), partitioned.overflow)
+    }
+
+    @Test
+    fun partitionChatLogChannelIndicesPreservesBothPinnedChannelsWhenBothAreBeyondCap() {
+        val channels = listOf(
+            "local" to "Local",
+            "im:1" to "Alice",
+            "im:2" to "Bob",
+            "im:3" to "Carol",
+            "im:4" to "Dave",
+            "im:5" to "Eve",
+            "im:6" to "Frank",
+            "im:7" to "Grace",
+            ChatLogStore.CHANNEL_ALL to "All",
+        )
+        val partitioned = partitionChatLogChannelIndices(
+            channels = channels,
+            selectedChannel = "im:7",
+            maxInline = 6,
+        )
+        assertEquals(6, partitioned.inline.size)
+        assertTrue(8 in partitioned.inline)
+        assertTrue(7 in partitioned.inline)
+        assertEquals(listOf(4, 5, 6), partitioned.overflow)
     }
 }

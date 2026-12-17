@@ -500,8 +500,8 @@ private fun SystemDialogSheetContainer(
     ProvideModalTransitionAudioScope(transitionAudio) {
         ThemedDockedSheetSurface(
             modifier = modifier
-                .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .imePadding()
                 .testTag("system_dialog_sheet_host"),
             accentColor = accent,
@@ -1038,6 +1038,8 @@ private fun ScriptPermissionSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
+            val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, objectLabel, ownerLabel)
+            val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, objectLabel, ownerLabel)
             ThemedButton(
                 onClick = {
                     val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
@@ -1049,7 +1051,7 @@ private fun ScriptPermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
+                        contentDescription = denyPermCd
                     }
                     .testTag("script_permission_deny"),
             ) {
@@ -1065,7 +1067,7 @@ private fun ScriptPermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
+                        contentDescription = grantPermCd
                     }
                     .testTag("script_permission_grant"),
             ) {

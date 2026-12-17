@@ -408,6 +408,7 @@ internal fun ContactSetsManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
     ) {
         ContactSetsManagerContent(
@@ -674,6 +675,7 @@ internal fun ContactSetsManagerContent(
                     ) {
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
+                            val swatchCd = stringResource(R.string.social_contact_set_color_swatch_cd, idx + 1)
                             val swatchColor = Color(argb)
                             Box(
                                 modifier = Modifier
@@ -682,7 +684,7 @@ internal fun ContactSetsManagerContent(
                                     .clickable(role = Role.Button) { selectedColor = argb }
                                     .semantics {
                                         this.selected = isPicked
-                                        contentDescription = "Color swatch ${idx + 1}"
+                                        contentDescription = swatchCd
                                     }
                                     .testTag("contact_set_color_$idx"),
                                 contentAlignment = Alignment.Center,

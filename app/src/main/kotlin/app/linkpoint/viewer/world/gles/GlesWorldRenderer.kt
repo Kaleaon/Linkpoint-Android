@@ -114,6 +114,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
+import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
@@ -170,37 +171,6 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-/**
- * Pure-JVM coordinator for [SurfaceHolder.Callback] reattach cleanup, duplicate-callback
- * prevention, and holder-identity gating across surface replacement transitions.
- */
-internal object GlesSurfaceCallbackPolicy {
-    inline fun <V : Any, H : Any> attach(
-        previousSurface: V?,
-        newSurface: V,
-        holderOf: (V) -> H,
-        removeCallback: (H) -> Unit,
-        addCallback: (H) -> Unit,
-        onReplaceSurface: () -> Unit,
-        onAttachSurface: (V) -> Unit,
-    ) {
-        if (previousSurface != null && previousSurface !== newSurface) {
-            removeCallback(holderOf(previousSurface))
-            onReplaceSurface()
-        }
-        onAttachSurface(newSurface)
-        val newHolder = holderOf(newSurface)
-        removeCallback(newHolder)
-        addCallback(newHolder)
-    }
-
-    fun <H : Any> shouldHandleCallback(
-        destroyed: Boolean,
-        callbackHolder: H,
-        attachedHolder: H?,
-    ): Boolean = !destroyed && callbackHolder === attachedHolder
-}
 
 /**
  * Clean-room Lumiya-inspired OpenGL ES 3.0 (with automatic ES 2.0 fallback) 3D renderer for
@@ -531,6 +501,8 @@ class GlesWorldRenderer(
     override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
     override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
+
+    @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
 
     @Volatile override var doubleTapLandEnabled: Boolean = false
 
@@ -942,6 +914,27 @@ class GlesWorldRenderer(
 
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
+    override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
+
+    override fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? {
+        val w = viewportWidth
+        val h = viewportHeight
+        if (w <= 0 || h <= 0) return null
+        val hudHit = hudPass?.pickAt(visibleHudIds, ::hudTransformFor, xPx, yPx, w, h) ?: return null
+        val obj = session.scene.get(hudHit.pick.localId)
+        val props = session.objectPropertiesFor(hudHit.pick.localId, obj?.fullId)
+        return props?.name?.takeIf { it.isNotBlank() }
+            ?: obj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+            ?: hudHit.point.name
+    }
+
+    override fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean {
+        val sv = attachedSurface ?: return false
+        return viewportPicker.dispatchStylusContextPick(sv, xPx, yPx) { hit ->
+            (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
+        }
+    }
+
     override fun pickCenter(): PickHit? = viewportPicker.pickCenter(viewportWidth, viewportHeight, aspect)
 
     override fun pickDiagnosticCenter(): Boolean = viewportPicker.pickDiagnosticCenter(attachedSurface)
@@ -1021,7 +1014,7 @@ class GlesWorldRenderer(
     }
 
     override fun attach(sv: WorldSurfaceView) {
-        GlesSurfaceCallbackPolicy.attach(
+        SurfaceCallbackPolicy.attach(
             previousSurface = attachedSurface,
             newSurface = sv,
             holderOf = { it.holder },
@@ -1130,7 +1123,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         when (glContext.attachWindowSurfaceStatus(holder.surface)) {
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
@@ -1153,7 +1146,7 @@ class GlesWorldRenderer(
         width: Int,
         height: Int,
     ) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (width != appliedFixedSurfaceWidth || height != appliedFixedSurfaceHeight) {
             nativeSurfaceWidth = width.coerceAtLeast(1)
             nativeSurfaceHeight = height.coerceAtLeast(1)
@@ -1170,7 +1163,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         nativeSurfaceWidth = 0
         nativeSurfaceHeight = 0
         appliedFixedSurfaceWidth = 0
@@ -5025,6 +5018,7 @@ class GlesWorldRenderer(
             textures?.flushCachedTextures()
         }
         if (request.flushGeometry) {
+            hudPass?.clearMembers()
             val it = drawn.entries.iterator()
             while (it.hasNext()) {
                 val entry = it.next()
@@ -5193,6 +5187,11 @@ class GlesWorldRenderer(
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
             onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
+            onStylusPrimaryButton = { view, x, y ->
+                viewportPicker.dispatchStylusContextPick(view, x, y) { hit ->
+                    (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
+                }
+            },
             onSecondaryClick = { view, x, y ->
                 val _ = viewportPicker.dispatchSecondaryPick(view, x, y)
             },

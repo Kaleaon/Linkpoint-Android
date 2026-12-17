@@ -209,15 +209,17 @@ private fun CacheStackedUsageChart(
         }
     }
 
+    val breakdownChartCd = stringResource(
+        R.string.settings_cache_breakdown_chart_cd,
+        AssetCacheManager.formatBytes(totalUsed),
+        AssetCacheManager.formatBytes(totalLimitBytes),
+    )
     ThemedStackedTrack(
         segments = segments,
         modifier =
         modifier
             .semantics {
-                contentDescription =
-                    "Cache storage breakdown chart showing ${AssetCacheManager.formatBytes(
-                        totalUsed,
-                    )} used of ${AssetCacheManager.formatBytes(totalLimitBytes)}"
+                contentDescription = breakdownChartCd
             }.testTag("settings_cache_stacked_chart"),
         height = 16.dp,
     )
@@ -419,7 +421,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         onClick = { host.refreshCacheOverview() },
                         modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_cache_refresh"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh cache stats")
+                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))
                     }
                 },
             ) {
@@ -724,6 +726,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                         progress = shareRatio,
                                         fillColor = barColor,
                                         height = 6.dp,
+                                        contentDescription = stringResource(R.string.settings_cache_grid_share_cd, gridLabel),
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
@@ -968,6 +971,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             progress = bucketRatio,
                             fillColor = bucketColor,
                             height = 6.dp,
+                            contentDescription = stringResource(R.string.settings_cache_bucket_usage_cd, bucket.label),
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))

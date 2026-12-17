@@ -6,10 +6,12 @@
     <string name="blacklist_filter_all">全部( A)</string>
     <string name="blacklist_filter_permanent">常设</string>
     <string name="blacklist_filter_temporary">临时</string>
+    <string name="blacklist_play_sound">播放声音</string>
     <string name="blacklist_restore">恢复</string>
     <string name="blacklist_scope_permanent">常设</string>
     <string name="blacklist_scope_temporary">临时</string>
     <string name="blacklist_search_label">按名称、 UUID 或区域搜索</string>
+    <string name="blacklist_stop_sound">停止</string>
     <string name="blacklist_summary_counts">%1$s · %2$s</string>
     <plurals name="blacklist_summary_permanent_count">
         <item quantity="other">%1$d 常设</item>
@@ -58,15 +60,8 @@
     <string name="dest_offline_grid_oar_runtime_status">模拟状态: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">捆绑的单区域沙盒布局</string>
     <string name="dest_offline_grid_oar_title">OAR 世界状况</string>
-    <string name="dest_teleport_clear_history">清除历史</string>
     <string name="dest_teleport_go">远程传送</string>
-    <string name="dest_teleport_landmarks_empty">还没有装入库存的地标</string>
-    <string name="dest_teleport_landmarks_heading">地标( %1$d)</string>
-    <string name="dest_teleport_recent_empty">最近还没有传送口记录</string>
-    <string name="dest_teleport_recent_heading">最近的电讯历史( %1$d)</string>
     <string name="dest_teleport_slurl_label">区域,SLurl,或区域/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, 最近的地点和地标</string>
-    <string name="dest_teleport_title">远程传送</string>
     <string name="dest_transactions_subtitle">实时平衡会话传输日志( C)</string>
     <string name="dest_transactions_title">L$ 交易</string>
     <string name="dev_open_grid_console">打开网格遥测控制台</string>
@@ -217,9 +212,9 @@
     <string name="more_places_subtitle">收藏、地标、历史记录、SLurl 与目的地</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
-    <string name="more_section_avatar_creation">神通创建( C)</string>
-    <string name="more_section_viewer_system">查看器系统( S)</string>
-    <string name="more_section_world_social">世界社会协会</string>
+    <string name="more_section_social_and_grid">社交与网格</string>
+    <string name="more_section_system_and_account">系统与账号</string>
+    <string name="more_section_world_and_assets">世界与资产</string>
     <string name="more_settings_label">设置外观( E)</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
@@ -236,19 +231,28 @@
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
     <string name="offline_hub_accounts_label">账号</string>
     <string name="offline_hub_chat_all_channel">全部 (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">全部频道</string>
     <string name="offline_hub_chat_clear_search_cd">清除聊天搜索</string>
     <string name="offline_hub_chat_empty">此账号没有已保存的聊天记录。</string>
     <string name="offline_hub_chat_empty_search">没有匹配筛选条件的聊天记录。</string>
     <string name="offline_hub_chat_export_failed">导出失败：%1$s</string>
+    <string name="offline_hub_chat_export_open_failed">无法打开目标文件。</string>
     <string name="offline_hub_chat_export_save_cd">将记录保存为文本文件</string>
-    <string name="offline_hub_chat_export_saved">已保存 %1$d 条记录。</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="other">已保存 %1$d 条记录。</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">分享聊天记录</string>
-    <string name="offline_hub_chat_load_more">加载更多（剩余 %1$d 条）</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="other">加载更多（剩余 %1$d 条）</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">搜索聊天记录</string>
     <string name="offline_hub_chat_search_placeholder">按居民、频道或消息筛选</string>
     <string name="offline_hub_chat_share_failed">分享失败：%1$s</string>
+    <string name="offline_hub_chat_share_subject">Linkpoint 聊天记录 — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">此设备不支持分享。</string>
-    <string name="offline_hub_chat_stored_summary">已存储 %1$d 条记录</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="other">已存储 %1$d 条记录</item>
+    </plurals>
     <string name="offline_hub_chat_you">你</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>
     <string name="offline_hub_landmarks_connect_teleport">连接并传送</string>
@@ -269,11 +273,29 @@
     <string name="offline_hub_tab_landmarks">地标</string>
     <string name="offline_hub_tab_outfits">装扮</string>
     <string name="parcel_area_sqm_label">%1$s平方米</string>
+    <string name="parcel_audio_bar_allow_metered_cd">允许在按流量计费网络上播放地块音频</string>
+    <string name="parcel_audio_bar_badge_buffering">缓冲中</string>
+    <string name="parcel_audio_bar_badge_error">错误</string>
+    <string name="parcel_audio_bar_badge_live">直播中</string>
+    <string name="parcel_audio_bar_badge_paused">已暂停</string>
+    <string name="parcel_audio_bar_badge_stopped">已停止</string>
+    <string name="parcel_audio_bar_collapse_cd">收起地块音乐控件</string>
+    <string name="parcel_audio_bar_collapsed_state">已收起</string>
+    <string name="parcel_audio_bar_error_fallback">音频流错误。点击重试以重新连接。</string>
+    <string name="parcel_audio_bar_expand_cd">展开地块音乐控件</string>
+    <string name="parcel_audio_bar_expanded_state">已展开</string>
+    <string name="parcel_audio_bar_mute_cd">静音地块音乐</string>
+    <string name="parcel_audio_bar_muted_state">已静音</string>
+    <string name="parcel_audio_bar_pause_cd">暂停地块音乐</string>
+    <string name="parcel_audio_bar_play_cd">播放地块音乐</string>
+    <string name="parcel_audio_bar_retry_cd">重试地块音乐流</string>
+    <string name="parcel_audio_bar_unmuted_state">未静音</string>
     <string name="parcel_audio_no_stream">未配置了 包裹音乐流</string>
     <string name="parcel_audio_play">播放( L)</string>
     <string name="parcel_audio_stop">停下来</string>
     <string name="parcel_audio_volume_label">Parcel 音乐音量</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
+    <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>
     <string name="privacy_shield_screenshot_banner_body">隐私护盾已关闭。开启后可隐藏余额、区域名称和聊天预览。</string>
@@ -366,12 +388,24 @@
         <item quantity="other">正在解析 %1$d 对象名称…</item>
     </plurals>
     <string name="shell_bug_report_a_sanitized_crash_report_is">已准备好一个已消毒的崩溃报告。 发送到报告端点 GitHub Issues, Downloads, 或者检查细节 。</string>
+    <string name="shell_bug_report_all_count">全部 (%1$d)</string>
+    <string name="shell_bug_report_attach_scene_summary">包含所有区域对象、穿戴附件、表面、活动渲染滤镜、着色器与网格异常信息。</string>
+    <string name="shell_bug_report_attach_scene_title">附加完整 3D 场景报告</string>
+    <string name="shell_bug_report_attach_snapshot_title">附加视口 / 照片快照</string>
+    <string name="shell_bug_report_auto_capture_summary">自动捕获未捕获异常、Android 11+ 原生/ANR 退出、协程失败及着色器错误。</string>
+    <string name="shell_bug_report_auto_capture_title">自动捕获崩溃、ANR 与错误</string>
+    <string name="shell_bug_report_auto_save_summary">捕获崩溃或错误时，自动将脱敏的 Markdown 副本保存到 Downloads/Linkpoint（Android 10+）。</string>
+    <string name="shell_bug_report_auto_save_title">自动将报告保存到下载目录</string>
+    <string name="shell_bug_report_auto_upload_summary">在启动时、捕获后、登录时以及恢复网络连接时，在后台自动发送脱敏的 Schema v1 JSON 报告。</string>
+    <string name="shell_bug_report_auto_upload_title">自动上传至日志 / 报告端点</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">臭虫收集器 HTTPS 端点</string>
     <string name="shell_bug_report_capabilities">能力(%1$s):%2$s</string>
+    <string name="shell_bug_report_captured_section">已捕获报告 (%1$d)</string>
     <string name="shell_bug_report_circuit">电路: %1$s</string>
     <string name="shell_bug_report_clear">清除</string>
     <string name="shell_bug_report_clear_all">全部清除</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">清除移动 .filamat 阴影缓存</string>
+    <string name="shell_bug_report_clear_snapshot_cd">清除所选快照图片</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="other">清除了%1$d 缴获的报告</item>
     </plurals>
@@ -382,9 +416,15 @@
     <string name="shell_bug_report_copy_report">复制报表</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义.mat 遮蔽器将本地的上接设备编译为可移动的 OpenGL ES .filamat 二进制并持续在缓存中.</string>
     <string name="shell_bug_report_details">细节</string>
+    <string name="shell_bug_report_device_summary">设备：%1$s · Android %2$s · %3$s
+区域：%4$s · 主题：%5$s/%6$s · 材质：%7$d</string>
+    <string name="shell_bug_report_dismiss_crash_prompt_cd">关闭崩溃报告提示</string>
     <string name="shell_bug_report_downloads">下载: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">端点必须是有效的 https:// URL (或 http://localhost 用于本地测试).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">输入3D World标签以初始化 Filament 并填充活的材料度量衡.</string>
+    <plurals name="shell_bug_report_env_profile_matches">
+        <item quantity="other">环境配置：%1$s · %2$d 份匹配报告</item>
+    </plurals>
     <string name="shell_bug_report_full_3d_scene_report_scene">完整3D场景报告(%1$s scene objs ^ %2$s 已绘制) :</string>
     <string name="shell_bug_report_included_diagnostics">包括诊断: %1$s</string>
     <string name="shell_bug_report_includes">包括:%1$s</string>
@@ -394,23 +434,41 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint 在您上一个会话中崩溃了。 密码、 授权令牌、 会话ID、 能力 URL 和 公共 IP 自动被编辑 。</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s → LOD → %2$s → %3$s相貌 → %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">将修剪长堆栈跟踪以适应 GitHub URL 限制; 完整已消毒的报告也将自动复制到剪贴板上 。</string>
+    <string name="shell_bug_report_mesh_anomaly_counts">• 反向法线 / 绕序：%1$d
+• 反转 UV 坐标：%2$d
+• 负缩放 / Bind-Shape 行列式：%3$d</string>
+    <string name="shell_bug_report_mesh_asset_detail">资源 ID：%1$s
+缩放：(%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">没有3D资产匹配活性过滤器(%1$s).</string>
     <string name="shell_bug_report_no_bug_reports_captured_yet">还没有捕获到错误报告。 任何崩溃、 ANR、 阴影错误或网络故障都会自动出现在这里 。</string>
     <string name="shell_bug_report_not_now">现在不行</string>
     <string name="shell_bug_report_notes">注: %1$s 号</string>
+    <string name="shell_bug_report_pick_snapshot_cd">从设备相册选择快照图片</string>
+    <string name="shell_bug_report_preview_of_cd">%1$s 的预览</string>
     <string name="shell_bug_report_recent_breadcrumbs">最近的面包屑:</string>
     <string name="shell_bug_report_region_handle">地区:%1$s(手列%2$s)</string>
     <string name="shell_bug_report_reporting">报告:%1$s</string>
     <string name="shell_bug_report_save">保存</string>
     <string name="shell_bug_report_save_all">全部保存</string>
+    <string name="shell_bug_report_save_all_downloads_cd">将所有已捕获的错误报告保存到下载文件夹</string>
+    <string name="shell_bug_report_save_crash_downloads_cd">将崩溃报告保存到下载文件夹</string>
     <string name="shell_bug_report_save_endpoint">保存结束点</string>
+    <string name="shell_bug_report_save_manual_downloads_cd">将手动错误报告保存到下载文件夹</string>
     <string name="shell_bug_report_save_snapshot">保存快照</string>
     <string name="shell_bug_report_save_to_downloads">保存为下载</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
     <string name="shell_bug_report_send_bug_report">发送错误报告</string>
     <string name="shell_bug_report_send_bug_report_2">发送错误报告</string>
+    <string name="shell_bug_report_send_crash_endpoint_cd">将崩溃报告发送到报告端点</string>
+    <string name="shell_bug_report_send_endpoint_cd">将错误报告发送到报告端点</string>
+    <string name="shell_bug_report_send_github_cd">将错误报告发送到 GitHub</string>
+    <string name="shell_bug_report_send_mesh_diag_cd">将 3D 网格诊断报告发送到报告端点</string>
+    <string name="shell_bug_report_send_named_endpoint_cd">将错误报告 %1$s 发送到报告端点</string>
+    <string name="shell_bug_report_send_named_github_cd">将错误报告 %1$s 发送到 GitHub</string>
+    <string name="shell_bug_report_send_pending_now_cd">立即将待发送的错误报告发送到已配置的日志端点</string>
     <string name="shell_bug_report_share">分享</string>
     <string name="shell_bug_report_short_summary">简短摘要</string>
+    <string name="shell_bug_report_snapshot_attached_cd">附加到 %1$s 的快照</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">复制步骤和发生的情况</string>
     <string name="shell_bug_report_test_capture">测试抓取</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">扫描总数:%1$s 健康:%2$s 标记:%3$s</string>
@@ -433,6 +491,7 @@
     <string name="shell_error_recovery_retry">重试</string>
     <string name="shell_error_recovery_return_to_login">返回登录</string>
     <string name="shell_error_recovery_safe_home">安全之家</string>
+    <string name="shell_error_recovery_send_report_cd">将恢复错误报告发送到报告端点</string>
     <string name="shell_error_recovery_share_bug_report">共享错误报告</string>
     <string name="shell_error_recovery_tried_of_3_times">试了3次 %1$s</string>
     <string name="shell_error_recovery_view_chat">查看聊天</string>
@@ -440,12 +499,14 @@
     <string name="shell_grid_splash_endpoint_help">帮助</string>
     <string name="shell_grid_splash_endpoint_reset_password">重置密码</string>
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
+    <string name="shell_grid_splash_endpoints">端点</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">没有为 %1$s 配置目标指南 URL 。</string>
     <string name="shell_grid_splash_note">注:%1$s号</string>
     <string name="shell_grid_splash_open_destinations_guide">打开目标指南</string>
     <string name="shell_grid_splash_open_in_browser">在浏览器中打开</string>
     <string name="shell_grid_splash_open_splash_page">打开溅出页面</string>
     <string name="shell_grid_splash_querying_live_grid_status">查询网络直播状态…</string>
+    <string name="shell_grid_splash_refresh_info_cd">刷新网格信息</string>
     <string name="shell_grid_splash_refresh_live_grid_info">刷新 Live 网格信息</string>
     <string name="shell_grid_splash_reload">重新装入</string>
     <string name="shell_grid_splash_start_destination_selected">开始选中的目的地</string>
@@ -571,6 +632,7 @@
     <string name="shell_login_tab_sign_in">登录</string>
     <string name="shell_login_tab_splash_destinations">欢迎页与目的地</string>
     <string name="shell_login_unlock_saved_password">解锁已保存的密码</string>
+    <string name="shell_login_use_saved_login">使用已保存的登录信息</string>
     <string name="shell_login_verify_and_log_in">验证并登录</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 控制台</string>
     <string name="shell_login_world_display_name">显示名称</string>
@@ -578,6 +640,9 @@
     <string name="shell_login_world_offline_planet_desc">由种子 %1$d 生成的专属离线星球。您可以徒步环绕整颗星球——跨越两极。无需账号。</string>
     <string name="shell_login_world_seed">世界 · 种子 %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM 跨媒体 \ 网格访问</string>
+    <string name="shell_mcp_enable_server">启用 MCP 服务器</string>
+    <string name="shell_mcp_live_audit_trail">实时审计日志 (%1$d)</string>
+    <string name="shell_mcp_per_tool_permissions">按工具权限（%1$d 个工具）</string>
     <string name="shell_more_a_compact_single_region_opensim">一个紧凑的单区域 OpenSim 兼容沙盒，包含地形、物体、本地聊天和初始库存。居民名称和库存标识保存在此设备上。启动后，请在登录屏幕上选择“本机区域”。首个运行时版本暂不支持公网托管、脚本和物理引擎。</string>
     <string name="shell_more_access">访问</string>
     <string name="shell_more_add_block">添加块</string>
@@ -657,6 +722,7 @@
     <string name="shell_root_confirm_logout_title">登出吗?</string>
     <string name="shell_root_connecting">正在连接…</string>
     <string name="shell_root_contents">目 录</string>
+    <string name="shell_root_disconnected_reason">已断开连接：%1$s</string>
     <string name="shell_root_external_link">外部链接</string>
     <string name="shell_root_external_link_host">- %1$s 外部链接</string>
     <string name="shell_root_grid_host">网格主机: %1$s</string>
@@ -695,6 +761,12 @@
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
+    <string name="shell_skin_switch_metro_off">关</string>
+    <string name="shell_skin_switch_metro_on">开</string>
+    <string name="shell_skin_switch_off">关</string>
+    <string name="shell_skin_switch_on">开</string>
+    <string name="shell_skin_switch_terminal_off">[关]</string>
+    <string name="shell_skin_switch_terminal_on">[ 开 ]</string>
     <string name="shell_slider_decrease_cd">减少 %1$s</string>
     <string name="shell_slider_increase_cd">增加 %1$s</string>
     <string name="shell_slider_numeric_dialog_label">数值</string>
@@ -744,6 +816,7 @@
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="state_block_loading_progress_cd">加载进度</string>
     <string name="system_dialog_experience_allow">允许</string>
     <string name="system_dialog_experience_allow_cd">允许体验 %1$s（所有者：%2$s）</string>
     <string name="system_dialog_experience_block">屏蔽</string>

@@ -487,7 +487,7 @@ class BeaconClassifierTest {
     }
 
     @Test
-    fun benchmarkThreeThousandObjectsAcrossSixtyFramesStaysUnderSubTenthMillisecondCached() {
+    fun cachedCollectorMatchesFullScanAndReusesSingleCollectionAcrossSixtyFrames() {
         val scene = SceneStore()
         val avatar = SimObject(localId = 1L, pcode = PCode.AVATAR, position = Vec3(128f, 128f, 25f))
         scene.putForTest(avatar)
@@ -534,44 +534,14 @@ class BeaconClassifierTest {
         val range = 128f
         val expected = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
 
-        // Warmup JVM before timing.
-        val warmupCollector = CategoryBeaconCollector()
-        repeat(5) {
-            val _ = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
-            val _ = BeaconClassifier.collectCategoryBeacons(scene, cam, allCategories, range)
-            val _ = warmupCollector.collect(
-                scene = scene,
-                cameraPosX = cam.x,
-                cameraPosY = cam.y,
-                cameraPosZ = cam.z,
-                cameraLookAtX = cam.x + 10f,
-                cameraLookAtY = cam.y,
-                cameraLookAtZ = cam.z,
-                enabledCategoryMask = allMask,
-                maxRangeMeters = range,
-                maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
-                refreshIntervalNs = 2_000_000_000L,
-                nowNanos = 1_000_000_000L + it * 16_666_667L,
-            )
-        }
+        val indexed = BeaconClassifier.collectCategoryBeacons(scene, cam, allCategories, range)
+        assertEquals(expected, indexed)
 
-        val frameCount = 60
-        val baselineNs = LongArray(frameCount)
-        val indexedMissNs = LongArray(frameCount)
-        val cachedNs = LongArray(frameCount)
+        // Wall-clock timing for this scenario lives in benchmarkTest
+        // (BeaconClassifierBenchmarkTest); the unit test pins correctness only:
+        // cached results match the full scan and 60 frames reuse one collection.
         val collector = CategoryBeaconCollector()
-
-        for (frame in 0 until frameCount) {
-            val t0 = System.nanoTime()
-            val _ = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
-            baselineNs[frame] = System.nanoTime() - t0
-
-            val t1 = System.nanoTime()
-            val indexed = BeaconClassifier.collectCategoryBeacons(scene, cam, allCategories, range)
-            indexedMissNs[frame] = System.nanoTime() - t1
-            if (frame == 0) assertEquals(expected, indexed)
-
-            val t2 = System.nanoTime()
+        for (frame in 0 until 60) {
             val cached = collector.collect(
                 scene = scene,
                 cameraPosX = cam.x,
@@ -586,27 +556,8 @@ class BeaconClassifierTest {
                 refreshIntervalNs = 2_000_000_000L,
                 nowNanos = 1_000_000_000L + frame * 16_666_667L,
             )
-            cachedNs[frame] = System.nanoTime() - t2
             if (frame == 0) assertEquals(expected, cached)
         }
-
-        baselineNs.sort()
-        indexedMissNs.sort()
-        cachedNs.sort()
-        val baselineMedianMs = baselineNs[frameCount / 2] / 1_000_000.0
-        val indexedMissMedianMs = indexedMissNs[frameCount / 2] / 1_000_000.0
-        val cachedMedianMs = cachedNs[frameCount / 2] / 1_000_000.0
-
-        println(
-            "BEACON_BENCH 3000_objs x 60_frames: " +
-                "baseline_full_scan_median=%.4fms, indexed_topk_miss_median=%.4fms, cached_steady_median=%.6fms"
-                    .format(baselineMedianMs, indexedMissMedianMs, cachedMedianMs),
-        )
-
         assertEquals(1L, collector.collectionCount)
-        assertTrue(
-            "Expected cached median < 0.1 ms/frame, was $cachedMedianMs ms",
-            cachedMedianMs < 0.1,
-        )
     }
 }

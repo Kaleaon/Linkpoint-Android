@@ -1,0 +1,486 @@
+package app.linkpoint.viewer.ui
+
+import android.content.ClipData
+import android.content.ClipDescription
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.mimeTypes
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.viewer.ChatDraftKey
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import java.util.UUID
+
+/**
+ * Indicates whether the current UI hierarchy is rendered inside the adaptive split cockpit
+ * alongside the live 3D viewport, enabling cross-pane inventory drag-and-drop sources.
+ */
+val LocalCockpitDragEnabled = compositionLocalOf { false }
+
+/**
+ * Typed drag-and-drop payload carried across `AdaptiveSplitCockpit` panes between
+ * `InventoryScreen`, `WorldScreen`, and `ChatScreen`.
+ */
+data class InventoryDragPayload(
+    val itemId: UUID,
+    val assetType: Int,
+    val name: String,
+) {
+    /** Serialize into a versioned wire token suitable for [ClipData]. */
+    fun encode(): String = "$PAYLOAD_PREFIX|$itemId|$assetType|$name"
+
+    /** Build an Android [ClipData] using Linkpoint's typed inventory MIME type. */
+    fun toClipData(): ClipData {
+        val description = ClipDescription(name, arrayOf(MIME_TYPE_INVENTORY_ITEM))
+        return ClipData(description, ClipData.Item(encode()))
+    }
+
+    /** Build a Compose [DragAndDropTransferData] carrying both [ClipData] and `localState` for live hover previews. */
+    fun toTransferData(): DragAndDropTransferData = DragAndDropTransferData(
+        clipData = toClipData(),
+        localState = this,
+        flags = 0,
+    )
+
+    companion object {
+        const val MIME_TYPE_INVENTORY_ITEM: String = "application/vnd.linkpoint.inventory-item"
+        private const val PAYLOAD_PREFIX: String = "linkpoint-inv-v1"
+
+        fun fromItem(item: InventoryItem, inv: InventoryState): InventoryDragPayload = InventoryDragPayload(
+            itemId = item.id,
+            assetType = inv.effectiveAssetType(item),
+            name = item.name,
+        )
+
+        fun decode(raw: String?): InventoryDragPayload? {
+            if (raw.isNullOrBlank()) return null
+            val parts = raw.split('|', limit = 4)
+            if (parts.size != 4 || parts[0] != PAYLOAD_PREFIX) return null
+            val id = runCatching { UUID.fromString(parts[1]) }.getOrNull() ?: return null
+            val assetType = parts[2].toIntOrNull() ?: return null
+            val name = parts[3]
+            return InventoryDragPayload(itemId = id, assetType = assetType, name = name)
+        }
+
+        fun fromClipData(clipData: ClipData?): InventoryDragPayload? {
+            if (clipData == null || clipData.itemCount <= 0) return null
+            val text = clipData.getItemAt(0)?.text?.toString()
+            return decode(text)
+        }
+
+        fun hasInventoryMimeType(event: DragAndDropEvent): Boolean = MIME_TYPE_INVENTORY_ITEM in event.mimeTypes()
+
+        fun fromDragEvent(event: DragAndDropEvent): InventoryDragPayload? {
+            val androidEvent = event.toAndroidDragEvent()
+            val fromClip = fromClipData(androidEvent.clipData)
+            if (fromClip != null) return fromClip
+            return androidEvent.localState as? InventoryDragPayload
+        }
+    }
+}
+
+/** Resolved action when dragging or dropping an inventory item onto `WorldScreen`. */
+sealed interface WorldDropAction {
+    val label: String
+
+    data class RezObject(
+        val item: InventoryItem,
+        override val label: String,
+    ) : WorldDropAction
+
+    data class ApplyTexture(
+        val item: InventoryItem,
+        val textureAssetId: UUID,
+        val targetLocalId: Long,
+        val targetName: String,
+        val faceIndex: Int,
+        override val label: String,
+    ) : WorldDropAction
+
+    data class WearItem(
+        val item: InventoryItem,
+        override val label: String,
+    ) : WorldDropAction
+
+    data class Rejected(
+        val reason: String,
+    ) : WorldDropAction {
+        override val label: String get() = reason
+    }
+}
+
+/** Resolved action when dragging or dropping an inventory item onto `ChatScreen` or the Chat tab. */
+sealed interface ChatDropAction {
+    val label: String
+
+    data class InsertLandmarkSlurl(
+        val item: InventoryItem,
+        override val label: String,
+    ) : ChatDropAction
+
+    data class ShareItemWithImRecipient(
+        val item: InventoryItem,
+        val recipientId: UUID,
+        val recipientName: String,
+        val requiresNoCopyConfirm: Boolean,
+        override val label: String,
+    ) : ChatDropAction
+
+    data class Rejected(
+        val reason: String,
+    ) : ChatDropAction {
+        override val label: String get() = reason
+    }
+}
+
+/**
+ * Pure, JVM-testable drop-action router for cross-pane cockpit drag-and-drop.
+ * Enforces RLVa restrictions, Second Life object modify permissions, and inventory share rules.
+ */
+internal object CockpitDropRouter {
+
+    fun resolveWorldDropAction(
+        payload: InventoryDragPayload,
+        inv: InventoryState,
+        isConnected: Boolean,
+        hit: PickHit?,
+        hitTargetName: String?,
+        hitInspectInfo: ObjectPropertiesInfo?,
+        selfId: UUID?,
+        activeGroupId: UUID?,
+        rlvaEnabled: Boolean,
+        rlvaAllowsRez: Boolean = true,
+        rlvaAllowsEdit: Boolean = true,
+        rlvaAllowsAddOutfit: Boolean = true,
+        rlvaAllowsAddAttach: Boolean = true,
+    ): WorldDropAction {
+        if (!isConnected) {
+            return WorldDropAction.Rejected("Reconnect to interact with the 3D world.")
+        }
+        val item = inv.findItem(payload.itemId)
+            ?: return WorldDropAction.Rejected("Item \"${payload.name}\" is no longer in inventory.")
+        val resolved = inv.resolveItem(item)
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            return WorldDropAction.Rejected("Restore \"${item.name}\" from Trash first.")
+        }
+
+        val effectiveType = inv.effectiveAssetType(item)
+        return when (effectiveType) {
+            InventoryActionLogic.ASSET_CLOTHING,
+            InventoryActionLogic.ASSET_BODY_PART,
+            -> {
+                if (rlvaEnabled && !rlvaAllowsAddOutfit) {
+                    WorldDropAction.Rejected("Outfit changes are restricted by RLVa.")
+                } else {
+                    WorldDropAction.WearItem(
+                        item = item,
+                        label = "Wear ${item.name}",
+                    )
+                }
+            }
+
+            InventoryActionLogic.ASSET_OBJECT,
+            InventoryActionLogic.ASSET_MESH,
+            -> {
+                val droppedOnSelfAvatar = hit != null && hit.isAvatar &&
+                    selfId != null && (hit.fullId == selfId || hit.obj.fullId == selfId)
+                if (droppedOnSelfAvatar) {
+                    if (rlvaEnabled && !rlvaAllowsAddAttach) {
+                        WorldDropAction.Rejected("Attachments are restricted by RLVa.")
+                    } else {
+                        WorldDropAction.WearItem(
+                            item = item,
+                            label = "Attach ${item.name}",
+                        )
+                    }
+                } else if (rlvaEnabled && !rlvaAllowsRez) {
+                    WorldDropAction.Rejected("Rezzing objects is restricted by RLVa.")
+                } else {
+                    WorldDropAction.RezObject(
+                        item = item,
+                        label = "Rez ${item.name}",
+                    )
+                }
+            }
+
+            InventoryActionLogic.ASSET_TEXTURE -> {
+                if (rlvaEnabled && !rlvaAllowsEdit) {
+                    return WorldDropAction.Rejected("Editing objects is restricted by RLVa.")
+                }
+                if (hit == null || hit.isAvatar) {
+                    return WorldDropAction.Rejected("Drop texture onto a modifiable prim.")
+                }
+                if (hitInspectInfo == null) {
+                    return WorldDropAction.Rejected("Checking prim permissions…")
+                }
+                val canModify = BuildStudioFeaturesLogic.canModifyObject(
+                    inspectInfo = hitInspectInfo,
+                    agentId = selfId,
+                    activeGroupId = activeGroupId,
+                )
+                if (!canModify) {
+                    return WorldDropAction.Rejected("Target prim is not modifiable.")
+                }
+                val assetId = resolved.assetId ?: item.assetId
+                if (assetId == null || assetId == UUID(0L, 0L)) {
+                    return WorldDropAction.Rejected("Texture asset UUID unavailable.")
+                }
+                val targetName = hitTargetName?.takeIf { it.isNotBlank() } ?: "Object #${hit.obj.localId}"
+                val faceSuffix = if (hit.faceIndex >= 0) " · Face ${hit.faceIndex}" else ""
+                WorldDropAction.ApplyTexture(
+                    item = item,
+                    textureAssetId = assetId,
+                    targetLocalId = hit.obj.localId,
+                    targetName = targetName,
+                    faceIndex = hit.faceIndex,
+                    label = "Apply ${item.name} to $targetName$faceSuffix",
+                )
+            }
+
+            else -> WorldDropAction.Rejected("Drop objects, textures, or wearables onto the 3D world.")
+        }
+    }
+
+    /** Shared drop/confirm feedback when RLVa forbids inventory sharing. */
+    const val RLVA_SHARE_RESTRICTED_REASON: String = "Inventory sharing is restricted by RLVa."
+
+    /**
+     * RLVa gate for inventory sharing, consulted at chat-drop evaluation
+     * and again when the share confirm dialog is accepted, so a `share`
+     * restriction arriving while the dialog is up still blocks the send.
+     * Disabled RLVa never blocks.
+     */
+    fun isShareBlockedByRlva(rlvaEnabled: Boolean, rlvaAllowsShare: Boolean): Boolean = rlvaEnabled && !rlvaAllowsShare
+
+    fun resolveChatDropAction(
+        payload: InventoryDragPayload,
+        inv: InventoryState,
+        isConnected: Boolean,
+        activeImRecipient: Pair<UUID, String>?,
+        selfId: UUID?,
+        rlvaEnabled: Boolean,
+        rlvaAllowsShare: Boolean,
+        resolveShareBlockedReason: (InventoryShareBlockedReason) -> String = ::defaultShareBlockedReasonMessage,
+    ): ChatDropAction {
+        val item = inv.findItem(payload.itemId)
+            ?: return ChatDropAction.Rejected("Item \"${payload.name}\" is no longer in inventory.")
+        val effectiveType = inv.effectiveAssetType(item)
+        if (effectiveType == InventoryActionLogic.ASSET_LANDMARK) {
+            return ChatDropAction.InsertLandmarkSlurl(
+                item = item,
+                label = "Insert SLURL for ${item.name}",
+            )
+        }
+        if (!isConnected) {
+            return ChatDropAction.Rejected("Reconnect to share inventory items.")
+        }
+        if (isShareBlockedByRlva(rlvaEnabled, rlvaAllowsShare)) {
+            return ChatDropAction.Rejected(RLVA_SHARE_RESTRICTED_REASON)
+        }
+        val recipient = activeImRecipient
+            ?: return ChatDropAction.Rejected("Open an IM conversation to share ${item.name}.")
+        if (!InventorySharePickerLogic.canOpenForRecipient(isConnected = true, recipientId = recipient.first, selfId = selfId)) {
+            return ChatDropAction.Rejected("Select another resident to share ${item.name}.")
+        }
+        val eval = InventorySharePickerLogic.evaluateItem(inv, item)
+        if (!eval.canShare) {
+            val reason = eval.blockedReason?.let(resolveShareBlockedReason) ?: "This item cannot be shared."
+            return ChatDropAction.Rejected(reason)
+        }
+        val recipientName = recipient.second.ifBlank { "Resident" }
+        return ChatDropAction.ShareItemWithImRecipient(
+            item = item,
+            recipientId = recipient.first,
+            recipientName = recipientName,
+            requiresNoCopyConfirm = eval.requiresNoCopyConfirm,
+            label = "Share ${item.name} with $recipientName",
+        )
+    }
+
+    private fun defaultShareBlockedReasonMessage(reason: InventoryShareBlockedReason): String = when (reason) {
+        InventoryShareBlockedReason.LIBRARY_FOLDER -> "Library folders cannot be shared."
+        InventoryShareBlockedReason.SYSTEM_FOLDER -> "System folders cannot be shared."
+        InventoryShareBlockedReason.TRASH_FOLDER -> "Trash cannot be shared."
+        InventoryShareBlockedReason.CURRENT_OUTFIT_FOLDER -> "Current Outfit cannot be shared."
+        InventoryShareBlockedReason.FOLDER_CONTAINS_LINKS -> "Folders containing links cannot be shared."
+        InventoryShareBlockedReason.FOLDER_CONTAINS_NON_TRANSFERABLE -> "Folders containing non-transferable items cannot be shared."
+        InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED -> "This folder cannot be shared."
+        InventoryShareBlockedReason.LIBRARY_ITEM -> "Library items cannot be shared."
+        InventoryShareBlockedReason.CURRENT_OUTFIT_ITEM -> "Current Outfit items cannot be shared."
+        InventoryShareBlockedReason.TRASH_ITEM -> "Items in Trash cannot be shared."
+        InventoryShareBlockedReason.LINK_ITEM -> "Inventory links cannot be shared."
+        InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM -> "This item is no-transfer and cannot be shared."
+        InventoryShareBlockedReason.ITEM_CANNOT_BE_SHARED -> "This item cannot be shared."
+    }
+
+    /** Appends [slurl] to [existingDraft] with clean whitespace separation. */
+    fun appendSlurlToDraft(existingDraft: String, slurl: String): String {
+        val cleanSlurl = slurl.trim()
+        if (cleanSlurl.isEmpty()) return existingDraft
+        val trimmed = existingDraft.trimEnd()
+        return if (trimmed.isEmpty()) {
+            cleanSlurl
+        } else {
+            "$trimmed $cleanSlurl"
+        }
+    }
+
+    /**
+     * Resolves the active [ChatDraftKey] for the currently visible chat sub-view and open thread.
+     * Falls back to [ChatDraftKey.Local] when no thread is open in the active sub-view.
+     */
+    fun resolveActiveChatDraftKey(
+        activeSubView: String,
+        openImRecipient: Pair<UUID, String>?,
+        openConferenceId: UUID?,
+        openGroupId: UUID?,
+    ): ChatDraftKey = when (activeSubView) {
+        "im" -> when {
+            openConferenceId != null -> ChatDraftKey.Conference(openConferenceId)
+            openImRecipient != null -> ChatDraftKey.Im(openImRecipient.first)
+            else -> ChatDraftKey.Local
+        }
+
+        "group" -> if (openGroupId != null) ChatDraftKey.Group(openGroupId) else ChatDraftKey.Local
+
+        else -> ChatDraftKey.Local
+    }
+
+    /**
+     * Returns the active 1-to-1 IM recipient eligible for drag-and-drop inventory sharing,
+     * scoped strictly to the `"im"` sub-view with no active conference session.
+     */
+    fun resolveActiveImRecipientForDrop(
+        activeSubView: String,
+        openImRecipient: Pair<UUID, String>?,
+        openConferenceId: UUID?,
+    ): Pair<UUID, String>? = if (activeSubView == "im" && openConferenceId == null) {
+        openImRecipient
+    } else {
+        null
+    }
+
+    /**
+     * Converts root-window `DragEvent` coordinates into viewport-local coordinates by subtracting
+     * the viewport container's root origin recorded via `LayoutCoordinates.positionInRoot()`.
+     */
+    fun toViewportLocalCoordinates(
+        rootX: Float,
+        rootY: Float,
+        viewportOriginX: Float,
+        viewportOriginY: Float,
+    ): Pair<Float, Float> = (rootX - viewportOriginX) to (rootY - viewportOriginY)
+}
+
+/**
+ * Lightweight visual drop-zone feedback overlay rendered on `WorldScreen` and `ChatScreen`
+ * during an active cross-pane inventory drag.
+ */
+@Composable
+internal fun CockpitDropZoneOverlay(
+    accepted: Boolean,
+    label: String,
+    icon: ImageVector,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val accentColor = if (accepted) cs.primary else cs.error
+    val containerColor = if (accepted) {
+        cs.primaryContainer.copy(alpha = 0.94f)
+    } else {
+        cs.errorContainer.copy(alpha = 0.94f)
+    }
+    val contentColor = if (accepted) cs.onPrimaryContainer else cs.onErrorContainer
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(accentColor.copy(alpha = if (accepted) 0.10f else 0.08f))
+            .border(
+                width = 2.dp,
+                color = accentColor.copy(alpha = 0.85f),
+                shape = look.panelShape,
+            )
+            .testTag(testTag),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Surface(
+            shape = look.chipShape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.7f)),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+                .testTag("${testTag}_chip"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = if (accepted) icon else Icons.Filled.Block,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+internal fun WorldDropAction.overlayIcon(): ImageVector = when (this) {
+    is WorldDropAction.RezObject -> Icons.Filled.AddBox
+    is WorldDropAction.ApplyTexture -> Icons.Filled.Image
+    is WorldDropAction.WearItem -> Icons.Filled.Checkroom
+    is WorldDropAction.Rejected -> Icons.Filled.Block
+}
+
+internal fun ChatDropAction.overlayIcon(): ImageVector = when (this) {
+    is ChatDropAction.InsertLandmarkSlurl -> Icons.Filled.Place
+    is ChatDropAction.ShareItemWithImRecipient -> Icons.Filled.Share
+    is ChatDropAction.Rejected -> Icons.Filled.Block
+}

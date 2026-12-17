@@ -44,6 +44,7 @@
     <string name="commerce_grid_search_invite_only">Invite 전용</string>
     <string name="commerce_grid_search_joining_group">가입 중…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">%1$s에 가입하면 L$%2$s의 멤버십 수수료가 있습니다. 탭이 진행될 수 있도록 확인해주세요.</string>
+    <string name="commerce_grid_search_land_type">토지 유형</string>
     <string name="commerce_grid_search_loading">로딩 중</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">성인 (A)</string>
@@ -70,6 +71,7 @@
     <string name="commerce_grid_search_reset_filters">초기화</string>
     <string name="commerce_grid_search_search">%1$s를 검색</string>
     <string name="commerce_grid_search_show_on_map">지도에서 보기</string>
+    <string name="commerce_grid_search_sort">정렬</string>
     <string name="commerce_grid_search_teleport">텔레포트</string>
     <string name="commerce_guardrail_ack_label">경고를 확인했으며 계속 진행하겠습니다</string>
     <string name="commerce_guardrail_adjust_button">지출 가드레일 조정</string>
@@ -79,6 +81,14 @@
     <string name="commerce_guardrail_hard_block_title">지출 가드레일로 차단됨</string>
     <string name="commerce_guardrail_single_limit_exceeded">이 결제(L$ %1$d)는 단일 결제 경고 기준(L$ %2$d) 이상입니다.</string>
     <string name="commerce_guardrail_warning_title">지출 가드레일 경고</string>
+    <string name="commerce_inv_alpha_chip">알파</string>
+    <string name="commerce_inv_dismiss_unpack_cd">압축 풀기 상태 닫기</string>
+    <string name="commerce_inv_pan_down_cd">아래로 이동</string>
+    <string name="commerce_inv_pan_left_cd">왼쪽으로 이동</string>
+    <string name="commerce_inv_pan_right_cd">오른쪽으로 이동</string>
+    <string name="commerce_inv_pan_up_cd">위로 이동</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">확대/축소 및 이동 초기화</string>
+    <string name="commerce_inv_texture_preview_cd">%1$s 텍스처 미리보기</string>
     <string name="commerce_inventory_properties_discard_body">\"%1$s\"의 속성 변경 사항이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
     <string name="commerce_inventory_properties_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s 바이트 UTF-8</string>
@@ -87,6 +97,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Notecard 제목</string>
     <string name="commerce_inventory_shopping_too_retry">다시 시도</string>
     <string name="commerce_inventory_shopping_too_saving">…을…</string>
+    <string name="commerce_ledger_amount">금액</string>
+    <string name="commerce_ledger_projected_balance">예상 잔액</string>
+    <string name="commerce_ledger_projected_balance_on_sale">판매 후 예상 잔액</string>
     <string name="commerce_linden_payment_biometric_cancelled">생체 인식 확인이 취소되었습니다. 결제가 전송되지 않았습니다.</string>
     <string name="commerce_linden_payment_biometric_failed">생체 인식 확인 실패: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">L$ %1$d을(를) 보내기 전에 생체 인식 또는 기기 인증 확인이 요청됩니다.</string>
@@ -146,6 +159,8 @@
     <string name="commerce_object_buy_remaining_label">\"등록 : \"</string>
     <string name="commerce_object_buy_sale_type">\"판매 유형 : %1$s · \"</string>
     <string name="commerce_object_buy_your_balance_label">\"당신의 균형: \"</string>
+    <string name="commerce_refresh_linden_balance_cd">L$ 잔액 새로고침</string>
+    <string name="commerce_session_payment_notices_section">세션 결제 알림 (%1$d)</string>
     <string name="commerce_spend_today_summary">오늘 지출: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">오늘 지출: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">애니메이션 우선 순위 (0–6)</string>

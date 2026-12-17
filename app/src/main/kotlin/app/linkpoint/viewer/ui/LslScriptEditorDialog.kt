@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -828,6 +827,7 @@ private fun LslScriptEditorDialogContent(
                                 }
                             },
                             singleLine = true,
+                            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_find_placeholder),
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.world_lsl_script_editor_find_placeholder),
@@ -963,6 +963,7 @@ private fun LslScriptEditorDialogContent(
                                 value = replaceQuery,
                                 onValueChange = { replaceQuery = it },
                                 singleLine = true,
+                                accessibilityLabel = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
@@ -1044,6 +1045,7 @@ private fun LslScriptEditorDialogContent(
                                 goToLineInput = raw.filter(Char::isDigit).take(7)
                             },
                             singleLine = true,
+                            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
@@ -1223,6 +1225,7 @@ private fun LslScriptEditorDialogContent(
                                     .fillMaxHeight()
                                     .background(cs.outlineVariant.copy(alpha = 0.4f)),
                             )
+                            val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
                             BasicTextField(
                                 value = editorValue,
                                 onValueChange = { next ->
@@ -1251,7 +1254,7 @@ private fun LslScriptEditorDialogContent(
                                     .padding(horizontal = 10.dp)
                                     .worldTextInputFocus(host.worldInput)
                                     .semantics {
-                                        contentDescription = "LSL script source code"
+                                        contentDescription = lslSourceCd
                                     }
                                     .testTag("lsl_source_input"),
                             )
@@ -1309,7 +1312,7 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(MaterialTheme.shapes.small)
                                     .clickable(
                                         role = Role.Button,
                                         onClickLabel = jumpLabel,

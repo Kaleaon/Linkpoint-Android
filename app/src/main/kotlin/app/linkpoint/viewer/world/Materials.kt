@@ -587,6 +587,35 @@ object LitMaterial {
         transforms = emptyMap(),
     )
 
+    const val OCCLUSION_MODE_NONE: Float = 0f
+    const val OCCLUSION_MODE_PACKED_ORM: Float = 1f
+    const val OCCLUSION_MODE_SEPARATE: Float = 2f
+
+    /**
+     * Resolve the 3-mode `uUseOcclusionMap` flag for Filament lit prim shaders:
+     * - `0f` ([OCCLUSION_MODE_NONE]): no occlusion texture, legacy specular mode, or zero strength.
+     * - `1f` ([OCCLUSION_MODE_PACKED_ORM]): occlusion shares the bound MR texture and KHR transform
+     *   (reuses `mr.r` with zero extra texture fetches).
+     * - `2f` ([OCCLUSION_MODE_SEPARATE]): separate or standalone occlusion texture/transform bound
+     *   on `uOcclusionMap`.
+     */
+    fun resolveOcclusionMode(
+        hasLegacySpecular: Boolean,
+        occlusionStrength: Float,
+        mrNative: Long,
+        khrMr: TextureTransform,
+        occlusionNative: Long,
+        khrOcclusion: TextureTransform,
+    ): Float {
+        if (hasLegacySpecular || occlusionNative == 0L || occlusionStrength <= 0f) {
+            return OCCLUSION_MODE_NONE
+        }
+        if (mrNative != 0L && occlusionNative == mrNative && khrOcclusion == khrMr) {
+            return OCCLUSION_MODE_PACKED_ORM
+        }
+        return OCCLUSION_MODE_SEPARATE
+    }
+
     /** Which material serves a face: unlit hand-rolled, opaque lit, masked lit, or transparent lit blend. */
     enum class LitVariant { UNLIT, OPAQUE, MASKED, BLEND }
 
@@ -1895,15 +1924,19 @@ class Materials(
         baseTextureRequiresShaderSrgbDecode: Boolean = false,
         emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
         isolationKey: Long = 0L,
+        occlusionTexture: Texture? = null,
+        occlusionKhr: TextureTransform? = null,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = validBindableTexture(texture)
         val validNormal = validBindableTexture(normalTexture)
         val validMr = validBindableTexture(mrTexture)
+        val validOcclusion = validBindableTexture(occlusionTexture)
         val validEmissive = validBindableTexture(emissiveTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
+        val ko = occlusionKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
@@ -1925,6 +1958,8 @@ class Materials(
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
             isolationKey = isolationKey,
+            occlusionNative = safeTextureNativeObject(validOcclusion),
+            khrOcclusion = ko,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
@@ -1938,9 +1973,11 @@ class Materials(
                     k,
                     kn,
                     km,
+                    ko,
                     ke,
                     validNormal,
                     validMr,
+                    validOcclusion,
                     validEmissive,
                     emissiveMask,
                     legacyNormalUv,
@@ -1983,15 +2020,19 @@ class Materials(
         baseTextureRequiresShaderSrgbDecode: Boolean = false,
         emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
         isolationKey: Long = 0L,
+        occlusionTexture: Texture? = null,
+        occlusionKhr: TextureTransform? = null,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = validBindableTexture(texture)
         val validNormal = validBindableTexture(normalTexture)
         val validMr = validBindableTexture(mrTexture)
+        val validOcclusion = validBindableTexture(occlusionTexture)
         val validEmissive = validBindableTexture(emissiveTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
+        val ko = occlusionKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
@@ -2014,6 +2055,8 @@ class Materials(
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
             isolationKey = isolationKey,
+            occlusionNative = safeTextureNativeObject(validOcclusion),
+            khrOcclusion = ko,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
@@ -2027,9 +2070,11 @@ class Materials(
                     k,
                     kn,
                     km,
+                    ko,
                     ke,
                     validNormal,
                     validMr,
+                    validOcclusion,
                     validEmissive,
                     emissiveMask,
                     legacyNormalUv,
@@ -2067,15 +2112,19 @@ class Materials(
         baseTextureRequiresShaderSrgbDecode: Boolean = false,
         emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
         isolationKey: Long = 0L,
+        occlusionTexture: Texture? = null,
+        occlusionKhr: TextureTransform? = null,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = validBindableTexture(texture)
         val validNormal = validBindableTexture(normalTexture)
         val validMr = validBindableTexture(mrTexture)
+        val validOcclusion = validBindableTexture(occlusionTexture)
         val validEmissive = validBindableTexture(emissiveTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
+        val ko = occlusionKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
@@ -2097,6 +2146,8 @@ class Materials(
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
             isolationKey = isolationKey,
+            occlusionNative = safeTextureNativeObject(validOcclusion),
+            khrOcclusion = ko,
         )
         return litBlendInstances.getOrPut(key) {
             primLitBlend.createInstance().also { mi ->
@@ -2110,9 +2161,11 @@ class Materials(
                     k,
                     kn,
                     km,
+                    ko,
                     ke,
                     validNormal,
                     validMr,
+                    validOcclusion,
                     validEmissive,
                     emissiveMask,
                     legacyNormalUv,
@@ -2148,9 +2201,11 @@ class Materials(
         khr: TextureTransform,
         kn: TextureTransform,
         km: TextureTransform,
+        ko: TextureTransform,
         ke: TextureTransform,
         normalTexture: Texture?,
         mrTexture: Texture?,
+        occlusionTexture: Texture?,
         emissiveTexture: Texture?,
         emissiveMask: Boolean,
         legacyNormalUv: Boolean,
@@ -2188,7 +2243,19 @@ class Materials(
         mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
         trackTextureBinding(normalTexture, mi, cacheKind, cacheKey, "uNormalMap", "uUseNormalMap")
         val legacySpec = resolved.legacySpecular
+        val mrNative = safeTextureNativeObject(mrTexture)
+        val occlusionNative = safeTextureNativeObject(occlusionTexture)
+        val occlusionMode = LitMaterial.resolveOcclusionMode(
+            hasLegacySpecular = legacySpec != null,
+            occlusionStrength = resolved.occlusionStrength,
+            mrNative = mrNative,
+            khrMr = km,
+            occlusionNative = occlusionNative,
+            khrOcclusion = ko,
+        )
+        val separateOcclusionTex = if (occlusionMode == LitMaterial.OCCLUSION_MODE_SEPARATE) occlusionTexture else null
         mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uUseOcclusionMap", occlusionMode)
         mi.setParameter("uOcclusionStrength", resolved.occlusionStrength)
         mi.setParameter("uLegacySpecularMode", if (legacySpec != null) 1f else 0f)
         mi.setParameter(
@@ -2203,6 +2270,10 @@ class Materials(
         mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
         trackTextureBinding(mrTexture, mi, cacheKind, cacheKey, "uMetallicRoughnessMap", "uUseMetallicRoughnessMap")
+        mi.setParameter("uKhrOcclusionXform", ko.offsetU, ko.offsetV, ko.scaleU, ko.scaleV)
+        mi.setParameter("uKhrOcclusionRotation", ko.rotation)
+        mi.setParameter("uOcclusionMap", separateOcclusionTex ?: white, sampler)
+        trackTextureBinding(separateOcclusionTex, mi, cacheKind, cacheKey, "uOcclusionMap", "uUseOcclusionMap")
         mi.setParameter(
             "uUseEmissiveMap",
             TextureRebindLogic.resolveLitColorUseFlag(emissiveTexture != null, emissiveTextureRequiresShaderSrgbDecode),

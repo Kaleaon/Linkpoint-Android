@@ -5,8 +5,8 @@
 resulting tree stays within the 999-file import-build limit.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
-`core/src/testFixtures/`, and `test-vectors/`, plus a deterministic `SYNC_MANIFEST.json`
-recording the exact source `main` commit SHA.
+`core/src/testFixtures/`, `test-vectors/`, `tools/opensim/`, and `tools/j2k/`, plus a
+deterministic `SYNC_MANIFEST.json` recording the exact source `main` commit SHA.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -40,6 +41,9 @@ IMPORT_BUILD_BRANCH = "import-build"
 TESTS_ONLY_BRANCH = "tests-only"
 SYNC_MANIFEST_FILENAME = "SYNC_MANIFEST.json"
 DEFAULT_MAX_IMPORT_FILES = 999
+EXTERNAL_TESTS_REPO_ENV = "LINKPOINT_TESTS_REPO"
+EXTERNAL_TESTS_TOKEN_ENV = "TESTS_REPO_TOKEN"
+EXTERNAL_TESTS_BRANCH = "main"
 
 IMPORT_BUILD_DIR_PREFIXES: tuple[str, ...] = IMPORT_BUILD_PREFIXES
 
@@ -63,6 +67,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/benchmarkTest/",
     "mockgrid/",
     "test-vectors/",
+    "tools/opensim/",
+    "tools/j2k/",
 )
 
 DEFAULT_AUTHOR_NAME = "github-actions[bot]"
@@ -433,6 +439,10 @@ def publish_staged_branches(
 ) -> dict[str, str | None]:
     """Commit staged `import-build` and `tests-only` trees and push atomically.
 
+    When `external_tests_repo` and `external_tests_token` are both non-empty and
+    `dry_run` is False, mirrors the verified `tests-only` commit to the external
+    repository's `main` branch only after the atomic push to `remote` succeeds.
+
     Returns a mapping ``{branch: new_commit_sha_or_None_if_unchanged}``.
     When ``external_tests_repo`` and ``external_tests_token`` are provided (and
     ``dry_run`` is False), also mirrors ``tests-only`` to the external repository's
@@ -583,6 +593,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--source-ref",
         default="refs/heads/main",
         help="Source ref recorded in SYNC_MANIFEST.json (default: refs/heads/main).",
+    )
+    parser.add_argument(
+        "--external-tests-repo",
+        default=None,
+        help=(
+            "Optional external GitHub repository ('owner/repo') to mirror `tests-only` "
+            f"to after atomic push succeeds (defaults to ${EXTERNAL_TESTS_REPO_ENV}; "
+            f"requires ${EXTERNAL_TESTS_TOKEN_ENV})."
+        ),
     )
     parser.add_argument(
         "--dry-run",

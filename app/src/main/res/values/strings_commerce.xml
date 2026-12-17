@@ -43,6 +43,7 @@
     <string name="commerce_grid_search_invite_only">Invite Only</string>
     <string name="commerce_grid_search_joining_group">Joining…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">Joining %1$s has a membership fee of L$%2$s. Tap Confirm Join to proceed.</string>
+    <string name="commerce_grid_search_land_type">Land Type</string>
     <string name="commerce_grid_search_loading">Loading</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Adult (A)</string>
@@ -69,6 +70,7 @@
     <string name="commerce_grid_search_reset_filters">Reset</string>
     <string name="commerce_grid_search_search">Search %1$s</string>
     <string name="commerce_grid_search_show_on_map">Show on Map</string>
+    <string name="commerce_grid_search_sort">Sort</string>
     <string name="commerce_grid_search_teleport">Teleport</string>
     <string name="commerce_guardrail_ack_label">I have reviewed this warning and want to continue</string>
     <string name="commerce_guardrail_adjust_button">Adjust Spend Guardrails</string>
@@ -78,6 +80,14 @@
     <string name="commerce_guardrail_hard_block_title">Blocked by Spend Guardrail</string>
     <string name="commerce_guardrail_single_limit_exceeded" tools:ignore="PluralsCandidate">This payment (L$ %1$d) meets or exceeds your L$ %2$d single-payment threshold.</string>
     <string name="commerce_guardrail_warning_title">Spend Guardrail Warning</string>
+    <string name="commerce_inv_alpha_chip">Alpha</string>
+    <string name="commerce_inv_dismiss_unpack_cd">Dismiss unpack status</string>
+    <string name="commerce_inv_pan_down_cd">Pan down</string>
+    <string name="commerce_inv_pan_left_cd">Pan left</string>
+    <string name="commerce_inv_pan_right_cd">Pan right</string>
+    <string name="commerce_inv_pan_up_cd">Pan up</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">Reset zoom and pan</string>
+    <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s bytes UTF-8</string>
@@ -86,6 +96,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Notecard title</string>
     <string name="commerce_inventory_shopping_too_retry">Retry</string>
     <string name="commerce_inventory_shopping_too_saving">Saving…</string>
+    <string name="commerce_ledger_amount">Amount</string>
+    <string name="commerce_ledger_projected_balance">Projected Balance</string>
+    <string name="commerce_ledger_projected_balance_on_sale">Projected Balance on Sale</string>
     <string name="commerce_linden_payment_biometric_cancelled">Biometric confirmation cancelled. Payment was not sent.</string>
     <string name="commerce_linden_payment_biometric_failed">Biometric confirmation failed: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Biometric or device credential confirmation will be requested before sending L$ %1$d.</string>
@@ -146,6 +159,8 @@
     <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
     <string name="commerce_object_buy_sale_type">"Sale type: %1$s · "</string>
     <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
+    <string name="commerce_refresh_linden_balance_cd">Refresh L$ balance</string>
+    <string name="commerce_session_payment_notices_section">Session Payment Notices (%1$d)</string>
     <string name="commerce_spend_today_summary">Today\'s spend: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">Today\'s spend: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Animation Priority (0–6)</string>

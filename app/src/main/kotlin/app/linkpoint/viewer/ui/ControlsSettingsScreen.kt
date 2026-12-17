@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewParent
 import android.view.Window
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
@@ -74,6 +72,7 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -216,11 +215,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     val showBindings = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.BINDINGS
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier =
-            Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            maxWidth = 760.dp,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -259,7 +256,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("controls_refresh_gamepads"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Scan for controllers")
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_controls_scan_controllers_cd))
                         }
                     },
                 ) {
@@ -305,7 +302,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     subtitle = stringResource(R.string.world_quick_prefs_double_tap_land_summary),
                 ) {
                     ThemedFlowActionRow(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
                     ) {
@@ -768,6 +766,9 @@ private fun BindingRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clearAndSetSemantics {},
             )
+            val primaryKeyCd = stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel, action.label)
+            val alternateKeyCd = stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel, action.label)
+            val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, action.label)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -784,7 +785,7 @@ private fun BindingRow(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "$primaryVisibleLabel, ${action.label} Primary Key"
+                            contentDescription = primaryKeyCd
                             stateDescription = primaryState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Primary Key") {
@@ -803,7 +804,7 @@ private fun BindingRow(
                         .weight(0.85f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "$secondaryVisibleLabel, ${action.label} Alternate Key"
+                            contentDescription = alternateKeyCd
                             stateDescription = secondaryState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Alternate Key") {
@@ -824,7 +825,7 @@ private fun BindingRow(
                         .weight(0.95f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "$gamepadVisibleLabel, ${action.label} Controller Button"
+                            contentDescription = gamepadButtonCd
                             stateDescription = gamepadState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Controller Button") {

@@ -117,26 +117,29 @@ class WaterFogMaterialTest {
         assertTrue("particle.mat must premultiply exposed RGB by alpha", particle.contains("material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);"))
         assertTrue("particle_add.mat must weight exposed additive RGB by alpha", particleAdd.contains("material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);"))
 
-        val assetsMaterialsDir = listOf(
+        val prop = System.getProperty("linkpoint.generated.materials.dir")
+        val assetsMaterialsDir = listOfNotNull(
+            prop?.let { File(it) },
+            File("build/generated/assets/materials"),
+            File("app/build/generated/assets/materials"),
             File("src/main/assets/materials"),
             File("app/src/main/assets/materials"),
         ).firstOrNull { it.isDirectory }
-        if (assetsMaterialsDir != null) {
-            val canonicalMats = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
-            assertTrue("Expected canonical .mat files under ${materialsDir()}", canonicalMats.isNotEmpty())
-            for (matFile in canonicalMats) {
-                val filamat = File(assetsMaterialsDir, "${matFile.nameWithoutExtension}.filamat")
-                assertTrue(
-                    "Precompiled ${filamat.name} must exist and be non-empty under $assetsMaterialsDir",
-                    filamat.isFile && filamat.length() > 0L,
-                )
-            }
-            val strayMats = assetsMaterialsDir.listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+            ?: throw AssertionError("generated assets/materials dir not found")
+        val canonicalMats = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue("Expected canonical .mat files under ${materialsDir()}", canonicalMats.isNotEmpty())
+        for (matFile in canonicalMats) {
+            val filamat = File(assetsMaterialsDir, "${matFile.nameWithoutExtension}.filamat")
             assertTrue(
-                "assets/materials must not carry duplicate .mat copies: ${strayMats.map { it.name }}",
-                strayMats.isEmpty(),
+                "Precompiled ${filamat.name} must exist and be non-empty under $assetsMaterialsDir",
+                filamat.isFile && filamat.length() > 0L,
             )
         }
+        val strayMats = assetsMaterialsDir.listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue(
+            "assets/materials must not carry duplicate .mat copies: ${strayMats.map { it.name }}",
+            strayMats.isEmpty(),
+        )
     }
 
     @Test fun maskedAndLitBlendFogLiveInsideMaterialWithCorrectPostLightingBlending() {

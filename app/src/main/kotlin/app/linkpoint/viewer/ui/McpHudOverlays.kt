@@ -262,8 +262,8 @@ fun McpApprovalOverlayCard(
 
     ThemedHudSurface(
         modifier = modifier
-            .fillMaxWidth()
             .widthIn(max = 460.dp)
+            .fillMaxWidth()
             .semantics { paneTitle = cardTitle }
             .testTag("mcp_approval_card"),
         accentColor = if (isWarningPhase) cs.error else cs.primary,

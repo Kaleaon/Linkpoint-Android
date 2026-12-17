@@ -42,8 +42,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -90,11 +93,19 @@ fun SkinSwitchIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (checked) "[ ON ]" else "[OFF]",
+                    text = stringResource(
+                        if (checked) {
+                            R.string.shell_skin_switch_terminal_on
+                        } else {
+                            R.string.shell_skin_switch_terminal_off
+                        },
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = fg,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -109,10 +120,19 @@ fun SkinSwitchIndicator(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = if (checked) "On" else "Off",
+                    text = stringResource(
+                        if (checked) {
+                            R.string.shell_skin_switch_metro_on
+                        } else {
+                            R.string.shell_skin_switch_metro_off
+                        },
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (checked) cs.primary else cs.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Box(
                     modifier = Modifier
@@ -154,10 +174,13 @@ fun SkinSwitchIndicator(
             ) {
                 if (checked) {
                     Text(
-                        text = "ON",
+                        text = stringResource(R.string.shell_skin_switch_on),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = trackFg,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("skin_switch_lcars"),
                     )
                     Box(
@@ -174,10 +197,13 @@ fun SkinSwitchIndicator(
                             .background(trackFg),
                     )
                     Text(
-                        text = "OFF",
+                        text = stringResource(R.string.shell_skin_switch_off),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = trackFg,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("skin_switch_lcars"),
                     )
                 }
@@ -224,10 +250,15 @@ fun SkinSwitchIndicator(
                         .background(if (checked) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
                 )
                 Text(
-                    text = if (checked) "ON" else "OFF",
+                    text = stringResource(
+                        if (checked) R.string.shell_skin_switch_on else R.string.shell_skin_switch_off,
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (checked) cs.primary else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -243,10 +274,15 @@ fun SkinSwitchIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (checked) "ON" else "OFF",
+                    text = stringResource(
+                        if (checked) R.string.shell_skin_switch_on else R.string.shell_skin_switch_off,
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (checked) cs.onPrimaryContainer else cs.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

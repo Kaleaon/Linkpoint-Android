@@ -49,7 +49,7 @@ class NotificationsAndConnectionSettingsTest {
         for (tag in requiredTags) {
             assertTrue("Expected testTag '$tag' in NotificationsAndConnectionSettingsSection.kt", src.contains(tag))
         }
-        assertTrue(src.contains("TOTAL_NOTIFICATION_CHANNELS = 7"))
+        assertTrue(src.contains("BackgroundNotificationChannel.entries"))
         assertTrue(src.contains("VoiceCallNotifications.ensureChannels"))
         assertTrue(src.contains("VoiceCallNotifications.buildIncomingChannelSettingsIntent"))
         assertTrue(src.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))

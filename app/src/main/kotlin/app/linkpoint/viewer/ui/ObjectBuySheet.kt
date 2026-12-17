@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
@@ -29,13 +28,11 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -64,13 +61,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -190,7 +187,6 @@ private fun taskItemIcon(assetType: Int): ImageVector = when (assetType) {
  * Requests task inventory and live L$ balance on open, displays contained items with next-owner
  * permissions, blocks unaffordable purchases, and dispatches `ObjectBuy` via `buyObjectAsync`.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectBuySheet(
     host: ViewerHost,
@@ -329,113 +325,96 @@ fun ObjectBuySheet(
         if (it < 0) "-L$${ObjectBuySheetLogic.formatLinden(-it)}" else "L$${ObjectBuySheetLogic.formatLinden(it)}"
     } ?: "—"
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ThemedBottomSheet(
+    ThemedCommerceConfirmationDialog(
+        title = objectTitle,
+        subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, props.saleTypeLabel)}$priceFormatted",
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        paneTitleText = props.name.ifBlank { displayName },
+        canDismiss = !submitting,
+        onDismissBlocked = {
+            feedbackError = resources.getString(R.string.commerce_object_buy_processing)
+        },
+        closeTestTag = "object_buy_close",
+        closeContentDescription = stringResource(R.string.commerce_object_buy_close_preview),
+        paneTitleText = objectTitle,
         modifier = modifier.testTag("object_buy_sheet"),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Top Modal Header
-            Row(
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Itemized Amount, Current Balance, and Projected Balance ledger card
+            CommerceLedgerBreakdownCard(
+                amountLabel = stringResource(R.string.commerce_ledger_amount),
+                amountValue = priceFormatted,
+                amountTestTag = "object_buy_amount",
+                amountIsError = unaffordable,
+                currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                currentBalanceValue = balanceFormatted,
+                currentBalanceTestTag = "object_buy_current_balance",
+                projectedBalanceLabel = stringResource(R.string.commerce_ledger_projected_balance),
+                projectedBalanceValue = remainingFormatted,
+                projectedBalanceTestTag = "object_buy_projected_balance",
+                projectedBalanceIsError = unaffordable,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                ) {
-                    Text(
-                        text = props.name.ifBlank { displayName },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    Row(
-                        modifier = Modifier.padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.commerce_object_buy_sale_type, props.saleTypeLabel),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                        Text(
-                            text = priceFormatted,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (unaffordable) cs.error else cs.primary,
-                        )
-                    }
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("object_buy_close"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.commerce_object_buy_close_preview),
-                        tint = cs.onSurfaceVariant,
-                    )
-                }
-            }
-
-            // Compact Balance Strip
-            HorizontalDivider(color = cs.outlineVariant)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(cs.surfaceContainerLow)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .linkpointPoliteStatus()
                     .testTag("object_buy_balance_strip"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.commerce_object_buy_your_balance_label),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = balanceFormatted,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.commerce_object_buy_remaining_label),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = remainingFormatted,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (unaffordable) cs.error else cs.primary,
-                    )
-                }
-            }
-            HorizontalDivider(color = cs.outlineVariant)
+                warningCallout = if (unaffordable) {
+                    {
+                        Surface(
+                            color = cs.errorContainer,
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("object_buy_insufficient_balance"),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.commerce_object_buy_insufficient_balance,
+                                        priceFormatted,
+                                        balanceFormatted,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onErrorContainer,
+                                )
+                                if (offerBuyLinden && buyCurrencyUrl != null) {
+                                    ThemedButton(
+                                        onClick = {
+                                            val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
+                                        },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("object_buy_buy_l_button"),
+                                    ) {
+                                        Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerLow)
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("object_buy_daily_spend_summary"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -457,13 +436,10 @@ fun ObjectBuySheet(
                     color = if (guardrailEvaluation.exceedsDailyCap) cs.error else cs.onSurfaceVariant,
                 )
             }
-            HorizontalDivider(color = cs.outlineVariant)
 
             // Middle Section: Contents preview
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 val countLabel = when {
                     contents != null -> pluralStringResource(R.plurals.commerce_object_buy_contents_count, contents.size, contents.size)
@@ -474,7 +450,9 @@ fun ObjectBuySheet(
                     text = countLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .linkpointHeading(),
                 )
 
                 HorizontalDivider(color = cs.outlineVariant)
@@ -687,52 +665,6 @@ fun ObjectBuySheet(
                     }
                 }
 
-                if (unaffordable) {
-                    Surface(
-                        color = cs.errorContainer,
-                        shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .linkpointPoliteStatus()
-                            .testTag("object_buy_insufficient_balance"),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.commerce_object_buy_insufficient_balance,
-                                    priceFormatted,
-                                    balanceFormatted,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onErrorContainer,
-                            )
-                            if (offerBuyLinden && buyCurrencyUrl != null) {
-                                ThemedButton(
-                                    onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("object_buy_buy_l_button"),
-                                ) {
-                                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                                    Spacer(Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 if (guardrailEvaluation.hasAnyAlert && !unaffordable) {
                     SpendGuardrailBanner(
                         evaluation = guardrailEvaluation,
@@ -795,7 +727,7 @@ fun ObjectBuySheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

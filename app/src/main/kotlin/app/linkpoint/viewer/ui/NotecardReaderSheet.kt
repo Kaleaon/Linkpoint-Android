@@ -65,6 +65,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -282,6 +283,7 @@ internal fun NotecardReaderBottomSheet(
         closeTestTag = "inventory_notecard_close_icon_button",
         closeContentDescription = stringResource(R.string.notecard_close_cd),
         scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("inventory_notecard_reader_modal"),
     ) {
         Column(
@@ -572,7 +574,7 @@ internal fun NotecardReaderBottomSheet(
                                 ThemedSectionTitle(stringResource(R.string.notecard_embedded_slurls_header))
                                 for (dest in embeddedSlurls) {
                                     ThemedHudChip(
-                                        label = "TP: ${dest.toDisplayLabel()}",
+                                        label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
                                         icon = Icons.Filled.TravelExplore,
                                         active = true,
                                         onClick = { onTeleportSlurl(dest) },

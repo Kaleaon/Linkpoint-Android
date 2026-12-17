@@ -144,7 +144,7 @@ fun RlvaAuditSheet(
             }
 
             ThemedHudChip(
-                label = "Emergency Clear All Restrictions",
+                label = stringResource(R.string.social_rlva_emergency_clear_all),
                 icon = Icons.Filled.LockOpen,
                 active = true,
                 accent = cs.error,
@@ -157,7 +157,7 @@ fun RlvaAuditSheet(
         }
 
         ThemedHudChip(
-            label = "Disable RLVa",
+            label = stringResource(R.string.social_rlva_disable),
             icon = Icons.Filled.Shield,
             onClick = {
                 host.setRlvaEnabled(false)
@@ -210,7 +210,7 @@ fun RlvaLockedScreenPlaceholder(
                 )
             }
             ThemedHudChip(
-                label = "Emergency Clear All Restrictions",
+                label = stringResource(R.string.social_rlva_emergency_clear_all),
                 icon = Icons.Filled.LockOpen,
                 active = true,
                 accent = cs.error,
@@ -220,7 +220,7 @@ fun RlvaLockedScreenPlaceholder(
                     .testTag("rlva_locked_emergency_clear"),
             )
             ThemedHudChip(
-                label = "Disable RLVa",
+                label = stringResource(R.string.social_rlva_disable),
                 icon = Icons.Filled.Shield,
                 onClick = onDisableRlva,
                 modifier = Modifier
@@ -270,12 +270,15 @@ fun LovenseConsentBanner(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
+            val denyLovenseCd = stringResource(R.string.social_lovense_deny_control_cd, objectLabel)
+            val allowLovenseCd = stringResource(R.string.social_lovense_allow_session_cd, objectLabel)
+            val trustLovenseCd = stringResource(R.string.social_lovense_trust_owner_cd, ownerLabel)
             ThemedButton(
                 onClick = { host.denyLovensePrompt(prompt.objectId) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Deny Lovense control for $objectLabel"
+                        contentDescription = denyLovenseCd
                     }
                     .testTag("lovense_consent_deny"),
                 variant = ThemedButtonVariant.OUTLINED,
@@ -293,7 +296,7 @@ fun LovenseConsentBanner(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Allow $objectLabel for this session"
+                        contentDescription = allowLovenseCd
                     }
                     .testTag("lovense_consent_allow_session"),
                 variant = ThemedButtonVariant.OUTLINED,
@@ -312,7 +315,7 @@ fun LovenseConsentBanner(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
-                            contentDescription = "Trust owner $ownerLabel for Lovense control"
+                            contentDescription = trustLovenseCd
                         }
                         .testTag("lovense_consent_trust_owner"),
                 ) {
@@ -378,6 +381,7 @@ fun LovenseControlSheet(
         }
 
         // Primary 1-tap safety shutoff always pinned at top of sheet.
+        val panicStopCd = stringResource(R.string.social_lovense_panic_stop_cd)
         ThemedHudChip(
             label = if (status.panicStopped) {
                 stringResource(R.string.settings_lovense_panic_stop_engaged)
@@ -391,7 +395,7 @@ fun LovenseControlSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .semantics { contentDescription = "Panic stop all Lovense toys immediately" }
+                .semantics { contentDescription = panicStopCd }
                 .testTag("lovense_panic_stop_button"),
         )
 
