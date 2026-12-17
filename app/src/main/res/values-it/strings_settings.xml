@@ -653,6 +653,14 @@
     <string name="settings_maturity_synced">Classificazione account sincronizzata su %1$s.</string>
     <string name="settings_maturity_syncing">Sincronizzazione della classificazione account con la grid…</string>
     <string name="settings_maturity_title">Classificazione account</string>
+    <string name="settings_mcp_appfunctions_disabled_summary">Disattivato · 0 di %1$d strumenti sicuri esposti agli agenti Android 17.</string>
+    <string name="settings_mcp_appfunctions_enabled_summary">%1$d di %2$d strumenti sicuri sincronizzati con gli agenti sul dispositivo (nessun server HTTP in primo piano necessario).</string>
+    <string name="settings_mcp_appfunctions_kill_switch_summary">In pausa per interruttore di emergenza · 0 di %1$d strumenti abilitati.</string>
+    <string name="settings_mcp_appfunctions_master_switch_summary">Esponi strumenti MCP non distruttivi e routine rapide a Gemini e agli agenti di sistema Android 17 usando le autorizzazioni per singolo strumento qui sotto.</string>
+    <string name="settings_mcp_appfunctions_master_switch_title">Abilita AppFunctions sul dispositivo</string>
+    <string name="settings_mcp_appfunctions_requires_api36">È richiesto Android 16+ (API 36+) per il rilevamento degli agenti di sistema; le autorizzazioni restano sincronizzate e pronte.</string>
+    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d strumenti sincronizzati</string>
+    <string name="settings_mcp_appfunctions_title">Agenti IA sul dispositivo (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Controllo app e navigazione</string>
     <string name="settings_mcp_category_creative">Meteo e fotografia</string>
     <string name="settings_mcp_category_navigation">Navigazione e fotocamera</string>

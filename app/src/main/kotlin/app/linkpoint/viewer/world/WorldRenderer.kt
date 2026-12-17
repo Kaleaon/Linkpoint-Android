@@ -706,7 +706,7 @@ internal class StaticInstanceDirtyBatchCoordinator<B : StaticInstanceDirtyBatch>
         }
         if (!changed) return false
         val newR = StaticInstancingPolicy.computeBoundRadius(scaleX, scaleY, scaleZ, batch.localHalfExtents)
-        System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
+        scratchTx.copyInto(batch.transforms, destinationOffset = base, startIndex = 0, endIndex = 16)
         batch.memberBoundRadii[memberIndex] = newR
         markDirty(batch)
         return true
@@ -1278,10 +1278,13 @@ class WorldRenderer(
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
     private val causticsTintScratch = FloatArray(3)
-    private val weatherRenderer = WeatherRenderer(engine, scene, materials)
+    private val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private var studioLightEntity: Int? = null
+    private val _studioLightThermalCapActive = MutableStateFlow(false)
+    override val studioLightThermalCapActive: StateFlow<Boolean> =
+        _studioLightThermalCapActive.asStateFlow()
     private val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
         .toneMapper(ToneMapper.Generic())
         .build(engine)
@@ -1432,9 +1435,19 @@ class WorldRenderer(
                     }
                 }
             }
+
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> {
+                forceSync = true
+            }
         }
         return true
     }
+
+    /**
+     * Returns optional or tier-deferred materials enabled for [tier] that are not yet loaded on
+     * this renderer (used by `WorldScreen` on runtime [DeviceTier] upgrades).
+     */
+    internal fun missingMaterialsForTier(tier: DeviceTier): List<String> = if (destroyed) emptyList() else materials.missingMaterialsForTier(tier)
 
     /**
      * Trigger background Filament shader variant warmup for an attached optional material.
@@ -1466,6 +1479,7 @@ class WorldRenderer(
             handler = mainHandler,
             ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
             vsmEnabled = appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
+            allowTwoPassBlend = isTwoPassBlendAllowed(),
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled > 0) {
@@ -2492,7 +2506,7 @@ class WorldRenderer(
         if (scratchTx.contentEquals(d.tx)) {
             return false
         }
-        System.arraycopy(scratchTx, 0, d.tx, 0, 16)
+        scratchTx.copyInto(d.tx, destinationOffset = 0, startIndex = 0, endIndex = 16)
         d.appliedAttachmentTransformSignature = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         d.worldCenterPos = Vec3(px, py, pz)
         d.worldCenterRot = Quat(qx, qy, qz, qw)
@@ -3865,10 +3879,11 @@ class WorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
             allowCameraUnlock = session.rlva.canUnlockCamera(),
         )
-        val seatTransform = own?.takeIf { it.parentId != 0L }
-            ?.let { session.scene.get(it.parentId) }
-            ?.let { session.scene.interpolatedWorldTransform(it, now) }
-        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
+        val seatTransform = cameraRig.updateSitFrame(
+            scene = session.scene,
+            fallbackParentLocalId = own?.parentId ?: 0L,
+            nowNanos = now,
+        )
         cameraRig.updateFocusTargetPosition(session.scene, now)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
@@ -7693,12 +7708,12 @@ class WorldRenderer(
                                 }
                             }
                         }
-                        System.arraycopy(scratchTx, 0, scratchTransforms, base, 16)
+                        scratchTx.copyInto(scratchTransforms, destinationOffset = base, startIndex = 0, endIndex = 16)
                         existing.memberBoundRadii[idx] = newR
                     }
                     val transformsChanged = StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)
                     if (transformsChanged || existing.transformsDirty) {
-                        System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
+                        scratchTransforms.copyInto(existing.transforms, destinationOffset = 0, startIndex = 0, endIndex = neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
                         existing.blendInstanceBuffer?.setLocalTransforms(existing.transforms, 0, count)
                         existing.transformsDirty = false
@@ -7742,7 +7757,7 @@ class WorldRenderer(
                         val sy = abs(o.scale.y)
                         val sz = abs(o.scale.z)
                         Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
-                        System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
+                        scratchTx.copyInto(transforms, destinationOffset = idx * 16, startIndex = 0, endIndex = 16)
                         StaticInstancingPolicy.writeTransformInputs(
                             out = memberTransformInputs,
                             index = idx,
@@ -9314,12 +9329,15 @@ class WorldRenderer(
             tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
         }
         if (overlay.isGpuSkinned && overlay.boneCount > 0) {
-            val buf = d.boneBuffer
-            val ri = rm.getInstance(overlay.entity)
-            if (buf != null && ri != 0) {
-                buf.rewind()
-                rm.setBonesAsMatrices(ri, buf, overlay.boneCount, 0)
-            }
+            val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
+            avatarRenderer.uploadBonesToEntity(
+                entity = overlay.entity,
+                drawn = d,
+                isSystemAvatar = true,
+                objectLocalId = avatarLocalId,
+                fallbackScaleZ = fallbackScaleZ,
+                rm = rm,
+            )
         }
     }
 
@@ -9765,6 +9783,7 @@ class WorldRenderer(
             up = pose.up,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
         )
+        _studioLightThermalCapActive.value = resolved?.thermallyCapped == true
         if (resolved == null) {
             studioLightEntity?.let { entity ->
                 scene.remove(entity)
@@ -10307,10 +10326,11 @@ class WorldRenderer(
             camera.getUpVector(u)
         }
         var total = 0
+        val particleLimits = resolveFilamentParticleBufferLimits(deviceTier)
         // One batch per (texture, additive) pair; evict inactive empty batches if capacity is reached.
         for (key in groups.keys) {
             if (key in particleBatches) continue
-            if (particleBatches.size >= MAX_PARTICLE_BATCHES) {
+            if (particleBatches.size >= particleLimits.maxBatches) {
                 val inactiveKey = particleBatches.keys.firstOrNull { it !in groups.keys } ?: break
                 particleBatches.remove(inactiveKey)?.let { (batch, mi) ->
                     batch.destroy()
@@ -10324,7 +10344,7 @@ class WorldRenderer(
             val mi = (if (key.second) materials.particleAdd else materials.particle).createInstance()
             mi.setParameter("uUseTexture", 0f)
             mi.setParameter("uTexture", materials.white, materials.sampler)
-            particleBatches[key] = ParticleBatch(engine, scene, mi) to mi
+            particleBatches[key] = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity) to mi
         }
         if (groups.isNotEmpty()) {
             sharedPool.pumpAsyncStreams(textureFetcherRef)
@@ -10376,6 +10396,21 @@ class WorldRenderer(
             total += pair.first.update(drawnSprites, -l[0], -l[1], -l[2], u[0], u[1], u[2], particleEye.x, particleEye.y, particleEye.z)
         }
         stats = stats.copy(particles = total)
+    }
+
+    private fun destroyParticleBatches(touchTextures: Boolean = true) {
+        if (touchTextures) {
+            for (key in particleBatchTextures.keys) {
+                gpuTextures.touch(key.first)
+            }
+        }
+        for ((batch, mi) in particleBatches.values) {
+            batch.destroy()
+            engine.destroyMaterialInstance(mi)
+        }
+        particleBatches.clear()
+        particleTextureApplied.clear()
+        particleBatchTextures.clear()
     }
 
     private fun rebindParticleBatchTexture(
@@ -10529,6 +10564,8 @@ class WorldRenderer(
         val tier = pendingTrim.consumeTier() ?: return
         val aggressive = tier.isAggressive
         destroyCategoryBeaconResources()
+        destroyParticleBatches()
+        weatherRenderer.destroy()
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
@@ -10597,6 +10634,9 @@ class WorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        destroyParticleBatches()
+        weatherRenderer.destroy()
+        weatherRenderer.updateDeviceTier(nextTier)
         gpuTextures.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         if (!currentBudget.predictivePreloadsAllowed) {
@@ -11145,13 +11185,7 @@ class WorldRenderer(
         meshCache.destroyAll { it.destroy(engine) }
         riggedMeshCache.destroyAll { it.destroy(engine) }
         sculptCache.destroyAll { it.destroy(engine) }
-        for ((batch, mi) in particleBatches.values) {
-            batch.destroy()
-            engine.destroyMaterialInstance(mi)
-        }
-        particleBatches.clear()
-        particleTextureApplied.clear()
-        particleBatchTextures.clear()
+        destroyParticleBatches(touchTextures = false)
         particleStepCoordinator.clear()
         particleStepGroups.clear()
         predictivePreloadCoordinator.clearWarmQueue()
@@ -11194,6 +11228,7 @@ class WorldRenderer(
             EntityManager.get().destroy(entity)
         }
         studioLightEntity = null
+        _studioLightThermalCapActive.value = false
         scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
@@ -11232,7 +11267,6 @@ class WorldRenderer(
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
         const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
-        const val MAX_PARTICLE_BATCHES = 12
         const val MAX_VIRTUAL_SCENE_NODES = 20
         const val MAX_A11Y_SCENE_DISTANCE = 64f
         const val A11Y_SYNC_INTERVAL_NS = 1_000_000_000L

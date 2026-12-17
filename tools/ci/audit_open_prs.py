@@ -68,7 +68,7 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
-    "verify / Sensitive Path Gate",
+    "Sensitive Path Gate",
     "verify / Verify Gate",
     "OpenSim Live Gate",
 )
@@ -476,6 +476,7 @@ class AuditDecision:
     changes_requested_by: tuple[str, ...] = ()
     has_blocking_review: bool = False
     should_disable_auto_merge: bool = False
+    is_empty_diff: bool = False
     should_direct_merge: bool = False
 
 
@@ -814,6 +815,7 @@ def classify_pr(
         or bool(pr.conflicting_files)
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
+    is_empty_diff = pr.files_complete and len(pr.changed_files) == 0
 
     exclusion_reasons: list[str] = []
     effective_policy_error = policy_error
@@ -862,6 +864,10 @@ def classify_pr(
         desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
 
     waiting_reasons: list[str] = []
+    if is_empty_diff:
+        waiting_reasons.append(
+            f"PR has 0 changed files relative to `{pr.base_ref_name}` (changes may already be landed; close or rebase if obsolete)"
+        )
     if mergeable != "MERGEABLE":
         waiting_reasons.append(f"GitHub mergeability is {mergeable or 'UNKNOWN'}")
     if not pr.check_contexts_complete:
@@ -914,6 +920,7 @@ def classify_pr(
         not pr.is_draft
         and not is_conflicting
         and not is_excluded
+        and not is_empty_diff
         and mergeable == "MERGEABLE"
         and pr.check_contexts_complete
         and pr.threads_complete
@@ -966,6 +973,7 @@ def classify_pr(
         changes_requested_by=changes_requested_by,
         has_blocking_review=has_blocking_review,
         should_disable_auto_merge=should_disable_auto_merge,
+        is_empty_diff=is_empty_diff,
         should_direct_merge=should_direct_merge,
     )
 
@@ -1009,6 +1017,14 @@ def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> s
         )
         for reason in decision.exclusion_reasons:
             lines.append(f"- {reason}")
+
+    if decision.is_empty_diff:
+        lines.append("")
+        lines.append("#### Empty Diff Detected")
+        lines.append(
+            f"This PR has 0 changed files relative to `{pr.base_ref_name}` — its changes appear to have already landed. "
+            "Auto-merge will not be enabled; close this PR if it is obsolete."
+        )
 
     if decision.classification == "waiting" and decision.waiting_reasons:
         lines.append("")
@@ -1119,6 +1135,7 @@ def plan_actions(
         decision.is_conflicting
         or decision.is_stale
         or decision.is_excluded
+        or decision.is_empty_diff
         or decision.has_blocking_review
         or decision.should_disable_auto_merge
     )

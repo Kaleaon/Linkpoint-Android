@@ -545,7 +545,7 @@ internal class ProjectorUniformState<T : Any> {
     ) {
         currentProjectorShadowTexture = effectiveShadow
         if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
+            effectiveMatrix.copyInto(currentProjectorLightSpaceMatrix, destinationOffset = 0, startIndex = 0, endIndex = 16)
             hasProjectorShadowMatrix = true
         } else {
             hasProjectorShadowMatrix = false
@@ -1346,68 +1346,122 @@ class Materials(
     /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
     val stars = load("stars")
 
+    private val initialTierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(activeDeviceTier)
+
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
-    var beacon: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "beacon", targetApi = targetApi)
+    var beacon: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("beacon")) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, "beacon", targetApi = targetApi)
+    }
         private set
 
     /** Night/twilight sky aurora curtains (precompiled .filamat asset, with runtime compiler fallback). */
-    var auroraSky: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky", targetApi = targetApi)
+    var auroraSky: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AURORA_SKY)) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_AURORA_SKY, targetApi = targetApi)
+    }
         private set
 
     /** Sun/moon screen-space radial god rays (precompiled .filamat asset, with runtime compiler fallback). */
-    var godRays: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays", targetApi = targetApi)
+    var godRays: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_GOD_RAYS)) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_GOD_RAYS, targetApi = targetApi)
+    }
         private set
 
     /** World-space GPU precipitation volume (rain/snow/sleet) (precompiled .filamat asset, with runtime compiler fallback). */
-    var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip", targetApi = targetApi)
+    var weatherPrecip: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("weather_precip")) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip", targetApi = targetApi)
+    }
         private set
 
-    /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, with graceful fallback). */
-    var primMirror: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_mirror", targetApi = targetApi)
+    /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, gated on [RenderTierPolicy.allowPlanarMirrors]). */
+    var primMirror: Material? = if (shouldLoadPrimMirrorAtStartup(activeDeviceTier)) {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_MIRROR, targetApi = targetApi)
+    } else {
+        null
+    }
         private set
 
     /** Unlit GPU GGX prefilter material for local reflection probe cubemap mips (with hardware-mip fallback). */
-    var probeGgxPrefilter: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "probe_ggx_prefilter", targetApi = targetApi)
+    var probeGgxPrefilter: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER, targetApi = targetApi)
+    }
         private set
 
     /** Dedicated Fresnel silhouette & feet-up reveal wipe material for streaming avatars. */
-    var avatarSilhouette: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "avatar_silhouette", targetApi = targetApi)
+    var avatarSilhouette: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("avatar_silhouette")) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, "avatar_silhouette", targetApi = targetApi)
+    }
         private set
 
     private val silhouetteParamCapsCache = IdentityHashMap<Material, AvatarSilhouetteBindingLogic.SilhouetteParamCaps>()
 
     /**
-     * Attach a background-prepared optional material on the Filament main thread.
+     * Attach a background-prepared optional or tier-deferred material on the Filament main thread.
      * Returns true when a new non-null [Material] was built and bound.
      */
     fun attachOptionalMaterial(name: String, payload: PreparedMaterialPayload): Boolean {
         if (destroyed) return false
         val alreadyLoaded = when (name) {
             "beacon" -> beacon != null
-            "aurora_sky" -> auroraSky != null
-            "god_rays" -> godRays != null
+            RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky != null
+            RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays != null
             "weather_precip" -> weatherPrecip != null
-            "probe_ggx_prefilter" -> probeGgxPrefilter != null
+            RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter != null
             "avatar_silhouette" -> avatarSilhouette != null
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror != null
             else -> return false
         }
         if (alreadyLoaded) return false
         val mat = MobileMaterialCompiler.buildPreparedMaterial(engine, payload) ?: return false
         when (name) {
             "beacon" -> beacon = mat
-            "aurora_sky" -> auroraSky = mat
-            "god_rays" -> godRays = mat
+            RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky = mat
+            RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays = mat
             "weather_precip" -> weatherPrecip = mat
-            "probe_ggx_prefilter" -> probeGgxPrefilter = mat
+            RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter = mat
             "avatar_silhouette" -> avatarSilhouette = mat
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror = mat
         }
         return true
     }
 
     /**
+     * Returns the ordered list of optional and tier-deferred materials enabled for [tier] that
+     * have not yet been loaded on this [Materials] instance.
+     */
+    fun missingMaterialsForTier(tier: DeviceTier): List<String> {
+        if (destroyed) return emptyList()
+        val loaded = buildSet {
+            if (beacon != null) add("beacon")
+            if (auroraSky != null) add(RenderTierPolicy.MATERIAL_AURORA_SKY)
+            if (godRays != null) add(RenderTierPolicy.MATERIAL_GOD_RAYS)
+            if (weatherPrecip != null) add("weather_precip")
+            if (probeGgxPrefilter != null) add(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)
+            if (avatarSilhouette != null) add("avatar_silhouette")
+            if (primMirror != null) add(RenderTierPolicy.MATERIAL_PRIM_MIRROR)
+        }
+        return RenderTierPolicy.forTier(tier).missingEnabledMaterials(
+            candidateNames = TIER_STAGEABLE_MATERIAL_NAMES,
+            loadedNames = loaded,
+        )
+    }
+
+    /**
      * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
      * `primLitBlend`, `prim`, `primMask`, `primBlend`, `terrain`, `sky`, `water`, `clouds`, and
-     * `primMirror` when loaded) in the background with [Material.CompilerPriorityQueue.HIGH] using
+     * `primMirror` / two-pass blend variants when permitted by [RenderTierPolicy] and
+     * [allowTwoPassBlend]) in the background with [Material.CompilerPriorityQueue.HIGH] using
      * each material's active variant mask so Vulkan PSOs are ready before the first draw call.
      *
      * Returns the number of materials scheduled for background variant compilation.
@@ -1416,26 +1470,18 @@ class Materials(
         handler: Handler? = null,
         ssrEnabled: Boolean = false,
         vsmEnabled: Boolean = false,
+        allowTwoPassBlend: Boolean = true,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Int {
         if (destroyed) return 0
-        val coreTargets = buildList {
-            add("prim_lit" to primLit)
-            add("prim_lit_mask" to primLitMask)
-            add("prim_lit_blend" to primLitBlend)
-            add("prim_lit_blend_2pass" to primLitBlend2Pass)
-            add("prim" to prim)
-            add("prim_mask" to primMask)
-            add("prim_blend" to primBlend)
-            add("prim_blend_2pass" to primBlend2Pass)
-            add("terrain" to terrain)
-            add("sky" to sky)
-            add("water" to water)
-            add("clouds" to clouds)
-            primMirror?.let { add("prim_mirror" to it) }
-        }
+        val targetNames = selectCoreWarmupMaterialNames(
+            deviceTier = activeDeviceTier,
+            allowTwoPassBlend = allowTwoPassBlend,
+            hasPrimMirror = primMirror != null,
+        )
         var scheduled = 0
-        for ((name, material) in coreTargets) {
+        for (name in targetNames) {
+            val material = coreWarmupMaterialForName(name) ?: continue
             if (scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)) {
                 scheduled++
             }
@@ -1443,9 +1489,26 @@ class Materials(
         return scheduled
     }
 
+    private fun coreWarmupMaterialForName(name: String): Material? = when (name) {
+        "prim_lit" -> primLit
+        "prim_lit_mask" -> primLitMask
+        "prim_lit_blend" -> primLitBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass
+        "prim" -> prim
+        "prim_mask" -> primMask
+        "prim_blend" -> primBlend
+        RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass
+        "terrain" -> terrain
+        "sky" -> sky
+        "water" -> water
+        "clouds" -> clouds
+        RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
+        else -> null
+    }
+
     /**
-     * Pre-compile the targeted scene variant mask for an attached optional material right after
-     * [attachOptionalMaterial] succeeds.
+     * Pre-compile the targeted scene variant mask for an attached optional or tier-deferred
+     * material right after [attachOptionalMaterial] succeeds.
      */
     fun warmOptionalVariant(
         name: String,
@@ -1457,11 +1520,12 @@ class Materials(
         if (destroyed) return false
         val material = when (name) {
             "beacon" -> beacon
-            "aurora_sky" -> auroraSky
-            "god_rays" -> godRays
+            RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky
+            RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays
             "weather_precip" -> weatherPrecip
-            "probe_ggx_prefilter" -> probeGgxPrefilter
+            RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter
             "avatar_silhouette" -> avatarSilhouette
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
             else -> null
         } ?: return false
         return scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)
@@ -3078,6 +3142,29 @@ class Materials(
             "probe_ggx_prefilter",
             "avatar_silhouette",
         )
+
+        /** Optional and tier-gated materials eligible for async staging on runtime tier upgrades. */
+        val TIER_STAGEABLE_MATERIAL_NAMES: List<String> =
+            OPTIONAL_MATERIAL_NAMES + RenderTierPolicy.MATERIAL_PRIM_MIRROR
+
+        /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
+        fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
+
+        /**
+         * Resolve the ordered list of core shader warmup targets for [deviceTier],
+         * [allowTwoPassBlend], and [hasPrimMirror], filtering through
+         * [RenderTierPolicy.filterWarmupMaterialNames].
+         */
+        fun selectCoreWarmupMaterialNames(
+            deviceTier: DeviceTier,
+            allowTwoPassBlend: Boolean = true,
+            hasPrimMirror: Boolean = shouldLoadPrimMirrorAtStartup(deviceTier),
+        ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
+            materialNames = MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
+            allowTwoPassBlend = allowTwoPassBlend,
+        ).filter { name ->
+            name != RenderTierPolicy.MATERIAL_PRIM_MIRROR || hasPrimMirror
+        }
 
         const val DEFAULT_MAX_UNLIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES
         const val DEFAULT_MAX_LIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES

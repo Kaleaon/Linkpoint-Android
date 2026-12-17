@@ -1241,7 +1241,10 @@ class GlesWorldRenderer(
         if (glContext.isEs3) {
             uniformBuffers.init()
         }
-        val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        val env =
+            GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3, deviceTier = deviceTier).also {
+                it.initGpuResources()
+            }
         texCache.collectActiveTextureIds = ::collectActiveTextureIds
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
@@ -1558,10 +1561,11 @@ class GlesWorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
             allowCameraUnlock = session.rlva.canUnlockCamera(),
         )
-        val seatTransform = selfAv?.takeIf { it.parentId != 0L }
-            ?.let { session.scene.get(it.parentId) }
-            ?.let { session.scene.interpolatedWorldTransform(it, nowNanos) }
-        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
+        val seatTransform = cameraRig.updateSitFrame(
+            scene = session.scene,
+            fallbackParentLocalId = selfAv?.parentId ?: 0L,
+            nowNanos = nowNanos,
+        )
         cameraRig.updateFocusTargetPosition(session.scene, nowNanos)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
@@ -1632,7 +1636,7 @@ class GlesWorldRenderer(
             lastEnvSyncNanos = nowNanos
             latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
             envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
-            System.arraycopy(lighting.lightColor, 0, baseSunLightColor, 0, 3)
+            lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
         }
         evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
         latestAuroraFrame =
@@ -3706,7 +3710,7 @@ class GlesWorldRenderer(
 
         // 1. Sky dome + night sky aurora (rotation-only view matrix)
         if (effectiveFilter.showSky && !studioOverride) {
-            System.arraycopy(viewMat, 0, skyViewMat, 0, 16)
+            viewMat.copyInto(skyViewMat, destinationOffset = 0, startIndex = 0, endIndex = 16)
             skyViewMat[12] = 0f
             skyViewMat[13] = 0f
             skyViewMat[14] = 0f
@@ -5261,6 +5265,8 @@ class GlesWorldRenderer(
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
+        envPasses?.releaseParticleBuffers()
+        envPasses?.releaseWeatherBuffers()
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
             postBloomPass?.releaseTargets()
@@ -5272,6 +5278,9 @@ class GlesWorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        envPasses?.releaseParticleBuffers()
+        envPasses?.releaseWeatherBuffers()
+        envPasses?.updateDeviceTier(nextTier)
         textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         if (!currentBudget.predictivePreloadsAllowed) {
@@ -5895,7 +5904,7 @@ internal fun updateGlesObjectTransform(
     if (matrixOut.contentEquals(d.tx)) {
         return
     }
-    System.arraycopy(matrixOut, 0, d.tx, 0, 16)
+    matrixOut.copyInto(d.tx, destinationOffset = 0, startIndex = 0, endIndex = 16)
     d.appliedAttachmentTransformSignature = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
     d.worldCenterPos = Vec3(px, py, pz)
     d.worldCenterRot = Quat(qx, qy, qz, qw)

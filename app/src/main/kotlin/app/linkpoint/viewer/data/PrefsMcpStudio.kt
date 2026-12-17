@@ -14,6 +14,12 @@ internal fun Prefs.writeMcpEnabled(value: Boolean) {
     sp.edit { putBoolean("mcp_enabled", value) }
 }
 
+internal fun Prefs.readMcpAppFunctionsEnabled(): Boolean = sp.getBoolean("mcp_app_functions_enabled", true)
+
+internal fun Prefs.writeMcpAppFunctionsEnabled(value: Boolean) {
+    sp.edit { putBoolean("mcp_app_functions_enabled", value) }
+}
+
 internal fun Prefs.readMcpLanEnabled(): Boolean = sp.getBoolean("mcp_lan_enabled", false)
 
 internal fun Prefs.writeMcpLanEnabled(value: Boolean) {

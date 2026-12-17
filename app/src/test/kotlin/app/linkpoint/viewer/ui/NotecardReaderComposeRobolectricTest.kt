@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,7 +28,10 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
+import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -35,7 +40,9 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +58,13 @@ class NotecardReaderComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<ConnectionState>).value = state
+    }
 
     private fun sampleAttachments(): List<NotecardEmbeddedItem> = listOf(
         NotecardEmbeddedItem(
@@ -198,6 +212,7 @@ class NotecardReaderComposeRobolectricTest {
     @Test
     fun notecardEditorListsPreservedAttachmentNamesAndSupportsRemoveEnablingSave() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
         val attachments = sampleAttachments().take(2)
         val item = InventoryItem(
             id = UUID.randomUUID(),
@@ -770,5 +785,153 @@ class NotecardReaderComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("notecard_attach_picker_item_${rootItem.id}").assertIsDisplayed()
         composeRule.onNodeWithTag("notecard_attach_picker_item_${nestedMatch.id}").assertDoesNotExist()
+    }
+
+    @Test
+    fun notecardEditorPreservesDraftBodyAndAttachmentsAcrossRecreation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val item = InventoryItem(
+            id = UUID.fromString("11111111-1111-4111-8111-000000000901"),
+            parentId = folderId,
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000901"),
+            name = "Market Schedule",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val attachments = sampleAttachments().take(2)
+        var currentInvItem: InventoryItem? = item
+
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val saver = notecardEditModeSaver { id -> currentInvItem?.takeIf { it.id == id } }
+                val mode by rememberSaveable(stateSaver = saver) {
+                    mutableStateOf<NotecardEditMode?>(
+                        NotecardEditMode.Edit(
+                            item = item,
+                            initialText = "Opening soon \uDBC0\uDC00 \uDBC0\uDC01",
+                            embeddedItemsBlock = byteArrayOf(9, 8, 7),
+                            embeddedItemCount = 2,
+                            embeddedItems = attachments,
+                        ),
+                    )
+                }
+                mode?.let { activeMode ->
+                    NotecardEditorDialog(
+                        host = app.host,
+                        mode = activeMode,
+                        onSaved = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notecard_editor_body_input").performTextInput(" — updated")
+        val _ = composeRule.onNodeWithTag("notecard_editor_remove_attachment_0")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Emulate configuration change / activity recreation.
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        // Dialog stays open with edited body text and remaining attachment intact.
+        val _ = composeRule.onNodeWithTag("notecard_editor_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("notecard_editor_body_input")
+            .assertTextContains("— updated", substring = true)
+        val _ = composeRule.onNodeWithTag("notecard_editor_attachments_header")
+            .assertTextContains("Embedded Items (1)")
+        val _ = composeRule.onNodeWithTag("notecard_editor_attachment_row_0")
+            .assert(hasAnyDescendant(hasText("Velvet Jacket Demo", substring = true)))
+        val _ = composeRule.onNodeWithTag("notecard_editor_save_button")
+            .assertIsEnabled()
+
+        // If the item is deleted before restore, the saver returns null cleanly instead of crashing.
+        currentInvItem = null
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notecard_editor_dialog").assertDoesNotExist()
+        assertNull(notecardEditModeSaver { null }.restore(listOf("edit", item.id.toString(), "body", 0)))
+    }
+
+    @Test
+    fun notecardEditorShowsReconnectingBannerAndDisablesSaveWhenOffline() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.RECONNECTING)
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000902")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NotecardEditorDialog(
+                    host = app.host,
+                    mode = NotecardEditMode.Create(folderId),
+                    onSaved = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notecard_editor_reconnecting_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("notecard_editor_save_button").assertIsNotEnabled()
+
+        // Reconnecting to simulator hides the banner and re-enables Create.
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notecard_editor_reconnecting_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("notecard_editor_save_button").assertIsEnabled()
+    }
+
+    @Test
+    fun notecardEditorDisablesSaveOver65536BytesAndUsesPlainLocalizedLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val item = InventoryItem(
+            id = UUID.fromString("11111111-1111-4111-8111-000000000903"),
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000903"),
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000903"),
+            name = "Large Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        // 21,846 3-byte UTF-8 chars = 65,538 bytes (> 65,536) despite length < 65,536.
+        val overLimitUtf8 = "€".repeat(21_846)
+        assertEquals(65_538, NotecardParser.utf8ByteCount(overLimitUtf8))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NotecardEditorDialog(
+                    host = app.host,
+                    mode = NotecardEditMode.Edit(
+                        item = item,
+                        initialText = overLimitUtf8,
+                    ),
+                    onSaved = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notecard_editor_size_counter")
+            .assertIsDisplayed()
+            .assertTextContains("65538 / 65536 bytes")
+        val _ = composeRule.onNodeWithTag("notecard_editor_size_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("65536", substring = true)
+        val _ = composeRule.onNodeWithTag("notecard_editor_save_button")
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText("Notecard body").assertIsDisplayed()
+        assertTrue(
+            "Plain localized labels must not expose raw UTF-8 jargon",
+            composeRule.onAllNodes(hasText("UTF-8", substring = true)).fetchSemanticsNodes().isEmpty(),
+        )
     }
 }

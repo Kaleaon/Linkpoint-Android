@@ -1052,4 +1052,19 @@ class BuildManifestIntegrityTest {
                 Regex("""_tune_import_build_gradle_properties\(import_dir\)""").find(exportScript) != null,
         )
     }
+
+    @Test
+    fun appUnitTestTimeoutDefaultsToFifteenMinutesAndSupportsGradlePropertyOverride() {
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        assertTrue(
+            "app/build.gradle.kts must support -Plinkpoint.unitTestTimeoutMinutes override",
+            Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must default unit test timeout to 15 minutes",
+            Regex("""defaultMinutes:\s*Long\s*=\s*15L""").find(appBuild) != null &&
+                Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
+        )
+    }
 }

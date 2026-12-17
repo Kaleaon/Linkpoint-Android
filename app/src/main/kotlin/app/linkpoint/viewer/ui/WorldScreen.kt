@@ -65,6 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -86,6 +87,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
@@ -207,6 +210,7 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -266,6 +270,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PointerCapturePolicy
@@ -292,6 +297,7 @@ import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
+import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -355,6 +361,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
+    ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
 
@@ -504,6 +511,9 @@ fun WorldScreen(
             }
         }
 
+        val initialOptionalNames = RenderTierPolicy.forTier(host.deviceTier)
+            .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+
         val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             isActive = isActiveFlow,
@@ -517,6 +527,7 @@ fun WorldScreen(
             },
             completeAttempt = { host.completeRenderAttempt() },
             shouldPreloadCore = { needsCorePreload },
+            optionalNames = initialOptionalNames,
             prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
@@ -619,7 +630,34 @@ fun WorldScreen(
 
     // Synchronize graphics & power-user settings into the active WorldRenderEngine (including across swaps).
     val deviceTier by host.deviceTierState.collectAsState()
-    LaunchedEffect(renderer, deviceTier) { renderer.updateDeviceTier(deviceTier) }
+    LaunchedEffect(renderer, deviceTier) {
+        renderer.updateDeviceTier(deviceTier)
+        if (renderer is WorldRenderer) {
+            val missing = renderer.missingMaterialsForTier(deviceTier)
+            if (missing.isNotEmpty()) {
+                val activeTargetApi = renderer.activeFilamentApi.toMaterialTargetApi()
+                val _ = StagedMaterialPreloader.stageMissingMaterials(
+                    engine = renderer,
+                    missingNames = missing,
+                    prepareMaterial = { name ->
+                        MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+                    },
+                    attachMaterial = { activeRenderer, name, payload ->
+                        activeRenderer.attachOptionalMaterial(name, payload)
+                    },
+                    warmMaterialVariant = { activeRenderer, name ->
+                        val _ = activeRenderer.warmOptionalMaterialVariant(name)
+                    },
+                    cancelPendingWarmups = { activeRenderer ->
+                        activeRenderer.cancelPendingMaterialWarmups()
+                    },
+                    onMaterialFailure = { name, error ->
+                        Log.w("WorldScreen", "Deferred material '$name' failed to stage on tier upgrade; continuing without it", error)
+                    },
+                )
+            }
+        }
+    }
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(renderer, skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()
@@ -939,7 +977,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, sitCamera) {
         val cfg = sitCamera
         if (cfg != null) {
-            renderer.cameraRig.applySitCamera(cfg.cameraEyeOffset, cfg.cameraAtOffset, cfg.forceMouselook)
+            renderer.cameraRig.applySitCamera(
+                eyeOffset = cfg.cameraEyeOffset,
+                atOffset = cfg.cameraAtOffset,
+                forceMouselook = cfg.forceMouselook,
+                targetId = cfg.targetId,
+            )
         } else {
             renderer.cameraRig.clearSitCamera()
         }
@@ -980,6 +1023,7 @@ fun WorldScreen(
         }
     }
     val videoRecordingState by renderer.videoRecordingState.collectAsState()
+    val studioLightThermalCapActive by renderer.studioLightThermalCapActive.collectAsState()
     var lastHandledVideoClipUri by remember { mutableStateOf<String?>(null) }
     var lastObservedVideoState by remember { mutableStateOf(VideoRecordingState.IDLE) }
     LaunchedEffect(
@@ -2046,41 +2090,13 @@ fun WorldScreen(
         )
     }
     val gyroViewfinderState by gyroViewfinder.state.collectAsState()
-    DisposableEffect(
-        gyroViewfinder,
-        renderer,
-        isWorldResumed,
-        activeTool,
-        gyroViewfinderState.enabled,
-        gyroViewfinderState.locked,
-    ) {
-        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
-            renderer.cameraRig.applyGyroViewfinderDelta(
-                deltaYawRad = delta.deltaYawRad,
-                deltaPitchRad = delta.deltaPitchRad,
-                deltaRollDeg = delta.deltaRollDeg,
-                applyRoll = applyRoll,
-            )
-        }
-        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
-        val canTrack = isWorldResumed && phototoolsOpen
-        if (canTrack && gyroViewfinderState.enabled && !gyroViewfinderState.locked) {
-            if (!renderer.cameraRig.gyroViewfinderActive) {
-                renderer.cameraRig.beginGyroViewfinder()
-            }
-            gyroViewfinder.syncTracking(true)
-        } else {
-            gyroViewfinder.syncTracking(false)
-            if (!phototoolsOpen || !gyroViewfinderState.enabled) {
-                renderer.cameraRig.endGyroViewfinder()
-            }
-        }
-        onDispose {
-            gyroViewfinder.stopTracking()
-            gyroViewfinder.onCameraDelta = null
-            renderer.cameraRig.endGyroViewfinder()
-        }
-    }
+    GyroViewfinderLifecycleEffect(
+        gyroViewfinder = gyroViewfinder,
+        cameraRig = renderer.cameraRig,
+        isWorldResumed = isWorldResumed,
+        activeTool = activeTool,
+        gyroViewfinderState = gyroViewfinderState,
+    )
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val gyroController = remember(ctx, hostWindowView) {
         GyroCameraController(
@@ -2521,10 +2537,16 @@ fun WorldScreen(
             val stick = touchJoystickState
             val activeCamMode = renderer.cameraRig.mode
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
+            val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
+                mode = activeCamMode,
+                stick = stick,
+                uiTurn = uiTurn,
+                stepStrafe = stepStrafe,
+                stepTurn = stepTurn,
+            )
             val activeTurnRate = when {
                 abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
-                stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
-                uiTurn != 0 -> uiTurn.toFloat()
+                abs(touchHorizontal.activeTurnRate) > ANALOG_TURN_THRESHOLD -> touchHorizontal.activeTurnRate
                 else -> 0f
             }
             val currentScriptControls = host.session.scriptControls.value
@@ -2539,7 +2561,7 @@ fun WorldScreen(
                 turnSpeedRadPerSec = cfg.turnSpeedRadPerSec,
                 dt = dt,
                 decoupledTurnActive = abs(localTurnRate) > ANALOG_TURN_THRESHOLD ||
-                    (stepTurn != 0 && !isLocalTurnBlocked(stepTurn, currentScriptControls)),
+                    (touchHorizontal.stepTurn != 0 && !isLocalTurnBlocked(touchHorizontal.stepTurn, currentScriptControls)),
             )
             val activeZoomRate = resolveActiveZoomRate(
                 axes = curAxes,
@@ -2557,13 +2579,8 @@ fun WorldScreen(
                 backPressed && !fwdPressed -> -1
                 else -> stepFwd
             }
-            val touchStrafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
-            val stickTurnDir = analogTurnDirection(stick.turnRate)
-            val touchTurn = when {
-                stick.active && stickTurnDir != 0 -> stickTurnDir
-                uiTurn != 0 -> uiTurn
-                else -> stepTurn
-            }
+            val touchStrafe = touchHorizontal.strafe
+            val touchTurn = touchHorizontal.turn
             val currentFly = host.session.isFlying.value
             val touchUp = when {
                 upPressed && !downPressed -> 1
@@ -2571,7 +2588,7 @@ fun WorldScreen(
                 else -> stepUp
             }
 
-            val currentMode = renderer.cameraRig.mode
+            val currentMode = activeCamMode
             val isMouselook = currentMode == CameraMode.MOUSELOOK
             val remappedHw = remapHardwareMoveAxesForCameraMode(
                 mode = currentMode,
@@ -3219,6 +3236,7 @@ fun WorldScreen(
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
+                            ActiveWorldTool.ANIMATION_EXPLORER,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -3985,8 +4003,13 @@ fun WorldScreen(
                                         },
                                     )
                                 }
+                                val effectiveHorizontalMode = effectiveJoystickHorizontalMode(
+                                    mode = camMode,
+                                    preferred = joystickHorizontalMode,
+                                )
                                 val horizontalModeButton: @Composable () -> Unit = {
-                                    val isStrafe = joystickHorizontalMode == JoystickHorizontalMode.STRAFE
+                                    val isMouselookStrafeLocked = camMode == CameraMode.MOUSELOOK
+                                    val isStrafe = effectiveHorizontalMode == JoystickHorizontalMode.STRAFE
                                     val modeStateText = stringResource(
                                         if (isStrafe) {
                                             R.string.world_joystick_mode_strafe
@@ -3996,18 +4019,21 @@ fun WorldScreen(
                                     )
                                     ThemedFilledTonalIconButton(
                                         onClick = {
-                                            val nextMode = if (isStrafe) {
-                                                JoystickHorizontalMode.TURN
-                                            } else {
-                                                JoystickHorizontalMode.STRAFE
+                                            if (!isMouselookStrafeLocked) {
+                                                val nextMode = if (isStrafe) {
+                                                    JoystickHorizontalMode.TURN
+                                                } else {
+                                                    JoystickHorizontalMode.STRAFE
+                                                }
+                                                LinkpointHaptics.performToggle(
+                                                    hostWindowView,
+                                                    nextMode == JoystickHorizontalMode.STRAFE,
+                                                    hapticsEnabled,
+                                                )
+                                                host.setJoystickHorizontalMode(nextMode)
                                             }
-                                            LinkpointHaptics.performToggle(
-                                                hostWindowView,
-                                                nextMode == JoystickHorizontalMode.STRAFE,
-                                                hapticsEnabled,
-                                            )
-                                            host.setJoystickHorizontalMode(nextMode)
                                         },
+                                        enabled = !isMouselookStrafeLocked,
                                         shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = if (isStrafe) {
@@ -4016,6 +4042,8 @@ fun WorldScreen(
                                                 cs.surfaceContainerLow.copy(alpha = 0.78f)
                                             },
                                             contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
+                                            disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f),
+                                            disabledContentColor = cs.onPrimaryContainer.copy(alpha = 0.85f),
                                         ),
                                         modifier = Modifier
                                             .size(48.dp)
@@ -4037,10 +4065,10 @@ fun WorldScreen(
                                         Icon(
                                             imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
                                             contentDescription = stringResource(
-                                                if (isStrafe) {
-                                                    R.string.world_joystick_mode_strafe_cd
-                                                } else {
-                                                    R.string.world_joystick_mode_turn_cd
+                                                when {
+                                                    isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
+                                                    isStrafe -> R.string.world_joystick_mode_strafe_cd
+                                                    else -> R.string.world_joystick_mode_turn_cd
                                                 },
                                             ),
                                             modifier = Modifier.size(22.dp),
@@ -4110,26 +4138,18 @@ fun WorldScreen(
                                 }
                                 if (movementControlStyle == MovementControlStyle.JOYSTICK) {
                                     VirtualTouchJoystick(
-                                        horizontalMode = joystickHorizontalMode,
+                                        horizontalMode = effectiveHorizontalMode,
                                         onStateChanged = { touchJoystickState = it },
                                         diameter = joystickDiameter,
                                         onDiscreteStep = { direction ->
-                                            when (direction) {
-                                                JoystickDirection.FORWARD -> pulseForwardStep(1)
-
-                                                JoystickDirection.BACKWARD -> pulseForwardStep(-1)
-
-                                                JoystickDirection.LEFT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
-                                                    pulseTurnStep(1)
-                                                } else {
-                                                    pulseStrafeStep(1)
-                                                }
-
-                                                JoystickDirection.RIGHT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
-                                                    pulseTurnStep(-1)
-                                                } else {
-                                                    pulseStrafeStep(-1)
-                                                }
+                                            when (resolveTouchJoystickDiscreteStep(camMode, joystickHorizontalMode, direction)) {
+                                                WorldAction.MOVE_FORWARD -> pulseForwardStep(1)
+                                                WorldAction.MOVE_BACKWARD -> pulseForwardStep(-1)
+                                                WorldAction.TURN_LEFT -> pulseTurnStep(1)
+                                                WorldAction.TURN_RIGHT -> pulseTurnStep(-1)
+                                                WorldAction.STRAFE_LEFT -> pulseStrafeStep(1)
+                                                WorldAction.STRAFE_RIGHT -> pulseStrafeStep(-1)
+                                                else -> Unit
                                             }
                                         },
                                         onSwitchToDpad = {
@@ -4138,6 +4158,7 @@ fun WorldScreen(
                                         },
                                     )
                                 } else {
+                                    val isDpadStrafeMode = camMode == CameraMode.MOUSELOOK
                                     Column(
                                         modifier = Modifier.testTag("world_dpad"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -4156,10 +4177,26 @@ fun WorldScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 DirectionalPadButton(
-                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                                    label = "Turn Left",
+                                                    icon = if (isDpadStrafeMode) {
+                                                        Icons.Filled.KeyboardDoubleArrowLeft
+                                                    } else {
+                                                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                                                    },
+                                                    label = stringResource(
+                                                        if (isDpadStrafeMode) {
+                                                            R.string.world_touch_joystick_action_strafe_left
+                                                        } else {
+                                                            R.string.world_touch_joystick_action_turn_left
+                                                        },
+                                                    ),
                                                     interactionSource = leftInteraction,
-                                                    onStepClick = { pulseTurnStep(1) },
+                                                    onStepClick = {
+                                                        when (resolveDpadHorizontalTapAction(camMode, isLeft = true)) {
+                                                            WorldAction.STRAFE_LEFT -> pulseStrafeStep(1)
+                                                            WorldAction.TURN_LEFT -> pulseTurnStep(1)
+                                                            else -> Unit
+                                                        }
+                                                    },
                                                     testTag = "world_turn_left",
                                                 )
                                                 AlwaysRunToggleButton(
@@ -4172,10 +4209,26 @@ fun WorldScreen(
                                                     },
                                                 )
                                                 DirectionalPadButton(
-                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                    label = "Turn Right",
+                                                    icon = if (isDpadStrafeMode) {
+                                                        Icons.Filled.KeyboardDoubleArrowRight
+                                                    } else {
+                                                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                                                    },
+                                                    label = stringResource(
+                                                        if (isDpadStrafeMode) {
+                                                            R.string.world_touch_joystick_action_strafe_right
+                                                        } else {
+                                                            R.string.world_touch_joystick_action_turn_right
+                                                        },
+                                                    ),
                                                     interactionSource = rightInteraction,
-                                                    onStepClick = { pulseTurnStep(-1) },
+                                                    onStepClick = {
+                                                        when (resolveDpadHorizontalTapAction(camMode, isLeft = false)) {
+                                                            WorldAction.STRAFE_RIGHT -> pulseStrafeStep(-1)
+                                                            WorldAction.TURN_RIGHT -> pulseTurnStep(-1)
+                                                            else -> Unit
+                                                        }
+                                                    },
                                                     testTag = "world_turn_right",
                                                 )
                                             }
@@ -5185,6 +5238,15 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.ANIMATION_EXPLORER -> AnimationExplorerPanel(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
                                                 host = host,
                                                 cameraRig = renderer.cameraRig,
@@ -5239,6 +5301,7 @@ fun WorldScreen(
                                                 onSelectCaptureMode = { phototoolsCaptureMode = it },
                                                 videoRecordingSupported = renderer.supportsViewportVideoRecording,
                                                 videoRecordingState = videoRecordingState,
+                                                studioLightThermalCapActive = studioLightThermalCapActive,
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
                                                 selectedVideoAudioMode = selectedVideoAudioMode,
@@ -5770,6 +5833,7 @@ fun WorldScreen(
                                             },
                                             onClose = { activeTool = ActiveWorldTool.NONE },
                                             embeddedInSheet = true,
+                                            onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
@@ -6742,6 +6806,95 @@ internal fun remapHardwareMovementPulseForCameraMode(
 } else {
     action
 }
+
+internal fun effectiveJoystickHorizontalMode(
+    mode: CameraMode,
+    preferred: JoystickHorizontalMode,
+): JoystickHorizontalMode = if (mode == CameraMode.MOUSELOOK) {
+    JoystickHorizontalMode.STRAFE
+} else {
+    preferred
+}
+
+internal data class ResolvedTouchHorizontalMovement(
+    val activeTurnRate: Float,
+    val strafe: Int,
+    val turn: Int,
+    val stepTurn: Int,
+)
+
+internal fun resolveTouchHorizontalMovementForCameraMode(
+    mode: CameraMode,
+    stick: TouchJoystickState,
+    uiTurn: Int,
+    stepStrafe: Int,
+    stepTurn: Int,
+): ResolvedTouchHorizontalMovement {
+    val stickTurnDir = if (stick.active) analogTurnDirection(stick.turnRate) else 0
+    return if (mode == CameraMode.MOUSELOOK) {
+        val strafe = when {
+            stick.active && stick.strafeDir != 0 -> stick.strafeDir
+            stickTurnDir != 0 -> stickTurnDir
+            uiTurn != 0 -> uiTurn
+            stepStrafe != 0 -> stepStrafe
+            else -> stepTurn
+        }
+        ResolvedTouchHorizontalMovement(
+            activeTurnRate = 0f,
+            strafe = strafe,
+            turn = 0,
+            stepTurn = 0,
+        )
+    } else {
+        val activeTurnRate = when {
+            stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
+            uiTurn != 0 -> uiTurn.toFloat()
+            else -> 0f
+        }
+        val strafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
+        val turn = when {
+            stickTurnDir != 0 -> stickTurnDir
+            uiTurn != 0 -> uiTurn
+            else -> stepTurn
+        }
+        ResolvedTouchHorizontalMovement(
+            activeTurnRate = activeTurnRate,
+            strafe = strafe,
+            turn = turn,
+            stepTurn = stepTurn,
+        )
+    }
+}
+
+internal fun resolveTouchJoystickDiscreteStep(
+    mode: CameraMode,
+    preferred: JoystickHorizontalMode,
+    direction: JoystickDirection,
+): WorldAction = when (direction) {
+    JoystickDirection.FORWARD -> WorldAction.MOVE_FORWARD
+
+    JoystickDirection.BACKWARD -> WorldAction.MOVE_BACKWARD
+
+    JoystickDirection.LEFT -> if (effectiveJoystickHorizontalMode(mode, preferred) == JoystickHorizontalMode.TURN) {
+        WorldAction.TURN_LEFT
+    } else {
+        WorldAction.STRAFE_LEFT
+    }
+
+    JoystickDirection.RIGHT -> if (effectiveJoystickHorizontalMode(mode, preferred) == JoystickHorizontalMode.TURN) {
+        WorldAction.TURN_RIGHT
+    } else {
+        WorldAction.STRAFE_RIGHT
+    }
+}
+
+internal fun resolveDpadHorizontalTapAction(
+    mode: CameraMode,
+    isLeft: Boolean,
+): WorldAction = remapHardwareMovementPulseForCameraMode(
+    mode = mode,
+    action = if (isLeft) WorldAction.TURN_LEFT else WorldAction.TURN_RIGHT,
+)
 
 internal fun shouldDispatchWorldInput(
     isWorldResumed: Boolean,
@@ -7873,6 +8026,15 @@ private fun WorldToolsMenuSheetContent(
                             .weight(1f)
                             .testTag("world_avatar_health_chip"),
                     )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_animation_explorer),
+                        icon = Icons.Filled.Animation,
+                        selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
+                        onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_animation_explorer_chip"),
+                    )
                     if (developerMode) {
                         WorldToolGridChip(
                             label = stringResource(R.string.world_world_diagnostics_inspect),
@@ -8351,6 +8513,56 @@ internal fun WorldToolsTeleportHistoryPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+internal fun GyroViewfinderLifecycleEffect(
+    gyroViewfinder: HandheldGyroViewfinderController,
+    cameraRig: CameraRig,
+    isWorldResumed: Boolean,
+    activeTool: ActiveWorldTool,
+    gyroViewfinderState: GyroViewfinderState,
+) {
+    DisposableEffect(gyroViewfinder, cameraRig) {
+        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
+            cameraRig.applyGyroViewfinderDelta(
+                deltaYawRad = delta.deltaYawRad,
+                deltaPitchRad = delta.deltaPitchRad,
+                deltaRollDeg = delta.deltaRollDeg,
+                applyRoll = applyRoll,
+            )
+        }
+        onDispose {
+            gyroViewfinder.stopTracking()
+            gyroViewfinder.onCameraDelta = null
+            cameraRig.endGyroViewfinder()
+        }
+    }
+    DisposableEffect(
+        gyroViewfinder,
+        cameraRig,
+        isWorldResumed,
+        activeTool,
+        gyroViewfinderState.enabled,
+        gyroViewfinderState.locked,
+    ) {
+        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
+        val canTrack = isWorldResumed && phototoolsOpen
+        if (phototoolsOpen && gyroViewfinderState.enabled) {
+            if (!cameraRig.gyroViewfinderActive) {
+                cameraRig.beginGyroViewfinder()
+            }
+            if (canTrack && !gyroViewfinderState.locked) {
+                gyroViewfinder.syncTracking(true)
+            } else {
+                gyroViewfinder.syncTracking(false)
+            }
+        } else {
+            gyroViewfinder.syncTracking(false)
+            cameraRig.endGyroViewfinder()
+        }
+        onDispose {}
     }
 }
 

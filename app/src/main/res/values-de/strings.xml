@@ -289,7 +289,6 @@
     <string name="group_members_loading">Mitgliedslisten laden…</string>
     <string name="group_membership_default_title">Gruppenmitgliedschaft</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Gruppenchat stummschalten oder pausieren</string>
     <string name="group_mute_chip_label">Stumm</string>
     <string name="group_mute_option_15m">15 Min. pausieren</string>
     <string name="group_mute_option_1h">1 Stunde pausieren</string>
