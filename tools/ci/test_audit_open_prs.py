@@ -359,7 +359,7 @@ class ClassificationTest(unittest.TestCase):
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
-            "name": "verify / Sensitive Path Gate",
+            "name": "Sensitive Path Gate",
             "status": "IN_PROGRESS",
             "conclusion": None,
             "startedAt": "2026-12-14T10:30:00Z",
@@ -374,7 +374,7 @@ class ClassificationTest(unittest.TestCase):
         self.assertFalse(decision.should_enable_auto_merge)
         self.assertEqual(
             set(decision.pending_checks),
-            {"verify / Sensitive Path Gate", "OpenSim Live Gate"},
+            {"Sensitive Path Gate", "OpenSim Live Gate"},
         )
 
     def test_latest_rerun_passing_overrides_earlier_failure(self) -> None:

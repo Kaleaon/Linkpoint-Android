@@ -752,7 +752,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = ruleset_path.read_text(encoding="utf-8")
         target = (
             '          {\n'
-            '            "context": "verify / Sensitive Path Gate",\n'
+            '            "context": "Sensitive Path Gate",\n'
             '            "integration_id": 15368\n'
             '          },\n'
         )
@@ -761,7 +761,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("verify / Sensitive Path Gate", result.stderr)
+        self.assertIn("Sensitive Path Gate", result.stderr)
 
     def test_fails_when_codeowners_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -909,17 +909,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
+    def test_fails_when_reusable_verify_downstream_job_omits_preflight_need(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Sensitive Path Gate\n    needs: [preflight]\n"
+        target = "    name: CI & OpenSim Helper Tests\n    needs: [preflight]\n"
         self.assertIn(target, content)
-        workflow_path.write_text(content.replace(target, "    name: Sensitive Path Gate\n", 1), encoding="utf-8")
+        workflow_path.write_text(content.replace(target, "    name: CI & OpenSim Helper Tests\n", 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job sensitive-path-gate", result.stderr)
+        self.assertIn("job ci-helper-tests", result.stderr)
         self.assertIn("must declare needs: [preflight]", result.stderr)
 
     def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:

@@ -579,7 +579,7 @@ if rsc
   end
 
   workflow_job_names = []
-  %w[ci.yml opensim-live.yml].each do |wf_name|
+  %w[ci.yml sensitive-path-gate.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
     (wf["jobs"] || {}).each do |job_id, job|
       next unless job.is_a?(Hash)
@@ -602,7 +602,7 @@ if rsc
   end
 
   expected_contexts = [
-    "verify / Sensitive Path Gate",
+    "Sensitive Path Gate",
     "verify / Verify Gate",
     "OpenSim Live Gate"
   ]
@@ -613,7 +613,7 @@ if rsc
   end
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml"
+      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/opensim-live.yml"
     end
   end
 end
