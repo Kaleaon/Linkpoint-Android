@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -44,11 +45,11 @@ fun GesturesScreen(host: ViewerHost) {
     val targetGestureFolderId = remember(inv) { GestureEditorLogic.resolveTargetGestureFolderId(inv) }
 
     var creatingGestureFolderId by remember { mutableStateOf<UUID?>(null) }
-    var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingGestureTarget by remember { mutableStateOf<GestureEditorTarget?>(null) }
 
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
     LaunchedEffect(inv.folders.size) {
-        val gestureFolder = inv.folders.values.firstOrNull { it.typeDefault == 21 }?.id
+        val gestureFolder = inv.personalSystemFolderId(21)
         if (gestureFolder != null && gestureFolder !in inv.loaded) {
             try {
                 host.session.fetchInventoryFolder(gestureFolder)
@@ -79,11 +80,14 @@ fun GesturesScreen(host: ViewerHost) {
         hasLoadedGestures = true
     }
 
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        maxWidth = 720.dp,
+    ) {
         ThemedToolPanel(
             title = "Gestures",
             subtitle = "${activeGestures.size} active · chat triggers fire automatically in local chat",
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).testTag("gestures_screen"),
+            modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
             headerActions = {
                 ThemedButton(
                     enabled = targetGestureFolderId != null,
@@ -97,7 +101,7 @@ fun GesturesScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New Gesture")
+                    Text(stringResource(R.string.world_gesture_editor_new_gesture))
                 }
             },
         ) {
@@ -166,20 +170,23 @@ fun GesturesScreen(host: ViewerHost) {
                                 }
                                 ThemedIconButton(
                                     onClick = {
-                                        editingGestureItem = inv.findItem(g.itemId) ?: InventoryItem(
-                                            id = g.itemId,
-                                            parentId = targetGestureFolderId ?: UUID(0L, 0L),
-                                            name = gestureName,
-                                            assetType = InventoryActionLogic.ASSET_GESTURE,
-                                            invType = 20,
-                                            description = "",
-                                            assetId = g.assetId,
-                                            ownerMask = 0L,
-                                        )
+                                        val cached = inv.findItem(g.itemId)
+                                        editingGestureTarget = if (cached != null) {
+                                            GestureEditorTarget.Item(cached)
+                                        } else {
+                                            GestureEditorTarget.ActiveItem(
+                                                itemId = g.itemId,
+                                                displayName = gestureName,
+                                                assetId = g.assetId,
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.testTag("gesture_edit_${g.itemId}").minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "Edit $gestureName")
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, gestureName),
+                                    )
                                 }
                                 ThemedIconButton(
                                     onClick = { host.session.deactivateGesture(g.itemId) },
@@ -235,10 +242,13 @@ fun GesturesScreen(host: ViewerHost) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = "Play $itemName")
                                 }
                                 ThemedIconButton(
-                                    onClick = { editingGestureItem = item },
+                                    onClick = { editingGestureTarget = GestureEditorTarget.Item(item) },
                                     modifier = Modifier.testTag("gesture_inv_edit_${item.id}").minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "Edit $itemName")
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, itemName),
+                                    )
                                 }
                                 ThemedIconButton(
                                     onClick = {
@@ -273,11 +283,11 @@ fun GesturesScreen(host: ViewerHost) {
         )
     }
 
-    editingGestureItem?.let { item ->
+    editingGestureTarget?.let { target ->
         GestureEditorLoaderDialog(
             host = host,
-            item = item,
-            onDismiss = { editingGestureItem = null },
+            target = target,
+            onDismiss = { editingGestureTarget = null },
         )
     }
 }

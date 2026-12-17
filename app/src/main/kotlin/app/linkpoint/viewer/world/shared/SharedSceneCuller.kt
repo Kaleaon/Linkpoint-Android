@@ -586,6 +586,31 @@ object SharedSceneCuller {
 object LocalLightBudgeter {
     const val DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS = 24
     const val DEFAULT_GLES_MAX_LOCAL_LIGHTS = 8
+    private const val INSERTION_SORT_THRESHOLD = 16
+
+    /**
+     * Reusable primitive scratch buffers for [selectTopLightsInto] to avoid per-frame `Pair`
+     * boxing and intermediate list allocations on the render thread.
+     */
+    class Scratch(initialCapacity: Int = DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS) {
+        private val cap = initialCapacity.coerceAtLeast(8)
+        internal var scores = FloatArray(cap)
+        internal var ids = LongArray(cap)
+        internal var candidateIndices = IntArray(cap)
+        internal var order = IntArray(cap)
+        internal var mergeTmp = IntArray(cap)
+
+        internal fun ensureCapacity(required: Int) {
+            if (required <= scores.size) return
+            var next = scores.size.coerceAtLeast(8)
+            while (next < required) next = next shl 1
+            scores = FloatArray(next)
+            ids = LongArray(next)
+            candidateIndices = IntArray(next)
+            order = IntArray(next)
+            mergeTmp = IntArray(next)
+        }
+    }
 
     /**
      * Select up to [maxLights] highest-priority lights within [maxRangeMeters] of [cameraPos].
@@ -602,8 +627,48 @@ object LocalLightBudgeter {
         intensityOf: (T) -> Float,
     ): List<T> {
         if (candidates.isEmpty() || maxLights <= 0) return emptyList()
-        val scored = ArrayList<Pair<Float, T>>(candidates.size)
-        for (c in candidates) {
+        val out = ArrayList<T>(minOf(candidates.size, maxLights))
+        selectTopLightsInto(
+            candidates = candidates,
+            cameraPos = cameraPos,
+            maxLights = maxLights,
+            maxRangeMeters = maxRangeMeters,
+            out = out,
+            scratch = Scratch(candidates.size),
+            idOf = idOf,
+            posOf = posOf,
+            radiusOf = radiusOf,
+            intensityOf = intensityOf,
+        )
+        return out
+    }
+
+    /**
+     * Scratch-buffer variant of [selectTopLights] that clears and populates [out] without
+     * allocating `Pair<Float, T>` wrappers or intermediate lists.
+     */
+    fun <T> selectTopLightsInto(
+        candidates: List<T>,
+        cameraPos: Vec3,
+        maxLights: Int,
+        maxRangeMeters: Float,
+        out: MutableList<T>,
+        scratch: Scratch,
+        idOf: (T) -> Long,
+        posOf: (T) -> Vec3,
+        radiusOf: (T) -> Float,
+        intensityOf: (T) -> Float,
+    ) {
+        out.clear()
+        if (candidates.isEmpty() || maxLights <= 0) return
+        scratch.ensureCapacity(candidates.size)
+        val scores = scratch.scores
+        val ids = scratch.ids
+        val candidateIndices = scratch.candidateIndices
+        val order = scratch.order
+        var count = 0
+        for (i in 0 until candidates.size) {
+            val c = candidates[i]
             val radius = radiusOf(c)
             val intensity = intensityOf(c)
             if (radius <= 0.05f || intensity <= 0.001f) continue
@@ -617,13 +682,64 @@ object LocalLightBudgeter {
             // Lower score = higher priority: reward closer lights, larger radius, and higher intensity.
             val effectiveDistSq = (distSq - radius * radius * 0.5f).coerceAtLeast(0f)
             val score = effectiveDistSq / intensity.coerceAtLeast(0.1f)
-            scored += score to c
+            scores[count] = score
+            ids[count] = idOf(c)
+            candidateIndices[count] = i
+            order[count] = count
+            count++
         }
-        if (scored.size <= maxLights) {
-            scored.sortWith(compareBy<Pair<Float, T>> { it.first }.thenBy { idOf(it.second) })
-            return scored.map { it.second }
+        if (count == 0) return
+        if (count > 1) {
+            mergeSortOrder(order, scratch.mergeTmp, scores, ids, 0, count)
         }
-        scored.sortWith(compareBy<Pair<Float, T>> { it.first }.thenBy { idOf(it.second) })
-        return scored.take(maxLights).map { it.second }
+        val limit = minOf(count, maxLights)
+        for (i in 0 until limit) {
+            out += candidates[candidateIndices[order[i]]]
+        }
+    }
+
+    private fun compareEntries(a: Int, b: Int, scores: FloatArray, ids: LongArray): Int {
+        val cmp = scores[a].compareTo(scores[b])
+        return if (cmp != 0) cmp else ids[a].compareTo(ids[b])
+    }
+
+    private fun mergeSortOrder(
+        order: IntArray,
+        tmp: IntArray,
+        scores: FloatArray,
+        ids: LongArray,
+        fromIndex: Int,
+        toIndex: Int,
+    ) {
+        val len = toIndex - fromIndex
+        if (len <= INSERTION_SORT_THRESHOLD) {
+            for (i in (fromIndex + 1) until toIndex) {
+                val key = order[i]
+                var j = i - 1
+                while (j >= fromIndex && compareEntries(order[j], key, scores, ids) > 0) {
+                    order[j + 1] = order[j]
+                    j--
+                }
+                order[j + 1] = key
+            }
+            return
+        }
+        val mid = (fromIndex + toIndex) ushr 1
+        mergeSortOrder(order, tmp, scores, ids, fromIndex, mid)
+        mergeSortOrder(order, tmp, scores, ids, mid, toIndex)
+        if (compareEntries(order[mid - 1], order[mid], scores, ids) <= 0) return
+        var i = fromIndex
+        var j = mid
+        var k = fromIndex
+        while (i < mid && j < toIndex) {
+            if (compareEntries(order[i], order[j], scores, ids) <= 0) {
+                tmp[k++] = order[i++]
+            } else {
+                tmp[k++] = order[j++]
+            }
+        }
+        while (i < mid) tmp[k++] = order[i++]
+        while (j < toIndex) tmp[k++] = order[j++]
+        System.arraycopy(tmp, fromIndex, order, fromIndex, len)
     }
 }

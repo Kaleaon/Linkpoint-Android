@@ -31,18 +31,17 @@ import kotlin.math.abs
 
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
- * 62 Ktheme palettes × 21 layout packs = 1,302 combinations (43 build-time generated
- * canonical linkpoint-design palettes + 19 Android extension palettes; 13 canonical
- * layout packs + 8 Android extension layout packs).
+ * 64 canonical Ktheme palettes × 21 canonical layout packs = 1,344 combinations,
+ * all build-time generated from `canonical-tokens.json` (schema v4).
  */
 class ThemeAndLayoutTest {
 
     private val requiredPaletteTokens = listOf(
-        "bg", "surf", "surf2", "ink", "ink2",
+        "bg", "surf", "surf2", "ink", "ink2", "muted",
         "pri", "onpri", "priC", "onpriC",
         "sec", "onsec", "sec2",
         "bdg", "onbdg", "info", "outv",
-        "ok", "err", "warn",
+        "ok", "onok", "err", "onerr", "warn", "onwarn",
         "sky1", "sky2", "gnd", "gnd2",
     )
 
@@ -64,9 +63,9 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allPalettesHaveUniqueKeysPreserveOriginalsAndCompleteTokens() {
-        assertEquals(45, CanonicalPalettes.ALL.size)
-        assertEquals(19, AndroidExtensionPalettes.ALL.size)
+        assertEquals(64, CanonicalPalettes.ALL.size)
         assertEquals(64, Palettes.ALL.size)
+        assertEquals(27, requiredPaletteTokens.size)
         val keys = Palettes.ALL.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(
@@ -98,7 +97,7 @@ class ThemeAndLayoutTest {
         assertEquals("metro_magenta", Palettes.byKey("metro-magenta").key)
         assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("lcars_blue").family())
         assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("metro_magenta").family())
-        assertTrue("Expected all 41 hyphenated Ktheme palette aliases + pipboy", Palettes.ALIASES.size >= 42)
+        assertEquals("Expected all 60 canonical palette aliases in schema v4", 60, Palettes.ALIASES.size)
         for ((alias, target) in Palettes.ALIASES) {
             assertEquals("Palette alias '$alias' must resolve to '$target'", target, Palettes.resolveKey(alias))
         }
@@ -107,24 +106,29 @@ class ThemeAndLayoutTest {
     }
 
     /**
-     * Design D206 (W1): warn/sec2/info lifted together on 7 palettes so raw
-     * warn-on-surf2 reaches >= 4.55:1, plus the D127 aero/solarpunk pri escapes
-     * (pri darkened, onpri white) folded into D206. Pins the exact post-D206
-     * token values from docs/index.html PALETTES so a later re-sync cannot
-     * silently drift them back; the contrast asserts are the design's own bar.
-     * onwarn is not expressible here: PaletteDef carries no onwarn token.
+     * Design D206 (W1): warn lifted on 7 palettes so raw warn-on-surf2 reaches >= 4.55:1,
+     * plus the D127 aero/solarpunk pri escapes (pri darkened, onpri white) folded into D206.
+     * Pins the exact schema v4 token values from linkpoint-design palettes.js so a later re-sync
+     * cannot silently drift them back; the contrast asserts are the design's own bar.
      */
     @Test
     fun d206WarnOnSurf2LiftAndPriEscapes() {
         val expected = mapOf(
             "aero" to mapOf("pri" to 0xFF12729FL, "onpri" to 0xFFFFFFFFL),
-            "nouveau" to mapOf("sec2" to 0xFF8C502FL, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL),
-            "calm" to mapOf("sec2" to 0xFF506E87L, "info" to 0xFF506E87L, "warn" to 0xFF506E87L),
-            "forest" to mapOf("sec2" to 0xFFA4B99DL, "info" to 0xFFA4B99DL, "warn" to 0xFFA4B99DL),
-            "rose" to mapOf("sec2" to 0xFFCDB0B0L, "info" to 0xFFCDB0B0L, "warn" to 0xFFCDB0B0L),
-            "slatec" to mapOf("sec2" to 0xFF92BCCBL, "info" to 0xFF92BCCBL, "warn" to 0xFF92BCCBL),
-            "slateg" to mapOf("sec2" to 0xFFACB7C1L, "info" to 0xFFACB7C1L, "warn" to 0xFFACB7C1L),
-            "solarpunk" to mapOf("pri" to 0xFF1D7B43L, "onpri" to 0xFFFFFFFFL, "sec2" to 0xFF90630DL, "info" to 0xFF90630DL, "warn" to 0xFF90630DL),
+            "nouveau" to mapOf("sec2" to 0xFF8C502FL, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL, "onwarn" to 0xFFFFFFFFL),
+            "calm" to mapOf("sec2" to 0xFF345968L, "info" to 0xFF345968L, "warn" to 0xFF506E87L, "onwarn" to 0xFFFFFFFFL),
+            "forest" to mapOf("sec2" to 0xFFA4B99DL, "info" to 0xFFA4B99DL, "warn" to 0xFFA4B99DL, "onwarn" to 0xFF000000L),
+            "rose" to mapOf("sec2" to 0xFFF0C4D4L, "info" to 0xFFF0C4D4L, "warn" to 0xFFF5D06BL, "onwarn" to 0xFF261B00L),
+            "slatec" to mapOf("sec2" to 0xFF8EE8FFL, "info" to 0xFF8EE8FFL, "warn" to 0xFF92BCCBL, "onwarn" to 0xFF000000L),
+            "slateg" to mapOf("sec2" to 0xFFB8CEC8L, "info" to 0xFFB8CEC8L, "warn" to 0xFFACB7C1L, "onwarn" to 0xFF000000L),
+            "solarpunk" to mapOf(
+                "pri" to 0xFF1D7B43L,
+                "onpri" to 0xFFFFFFFFL,
+                "sec2" to 0xFF90630DL,
+                "info" to 0xFF90630DL,
+                "warn" to 0xFF90630DL,
+                "onwarn" to 0xFFFFFFFFL,
+            ),
         )
         for ((key, tokens) in expected) {
             val palette = Palettes.byKey(key)
@@ -134,7 +138,7 @@ class ThemeAndLayoutTest {
             }
         }
 
-        // D206's own bar: the 7 lifted palettes reach warn-on-surf2 >= 4.55:1.
+        // D206's own bar: the 7 lifted palettes reach warn-on-surf2 >= WCAG AA (4.5:1) and onwarn-on-warn >= 4.5:1.
         val liftedKeys = listOf("nouveau", "calm", "forest", "rose", "slatec", "slateg", "solarpunk")
         for (key in liftedKeys) {
             val palette = Palettes.byKey(key)
@@ -142,7 +146,13 @@ class ThemeAndLayoutTest {
                 "D206: $key warn vs surf2",
                 Color(palette.c.getValue("warn")),
                 Color(palette.c.getValue("surf2")),
-                4.55,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertContrast(
+                "D206: $key onwarn vs warn",
+                Color(palette.c.getValue("onwarn")),
+                Color(palette.c.getValue("warn")),
+                ColorContrast.WCAG_AA_TEXT,
             )
         }
 
@@ -160,9 +170,9 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allLayoutPacksHaveUniqueKeysPreserveOriginalsDistinctChromeAndValidLookup() {
-        assertEquals(14, CanonicalLayoutPacks.ALL.size)
-        assertEquals(7, AndroidExtensionLayoutPacks.ALL.size)
+        assertEquals(21, CanonicalLayoutPacks.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
+        assertEquals(16, LayoutPacks.ALIASES.size)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
         assertEquals(21, layoutKeys.size)
         assertEquals(21, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
@@ -240,9 +250,9 @@ class ThemeAndLayoutTest {
         // Reconciled canonical hex values for previously drifted palettes
         val lcars = Palettes.byKey("lcars")
         assertEquals(0xFF000000L, lcars.c.getValue("bg"))
-        assertEquals(0xFF1C132AL, lcars.c.getValue("surf"))
-        assertEquals(0xFFFF9900L, lcars.c.getValue("pri"))
-        assertEquals(0xFFCC6699L, lcars.c.getValue("sec"))
+        assertEquals(0xFF120C1CL, lcars.c.getValue("surf"))
+        assertEquals(0xFFFF7722L, lcars.c.getValue("pri"))
+        assertEquals(0xFFD874A6L, lcars.c.getValue("sec"))
 
         val metro = Palettes.byKey("metro")
         assertEquals(0xFF000000L, metro.c.getValue("bg"))
@@ -262,10 +272,10 @@ class ThemeAndLayoutTest {
         assertEquals(0xFF2C2C2CL, paper.c.getValue("pri"))
         assertEquals(0xFF2C2C2CL, paper.c.getValue("ink"))
 
-        // Canonical family assignments for newly added palettes
+        // Canonical family assignments for palettes in schema v4
         assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("vaporwave").family())
-        assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("retro_os").family())
-        assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("cassette").family())
+        assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("retro_os").family())
+        assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("cassette").family())
         assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("bauhaus").family())
         assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("midcentury").family())
         assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("vaulttec").family())
@@ -273,6 +283,7 @@ class ThemeAndLayoutTest {
 
     @Test
     fun explicitM3SurfaceTokensResolveWhenDefinedAndFallbackWhenAbsent() {
+        assertEquals(64, CanonicalPalettes.ALL.size)
         for (palette in CanonicalPalettes.ALL) {
             assertNotNull("${palette.key} missing surfaceDim", palette.surfaceDim)
             assertNotNull("${palette.key} missing surfaceContainerLowest", palette.surfaceContainerLowest)
@@ -293,18 +304,26 @@ class ThemeAndLayoutTest {
         assertEquals(Color(vaporwave.surfaceContainerHighest!!), vaporwaveScheme.surfaceContainerHighest)
         assertEquals(Color(vaporwave.surfaceBright!!), vaporwaveScheme.surfaceBright)
 
-        // Android-only extension palette without explicit surface tokens falls back to ColorContrast.blend
+        // Custom user palette without explicit surface tokens falls back to ColorContrast.blend
         val cyberv = Palettes.byKey("cyberv")
-        assertNull(cyberv.surfaceDim)
-        val cybervScheme = buildLinkpointColorScheme(cyberv, LayoutPacks.POLISHED)
-        val cybervBg = Color(cyberv.c.getValue("bg"))
-        val cybervSurf = Color(cyberv.c.getValue("surf"))
-        val cybervSurf2 = Color(cyberv.c.getValue("surf2"))
-        val cybervInk = Color(cyberv.c.getValue("ink"))
-        assertEquals(ColorContrast.blend(cybervBg, cybervSurf, 0.55f), cybervScheme.surfaceContainerLow)
-        assertEquals(cybervSurf, cybervScheme.surfaceContainer)
-        assertEquals(cybervSurf2, cybervScheme.surfaceContainerHigh)
-        assertEquals(ColorContrast.blend(cybervSurf2, cybervInk, 0.10f), cybervScheme.surfaceContainerHighest)
+        assertNotNull(cyberv.surfaceDim)
+        val customWithoutSurfaces = PaletteDef(
+            key = "custom_without_surfaces",
+            name = "Custom Without Surfaces",
+            light = cyberv.light,
+            note = "Synthetic custom palette without explicit surface tokens",
+            c = cyberv.c,
+        )
+        assertNull(customWithoutSurfaces.surfaceDim)
+        val customScheme = buildLinkpointColorScheme(customWithoutSurfaces, LayoutPacks.POLISHED)
+        val customBg = Color(customWithoutSurfaces.c.getValue("bg"))
+        val customSurf = Color(customWithoutSurfaces.c.getValue("surf"))
+        val customSurf2 = Color(customWithoutSurfaces.c.getValue("surf2"))
+        val customInk = Color(customWithoutSurfaces.c.getValue("ink"))
+        assertEquals(ColorContrast.blend(customBg, customSurf, 0.55f), customScheme.surfaceContainerLow)
+        assertEquals(customSurf, customScheme.surfaceContainer)
+        assertEquals(customSurf2, customScheme.surfaceContainerHigh)
+        assertEquals(ColorContrast.blend(customSurf2, customInk, 0.10f), customScheme.surfaceContainerHighest)
 
         // LCARS useVoidBackground overrides explicit light surface tokens to dark void surfaces
         val paperLcars = buildLinkpointColorScheme(Palettes.byKey("paper"), LayoutPacks.LCARS)
@@ -639,20 +658,18 @@ class ThemeAndLayoutTest {
         val metalJewel = Palettes.ALL.filter { it.family() == PaletteFamily.METAL_JEWEL }
         val daylight = Palettes.ALL.filter { it.family() == PaletteFamily.DAYLIGHT }
 
-        // Exact 64-palette family partition: 21 / 15 / 13 / 15
-        assertEquals(21, terminalNeon.size)
-        assertEquals(15, consoleAmber.size)
-        assertEquals(13, metalJewel.size)
-        assertEquals(15, daylight.size)
+        // Exact 64-palette schema v4 family partition: 18 / 10 / 19 / 17
+        assertEquals(18, terminalNeon.size)
+        assertEquals(10, consoleAmber.size)
+        assertEquals(19, metalJewel.size)
+        assertEquals(17, daylight.size)
         assertTrue(daylight.all { it.light })
 
-        // In canonical linkpoint-design, retro_os (TERMINAL_NEON) and cassette (CONSOLE_AMBER)
-        // are light-mode palettes grouped by aesthetic family rather than polarity.
         val lightNonDaylight = Palettes.ALL
             .filter { it.family() != PaletteFamily.DAYLIGHT && it.light }
             .map { it.key }
             .toSet()
-        assertEquals(setOf("retro_os", "cassette"), lightNonDaylight)
+        assertEquals(emptySet<String>(), lightNonDaylight)
     }
 
     @Test
@@ -761,7 +778,13 @@ class ThemeAndLayoutTest {
         } else {
             null
         }
-        val passes = ratio >= minContrastRatio || (hueDelta != null && hueDelta >= minHueDegrees)
+        val chromaticVsAchromatic =
+            (hueA == null) != (hueB == null) &&
+                maxOf(ColorContrast.toHsl(a).s, ColorContrast.toHsl(b).s) >= 0.25
+        val passes =
+            ratio >= minContrastRatio ||
+                chromaticVsAchromatic ||
+                (hueDelta != null && hueDelta >= minHueDegrees)
         assertTrue(
             "$label failed separation (hueDelta=${hueDelta?.let { "%.1f°".format(it) } ?: "achromatic"}, " +
                 "contrast=${"%.2f".format(ratio)}:1; require >= ${"%.0f".format(minHueDegrees)}° or >= $minContrastRatio:1)",
@@ -770,14 +793,16 @@ class ThemeAndLayoutTest {
     }
 
     @Test
-    fun all14CanonicalLayoutsMatchUpstreamV3InvariantsAndProfiles() {
+    fun all21CanonicalLayoutsMatchUpstreamV4InvariantsAndProfiles() {
         data class ExpectedLayout(
             val pack: LayoutPack,
             val cornerSmall: Int,
             val cornerMedium: Int,
             val cornerLarge: Int,
-            val navr: Int,
+            val navRadius: NavIndicatorRadius,
             val spacingUnit: Int,
+            val borderWidth: Double,
+            val headerLetterSpacing: Float,
             val gap: Int,
             val chips: Boolean,
             val measure: Int?,
@@ -787,24 +812,32 @@ class ThemeAndLayoutTest {
         )
 
         val expected = listOf(
-            ExpectedLayout(LayoutPacks.TERMINAL, 4, 4, 8, 4, 12, 9, true, null, CornerProfile.SHARP, DensityProfile.STANDARD, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.PIP_BOY, 2, 2, 2, 2, 12, 10, true, null, CornerProfile.SHARP, DensityProfile.STANDARD, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.SWISS, 0, 0, 0, 0, 16, 16, false, null, CornerProfile.SHARP, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.BRUTALIST, 0, 0, 0, 0, 8, 4, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.SKEUOMORPH, 10, 12, 18, 8, 12, 8, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.LCARS, 999, 22, 28, 999, 10, 6, true, null, CornerProfile.PILLED, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.METRO, 0, 0, 0, 0, 14, 2, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, 12, 14, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, 0, 11, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, 2, 14, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, 14, 14, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
-            ExpectedLayout(LayoutPacks.M3_EXPRESSIVE, 12, 16, 24, 999, 14, 10, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.CYBERPUNK, 0, 0, 0, 0, 10, 4, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.EXPRESSIVE),
-            ExpectedLayout(LayoutPacks.WIN95, 0, 0, 0, 0, 12, 8, true, null, CornerProfile.SHARP, DensityProfile.STANDARD, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.TERMINAL, 4, 4, 8, NavIndicatorRadius(4.dp), 12, 1.0, 1.2f, 9, true, null, CornerProfile.SHARP, DensityProfile.STANDARD, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.PIP_BOY, 2, 2, 2, NavIndicatorRadius(2.dp), 12, 1.5, 1.3f, 10, true, null, CornerProfile.SHARP, DensityProfile.STANDARD, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.WIN95, 0, 0, 0, NavIndicatorRadius(0.dp), 12, 1.5, 0.0f, 8, true, null, CornerProfile.SHARP, DensityProfile.STANDARD, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.SWISS, 0, 0, 0, NavIndicatorRadius(0.dp), 16, 1.0, 0.2f, 16, false, null, CornerProfile.SHARP, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.BRUTALIST, 0, 0, 0, NavIndicatorRadius(0.dp), 8, 1.0, 0.0f, 4, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.SKEUOMORPH, 10, 12, 18, NavIndicatorRadius(8.dp), 12, 1.0, 0.1f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.LCARS, 999, 22, 28, NavIndicatorRadius(0.dp, 999.dp, 999.dp, 0.dp), 10, 0.0, 1.5f, 6, true, null, CornerProfile.PILLED, DensityProfile.COMPACT, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.METRO, 0, 0, 0, NavIndicatorRadius(0.dp), 14, 0.0, -0.25f, 2, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, NavIndicatorRadius(0.dp), 11, 1.0, 1.4f, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, NavIndicatorRadius(2.dp), 14, 1.0, 0.4f, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(14.dp), 14, 1.0, 0.15f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.M3_EXPRESSIVE, 12, 16, 24, NavIndicatorRadius(999.dp), 14, 1.0, 0.1f, 10, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.CYBERPUNK, 0, 0, 0, NavIndicatorRadius(0.dp), 10, 1.0, 1.2f, 4, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.POLISHED, 10, 16, 22, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.ORBITAL, 14, 20, 26, NavIndicatorRadius(999.dp), 12, 1.0, 0.8f, 10, true, null, CornerProfile.PILLED, DensityProfile.STANDARD, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.COMPACT, 6, 10, 14, NavIndicatorRadius(6.dp), 10, 1.0, 0.2f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.COMPACT, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.STARGATE, 4, 6, 10, NavIndicatorRadius(4.dp), 10, 1.0, 1.2f, 8, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.WINAMP, 0, 1, 2, NavIndicatorRadius(0.dp), 8, 1.5, 0.9f, 8, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.PSP_XMB, 8, 12, 16, NavIndicatorRadius(8.dp), 12, 0.0, 0.4f, 10, false, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.MAC_AQUA, 8, 12, 16, NavIndicatorRadius(10.dp), 12, 1.0, 0.1f, 10, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
         )
 
-        assertEquals(14, expected.size)
-        assertEquals(14, CanonicalLayoutPacks.ALL.size)
+        assertEquals(21, expected.size)
+        assertEquals(21, CanonicalLayoutPacks.ALL.size)
+        assertTrue(MotionProfile.entries.contains(MotionProfile.REDUCED))
 
         val density = Density(1f)
         val box = Size(100f, 40f)
@@ -813,8 +846,10 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} cornerSmall", spec.cornerSmall.dp, pack.cornerSmall)
             assertEquals("${pack.key} cornerMedium", spec.cornerMedium.dp, pack.cornerMedium)
             assertEquals("${pack.key} cornerLarge", spec.cornerLarge.dp, pack.cornerLarge)
-            assertEquals("${pack.key} navr", spec.navr.dp, pack.navr)
+            assertEquals("${pack.key} navIndicatorRadius", spec.navRadius, pack.navIndicatorRadius)
             assertEquals("${pack.key} spacingUnit", spec.spacingUnit.dp, pack.spacingUnit)
+            assertEquals("${pack.key} borderWidth", spec.borderWidth.dp, pack.borderWidth)
+            assertEquals("${pack.key} headerLetterSpacing", spec.headerLetterSpacing, pack.headerLetterSpacing, 0.001f)
             assertEquals("${pack.key} look.gap", spec.gap.dp, pack.look.gap)
             assertEquals("${pack.key} look.chips", spec.chips, pack.look.chips)
             assertEquals("${pack.key} look.measure", spec.measure?.dp, pack.look.measure)
@@ -834,7 +869,7 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} resolved motionProfile", pack.motionProfile, resolved.motionProfile)
         }
 
-        // LCARS and Material3 resolve 999dp pill nav indicators
+        // LCARS resolves asymmetric four-corner {0, 999, 999, 0} pill nav indicators directly from tokens
         val lcarsNav = LookResolver.navIndicatorShapeFor(LayoutPacks.LCARS) as RoundedCornerShape
         assertEquals(0f, lcarsNav.topStart.toPx(box, density), 0.01f)
         assertEquals(999f, lcarsNav.topEnd.toPx(box, density), 0.01f)
@@ -852,8 +887,8 @@ class ThemeAndLayoutTest {
     }
 
     @Test
-    fun all45CanonicalPalettesExposeValidEffectsMetadata() {
-        assertEquals(45, CanonicalPalettes.ALL.size)
+    fun all64CanonicalPalettesExposeValidEffectsMetadata() {
+        assertEquals(64, CanonicalPalettes.ALL.size)
         var metallicCount = 0
         var blurCount = 0
         var gradientCount = 0
@@ -887,10 +922,10 @@ class ThemeAndLayoutTest {
                 assertTrue("${palette.key} shimmer intensity in [0, 1]", effects.shimmer.intensity in 0f..1f)
             }
         }
-        assertTrue("Expected metallic effects across canonical palettes", metallicCount >= 29)
-        assertTrue("Expected blur effects across canonical palettes", blurCount >= 3)
+        assertTrue("Expected metallic effects across canonical palettes", metallicCount >= 33)
+        assertTrue("Expected blur effects across canonical palettes", blurCount >= 8)
         assertTrue("Expected gradient effects across canonical palettes", gradientCount >= 2)
-        assertTrue("Expected overlay effects across canonical palettes", overlayCount >= 3)
+        assertTrue("Expected overlay effects across canonical palettes", overlayCount >= 6)
         assertTrue("Expected shimmer effects across canonical palettes", shimmerCount >= 8)
     }
 

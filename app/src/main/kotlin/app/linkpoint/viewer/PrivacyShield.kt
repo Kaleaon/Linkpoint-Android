@@ -121,6 +121,10 @@ class PrivacyShieldController(
     )
     val state: StateFlow<PrivacyShieldState> = _state.asStateFlow()
 
+    private val activeRecordingSourcesLock = Any()
+    private val activeRecordingSources = mutableSetOf<Any>()
+    private val defaultRecordingSourceToken = Any()
+
     val isActive: Boolean
         get() = _state.value.isActive
 
@@ -144,29 +148,50 @@ class PrivacyShieldController(
     }
 
     /**
-     * Updates automatic protection from Android 15+ `WindowManager.addScreenRecordingCallback`.
-     * Never mutates persisted preferences; when [recordingVisible] becomes `false`, the effective
-     * state automatically returns to the user's prior [PrivacyShieldState.manualEnabled] setting.
+     * Updates automatic protection from Android 15+ `WindowManager.addScreenRecordingCallback` for
+     * a specific activity/window [sourceToken]. Never mutates persisted preferences;
+     * [PrivacyShieldState.screenRecordingActive] remains `true` while any registered token reports
+     * active recording, and automatically returns to the user's prior
+     * [PrivacyShieldState.manualEnabled] setting once the last active token stops recording.
      */
-    fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
+    fun onScreenRecordingStateChanged(
+        sourceToken: Any,
+        recordingVisible: Boolean,
+    ) {
         var changed = false
         var updated = _state.value
-        _state.update { current ->
-            if (current.screenRecordingActive == recordingVisible) {
-                changed = false
-                updated = current
-                return@update current
+        synchronized(activeRecordingSourcesLock) {
+            if (recordingVisible) {
+                activeRecordingSources += sourceToken
+            } else {
+                activeRecordingSources -= sourceToken
             }
-            changed = true
-            updated = current.copy(
-                screenRecordingActive = recordingVisible,
-                screenshotNoticeVisible = if (recordingVisible) false else current.screenshotNoticeVisible,
-            )
-            updated
+            val anyRecordingVisible = activeRecordingSources.isNotEmpty()
+            _state.update { current ->
+                if (current.screenRecordingActive == anyRecordingVisible) {
+                    changed = false
+                    updated = current
+                    return@update current
+                }
+                changed = true
+                updated = current.copy(
+                    screenRecordingActive = anyRecordingVisible,
+                    screenshotNoticeVisible = if (anyRecordingVisible) false else current.screenshotNoticeVisible,
+                )
+                updated
+            }
         }
         if (changed) {
             onStateChanged(updated)
         }
+    }
+
+    /**
+     * Updates automatic protection from Android 15+ `WindowManager.addScreenRecordingCallback`
+     * using a default source token for callers that do not pass a per-window token.
+     */
+    fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
+        onScreenRecordingStateChanged(defaultRecordingSourceToken, recordingVisible)
     }
 
     /**

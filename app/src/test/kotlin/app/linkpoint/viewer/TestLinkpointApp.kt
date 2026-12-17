@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Robolectric JVM test [android.app.Application] override that skips native Filament and
@@ -21,5 +22,9 @@ class TestLinkpointApp : LinkpointApp() {
 
     override fun initNativeGraphics() {
         // Native Android .so libraries are not loaded on the host JVM.
+    }
+
+    override fun onHostCreated(host: ViewerHost) {
+        host.toneRotationDispatcher = Dispatchers.Unconfined
     }
 }

@@ -59,6 +59,21 @@
     <string name="chat_queued_failed">Failed to send</string>
     <string name="chat_queued_sending">Sending…</string>
     <string name="chat_queued_will_send_on_reconnect">Queued · will send on reconnect</string>
+    <string name="group_notice_attachment_generic">Attachment</string>
+    <string name="group_notice_hide">Hide</string>
+    <string name="group_notice_loading">Loading notice…</string>
+    <string name="group_notice_no_subject">(No Subject)</string>
+    <string name="group_notices_empty_filter">No notices match the current filter.</string>
+    <string name="group_notices_filter_attachments">Attachments</string>
+    <string name="group_notices_filter_reset">Clear filters</string>
+    <string name="group_notices_refresh_cd">Refresh group notices</string>
+    <string name="group_notices_search_clear_cd">Clear notice search</string>
+    <string name="group_notices_search_placeholder">Search notices…</string>
+    <string name="group_notices_sort_cd">Sort group notices</string>
+    <string name="group_notices_sort_date_asc">Oldest first</string>
+    <string name="group_notices_sort_date_desc">Newest first</string>
+    <string name="group_notices_sort_sender_asc">Sender (A–Z)</string>
+    <string name="group_notices_sort_subject_asc">Subject (A–Z)</string>
     <string name="inventory_action_new_notecard">New Notecard</string>
     <string name="inventory_action_upload_local_asset">Upload local asset</string>
     <string name="inventory_create_menu">Create</string>
@@ -84,14 +99,19 @@
     <string name="inventory_preview_sound_action">Preview Sound</string>
     <string name="inventory_preview_sound_action_desc">Listen locally or play in world</string>
     <string name="inventory_preview_sound_sheet_title">Sound Playback Controls</string>
+    <string name="inventory_preview_status_asset_unavailable">Sound isn\'t ready to play yet</string>
+    <string name="inventory_preview_status_audio_focus_denied">Another app is using device audio</string>
     <string name="inventory_preview_status_disconnected">Connect to a region to play in world</string>
     <string name="inventory_preview_status_load_failed">Couldn\'t load sound</string>
     <string name="inventory_preview_status_loading_sound">Loading sound…</string>
+    <string name="inventory_preview_status_playback_failed">Couldn\'t play sound locally</string>
     <string name="inventory_preview_status_playing_local_anim">Playing locally on avatar</string>
     <string name="inventory_preview_status_playing_local_sound">Playing locally on device</string>
     <string name="inventory_preview_status_playing_world_anim">Playing in world</string>
     <string name="inventory_preview_status_playing_world_sound">Triggered in world</string>
     <string name="inventory_preview_status_sound_muted">Sound is muted in audio settings</string>
+    <string name="inventory_preview_status_system_policy_blocked">Blocked by Silent or Do Not Disturb mode</string>
+    <string name="inventory_preview_status_voice_or_call_active">Unavailable during an active voice call</string>
     <string name="inventory_preview_stop">Stop</string>
     <string name="inventory_sheet_edit_script">Edit Script</string>
     <string name="inventory_sheet_view_script">View Script</string>
@@ -163,6 +183,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">World alert</string>
     <string name="radar_action_derender">Derender</string>
+    <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
     <string name="radar_action_moderation">Moderation</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
@@ -182,6 +203,8 @@
     <string name="radar_clear_filters">Clear filters</string>
     <string name="radar_elevation_hidden" translatable="false">—</string>
     <string name="radar_elevation_level">LEVEL</string>
+    <string name="radar_estate_ban_confirm_message">Add %1$s to the estate ban list and evict them from the entire estate?</string>
+    <string name="radar_estate_ban_confirm_title">Estate Ban Resident?</string>
     <string name="radar_filter_all">All</string>
     <string name="radar_filter_attachments">Attachments</string>
     <string name="radar_filter_chat_range">Chat ≤20m</string>
@@ -404,6 +427,9 @@
     <string name="social_info_detach_desc">Detach from avatar back into inventory</string>
     <string name="social_info_dismiss">Dismiss</string>
     <string name="social_info_edit">Edit</string>
+    <string name="social_info_edit_gesture">Edit Gesture</string>
+    <string name="social_info_edit_gesture_desc">Edit trigger, replacement, and steps</string>
+    <string name="social_info_edit_gesture_readonly_desc">View trigger and steps (read-only)</string>
     <string name="social_info_edit_notecard">Edit Notecard</string>
     <string name="social_info_empty_lost_and_found">Empty Lost and Found?</string>
     <string name="social_info_empty_lost_and_found_2">Empty Lost and Found</string>
@@ -418,7 +444,6 @@
     <string name="social_info_folder_fallback">folder</string>
     <string name="social_info_folder_name">Folder name</string>
     <string name="social_info_group_notices_count">Group Notices (%1$d)</string>
-    <string name="social_info_has_attachment_suffix">" · Has attachment"</string>
     <string name="social_info_include_trash">Include Trash</string>
     <string name="social_info_inside_folder">Inside: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

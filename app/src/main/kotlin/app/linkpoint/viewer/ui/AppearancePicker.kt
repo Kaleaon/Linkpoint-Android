@@ -57,10 +57,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -198,7 +201,6 @@ fun AppearanceBottomSheet(
         if (latestIsDirty) {
             showUnsavedChangesDialog = true
         } else {
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
             onDismiss()
         }
     }
@@ -338,11 +340,21 @@ fun AppearanceBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        canDismiss = !isDirty,
+        onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        val sheetMaxWidth = if (adaptiveSpec.maxWidth != androidx.compose.ui.unit.Dp.Unspecified) {
+            adaptiveSpec.maxWidth
+        } else {
+            640.dp
+        }
         Box(
             modifier = Modifier
+                .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .widthIn(max = 640.dp)
                 .fillMaxHeight(0.88f),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -378,6 +390,9 @@ fun AppearanceBottomSheet(
                     }
                     ThemedIconButton(
                         onClick = {
+                            if (!latestIsDirty) {
+                                emitModalCloseAudio?.invoke()
+                            }
                             requestDismiss()
                         },
                         modifier = Modifier
@@ -694,6 +709,7 @@ fun AppearanceBottomSheet(
                         onDismiss()
                     },
                     variant = ThemedButtonVariant.OUTLINED,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("theme_studio_unsaved_discard"),
@@ -717,6 +733,7 @@ fun AppearanceBottomSheet(
                         onDismiss()
                     },
                     variant = ThemedButtonVariant.PRIMARY,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("theme_studio_unsaved_save"),
