@@ -16,7 +16,7 @@
 #      import-build and tests-only without pull_request or non_fast_forward rules,
 #      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
 #      single-writer non-force sync workflow uniqueness (.github/workflows/sync-branches.yml
-#      with cancel-in-progress: true),
+#      with a non-empty concurrency group and cancel-in-progress: false),
 #      .coderabbit.yaml request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
@@ -761,8 +761,12 @@ sync_workflow_candidates.each do |wf_path|
 
   if wf_rel == ".github/workflows/sync-branches.yml"
     conc = wf_doc["concurrency"]
-    unless conc.is_a?(Hash) && conc["cancel-in-progress"] == true
-      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true"
+    conc_group = conc.is_a?(Hash) ? conc["group"] : nil
+    unless conc_group.is_a?(String) && !conc_group.strip.empty?
+      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set a non-empty concurrency.group"
+    end
+    unless conc.is_a?(Hash) && conc["cancel-in-progress"] == false
+      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: false"
     end
   end
 end
@@ -1101,6 +1105,28 @@ else
           errors << "reusable-verify.yml (job preflight, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
         end
       end
+    end
+    preflight_gate_steps = preflight_steps.select do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    unless preflight_gate_steps.empty?
+      errors << "reusable-verify.yml (job preflight): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
+    end
+  end
+
+  sensitive_gate_job = reusable_jobs["sensitive-path-gate"]
+  if !sensitive_gate_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a separate sensitive-path-gate job"
+  else
+    unless sensitive_gate_job["name"] == "Sensitive Path Gate"
+      errors << "reusable-verify.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
+    end
+    sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
+    has_check_gate = sensitive_gate_steps.any? do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    unless has_check_gate
+      errors << "reusable-verify.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
     end
   end
 

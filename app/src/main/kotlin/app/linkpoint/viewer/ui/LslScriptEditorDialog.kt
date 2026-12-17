@@ -790,6 +790,7 @@ fun LslScriptEditorDialog(
     scriptItem: TaskInventoryItem,
     onDismiss: () -> Unit,
     canModify: Boolean = scriptItem.canModify,
+    canControlScript: Boolean = canModify,
     isNewScript: Boolean = false,
 ) {
     LslScriptEditorDialogContent(
@@ -801,6 +802,7 @@ fun LslScriptEditorDialog(
         scriptName = scriptItem.name,
         onDismiss = onDismiss,
         readOnly = !canModify,
+        canControlScript = canControlScript,
         isNewScript = isNewScript,
     )
 }
@@ -840,6 +842,7 @@ private fun LslScriptEditorDialogContent(
     scriptName: String,
     onDismiss: () -> Unit,
     readOnly: Boolean = false,
+    canControlScript: Boolean = !readOnly,
     isNewScript: Boolean = false,
 ) {
     val isTaskScript = objectId != null
@@ -1225,21 +1228,28 @@ private fun LslScriptEditorDialogContent(
             if (objectId != null) {
                 ThemedChip(
                     selected = running,
-                    enabled = isConnected,
+                    enabled = isConnected && canControlScript,
                     onClick = {
+                        if (!canControlScript) return@ThemedChip
                         val next = !running
-                        if (runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = {
-                                    statusText = it
-                                    statusIsError = true
-                                },
+                        try {
+                            if (runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = {
+                                        statusText = it
+                                        statusIsError = true
+                                    },
+                                ) {
+                                    host.session.setScriptRunning(objectId, itemId, next)
+                                }
                             ) {
-                                host.session.setScriptRunning(objectId, itemId, next)
+                                running = next
                             }
-                        ) {
-                            running = next
+                        } catch (e: IllegalArgumentException) {
+                            statusText = e.message?.takeIf { it.isNotBlank() }
+                                ?: context.getString(R.string.world_build_studio_features_read_only)
+                            statusIsError = true
                         }
                     },
                     leadingIcon = {
@@ -1877,21 +1887,28 @@ private fun LslScriptEditorDialogContent(
             ) {
                 if (objectId != null) {
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = isConnected && canControlScript,
                         onClick = {
-                            if (runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = {
-                                        statusText = it
-                                        statusIsError = true
-                                    },
+                            if (!canControlScript) return@ThemedButton
+                            try {
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = {
+                                            statusText = it
+                                            statusIsError = true
+                                        },
+                                    ) {
+                                        host.session.resetScript(objectId, itemId)
+                                    }
                                 ) {
-                                    host.session.resetScript(objectId, itemId)
+                                    statusText = context.getString(R.string.world_lsl_script_editor_status_reset_sent)
+                                    statusIsError = false
                                 }
-                            ) {
-                                statusText = context.getString(R.string.world_lsl_script_editor_status_reset_sent)
-                                statusIsError = false
+                            } catch (e: IllegalArgumentException) {
+                                statusText = e.message?.takeIf { it.isNotBlank() }
+                                    ?: context.getString(R.string.world_build_studio_features_read_only)
+                                statusIsError = true
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
