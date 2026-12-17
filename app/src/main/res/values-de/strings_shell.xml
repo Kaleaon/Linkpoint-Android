@@ -22,6 +22,9 @@
         <item quantity="other">%1$d vorübergehend</item>
     </plurals>
     <string name="blacklist_type_all">Alle Typen</string>
+    <string name="custom_grid_nearby_heading">Grids in der Nähe</string>
+    <string name="custom_grid_nearby_item_cd">Nahes Grid %1$s unter %2$s auswählen</string>
+    <string name="custom_grid_nearby_scanning">WLAN wird durchsucht…</string>
     <string name="dest_grid_console_clear">KLÄRUNG</string>
     <string name="dest_grid_console_cleared_notice">Entfernte Konsolen-Telemetrieprotokolle</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -238,6 +241,7 @@
     <string name="offline_hub_chat_all_channel">Alle (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Alle Kanäle</string>
     <string name="offline_hub_chat_clear_search_cd">Chat-Suche leeren</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Statusmeldung schließen</string>
     <string name="offline_hub_chat_empty">Keine gespeicherten Chat-Protokolle für dieses Konto.</string>
     <string name="offline_hub_chat_empty_search">Keine Chat-Zeilen entsprechen dem Filter.</string>
     <string name="offline_hub_chat_export_failed">Export fehlgeschlagen: %1$s</string>
@@ -252,6 +256,7 @@
         <item quantity="one">Mehr laden (%1$d verbleibend)</item>
         <item quantity="other">Mehr laden (%1$d verbleibend)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Weitere werden geladen…</string>
     <string name="offline_hub_chat_search_label">Protokolle durchsuchen</string>
     <string name="offline_hub_chat_search_placeholder">Nach Einwohner, Kanal oder Nachricht filtern</string>
     <string name="offline_hub_chat_share_failed">Teilen fehlgeschlagen: %1$s</string>
@@ -273,9 +278,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Favoriten und letzte Teleports filtern</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL in die Zwischenablage kopiert.</string>
     <string name="offline_hub_no_account_selected">Keine gespeicherten Kontodaten auf diesem Gerät gefunden.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Outfit-Suche leeren</string>
     <string name="offline_hub_outfits_empty">Keine zwischengespeicherten Outfit-Lookbooks für dieses Konto.</string>
+    <string name="offline_hub_outfits_empty_pinned">Keine angehefteten Outfits für dieses Konto.</string>
+    <string name="offline_hub_outfits_empty_search">Keine Outfits entsprechen deiner Suche.</string>
     <string name="offline_hub_outfits_fallback_title">Gespeichertes Outfit</string>
+    <string name="offline_hub_outfits_filter_all">Alle (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Angeheftet (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Angeheftet</string>
+    <string name="offline_hub_outfits_search_label">Outfits durchsuchen</string>
+    <string name="offline_hub_outfits_search_placeholder">Nach Outfit-Namen filtern</string>
     <string name="offline_hub_read_only_badge">Schreibgeschützte Offline-Daten</string>
     <string name="offline_hub_tab_chat_logs">Chat-Protokolle</string>
     <string name="offline_hub_tab_landmarks">Landmarken</string>
@@ -309,9 +321,17 @@
     <string name="privacy_shield_screenshot_banner_body">Der Datenschutzschild ist aus. Aktiviere ihn, um Guthaben, Regionsnamen und Chat-Vorschauen zu verbergen.</string>
     <string name="privacy_shield_screenshot_banner_enable">Aktivieren</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot erkannt</string>
+    <string name="privacy_shield_topbar_pill_cd">Datenschutzschild</string>
+    <string name="privacy_shield_topbar_pill_label">Schild</string>
+    <string name="privacy_shield_topbar_recording_action">Status des Bildschirmaufnahme-Schutzes anzeigen</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Der Datenschutzschild bleibt während der Bildschirmaufnahme automatisch aktiv.</string>
+    <string name="privacy_shield_topbar_state_active">Aktiv</string>
+    <string name="privacy_shield_topbar_state_recording">Aktiv bei Bildschirmaufnahme</string>
+    <string name="privacy_shield_topbar_turn_off_action">Datenschutzschild ausschalten</string>
     <string name="qr_action_close">QR-Blatt schließen</string>
     <string name="qr_action_scan">QR scannen</string>
     <string name="qr_action_show">QR anzeigen</string>
+    <string name="qr_action_write_nfc">Auf NFC-Tag schreiben</string>
     <string name="qr_code_content_description">QR-Code für %1$s</string>
     <string name="qr_copied_notice">Kopiert!</string>
     <string name="qr_copy_client_config">Client-Konfiguration kopieren</string>
@@ -326,6 +346,14 @@
     <string name="qr_mcp_secrets_warning_body">Jeder, der diesen QR-Code scannt, erhält Ihren MCP-Bearer-Token (und ggf. den Relay-Token) und kann diese Sitzung steuern. Bildschirmaufnahmen werden blockiert, solange Geheimnisse angezeigt werden.</string>
     <string name="qr_mcp_secrets_warning_confirm">Token einbetten</string>
     <string name="qr_mcp_secrets_warning_title">Geheime Token in QR-Code einbetten?</string>
+    <string name="qr_nfc_error_disabled">NFC ist deaktiviert. Aktiviere NFC in den Geräteeinstellungen.</string>
+    <string name="qr_nfc_error_failed">NFC-Tag konnte nicht beschrieben werden: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">Diese Kopplungsdaten können nicht auf ein NFC-Tag geschrieben werden.</string>
+    <string name="qr_nfc_error_not_writable">Dieses NFC-Tag ist schreibgeschützt oder nicht NDEF-kompatibel.</string>
+    <string name="qr_nfc_error_too_small">NFC-Tag ist zu klein (%1$d Byte benötigt, %2$d Byte verfügbar).</string>
+    <string name="qr_nfc_waiting_body">Halte ein beschreibbares NFC-Tag an die Rückseite deines Geräts.</string>
+    <string name="qr_nfc_waiting_title">Bereit zum Beschreiben des NFC-Tags</string>
+    <string name="qr_nfc_write_success">Auf NFC-Tag geschrieben.</string>
     <string name="qr_places_share_current_cd">QR-Code für aktuellen Standort anzeigen</string>
     <string name="qr_places_share_item_cd">QR-Code für %1$s anzeigen</string>
     <string name="qr_scan_confirm_apply">Details ausfüllen</string>
@@ -552,6 +580,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aeroglas · Netzzugang</string>
     <string name="shell_login_agree_tos_checkbox">Ich stimme den Nutzungsbedingungen des Grids zu, bei dem ich mich anmelde</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 oder secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">Das vorherige Gerät beendet seine Sitzung möglicherweise noch. Warte kurz oder melde dich dort ab und versuche die Anmeldung erneut.</string>
+    <string name="shell_login_already_logged_in_retry">Anmeldung wiederholen</string>
     <string name="shell_login_avatar_name">Avatarname</string>
     <string name="shell_login_back_cd">Zurück</string>
     <string name="shell_login_before_logging_in_read_the">Bevor Sie sich anmelden, lesen Sie die von %1$s auf seiner Website veröffentlichten Nutzungsbedingungen.</string>
@@ -588,6 +618,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Netz</string>
     <string name="shell_login_grid_authentication_terminal">// GRID-BEHÖRDE TERMINAL</string>
     <string name="shell_login_grid_label_optional">Gitterkennzeichen (fakultativ)</string>
+    <string name="shell_login_handoff_banner_local">Handoff bereit — bei der Anmeldung wird dein anderes Gerät in diesem WLAN zuerst um eine saubere Abmeldung gebeten.</string>
+    <string name="shell_login_handoff_banner_region">Handoff wird in %1$s fortgesetzt (Tab %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Handoff wird fortgesetzt (Tab %1$s).</string>
     <string name="shell_login_hide_password_cd">Passwort ausblenden</string>
     <string name="shell_login_home">Zuhause</string>
     <string name="shell_login_invalid_uri_error">Gib eine gültige http://- oder https://-Anmelde-URI ein</string>

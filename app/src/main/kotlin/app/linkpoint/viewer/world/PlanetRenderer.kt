@@ -12,6 +12,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
 import app.linkpoint.core.worlds.Quatd
@@ -28,12 +30,15 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
+import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
+import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
 import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
@@ -50,6 +55,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -429,7 +436,7 @@ class PlanetRenderer(
     private var cameraEntity = 0
     private var camera: Camera? = null
     private var sunEntity = 0
-    private var materials: Materials? = null
+    private var materials: PlanetMaterials? = null
     private var colorGrading: ColorGrading? = null
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
@@ -509,11 +516,10 @@ class PlanetRenderer(
             val camEnt = EntityManager.get().create().also { cameraEntity = it }
             val cam = engine.createCamera(camEnt).also { camera = it }
             val sunEnt = EntityManager.get().create().also { sunEntity = it }
-            materials = Materials(
+            materials = PlanetMaterials(
                 engine = engine,
                 context = context,
-                deferOptionalMaterials = true,
-                targetApi = activeFilamentApi.toMaterialTargetApi(),
+                deviceTier = deviceTier,
             )
             val cg = ColorGrading.Builder()
                 .toneMapper(ToneMapper.Linear())
@@ -590,6 +596,7 @@ class PlanetRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        materials?.updateDeviceTier(nextTier)
         viewQualityDirty = true
         vsyncController.resetLoadState()
         vsyncDirty = true
@@ -758,7 +765,6 @@ class PlanetRenderer(
         val mats = checkNotNull(materials) { "PlanetRenderer materials not initialized" }
         return mats.faceLit(
             app = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(r, g, b, a), 1f, 1f, 0f),
-            texture = null,
             pbr = LitMaterial.LEGACY_PRIM_PBR,
         )
     }
@@ -1149,5 +1155,187 @@ internal object PlanetMeshLoader {
                 onReady(meshes)
             }
         }
+    }
+}
+
+/**
+ * Minimal 2-shader material loader for [PlanetRenderer] that loads only `prim_lit` and `flat`
+ * and bounds its lit [MaterialInstance] cache using [Materials.cacheCapsFor] for [deviceTier].
+ */
+internal class PlanetMaterials(
+    private val engine: Engine,
+    private val context: Context,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+) {
+    private var activeDeviceTier: DeviceTier = deviceTier
+    private var destroyed: Boolean = false
+
+    private fun load(name: String): Material {
+        val startNs = System.nanoTime()
+        val bytes = context.assets.open("materials/$name.filamat").use { it.readBytes() }
+        return MobileMaterialCompiler.buildMaterialFromBytes(engine, bytes).also {
+            MobileMaterialCompiler.recordAssetLoad(name, bytes.size, (System.nanoTime() - startNs) / 1_000_000L)
+        }
+    }
+
+    val primLit: Material = load(MATERIAL_PRIM_LIT)
+    val flat: Material = load(MATERIAL_FLAT)
+
+    private val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
+        .format(Texture.InternalFormat.RGBA8).build(engine).also {
+            val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).put(byteArrayOf(-1, -1, -1, -1)).also { b -> b.flip() }
+            it.uploadImage(engine, 0, px, Texture.Format.RGBA, Texture.Type.UBYTE)
+        }
+
+    private val sampler = TextureSampler(
+        TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
+        TextureSampler.MagFilter.LINEAR,
+        TextureSampler.WrapMode.REPEAT,
+    )
+
+    private val shadowMapSampler = TextureSampler(
+        TextureSampler.MinFilter.NEAREST,
+        TextureSampler.MagFilter.NEAREST,
+        TextureSampler.WrapMode.CLAMP_TO_EDGE,
+    )
+
+    private val shadowParamCaps: ProjectorShadowBindingLogic.ShadowParamCaps by lazy {
+        ProjectorShadowBindingLogic.ShadowParamCaps.resolve { name -> primLit.hasParameter(name) }
+    }
+
+    private val retiredInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+
+    private val litInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(
+        maxEntries = litCacheCapFor(activeDeviceTier),
+    ) { _, mi ->
+        val _ = retiredInstances.add(mi)
+    }
+
+    fun faceLit(
+        app: FaceAppearance,
+        pbr: ResolvedPbr = LitMaterial.LEGACY_PRIM_PBR,
+    ): MaterialInstance {
+        val identityKhr = TextureTransform()
+        val key = LitMaterialKey.ofOpaque(
+            app = app,
+            textureNative = 0L,
+            resolved = pbr,
+            khrBase = identityKhr,
+            normalNative = 0L,
+            khrNormal = identityKhr,
+            mrNative = 0L,
+            khrMr = identityKhr,
+            emissiveNative = 0L,
+            khrEmissive = identityKhr,
+            emissiveMask = false,
+            legacyNormalUv = false,
+            normalMapIsRg8 = false,
+            baseTextureRequiresShaderSrgbDecode = false,
+            emissiveTextureRequiresShaderSrgbDecode = false,
+            isolationKey = 0L,
+            occlusionNative = 0L,
+            khrOcclusion = identityKhr,
+        )
+        return litInstances.getOrPut(key) {
+            primLit.createInstance().also { mi ->
+                val uColor = LitMaterial.resolveLitColor(app, pbr)
+                val uEmissive = LitMaterial.resolveLitEmissive(pbr)
+                mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
+                mi.setParameter("uRoughness", pbr.roughness)
+                mi.setParameter("uMetallic", pbr.metallic)
+                mi.setParameter("uEmissive", uEmissive[0], uEmissive[1], uEmissive[2])
+                mi.setParameter("uEmissiveMask", 0f)
+                mi.setParameter("uUseTexture", 0f)
+                mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+                mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uKhrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+                mi.setParameter("uKhrRotation", identityKhr.rotation)
+                mi.setParameter("uTexture", white, sampler)
+                mi.setParameter("uUseNormalMap", 0f)
+                mi.setParameter("uNormalScale", pbr.normalScale)
+                mi.setParameter("uLegacyNormalUv", 0f)
+                mi.setParameter("uKhrNormalXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+                mi.setParameter("uKhrNormalRotation", identityKhr.rotation)
+                mi.setParameter("uNormalMap", white, sampler)
+                mi.setParameter("uUseMetallicRoughnessMap", 0f)
+                mi.setParameter("uUseOcclusionMap", 0f)
+                mi.setParameter("uOcclusionStrength", pbr.occlusionStrength)
+                mi.setParameter("uLegacySpecularMode", 0f)
+                mi.setParameter("uSpecColor", 1f, 1f, 1f)
+                mi.setParameter("uSpecExp", 0f)
+                mi.setParameter("uEnvIntensity", 0f)
+                mi.setParameter("uKhrMrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+                mi.setParameter("uKhrMrRotation", identityKhr.rotation)
+                mi.setParameter("uMetallicRoughnessMap", white, sampler)
+                mi.setParameter("uKhrOcclusionXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+                mi.setParameter("uKhrOcclusionRotation", identityKhr.rotation)
+                mi.setParameter("uOcclusionMap", white, sampler)
+                mi.setParameter("uUseEmissiveMap", 0f)
+                mi.setParameter("uKhrEmissiveXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+                mi.setParameter("uKhrEmissiveRotation", identityKhr.rotation)
+                mi.setParameter("uEmissiveMap", white, sampler)
+                mi.setParameter("uUseProjector", 0f)
+                ProjectorShadowBindingLogic.applyShadowParams(
+                    shadowTexture = null,
+                    fallbackTexture = white,
+                    lightSpaceMatrix = null,
+                    caps = shadowParamCaps,
+                    delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.INITIALIZE,
+                    setFloat = { name, value -> mi.setParameter(name, value) },
+                    setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
+                    setTexture = { name, tex -> mi.setParameter(name, tex, shadowMapSampler) },
+                )
+                mi.setParameter("uProjMap", white, sampler)
+                mi.setDoubleSided(pbr.doubleSided)
+                mi.setParameter("uGlow", app.glow)
+            }
+        }
+    }
+
+    fun updateDeviceTier(tier: DeviceTier) {
+        if (destroyed || tier == activeDeviceTier) return
+        activeDeviceTier = tier
+        litInstances.resize(litCacheCapFor(tier))
+    }
+
+    fun trimCaches(aggressive: Boolean) {
+        if (destroyed) return
+        if (aggressive) {
+            litInstances.evictAll()
+        } else {
+            litInstances.evictOldestTo(litInstances.maxEntries / 2)
+        }
+    }
+
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        val allInstances = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
+        allInstances.addAll(litInstances.values)
+        allInstances.addAll(retiredInstances)
+        for (mi in allInstances) {
+            if (mi.nativeObject != 0L) {
+                engine.destroyMaterialInstance(mi)
+            }
+        }
+        litInstances.clear()
+        retiredInstances.clear()
+        engine.destroyTexture(white)
+        engine.destroyMaterial(primLit)
+        engine.destroyMaterial(flat)
+    }
+
+    companion object {
+        const val MATERIAL_PRIM_LIT: String = "prim_lit"
+        const val MATERIAL_FLAT: String = "flat"
+
+        /** Exact 2 shaders loaded by [PlanetMaterials] (instead of all 18 world materials). */
+        val REQUIRED_MATERIAL_NAMES: List<String> = listOf(
+            MATERIAL_PRIM_LIT,
+            MATERIAL_FLAT,
+        )
+
+        /** Tier-bounded lit [MaterialInstance] cache ceiling for [PlanetMaterials]. */
+        fun litCacheCapFor(deviceTier: DeviceTier): Int = Materials.cacheCapsFor(deviceTier).maxLit
     }
 }

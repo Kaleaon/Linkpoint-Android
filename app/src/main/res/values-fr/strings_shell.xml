@@ -24,6 +24,9 @@
         <item quantity="other">%1$d temporaire</item>
     </plurals>
     <string name="blacklist_type_all">Tous types</string>
+    <string name="custom_grid_nearby_heading">Grilles à proximité</string>
+    <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
+    <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
     <string name="dest_grid_console_clear">EFFACER</string>
     <string name="dest_grid_console_cleared_notice">Registres de télémétrie de consoles effacés</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -243,6 +246,7 @@
     <string name="offline_hub_chat_all_channel">Tous (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Tous les canaux</string>
     <string name="offline_hub_chat_clear_search_cd">Effacer la recherche de chat</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Fermer le message d\'état</string>
     <string name="offline_hub_chat_empty">Aucun journal de chat enregistré pour ce compte.</string>
     <string name="offline_hub_chat_empty_search">Aucune ligne de chat ne correspond à votre filtre.</string>
     <string name="offline_hub_chat_export_failed">Échec de l\'exportation : %1$s</string>
@@ -259,6 +263,7 @@
         <item quantity="many">Charger plus (%1$d restantes)</item>
         <item quantity="other">Charger plus (%1$d restantes)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Chargement…</string>
     <string name="offline_hub_chat_search_label">Rechercher dans les transcriptions</string>
     <string name="offline_hub_chat_search_placeholder">Filtrer par résident, canal ou message</string>
     <string name="offline_hub_chat_share_failed">Échec du partage : %1$s</string>
@@ -281,9 +286,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Filtrer les favoris et téléportations récentes</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL copié dans le presse-papiers.</string>
     <string name="offline_hub_no_account_selected">Aucune donnée de compte enregistrée trouvée sur cet appareil.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Effacer la recherche de tenues</string>
     <string name="offline_hub_outfits_empty">Aucun lookbook de tenues en cache pour ce compte.</string>
+    <string name="offline_hub_outfits_empty_pinned">Aucune tenue épinglée pour ce compte.</string>
+    <string name="offline_hub_outfits_empty_search">Aucune tenue ne correspond à votre recherche.</string>
     <string name="offline_hub_outfits_fallback_title">Tenue enregistrée</string>
+    <string name="offline_hub_outfits_filter_all">Toutes (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Épinglées (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Épinglée</string>
+    <string name="offline_hub_outfits_search_label">Rechercher des tenues</string>
+    <string name="offline_hub_outfits_search_placeholder">Filtrer par nom de tenue</string>
     <string name="offline_hub_read_only_badge">Données hors ligne en lecture seule</string>
     <string name="offline_hub_tab_chat_logs">Journaux de chat</string>
     <string name="offline_hub_tab_landmarks">Repères</string>
@@ -317,9 +329,17 @@
     <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
     <string name="privacy_shield_screenshot_banner_enable">Activer</string>
     <string name="privacy_shield_screenshot_banner_title">Capture d\'écran détectée</string>
+    <string name="privacy_shield_topbar_pill_cd">Bouclier de confidentialité</string>
+    <string name="privacy_shield_topbar_pill_label">Bouclier</string>
+    <string name="privacy_shield_topbar_recording_action">Afficher l’état de la protection d’enregistrement d’écran</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Le bouclier de confidentialité reste actif automatiquement pendant l’enregistrement d’écran.</string>
+    <string name="privacy_shield_topbar_state_active">Actif</string>
+    <string name="privacy_shield_topbar_state_recording">Actif pendant l’enregistrement d’écran</string>
+    <string name="privacy_shield_topbar_turn_off_action">Désactiver le bouclier de confidentialité</string>
     <string name="qr_action_close">Fermer la feuille QR</string>
     <string name="qr_action_scan">Scanner le QR</string>
     <string name="qr_action_show">Afficher le QR</string>
+    <string name="qr_action_write_nfc">Écrire sur une étiquette NFC</string>
     <string name="qr_code_content_description">Code QR pour %1$s</string>
     <string name="qr_copied_notice">Copié !</string>
     <string name="qr_copy_client_config">Copier la configuration client</string>
@@ -334,6 +354,14 @@
     <string name="qr_mcp_secrets_warning_body">Toute personne qui scanne ce code QR recevra votre jeton porteur MCP (et le jeton de relais s\'il est activé) et pourra contrôler cette session. La capture d\'écran sera bloquée tant que des secrets seront affichés.</string>
     <string name="qr_mcp_secrets_warning_confirm">Inclure les jetons</string>
     <string name="qr_mcp_secrets_warning_title">Inclure les jetons secrets dans le code QR ?</string>
+    <string name="qr_nfc_error_disabled">Le NFC est désactivé. Activez le NFC dans les paramètres de l’appareil.</string>
+    <string name="qr_nfc_error_failed">Impossible d’écrire sur l’étiquette NFC : %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">Ces données d’association ne peuvent pas être écrites sur une étiquette NFC.</string>
+    <string name="qr_nfc_error_not_writable">Cette étiquette NFC est en lecture seule ou incompatible NDEF.</string>
+    <string name="qr_nfc_error_too_small">L’étiquette NFC est trop petite (%1$d octets requis, %2$d disponibles).</string>
+    <string name="qr_nfc_waiting_body">Approchez une étiquette NFC inscriptible de l’arrière de votre appareil.</string>
+    <string name="qr_nfc_waiting_title">Prêt à écrire sur l’étiquette NFC</string>
+    <string name="qr_nfc_write_success">Écrit sur l’étiquette NFC.</string>
     <string name="qr_places_share_current_cd">Afficher le code QR de la position actuelle</string>
     <string name="qr_places_share_item_cd">Afficher le code QR pour %1$s</string>
     <string name="qr_scan_confirm_apply">Remplir les détails</string>
@@ -563,6 +591,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Accès au réseau</string>
     <string name="shell_login_agree_tos_checkbox">J\'accepte les conditions d\'utilisation de la grille à laquelle je me connecte</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">L\'appareil précédent est peut-être encore en train de fermer sa session. Patientez un instant ou déconnectez-vous dessus, puis réessayez.</string>
+    <string name="shell_login_already_logged_in_retry">Réessayer la connexion</string>
     <string name="shell_login_avatar_name">Nom de l\'avatar</string>
     <string name="shell_login_back_cd">Retour</string>
     <string name="shell_login_before_logging_in_read_the">Avant de vous connecter, lisez les Conditions d\'utilisation publiées par %1$s sur son site Web.</string>
@@ -599,6 +629,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_grid">Grille</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL D\'AUTENTICATION GRID</string>
     <string name="shell_login_grid_label_optional">Étiquette de grille (facultatif)</string>
+    <string name="shell_login_handoff_banner_local">Transfert prêt — la connexion demandera d\'abord à votre autre appareil sur ce réseau Wi-Fi de se déconnecter proprement.</string>
+    <string name="shell_login_handoff_banner_region">Poursuite du transfert vers %1$s (onglet %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Poursuite du transfert (onglet %1$s).</string>
     <string name="shell_login_hide_password_cd">Masquer le mot de passe</string>
     <string name="shell_login_home">Sommaire</string>
     <string name="shell_login_invalid_uri_error">Saisissez une URI de connexion http:// ou https:// valide</string>

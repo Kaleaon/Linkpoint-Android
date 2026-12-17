@@ -6,16 +6,16 @@ name: OpenSim Live Tests
 #   branch protection) so pull requests consume at most one runner and draft
 #   pull requests consume zero runners until marked ready for review.
 # - On `pull_request` events, changed filenames are inspected via the GitHub
-#   Pull Requests API before checking out the repository; UI-only (app/) and
-#   docs-only PRs skip `actions/checkout`, JDK/.NET setup, and simulator boot
-#   and pass in seconds. If the API call fails or hits the pagination cap, the
-#   job falls back to a shallow (`fetch-depth: 2`) checkout and
-#   `tools/ci/detect_ci_changes.py`.
+#   Pull Requests API before checking out the repository; UI-only (`app/`),
+#   non-protocol `core/`, and docs-only PRs skip `actions/checkout`, JDK/.NET
+#   setup, and simulator boot and pass in seconds. If the API call fails or hits
+#   the pagination cap, the job falls back to a shallow (`fetch-depth: 2`)
+#   checkout and `tools/ci/detect_ci_changes.py`.
 # - `merge_group` runs use a shallow (`fetch-depth: 2`) checkout with
 #   `tools/ci/detect_ci_changes.py` and run OpenSim in the same runner when
-#   relevant paths changed (core/, mockgrid/, tools/opensim/,
-#   tools/ci/report_junit.py, tools/ci/detect_ci_changes.py, Gradle build
-#   configs, or this workflow file).
+#   relevant paths changed (protocol/live-session `core/` paths, `mockgrid/`,
+#   `tools/opensim/`, `tools/ci/report_junit.py`, `tools/ci/detect_ci_changes.py`,
+#   Gradle build configs, or this workflow file).
 # - Nightly schedules and manual dispatches with big_oar=true also run
 #   tools/opensim/live.py --big against the cached 6.84 GB real-world OAR.
 # - SecondLifeLiveTest is intentionally excluded so untrusted forks can never
@@ -68,7 +68,11 @@ jobs:
           DOC_ONLY_RE = re.compile(r"(\.md$|^docs/)")
           OPENSIM_RE = re.compile(
               r"^("
-              r"core/"
+              r"core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
+              r"|core/src/main/kotlin/app/linkpoint/core/(appearance|chat|env|group|image|inventory|llsd|login|model|net|parcel|scene|sim|util|worlds)/"
+              r"|core/src/liveTest/"
+              r"|core/src/testFixtures/"
+              r"|core/build\.gradle(\.kts)?$"
               r"|mockgrid/"
               r"|tools/opensim/"
               r"|tools/ci/report_junit\.py$"

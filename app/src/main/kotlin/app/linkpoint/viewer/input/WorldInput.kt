@@ -726,6 +726,11 @@ class WorldInputController(
     /** True while Android hardware pointer capture is currently active on the 3D viewport. */
     val pointerCaptured: StateFlow<Boolean> = _pointerCaptured.asStateFlow()
 
+    private val _textInputFocusedState = MutableStateFlow(false)
+
+    /** Observable state mirror of [textInputFocused] for Compose effects such as pointer-capture gating. */
+    val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
+
     private val _connectedGamepads = MutableStateFlow<List<String>>(emptyList())
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
 
@@ -761,6 +766,7 @@ class WorldInputController(
         set(value) {
             val prev = _textInputFocused
             _textInputFocused = value
+            _textInputFocusedState.value = value
             if (!prev && value) clearHeld()
         }
 
@@ -1054,34 +1060,47 @@ class WorldInputController(
         return true
     }
 
-    /** Called by MainActivity.dispatchGenericMotionEvent for mouse scroll zoom and analog controller axes. */
-    fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        val isMouse = (event.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
-            (event.source and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
-        if (isMouse && event.actionMasked == MotionEvent.ACTION_SCROLL) {
-            return dispatchMouseScrollDirect(event.getAxisValue(MotionEvent.AXIS_VSCROLL))
-        }
+    /** Called by MainActivity.dispatchGenericMotionEvent for analog controller axes. */
+    fun onGenericMotionEvent(event: MotionEvent): Boolean = dispatchGenericMotionEventDirect(
+        source = event.source,
+        action = event.action,
+        deviceId = event.deviceId,
+        device = event.device,
+        axisValue = event::getAxisValue,
+    )
 
-        val isJoystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-            (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-        if (!isJoystick || event.action != MotionEvent.ACTION_MOVE) return false
+    /**
+     * Pure-Kotlin generic motion dispatcher shared with JVM unit tests.
+     *
+     * Handles analog gamepad/joystick `ACTION_MOVE` globally while leaving uncaptured mouse
+     * `ACTION_SCROLL` events to flow through the Android/Compose view hierarchy to docked HUD
+     * panels and `WorldSurfaceView`.
+     */
+    internal fun dispatchGenericMotionEventDirect(
+        source: Int,
+        action: Int,
+        deviceId: Int = 0,
+        device: InputDevice? = null,
+        axisValue: (Int) -> Float = { 0f },
+    ): Boolean {
+        val isJoystick = (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+            (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+        if (!isJoystick || action != MotionEvent.ACTION_MOVE) return false
 
-        val device = event.device
-        val physicalGamepadId = if (event.deviceId > 0 && device?.isVirtual != true) event.deviceId else null
+        val physicalGamepadId = if (deviceId > 0 && device?.isVirtual != true) deviceId else null
         val rangeProvider: ((Int) -> StickAxisRange?)? = device?.let { dev ->
-            val source = event.source
             { axis -> dev.getMotionRange(axis, source)?.toStickAxisRange() }
         }
         val rightAxes = resolveRightStickAxes(rangeProvider)
         return dispatchMotionDirect(
-            rawLeftX = event.getAxisValue(MotionEvent.AXIS_X),
-            rawLeftY = event.getAxisValue(MotionEvent.AXIS_Y),
-            rawRightX = rightAxes?.let { event.getAxisValue(it.xAxis) } ?: 0f,
-            rawRightY = rightAxes?.let { event.getAxisValue(it.yAxis) } ?: 0f,
-            rawLeftTrigger = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
-            rawRightTrigger = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)),
-            hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X),
-            hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+            rawLeftX = axisValue(MotionEvent.AXIS_X),
+            rawLeftY = axisValue(MotionEvent.AXIS_Y),
+            rawRightX = rightAxes?.let { axisValue(it.xAxis) } ?: 0f,
+            rawRightY = rightAxes?.let { axisValue(it.yAxis) } ?: 0f,
+            rawLeftTrigger = maxOf(axisValue(MotionEvent.AXIS_LTRIGGER), axisValue(MotionEvent.AXIS_BRAKE)),
+            rawRightTrigger = maxOf(axisValue(MotionEvent.AXIS_RTRIGGER), axisValue(MotionEvent.AXIS_GAS)),
+            hatX = axisValue(MotionEvent.AXIS_HAT_X),
+            hatY = axisValue(MotionEvent.AXIS_HAT_Y),
             leftXRange = rangeProvider?.invoke(MotionEvent.AXIS_X),
             leftYRange = rangeProvider?.invoke(MotionEvent.AXIS_Y),
             rightXRange = rightAxes?.xRange,
@@ -1092,8 +1111,8 @@ class WorldInputController(
     }
 
     /**
-     * Pure-Kotlin helper used by [onGenericMotionEvent], captured-pointer scroll, and JVM unit tests
-     * to convert `AXIS_VSCROLL` into a camera zoom delta in meters.
+     * Pure-Kotlin helper used by `WorldSurfaceView` (uncaptured and captured-pointer scroll) and
+     * JVM unit tests to convert `AXIS_VSCROLL` into a camera zoom delta in meters.
      */
     fun dispatchMouseScrollDirect(vscroll: Float): Boolean {
         if (!vscroll.isFinite() || vscroll == 0f) return false
