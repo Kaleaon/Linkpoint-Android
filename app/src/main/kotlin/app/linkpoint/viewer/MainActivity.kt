@@ -479,6 +479,8 @@ class MainActivity :
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        // Intercept analog joystick/gamepad motion globally; uncaptured mouse ACTION_SCROLL flows
+        // through super.dispatchGenericMotionEvent so Compose panels hit-test before WorldSurfaceView.
         if (::host.isInitialized && host.worldInput.onGenericMotionEvent(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }

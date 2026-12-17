@@ -123,19 +123,37 @@ class MeshFetcher(
         val key = id to preferredLod
         val done = decoded[key]
         if (done != null) {
-            val value = done.completedValueOrNull()
-            if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
-            return value
+            if (done.isCancelled) {
+                val _ = decoded.remove(key, done)
+            } else {
+                val value = done.completedValueOrNull()
+                if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                return value
+            }
         }
         // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
+        val reqGen = generation.get()
         val bytes = downloads.peek(id) ?: return null
-        val result = runCatching { meshDecoder(bytes, preferredLod, maxInflatedBytes) }
-        val decodedMesh = result.getOrNull()
-        if (decoded.putIfAbsent(key, CompletableDeferred(result)) == null && decodedMesh != null) {
-            trackDecodedKey(key, decodedMesh)
+        if (generation.get() != reqGen) return null
+        val result = runCatching { meshDecoder(bytes, preferredLod, maxInflatedBytes) }.onFailure { err ->
+            if (err is CancellationException) throw err
         }
-        decodedMesh?.let { recordDecodedMesh(id, it) }
-        return decodedMesh
+        if (generation.get() != reqGen) return null
+        val decodedMesh = result.getOrNull()
+        val entry = CompletableDeferred(result)
+        if (decoded.putIfAbsent(key, entry) == null) {
+            if (generation.get() != reqGen) {
+                val _ = decoded.remove(key, entry)
+                return null
+            }
+            if (decodedMesh != null && !trackDecodedKey(key, decodedMesh, reqGen)) {
+                val _ = decoded.remove(key, entry)
+                return null
+            }
+        }
+        if (generation.get() != reqGen) return null
+        decodedMesh?.let { recordDecodedMesh(id, it, reqGen) }
+        return if (generation.get() == reqGen) decodedMesh else null
     }
 
     /**
@@ -152,12 +170,17 @@ class MeshFetcher(
         val key = id to preferredLod
         val done = decoded[key]
         if (done != null) {
-            val value = done.completedValueOrNull()
-            if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
-            return value
+            if (done.isCancelled) {
+                val _ = decoded.remove(key, done)
+            } else {
+                val value = done.completedValueOrNull()
+                if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                return value
+            }
         }
-        val bytes = downloads.peek(id) ?: return null
         val reqGen = generation.get()
+        val bytes = downloads.peek(id) ?: return null
+        if (generation.get() != reqGen) return null
         val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
@@ -170,8 +193,10 @@ class MeshFetcher(
                 }
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 result.getOrNull()?.let { mesh ->
-                    trackDecodedKey(key, mesh)
-                    recordDecodedMesh(id, mesh)
+                    if (!trackDecodedKey(key, mesh, reqGen)) {
+                        throw CancellationException("MeshFetcher reset for grid switch")
+                    }
+                    recordDecodedMesh(id, mesh, reqGen)
                 }
                 result
             }
@@ -181,6 +206,16 @@ class MeshFetcher(
             job.cancel()
             prior.start()
             return prior.completedValueOrNull()
+        }
+        if (generation.get() != reqGen) {
+            val _ = decoded.remove(key, job)
+            job.cancel()
+            return null
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause != null) {
+                val _ = decoded.remove(key, job)
+            }
         }
         job.start()
         return null
@@ -196,13 +231,21 @@ class MeshFetcher(
         preferredLod: String? = null,
         highPriority: Boolean = false,
     ): Deferred<Result<LlMesh.Decoded>>? {
+        val reqGen = generation.get()
         val download = downloads.request(id, highPriority = highPriority) ?: return null
         val key = id to preferredLod
         decoded[key]?.let {
-            it.start()
-            return it
+            if (!it.isCancelled) {
+                it.start()
+                return it
+            }
+            val _ = decoded.remove(key, it)
         }
-        val reqGen = generation.get()
+        if (generation.get() != reqGen) {
+            return CompletableDeferred<Result<LlMesh.Decoded>>().apply {
+                cancel(CancellationException("MeshFetcher reset for grid switch"))
+            }
+        }
         val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             val dlResult = download.await()
@@ -220,8 +263,10 @@ class MeshFetcher(
                 }
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 result.getOrNull()?.let { mesh ->
-                    trackDecodedKey(key, mesh)
-                    recordDecodedMesh(id, mesh)
+                    if (!trackDecodedKey(key, mesh, reqGen)) {
+                        throw CancellationException("MeshFetcher reset for grid switch")
+                    }
+                    recordDecodedMesh(id, mesh, reqGen)
                 }
                 result
             }
@@ -232,6 +277,16 @@ class MeshFetcher(
             prior.start()
             return prior
         }
+        if (generation.get() != reqGen) {
+            val _ = decoded.remove(key, job)
+            job.cancel()
+            return job
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause != null) {
+                val _ = decoded.remove(key, job)
+            }
+        }
         job.start()
         return job
     }
@@ -241,6 +296,7 @@ class MeshFetcher(
 
     /** Snapshot of all currently decoded LLMesh assets in memory, keyed by mesh asset UUID. */
     fun loadedMeshes(): Map<UUID, LlMesh.Decoded> {
+        val reqGen = generation.get()
         val result = LinkedHashMap<UUID, LlMesh.Decoded>()
         for ((key, deferred) in decoded.entries) {
             val value = deferred.completedValueOrNull()
@@ -249,18 +305,30 @@ class MeshFetcher(
             }
         }
         for ((id, rawBytes) in downloads.completedEntries()) {
+            if (generation.get() != reqGen) break
             if (!result.containsKey(id)) {
-                runCatching { meshDecoder(rawBytes, null, maxInflatedBytes) }.getOrNull()?.let { dec ->
-                    val key = id to null
-                    if (decoded.putIfAbsent(key, CompletableDeferred(Result.success(dec))) == null) {
-                        trackDecodedKey(key, dec)
+                val dec = runCatching { meshDecoder(rawBytes, null, maxInflatedBytes) }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                }.getOrNull() ?: continue
+                if (generation.get() != reqGen) break
+                val key = id to null
+                val entry = CompletableDeferred(Result.success(dec))
+                if (decoded.putIfAbsent(key, entry) == null) {
+                    if (generation.get() != reqGen) {
+                        val _ = decoded.remove(key, entry)
+                        break
                     }
-                    recordDecodedMesh(id, dec)
-                    result[id] = dec
+                    if (!trackDecodedKey(key, dec, reqGen)) {
+                        val _ = decoded.remove(key, entry)
+                        break
+                    }
                 }
+                if (generation.get() != reqGen) break
+                recordDecodedMesh(id, dec, reqGen)
+                result[id] = dec
             }
         }
-        return result
+        return if (generation.get() == reqGen) result else emptyMap()
     }
 
     /**
@@ -328,11 +396,12 @@ class MeshFetcher(
         }
     }
 
-    private fun trackDecodedKey(key: Pair<UUID, String?>, mesh: LlMesh.Decoded) {
-        if (maxDecodedEntries <= 0 && maxDecodedCacheBytes <= 0L) return
+    private fun trackDecodedKey(key: Pair<UUID, String?>, mesh: LlMesh.Decoded, reqGen: Long): Boolean {
+        if (maxDecodedEntries <= 0 && maxDecodedCacheBytes <= 0L) return generation.get() == reqGen
         val estimatedBytes = estimateDecodedMeshBytes(mesh)
         val evicted = ArrayList<Pair<UUID, String?>>()
         synchronized(decodedLruLock) {
+            if (generation.get() != reqGen) return false
             decodedLru.remove(key)?.let { previousBytes ->
                 decodedLruBytes = (decodedLruBytes - previousBytes).coerceAtLeast(0L)
             }
@@ -355,13 +424,18 @@ class MeshFetcher(
                 }
             }
         }
+        if (generation.get() != reqGen) return false
         for (victim in evicted) {
             val d = decoded[victim]
-            if (d != null && d.completedValueOrNull() != null) decoded.remove(victim, d)
+            if (d != null && d.completedValueOrNull() != null) {
+                val _ = decoded.remove(victim, d)
+            }
         }
+        return true
     }
 
-    private fun recordDecodedMesh(id: UUID, mesh: LlMesh.Decoded) {
+    private fun recordDecodedMesh(id: UUID, mesh: LlMesh.Decoded, reqGen: Long) {
+        if (generation.get() != reqGen) return
         var tris = 0
         val faces = mesh.faces
         for (i in faces.indices) {
@@ -369,14 +443,23 @@ class MeshFetcher(
         }
         var updated = false
         while (true) {
+            if (generation.get() != reqGen) return
             val prev = triangleCounts[id]
             if (prev == null) {
                 if (triangleCounts.putIfAbsent(id, tris) == null) {
+                    if (generation.get() != reqGen) {
+                        val _ = triangleCounts.remove(id, tris)
+                        return
+                    }
                     updated = true
                     break
                 }
             } else if (tris > prev) {
                 if (triangleCounts.replace(id, prev, tris)) {
+                    if (generation.get() != reqGen) {
+                        val _ = triangleCounts.remove(id, tris)
+                        return
+                    }
                     updated = true
                     break
                 }
@@ -384,24 +467,24 @@ class MeshFetcher(
                 break
             }
         }
-        if (updated) {
-            decodeCompletionCounter.incrementAndGet()
+        if (updated && generation.get() == reqGen) {
+            val _ = decodeCompletionCounter.incrementAndGet()
         }
     }
 
     fun clear() {
-        generation.incrementAndGet()
+        val _ = generation.incrementAndGet()
         downloads.clear()
-        val snapshot = decoded.values.toList()
-        decoded.clear()
-        triangleCounts.clear()
-        decodeCompletionCounter.incrementAndGet()
-        for (deferred in snapshot) {
-            if (!deferred.isCompleted) deferred.cancel()
-        }
         synchronized(decodedLruLock) {
             decodedLru.clear()
             decodedLruBytes = 0L
+        }
+        val snapshot = decoded.values.toList()
+        decoded.clear()
+        triangleCounts.clear()
+        val _ = decodeCompletionCounter.incrementAndGet()
+        for (deferred in snapshot) {
+            if (!deferred.isCompleted) deferred.cancel()
         }
     }
 

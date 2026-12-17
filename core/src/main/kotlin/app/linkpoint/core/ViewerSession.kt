@@ -697,7 +697,7 @@ class ViewerSession(
     private val serverDmPageJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
 
     /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
-    private enum class TeleportProtocolStage {
+    internal enum class TeleportProtocolStage {
         IDLE,
         AWAITING_TELEPORT_START,
         AWAITING_TELEPORT_FINISH,
@@ -730,15 +730,16 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
+    private val regionHandoffCoordinator = RegionHandoffCoordinator()
     private val transportRecoveryJobLock = Any()
     private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
-    private var teleportHandoffJob: Job? = null
-    private var regionCrossingJob: Job? = null
 
     @Volatile private var teleportCancelled: Boolean = false
 
     @Volatile private var teleportProtocolStage: TeleportProtocolStage = TeleportProtocolStage.IDLE
+    internal val currentTeleportProtocolStage: TeleportProtocolStage
+        get() = teleportProtocolStage
 
     @Volatile private var lastTeleportProgressMessage: String = ""
 
@@ -3708,6 +3709,9 @@ class ViewerSession(
                 runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
+            regionHandoffCoordinator.recordActiveDestination(
+                RegionHandoffTarget(result.simIp, result.simPort, result.seedCapability),
+            )
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (matchingSnapshot != null) {
@@ -5134,9 +5138,7 @@ class ViewerSession(
     }
 
     internal suspend fun cancelRegionCrossingForTesting() {
-        val job = regionCrossingJob
-        job?.cancel()
-        job?.join()
+        regionHandoffCoordinator.cancelInFlightAndJoin()
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
@@ -5718,16 +5720,48 @@ class ViewerSession(
         }
     }
 
-    private fun handleTeleportFinish(ip: String, port: Int, seed: String, code: Int) {
+    private fun logSuppressedRegionHandoff(
+        kind: RegionHandoffKind,
+        transport: RegionHandoffTransport,
+        reason: RegionHandoffSuppressionReason,
+        ip: String,
+        port: Int,
+    ) {
+        val _ = errorRecoveryManager?.logTelemetry(
+            category = if (kind == RegionHandoffKind.TELEPORT_FINISH) "teleport" else "region_handoff",
+            code = "REGION_HANDOFF_DUPLICATE_SUPPRESSED",
+            message = "Suppressed duplicate $kind from $transport ($reason) for $ip:$port",
+            details = mapOf(
+                "kind" to kind.name,
+                "transport" to transport.name,
+                "reason" to reason.name,
+                "ip" to ip,
+                "port" to port,
+            ),
+        )
+    }
+
+    private fun handleTeleportFinish(
+        ip: String,
+        port: Int,
+        seed: String,
+        code: Int,
+        transport: RegionHandoffTransport,
+    ) {
         val attempt = _teleportSession.value?.attemptId
-        teleportDeadlineJob?.cancel()
-        teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
-        _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
-        updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
         val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
         // Launch destination simulator handoff on session scope rather than capsJob so that
         // cancelling the source region's EventQueue (or handover rebind) cannot abort enterSimulator().
-        teleportHandoffJob = scope.launch {
+        val decision = regionHandoffCoordinator.submit(
+            scope = scope,
+            target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seed),
+            onAccepted = {
+                teleportDeadlineJob?.cancel()
+                teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
+                _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
+                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
+            },
+        ) { handoff ->
             try {
                 // With a retry available, do not wait the full handshake budget on a connection that is not going to work.
                 enterSimulator(
@@ -5741,9 +5775,13 @@ class ViewerSession(
                 lastTeleportRequest = null
                 teleportProtocolStage = TeleportProtocolStage.IDLE
                 lastTeleportProgressMessage = ""
+                true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
+                // Release the in-flight slot before scheduling/sending any retry so a retry
+                // TeleportFinish to the same destination is never suppressed.
+                handoff.clearInFlight()
                 errorRecoveryManager?.logTelemetry(
                     "teleport",
                     "TELEPORT_HANDSHAKE_TIMEOUT",
@@ -5779,7 +5817,17 @@ class ViewerSession(
                     )
                     processPendingChildren()
                 }
+                false
             }
+        }
+        if (decision is RegionHandoffDecision.Suppressed) {
+            logSuppressedRegionHandoff(
+                kind = RegionHandoffKind.TELEPORT_FINISH,
+                transport = transport,
+                reason = decision.reason,
+                ip = ip,
+                port = port,
+            )
         }
     }
 
@@ -5815,7 +5863,7 @@ class ViewerSession(
                 }
                 val seed = info["SeedCapability"]?.toString() ?: ""
                 val code = parseCircuitCode(info["CircuitCode"]) ?: login?.circuitCode ?: currentCircuitCode
-                handleTeleportFinish(ip, port, seed, code)
+                handleTeleportFinish(ip, port, seed, code, RegionHandoffTransport.EVENT_QUEUE)
             }
 
             "TeleportFailed" -> {
@@ -6141,6 +6189,7 @@ class ViewerSession(
                     seedCapability = rd["SeedCapability"]?.toString() ?: "",
                     initialPosition = pos,
                     initialLookAt = lookAt,
+                    transport = RegionHandoffTransport.EVENT_QUEUE,
                 )
             }
 
@@ -6672,7 +6721,13 @@ class ViewerSession(
             }
 
             is Incoming.TeleportFinish -> {
-                handleTeleportFinish(m.ip, m.port, m.seedCap, login?.circuitCode ?: currentCircuitCode)
+                handleTeleportFinish(
+                    m.ip,
+                    m.port,
+                    m.seedCap,
+                    login?.circuitCode ?: currentCircuitCode,
+                    RegionHandoffTransport.UDP,
+                )
             }
 
             is Incoming.TeleportFailed -> onTeleportFailed(m.reason)
@@ -6708,6 +6763,7 @@ class ViewerSession(
                     seedCapability = m.seedCap,
                     initialPosition = m.position,
                     initialLookAt = m.lookAt,
+                    transport = RegionHandoffTransport.UDP,
                 )
             }
 
@@ -11058,6 +11114,101 @@ class ViewerSession(
         return newAssetId
     }
 
+    internal suspend fun createInventoryItemViaUdp(
+        circuit: Circuit,
+        folderId: UUID,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int = 0,
+        name: String,
+        description: String,
+        nextOwnerMask: Long = 0x0008E000L,
+        recordSyntheticItemId: Boolean,
+        rejectNullItemId: Boolean,
+    ): InventoryItem? {
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
+        val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = if (recordSyntheticItemId) txId else Messages.NULL_UUID,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
+        recordLocalInventoryTransaction(txId)
+        if (recordSyntheticItemId) {
+            recordLocalInventoryIds(txId)
+        }
+        // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
+        var created: InventoryItem? = null
+        try {
+            circuit.send(
+                Messages.createInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = folderId,
+                    transactionId = txId,
+                    callbackId = callbackId,
+                    nextOwnerMask = nextOwnerMask,
+                    assetType = assetType,
+                    invType = invType,
+                    wearableType = wearableType,
+                    name = name,
+                    description = description,
+                ),
+            )
+            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+            // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
+            if (created == null) {
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    try {
+                        fetchInventoryFolder(folderId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Retry on the next polling attempt.
+                    }
+                    val candidates = _inventory.value.items[folderId].orEmpty()
+                        .filter { it.assetType == assetType && it.id !in beforeIds && (!rejectNullItemId || it.id != Messages.NULL_UUID) }
+                    created = candidates.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (created != null) break
+                }
+            }
+        } finally {
+            val _ = pendingCreations.remove(pending)
+        }
+        val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
+        if (finalItem != null) {
+            recordLocalInventoryIds(finalItem.id)
+        }
+        return finalItem
+    }
+
     /**
      * Create a new notecard in [folderId] via `CreateInventoryItem` (`assetType = 7`, `invType = 7`),
      * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText]
@@ -11077,84 +11228,19 @@ class ViewerSession(
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = txId,
+        val finalItem = createInventoryItemViaUdp(
+            circuit = circuit!!,
             folderId = folderId,
-            deferred = replyDeferred,
+            assetType = 7,
+            invType = 7,
+            wearableType = 0,
+            name = cleanName,
+            description = cleanDesc,
+            recordSyntheticItemId = true,
+            rejectNullItemId = false,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        recordLocalInventoryIds(txId)
-        circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                callbackId = callbackId,
-                assetType = 7,
-                invType = 7,
-                wearableType = 0,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(1_500L) { replyDeferred.await() }
-            // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
-            if (created == null) {
-                for (attempt in 0 until 4) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) 450L else 600L)
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(folderId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[folderId].orEmpty()
-                        .filter { it.assetType == 7 && it.id !in beforeIds }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
         if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
             val newAsset = saveNotecardText(
                 item = finalItem,
@@ -11195,83 +11281,19 @@ class ViewerSession(
         requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.")
         val cleanName = name.trim().ifBlank { "New Script" }.take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = txId,
+        return createInventoryItemViaUdp(
+            circuit = circuit!!,
             folderId = folderId,
-            deferred = replyDeferred,
+            assetType = 10,
+            invType = 10,
+            wearableType = 0,
+            name = cleanName,
+            description = cleanDesc,
+            recordSyntheticItemId = true,
+            rejectNullItemId = false,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        recordLocalInventoryIds(txId)
-        circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                callbackId = callbackId,
-                assetType = 10,
-                invType = 10,
-                wearableType = 0,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-            if (created == null) {
-                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(folderId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[folderId].orEmpty()
-                        .filter { it.assetType == 10 && it.id !in beforeIds }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
-        return finalItem
     }
 
     /**
@@ -11334,11 +11356,11 @@ class ViewerSession(
                 is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
                 is RlvaEffect.ForceSit -> {
-                    requestSitInternal(eff.targetId, Vec3.ZERO)
+                    requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
                 }
 
                 RlvaEffect.ForceUnsit -> {
-                    standUpInternal()
+                    val _ = standUpInternal()
                 }
 
                 is RlvaEffect.ForceYaw -> {
@@ -11956,6 +11978,7 @@ class ViewerSession(
         val deadlineMs: Long,
         val response: Incoming.AvatarSitResponse? = null,
         val awaitingAutoPilotArrival: Boolean = false,
+        val rlvaForced: Boolean = false,
     )
 
     private fun cancelPendingSit(stopWalkToSitAutoPilot: Boolean = false) {
@@ -11966,7 +11989,7 @@ class ViewerSession(
         }
     }
 
-    private fun requestSitInternal(targetId: UUID, offset: Vec3) {
+    private fun requestSitInternal(targetId: UUID, offset: Vec3, rlvaForced: Boolean = false) {
         val c = circuit ?: return
         stopAutoPilot()
         pendingSitRequest = null
@@ -11978,6 +12001,7 @@ class ViewerSession(
             offset = offset,
             requestedAtMs = now,
             deadlineMs = now + SIT_REQUEST_TIMEOUT_MS,
+            rlvaForced = rlvaForced,
         )
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
     }
@@ -11999,14 +12023,16 @@ class ViewerSession(
                 ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(m.sitPosition) }
             if (targetPos != null) {
                 val now = monotonicClock()
-                val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
+                val priorRequest = pendingSitRequest
+                val priorOffset = priorRequest?.offset ?: Vec3.ZERO
+                val isRlvaForced = priorRequest?.rlvaForced == true
                 if (_isSeated.value) {
-                    if (!rlva.canUnsit()) {
+                    if (!isRlvaForced && !rlva.canUnsit()) {
                         pendingSitRequest = null
                         _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
                         return
                     }
-                    standUpInternal()
+                    val _ = standUpInternal()
                 }
                 pendingSitRequest = PendingSitRequest(
                     targetId = m.targetId,
@@ -12015,6 +12041,7 @@ class ViewerSession(
                     deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
                     response = m,
                     awaitingAutoPilotArrival = true,
+                    rlvaForced = isRlvaForced,
                 )
                 val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
                     ?: names[m.targetId]?.takeIf { it.isNotBlank() }
@@ -12033,9 +12060,33 @@ class ViewerSession(
         confirmSit(m)
     }
 
+    private fun recordPreSitOriginLocked(self: SimObject?) {
+        val unparentedPos = if (self != null && self.parentId == 0L) {
+            scene.worldTransform(self)?.first
+        } else {
+            null
+        }
+        val pos: Vec3?
+        val regionHandle: Long
+        if (unparentedPos != null) {
+            pos = unparentedPos
+            regionHandle = currentRootRegionHandle()
+        } else if (lastUnparentedPosition != null) {
+            pos = lastUnparentedPosition
+            regionHandle = lastUnparentedRegionHandle.takeIf { it != 0L } ?: currentRootRegionHandle()
+        } else {
+            pos = self?.let { scene.worldTransform(it)?.first } ?: _agentPosition.value
+            regionHandle = currentRootRegionHandle()
+        }
+        if (pos != null && regionHandle != 0L) {
+            rlva.recordStandOrigin(regionHandle, pos.x, pos.y, pos.z)
+        }
+    }
+
     private fun confirmSit(response: Incoming.AvatarSitResponse) {
         val c = circuit ?: return
         synchronized(sitStateLock) {
+            recordPreSitOriginLocked(scene.findByFullId(agentId))
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
             stopAutoPilot()
@@ -12070,9 +12121,14 @@ class ViewerSession(
         return if (deadline == 0L) 1L else deadline
     }
 
-    private fun standUpInternal() {
+    private fun standUpInternal(): Boolean {
         lovense.onSafetyStop("Stand up")
-        synchronized(sitStateLock) {
+        val standTpEffect = synchronized(sitStateLock) {
+            val wasSeatedOnObject = wasObjectSeated ||
+                (_isSeated.value && !_isGroundSitting.value) ||
+                pendingSitTarget == PendingSitTarget.OBJECT ||
+                (scene.findByFullId(agentId)?.parentId?.let { it != 0L } == true)
+            wasObjectSeated = false
             cancelPendingSit(stopWalkToSitAutoPilot = true)
             pendingGroundSitAfterStand = false
             _sitCamera.value = null
@@ -12096,9 +12152,15 @@ class ViewerSession(
                     cur.copy(isSeated = false, isGroundSitting = false, isSwimming = nextSwimming)
                 }
             }
+            if (wasSeatedOnObject) rlva.consumeStandTeleportEffect() else null
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
+        if (standTpEffect != null) {
+            dispatchRlvaEffects(listOf(standTpEffect))
+            return true
+        }
+        return false
     }
 
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
@@ -12186,8 +12248,10 @@ class ViewerSession(
             return false
         }
         if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
-            standUpInternal()
-            pendingGroundSitAfterStand = true
+            val triggeredStandTeleport = standUpInternal()
+            if (!triggeredStandTeleport) {
+                pendingGroundSitAfterStand = true
+            }
             return true
         }
         beginGroundSitLatch()
@@ -12201,7 +12265,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
-        standUpInternal()
+        val _ = standUpInternal()
         return true
     }
 
@@ -14484,7 +14548,7 @@ class ViewerSession(
                     return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
                 }
                 val resolved = resolveLinkedItem(item, inv)
-                if (inv.isItemInTrash(resolved)) {
+                if (inv.isItemOrTargetInTrash(item, resolved)) {
                     val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
                     _notices.tryEmit(ViewerNotice.Error(msg))
                     return OutfitActionResult.Failed(msg)
@@ -16808,83 +16872,20 @@ class ViewerSession(
         val assetType = if (isBodyPart) 13 else 5
         val cleanName = name.trim().take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[targetFolder].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = Messages.NULL_UUID,
+        return createInventoryItemViaUdp(
+            circuit = c,
             folderId = targetFolder,
-            deferred = replyDeferred,
+            assetType = assetType,
+            invType = 18,
+            wearableType = wearableTypeCode,
+            name = cleanName,
+            description = cleanDesc,
+            nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
+            recordSyntheticItemId = false,
+            rejectNullItemId = true,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        c.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = targetFolder,
-                transactionId = txId,
-                callbackId = callbackId,
-                nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
-                assetType = assetType,
-                invType = 18,
-                wearableType = wearableTypeCode,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-            if (created == null) {
-                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(targetFolder, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[targetFolder].orEmpty()
-                        .filter { it.assetType == assetType && it.id !in beforeIds && it.id != Messages.NULL_UUID }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created?.takeUnless { it.id == Messages.NULL_UUID }
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
-        return finalItem
     }
 
     private suspend fun cacheWearableAssetBytes(
@@ -28557,7 +28558,8 @@ class ViewerSession(
             ?: names[targetId]
             ?: coarseAv?.name
             ?: "Resident"
-        synchronized(autoPilotLock) {
+        val wasActive = synchronized(autoPilotLock) {
+            val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
             val dist = computeDistanceToAvatar(targetId) ?: 0f
             _autoPilot.value = AutoPilotState.Following(
@@ -28565,8 +28567,10 @@ class ViewerSession(
                 targetName = resolvedName,
                 distanceMeters = dist,
             )
+            previouslyActive
         }
         stepAutoPilot()
+        wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         system("Following $resolvedName")
         return true
     }
@@ -28593,7 +28597,8 @@ class ViewerSession(
         val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
-        synchronized(autoPilotLock) {
+        val wasActive = synchronized(autoPilotLock) {
+            val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
             _autoPilot.value = AutoPilotState.WalkingTo(
                 label = destLabel,
@@ -28602,8 +28607,10 @@ class ViewerSession(
                 targetZ = tz,
                 distanceMeters = dist,
             )
+            previouslyActive
         }
         stepAutoPilot()
+        wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         if (announce && _autoPilot.value !is AutoPilotState.Idle) {
             system("Auto-Pilot walking to $destLabel")
         }
@@ -28866,9 +28873,7 @@ class ViewerSession(
                 _activeMultiagentCall.value = null
             }
             teleportDeadlineJob?.cancel()
-            teleportHandoffJob?.cancel()
-            regionCrossingJob?.cancel()
-            regionCrossingJob = null
+            val handoffJobToCancel = regionHandoffCoordinator.reset()
             teleportCancelled = false
             pauseSerial.set(0)
             resetEventQueueAndTeleportState()
@@ -28904,6 +28909,7 @@ class ViewerSession(
             withContext(NonCancellable) {
                 val jobsToJoin = buildList {
                     pauseTimerJobToCancel?.let(::add)
+                    handoffJobToCancel?.let(::add)
                     recoveryJobToCancel?.let(::add)
                     addAll(drainedSessionJobs)
                     addAll(drainedCircuitJobs)
@@ -29151,6 +29157,10 @@ class ViewerSession(
 
     @Volatile private var pendingGroundSitAfterStand = false
 
+    private var wasObjectSeated = false
+    private var lastUnparentedRegionHandle = 0L
+    private var lastUnparentedPosition: Vec3? = null
+
     @Volatile private var primaryFireHeld = false
 
     @Volatile private var primaryFireMouselook = false
@@ -29298,10 +29308,14 @@ class ViewerSession(
         seedCapability: String,
         initialPosition: FloatArray?,
         initialLookAt: FloatArray?,
+        transport: RegionHandoffTransport,
     ) {
         // Launch region crossing handoff on session scope rather than capsJob so cancelling the
         // source region's EventQueue (e.g. during a handover rebind) cannot abort enterSimulator().
-        regionCrossingJob = scope.launch {
+        val decision = regionHandoffCoordinator.submit(
+            scope = scope,
+            target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seedCapability),
+        ) {
             try {
                 enterSimulator(
                     ip = ip,
@@ -29313,6 +29327,7 @@ class ViewerSession(
                     isRegionCrossing = true,
                     restorePreviousOnCancel = true,
                 )
+                true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
@@ -29322,7 +29337,17 @@ class ViewerSession(
                         typedReason = SessionNoticeReason.RegionCrossingFailed(ex.message),
                     ),
                 )
+                false
             }
+        }
+        if (decision is RegionHandoffDecision.Suppressed) {
+            logSuppressedRegionHandoff(
+                kind = RegionHandoffKind.CROSSED_REGION,
+                transport = transport,
+                reason = decision.reason,
+                ip = ip,
+                port = port,
+            )
         }
     }
 
@@ -29360,6 +29385,8 @@ class ViewerSession(
             pendingGroundSitAfterStand = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
+            lastUnparentedPosition = null
+            lastUnparentedRegionHandle = 0L
             if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
                 pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
                 pendingSitTarget = if (_isGroundSitting.value && _sitCamera.value == null) {
@@ -29371,6 +29398,8 @@ class ViewerSession(
                 pendingSitTarget = null
                 pendingSitUntilMs = 0L
                 if (clearSeatedState) {
+                    wasObjectSeated = false
+                    rlva.clearStandOrigin()
                     _sitCamera.value = null
                     _isSeated.value = false
                     _isGroundSitting.value = false
@@ -29594,6 +29623,7 @@ class ViewerSession(
             }
             return
         }
+        val wasActive = hasActiveAgentUpdateInput()
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
             recordUserActivity()
         }
@@ -29715,6 +29745,7 @@ class ViewerSession(
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
+            wakeAgentUpdateOnIdleToActive(wasActive = wasActive, isActive = hasActiveControlFlags(f))
         }
     }
 
@@ -29815,6 +29846,7 @@ class ViewerSession(
             cancelPendingSit(stopWalkToSitAutoPilot = true)
         }
         var shouldStartGroundSit = false
+        var standTpEffect: RlvaEffect.ForceTeleport? = null
         val me = synchronized(sitStateLock) {
             val self = scene.findByFullId(selfId)
             val parented = self != null && self.parentId != 0L
@@ -29823,7 +29855,15 @@ class ViewerSession(
             val simGroundSitting = !parented && groundSitAnim
             val pending = pendingSitTarget
             val pendingExpectsSeated = pending == PendingSitTarget.OBJECT || pending == PendingSitTarget.GROUND
-            if (self == null && pendingExpectsSeated && now < pendingSitUntilMs) {
+            val inRegionCrossingGrace = self == null && pendingExpectsSeated && now < pendingSitUntilMs
+            val awaitingInitialObjectSit = pending == PendingSitTarget.OBJECT && now < pendingSitUntilMs && !parented
+            if (self != null && !parented) {
+                scene.worldTransform(self)?.first?.let { pos ->
+                    lastUnparentedPosition = pos
+                    lastUnparentedRegionHandle = currentRootRegionHandle()
+                }
+            }
+            if (inRegionCrossingGrace) {
                 // Keep seated state and sit camera intact while waiting for the destination
                 // simulator to stream our avatar object during a region crossing grace window.
             } else if (pending != null) {
@@ -29847,6 +29887,7 @@ class ViewerSession(
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
                 } else if (now >= pendingSitUntilMs) {
+                    val timedOutObjectSit = pending == PendingSitTarget.OBJECT && !wasObjectSeated && !parented
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     pendingGroundSitAfterStand = false
@@ -29854,6 +29895,9 @@ class ViewerSession(
                     sitOnGroundLatchUntilMs = 0L
                     if (!parented) {
                         _sitCamera.value = null
+                    }
+                    if (timedOutObjectSit) {
+                        rlva.clearStandOrigin()
                     }
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
@@ -29871,13 +29915,27 @@ class ViewerSession(
                 _isSeated.value = simSeated
                 _isGroundSitting.value = simGroundSitting
             }
+            if (parented) {
+                if (!wasObjectSeated) {
+                    recordPreSitOriginLocked(self)
+                    wasObjectSeated = true
+                }
+            } else if (!inRegionCrossingGrace && !awaitingInitialObjectSit && wasObjectSeated) {
+                wasObjectSeated = false
+                standTpEffect = rlva.consumeStandTeleportEffect()
+                if (standTpEffect != null) {
+                    pendingGroundSitAfterStand = false
+                }
+            }
             if (pendingGroundSitAfterStand && !simSeated) {
                 pendingGroundSitAfterStand = false
                 shouldStartGroundSit = true
             }
             self
         }
-        if (shouldStartGroundSit) {
+        if (standTpEffect != null) {
+            dispatchRlvaEffects(listOf(standTpEffect))
+        } else if (shouldStartGroundSit) {
             if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
                 beginGroundSitLatch()
             }
@@ -30334,12 +30392,27 @@ class ViewerSession(
         }
     }
 
+    private fun hasActiveControlFlags(flags: Long = controlFlags): Boolean = (flags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L
+
+    private fun hasActiveAgentUpdateInput(
+        flags: Long = controlFlags,
+        autoPilotState: AutoPilotState = _autoPilot.value,
+    ): Boolean = hasActiveControlFlags(flags) || autoPilotState !is AutoPilotState.Idle
+
+    private fun wakeAgentUpdateOnIdleToActive(
+        wasActive: Boolean,
+        isActive: Boolean = hasActiveAgentUpdateInput(),
+    ) {
+        if (!wasActive && isActive && _state.value == ConnectionState.CONNECTED && !_agentPaused.value) {
+            val _ = agentUpdateWake.trySend(Unit)
+        }
+    }
+
     internal fun agentUpdateDelayMs(): Long {
         val now = monotonicClock()
         val standUpUntil = standUpLatchUntilMs
         val sitOnGroundUntil = sitOnGroundLatchUntilMs
-        val hasActiveInput = (controlFlags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L ||
-            _autoPilot.value !is AutoPilotState.Idle
+        val hasActiveInput = hasActiveAgentUpdateInput()
         return if (
             (!_agentPaused.value && hasActiveInput) ||
             (standUpUntil != 0L && now < standUpUntil) ||

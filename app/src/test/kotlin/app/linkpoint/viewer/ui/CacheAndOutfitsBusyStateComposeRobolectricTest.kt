@@ -62,6 +62,10 @@ class CacheAndOutfitsBusyStateComposeRobolectricTest {
             )
             val _ = composeRule.onNodeWithTag("settings_cache_operation_loader", useUnmergedTree = true).assertExists()
 
+            val refreshButton = composeRule.onNodeWithTag("settings_cache_refresh")
+            val _ = refreshButton.performScrollTo()
+            val _ = refreshButton.assertIsNotEnabled()
+
             val clearCurrent = composeRule.onNodeWithTag("settings_cache_clear_current_grid")
             val _ = clearCurrent.performScrollTo()
             val _ = clearCurrent.assertIsNotEnabled()
@@ -90,6 +94,8 @@ class CacheAndOutfitsBusyStateComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            val _ = refreshButton.performScrollTo()
+            val _ = refreshButton.assertIsEnabled()
             val _ = clearCurrent.performScrollTo()
             val _ = clearCurrent.assertIsEnabled()
             val _ = clearAll.performScrollTo()

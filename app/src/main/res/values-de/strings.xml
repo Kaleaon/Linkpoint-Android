@@ -776,6 +776,7 @@
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
     <string name="outfits_item_added">%1$s hinzugefügt</string>
+    <string name="outfits_item_badge_in_trash">Im Papierkorb</string>
     <string name="outfits_item_detached">%1$s abgenommen</string>
     <string name="outfits_item_remove_from_outfit">Aus Outfit entfernen</string>
     <string name="outfits_item_remove_from_outfit_failed">%1$s konnte nicht aus dem Outfit entfernt werden</string>

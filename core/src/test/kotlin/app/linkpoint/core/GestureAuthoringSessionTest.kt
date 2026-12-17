@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -30,6 +31,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class GestureAuthoringSessionTest {
@@ -368,6 +370,92 @@ class GestureAuthoringSessionTest {
                 assertEquals(GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR, e.error)
                 assertEquals(404, e.httpStatus)
             }
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun createGestureAsyncHonorsInjectableUdpTimeoutAndPollOverrides() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val fetchCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+
+                "http://sim.test/inv" -> {
+                    fetchCount.incrementAndGet()
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to gesturesFolderId,
+                                "owner_id" to sim.agent,
+                                "version" to 1,
+                                "descendents" to 0,
+                                "categories" to emptyList<Any>(),
+                                "items" to emptyList<Any>(),
+                            ),
+                        ),
+                    )
+                    HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope).apply {
+            udpInventoryCreateTimeoutMs = 40L
+            udpInventoryFallbackPollAttempts = 2
+            udpInventoryFallbackPollDelayMs = 15L
+        }
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
+                "FetchInventoryDescendents2" in it
+            }
+
+            try {
+                withTimeout(1_000L) {
+                    val _ = session.createGestureAsync(
+                        folderId = gesturesFolderId,
+                        name = "Timeout Wave",
+                    )
+                }
+                fail("Expected GestureAuthoringIoException on gesture creation timeout")
+            } catch (e: GestureAuthoringIoException) {
+                assertEquals(GestureAuthoringError.CREATE_TIMEOUT, e.error)
+                assertEquals("Timeout Wave", e.itemName)
+                assertTrue(e.message.orEmpty().contains("Timed out"))
+            }
+
+            assertEquals(2, fetchCount.get())
+            assertTrue(session.inventory.value.items[gesturesFolderId].orEmpty().isEmpty())
+            assertTrue(session.pendingCreations.isEmpty())
         } finally {
             session.logout()
             sim.close()
