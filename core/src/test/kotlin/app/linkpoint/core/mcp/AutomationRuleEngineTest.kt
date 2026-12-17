@@ -397,4 +397,168 @@ class AutomationRuleEngineTest {
         assertTrue("Rule should execute after kill switch reset", bridge.calls.isNotEmpty())
         scope.cancel()
     }
+
+    @Test
+    fun `versioned JSON codec round-trips automation rule gridScope`() {
+        val rule = AutomationRule(
+            id = "rule_scoped",
+            name = "Agni Welcome",
+            routineId = "club_night",
+            triggerType = AutomationTriggerType.REGION_ENTER,
+            matchValue = "Welcome",
+            enabled = true,
+            debounceMs = 1_000L,
+            cooldownMs = 30_000L,
+            gridScope = "Agni",
+        )
+        val encoded = AutomationStorageCodec.encodeRules(listOf(rule))
+        val decoded = AutomationStorageCodec.decodeRules(encoded)
+
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.size)
+        assertEquals("agni", decoded[0].gridScope)
+        assertEquals(rule.sanitized(), decoded[0])
+    }
+
+    @Test
+    fun `location triggers never fire rules from another grid when region or parcel names match`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val routine = clubNightRoutine()
+
+        val agniRegionRule = AutomationRule(
+            id = "rule_agni_welcome",
+            name = "Agni Welcome",
+            routineId = routine.id,
+            triggerType = AutomationTriggerType.REGION_ENTER,
+            matchValue = "Welcome",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 10_000L,
+            gridScope = "agni",
+        )
+        val agniParcelRule = AutomationRule(
+            id = "rule_agni_parcel",
+            name = "Agni Plaza Parcel",
+            routineId = routine.id,
+            triggerType = AutomationTriggerType.PARCEL_ENTER,
+            matchValue = "Main Plaza",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 10_000L,
+            gridScope = "agni",
+        )
+
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(agniRegionRule, agniParcelRule) },
+            routinesProvider = { BuiltInRoutines.ALL + routine },
+        )
+
+        // Establish baseline on osgrid and enter a matching region + parcel name on osgrid.
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionName = "Start",
+                regionHandle = 1L,
+                parcelLocalId = 1,
+                parcelName = "Landing",
+                gridScope = "osgrid",
+            ),
+        )
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionName = "Welcome",
+                regionHandle = 2L,
+                parcelLocalId = 2,
+                parcelName = "Main Plaza",
+                gridScope = "osgrid",
+            ),
+        )
+        delay(80L)
+        assertTrue("Agni rules must never fire on osgrid", bridge.calls.isEmpty())
+
+        // Switch to agni -> baseline only, then transition into Welcome on agni -> fires.
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionName = "Home",
+                regionHandle = 10L,
+                parcelLocalId = 1,
+                parcelName = "Home Parcel",
+                gridScope = "agni",
+            ),
+        )
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionName = "Welcome",
+                regionHandle = 11L,
+                parcelLocalId = 2,
+                parcelName = "Main Plaza",
+                gridScope = "agni",
+            ),
+        )
+        delay(80L)
+        assertTrue("Agni rule must fire when entering matching region on agni", bridge.calls.isNotEmpty())
+        scope.cancel()
+    }
+
+    @Test
+    fun `switching grids cancels pending debounced triggers from the previous grid`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val routine = clubNightRoutine()
+
+        val agniRule = AutomationRule(
+            id = "rule_agni_debounced",
+            name = "Agni Debounced",
+            routineId = routine.id,
+            triggerType = AutomationTriggerType.REGION_ENTER,
+            matchValue = "Welcome",
+            enabled = true,
+            debounceMs = 150L,
+            cooldownMs = 10_000L,
+            gridScope = "agni",
+        )
+
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(agniRule) },
+            routinesProvider = { BuiltInRoutines.ALL + routine },
+        )
+
+        engine.onContextChanged(
+            AutomationContextSnapshot(regionName = "Home", regionHandle = 1L, gridScope = "agni"),
+        )
+        engine.onContextChanged(
+            AutomationContextSnapshot(regionName = "Welcome", regionHandle = 2L, gridScope = "agni"),
+        )
+        delay(30L)
+
+        // Switch to osgrid before debounce finishes -> must cancel pending job.
+        engine.onContextChanged(
+            AutomationContextSnapshot(regionName = "Welcome", regionHandle = 2L, gridScope = "osgrid"),
+        )
+        delay(200L)
+        assertTrue("Pending agni trigger must be cancelled on grid switch", bridge.calls.isEmpty())
+
+        // Also verify explicit onGridSwitched() cancels pending triggers.
+        engine.onContextChanged(
+            AutomationContextSnapshot(regionName = "Home", regionHandle = 1L, gridScope = "agni"),
+        )
+        engine.onContextChanged(
+            AutomationContextSnapshot(regionName = "Welcome", regionHandle = 2L, gridScope = "agni"),
+        )
+        delay(30L)
+        engine.onGridSwitched()
+        delay(200L)
+        assertTrue("Pending trigger must be cancelled by onGridSwitched()", bridge.calls.isEmpty())
+        scope.cancel()
+    }
 }
