@@ -4614,7 +4614,7 @@ class OutfitWearablesAndAttachmentTest {
                     .u32(1L)
                     .u8(0)
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket.toByteArray(), true))
-                val _ = sim.awaitState(what = "wearables synced") { session.wornWearables.value.isEmpty() }
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
 
                 val result = session.wearOutfitFolderResult(mixedOutfitId, replace = false)
                 assertTrue("Mixed outfit with valid items must succeed, got $result", result is OutfitActionResult.Success)
@@ -4933,6 +4933,7 @@ class OutfitWearablesAndAttachmentTest {
                     .u32(1L)
                     .u8(0)
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket.toByteArray(), true))
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
                 session.fetchInventoryFolder(folderId)
 
                 val _ = session.wearFolderOutfitItems(folderId)

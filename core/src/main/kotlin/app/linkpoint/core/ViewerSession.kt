@@ -1319,6 +1319,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
+    internal val wearablesSynced: StateFlow<Boolean> = _wearablesSynced
     private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val pendingLayerOrderMutations: MutableSet<Any> = ConcurrentHashMap.newKeySet()
@@ -32400,8 +32401,13 @@ class ViewerSession(
                     if (simGroundSitting) {
                         sitOnGroundLatchUntilMs = 0L
                     }
-                    _isSeated.value = simSeated
-                    _isGroundSitting.value = simGroundSitting
+                    if (!simSeated) {
+                        _isGroundSitting.value = simGroundSitting
+                        _isSeated.value = simSeated
+                    } else {
+                        _isSeated.value = simSeated
+                        _isGroundSitting.value = simGroundSitting
+                    }
                 } else if (now >= pendingSitUntilMs) {
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
@@ -32411,8 +32417,13 @@ class ViewerSession(
                     if (!parented) {
                         _sitCamera.value = null
                     }
-                    _isSeated.value = simSeated
-                    _isGroundSitting.value = simGroundSitting
+                    if (!simSeated) {
+                        _isGroundSitting.value = simGroundSitting
+                        _isSeated.value = simSeated
+                    } else {
+                        _isSeated.value = simSeated
+                        _isGroundSitting.value = simGroundSitting
+                    }
                 }
             } else {
                 if (!simSeated && standUpLatchUntilMs != 0L) {
@@ -32424,8 +32435,13 @@ class ViewerSession(
                 if (!parented && _sitCamera.value != null) {
                     _sitCamera.value = null
                 }
-                _isSeated.value = simSeated
-                _isGroundSitting.value = simGroundSitting
+                if (!simSeated) {
+                    _isGroundSitting.value = simGroundSitting
+                    _isSeated.value = simSeated
+                } else {
+                    _isSeated.value = simSeated
+                    _isGroundSitting.value = simGroundSitting
+                }
             }
             if (pendingGroundSitAfterStand && !simSeated) {
                 pendingGroundSitAfterStand = false

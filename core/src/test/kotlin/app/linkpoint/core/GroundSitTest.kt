@@ -201,15 +201,12 @@ class GroundSitTest {
                 assertEquals(100L, session.agentUpdateDelayMs())
 
                 monoClock.addAndGet(3_000L)
-                val _ = session.isSeated.awaitState(what = "background idle 2000ms restored after ground-sit timeout") {
-                    !it &&
-                        !session.isGroundSitting.value &&
-                        session.sitOnGroundLatchUntilMs == 0L &&
-                        session.agentUpdateDelayMs() == 2_000L
-                }
+                val _ = session.isSeated.awaitState(what = "standing after ground-sit timeout") { !it }
+                val _ = session.isGroundSitting.awaitState(what = "ground-sit cleared after timeout") { !it }
                 assertFalse("Avatar reverts to standing after unconfirmed ground-sit timeout", session.isSeated.value)
                 assertFalse(session.isGroundSitting.value)
                 assertEquals(0L, session.sitOnGroundLatchUntilMs)
+                assertEquals(2_000L, session.agentUpdateDelayMs())
 
                 // Also verify monotonic 600ms expiry alone restores 2000ms in background paused mode.
                 assertTrue(session.sitOnGround())
