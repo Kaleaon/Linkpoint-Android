@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -62,13 +63,16 @@ import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.Locale
@@ -157,33 +161,13 @@ internal fun CustomThemeStudioTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!errorMessage.isNullOrBlank()) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_studio_error_alert"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Warning,
-                        contentDescription = null,
-                        tint = cs.onErrorContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
+            ThemedInlineStatusBanner(
+                message = errorMessage,
+                tone = StatusBadgeTone.ERROR,
+                icon = Icons.Filled.Warning,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("theme_studio_error_alert"),
+                trailingAction = {
                     ThemedIconButton(
                         onClick = onDismissError,
                         modifier = Modifier
@@ -193,42 +177,22 @@ internal fun CustomThemeStudioTabContent(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.theme_studio_dismiss_error),
-                            tint = cs.onErrorContainer,
+                            tint = cs.error,
                         )
                     }
-                }
-            }
+                },
+            )
         }
 
         if (!statusMessage.isNullOrBlank()) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = lp.ok.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, lp.ok.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_studio_status_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = lp.ok,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = statusMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = statusMessage,
+                tone = StatusBadgeTone.POSITIVE,
+                icon = Icons.Filled.Check,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("theme_studio_status_banner"),
+            )
         }
 
         if (contrastWarnings.isNotEmpty()) {
@@ -238,7 +202,7 @@ internal fun CustomThemeStudioTabContent(
                 border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.40f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {}
+                    .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("theme_studio_contrast_warning"),
             ) {
                 Row(

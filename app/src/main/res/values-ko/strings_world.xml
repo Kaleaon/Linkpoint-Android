@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
-    <string name="offline_grid_cached_grids_cleared_notice">%1$s의 캐시를 지웠습니다.</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
@@ -250,6 +249,8 @@
         <item quantity="other">제어 중인 입력</item>
     </plurals>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
+    <string name="world_avatar_health_experiences_subtitle">아바타를 애니메이션하거나 텔레포트하는 허용된 익스피리언스를 확인하거나 취소합니다</string>
+    <string name="world_avatar_health_experiences_title">익스피리언스 관리</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh 레이어와 클래식 웨어러블 다시 베이크</string>
     <string name="world_avatar_health_force_appearance_title">외형 강제 업데이트</string>
     <string name="world_avatar_health_full_reset_button">아바타 전체 초기화</string>
@@ -295,10 +296,31 @@
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_blank">퀵메뉴</string>
     <string name="world_build_studio_browse">팟캐스트</string>
+    <string name="world_build_studio_bumpiness">요철</string>
+    <string name="world_build_studio_bumpiness_bark">나무껍질</string>
+    <string name="world_build_studio_bumpiness_bricks">벽돌</string>
+    <string name="world_build_studio_bumpiness_brightness">밝기</string>
+    <string name="world_build_studio_bumpiness_checker">체커</string>
+    <string name="world_build_studio_bumpiness_concrete">콘크리트</string>
+    <string name="world_build_studio_bumpiness_crustytile">거친 타일</string>
+    <string name="world_build_studio_bumpiness_custom">사용자 지정 (%1$d)</string>
+    <string name="world_build_studio_bumpiness_cutstone">다듬은 돌</string>
+    <string name="world_build_studio_bumpiness_darkness">어두움</string>
+    <string name="world_build_studio_bumpiness_disks">디스크</string>
+    <string name="world_build_studio_bumpiness_gravel">자갈</string>
+    <string name="world_build_studio_bumpiness_none">없음</string>
+    <string name="world_build_studio_bumpiness_petridish">페트리 접시</string>
+    <string name="world_build_studio_bumpiness_siding">사이딩</string>
+    <string name="world_build_studio_bumpiness_stonetile">석재 타일</string>
+    <string name="world_build_studio_bumpiness_stucco">스터코</string>
+    <string name="world_build_studio_bumpiness_suction">흡반</string>
+    <string name="world_build_studio_bumpiness_weave">직물</string>
+    <string name="world_build_studio_bumpiness_woodgrain">나뭇결</string>
     <string name="world_build_studio_clear_selection">선택 해제</string>
     <string name="world_build_studio_close">닫기</string>
     <string name="world_build_studio_copy_all_to_inventory">Inventory에 모두 복사</string>
     <string name="world_build_studio_copy_and_wear">복사 &amp; 착용</string>
+    <string name="world_build_studio_copy_face">면 복사</string>
     <string name="world_build_studio_copy_position_cd">위치 복사</string>
     <string name="world_build_studio_copy_rotation_cd">회전 복사</string>
     <string name="world_build_studio_copy_size_cd">크기 복사</string>
@@ -309,6 +331,8 @@
     <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
     <string name="world_build_studio_f">F%1$s를</string>
+    <string name="world_build_studio_face_copied_status">면 외관 매개변수를 복사했습니다</string>
+    <string name="world_build_studio_face_pasted_status">면 매개변수를 붙여넣었습니다 — 적용을 눌러 전송하세요</string>
     <string name="world_build_studio_face_selected">얼굴 F%1$d</string>
     <string name="world_build_studio_features_flexible_apply">유연한 경로 적용</string>
     <string name="world_build_studio_features_flexible_disabled">유연한 경로가 비활성화되었습니다</string>
@@ -368,6 +392,9 @@
     <string name="world_build_studio_local_offset_section">로컬 오프셋 (m)</string>
     <string name="world_build_studio_local_offset_subtitle">로컬 오프셋 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">수동 UUID</string>
+    <string name="world_build_studio_mapping">매핑</string>
+    <string name="world_build_studio_mapping_default">기본값</string>
+    <string name="world_build_studio_mapping_planar">평면</string>
     <string name="world_build_studio_mode_legacy">팟캐스트</string>
     <string name="world_build_studio_mode_pbr">PBR 물자</string>
     <string name="world_build_studio_move_no_copy_body">\"%1$s\"은(는) 복사 불가 항목입니다. 이 오브젝트로 이동하면 인벤토리에서 제거됩니다.</string>
@@ -383,6 +410,7 @@
     <string name="world_build_studio_open_full_perms">풀 퍼시 탭 열기</string>
     <string name="world_build_studio_part_child_badge">하위 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">루트 (1 / %1$d)</string>
+    <string name="world_build_studio_paste_face">면 붙여넣기</string>
     <string name="world_build_studio_paste_position_cd">위치 붙여넣기</string>
     <string name="world_build_studio_paste_rotation_cd">회전 붙여넣기</string>
     <string name="world_build_studio_paste_size_cd">크기 붙여넣기</string>
@@ -495,6 +523,11 @@
         <item quantity="other">%1$d prims 선택 · 루트 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">제품 설명</string>
+    <string name="world_build_studio_shininess">광택</string>
+    <string name="world_build_studio_shininess_high">높음</string>
+    <string name="world_build_studio_shininess_low">낮음</string>
+    <string name="world_build_studio_shininess_medium">중간</string>
+    <string name="world_build_studio_shininess_none">없음</string>
     <string name="world_build_studio_size_copied">크기가 복사되었습니다</string>
     <string name="world_build_studio_size_pasted">크기가 붙여넣기되었습니다</string>
     <string name="world_build_studio_size_section">크기 (m)</string>
@@ -597,7 +630,7 @@
     <string name="world_lsl_script_editor_loading">로딩 스크립트 소스 …</string>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_missing_asset_error">시뮬레이터에서 스크립트 에셋 ID를 가져올 수 없습니다</string>
-    <string name="world_lsl_script_editor_mono">모노모노</string>
+    <string name="world_lsl_script_editor_mono">Mono</string>
     <string name="world_lsl_script_editor_read_only_badge">읽기 전용</string>
     <string name="world_lsl_script_editor_read_only_body">이 스크립트에는 수정 권한이 없습니다. 소스 코드를 편집하거나 덮어쓸 수 없지만 내용을 확인하거나 실행 상태를 전환할 수 있습니다.</string>
     <string name="world_lsl_script_editor_read_only_title">스크립트가 읽기 전용입니다(수정 불가)</string>
@@ -663,6 +696,15 @@
     <string name="world_map_landmarks_resolving">좌표 확인 중…</string>
     <string name="world_map_landmarks_teleport">텔레포트</string>
     <string name="world_map_landmarks_unresolved">좌표 대기 중 — 랜드마크를 사용하려면 텔레포트를 탭하세요</string>
+    <string name="world_map_legend_button_cd">지도 범례 및 레이어</string>
+    <string name="world_map_legend_layer_adult_events">성인 이벤트</string>
+    <string name="world_map_legend_layer_general_events">일반 이벤트</string>
+    <string name="world_map_legend_layer_infohubs">인포허브 및 텔레허브</string>
+    <string name="world_map_legend_layer_land_for_sale">판매 중인 토지</string>
+    <string name="world_map_legend_layer_moderate_events">중간 등급 이벤트</string>
+    <string name="world_map_legend_layer_people">사람</string>
+    <string name="world_map_legend_reset">초기화</string>
+    <string name="world_map_legend_title">지도 범례 및 레이어</string>
     <string name="world_map_mini_bookmark">의논하기</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">텔레포트 홈</string>
@@ -697,11 +739,25 @@
     <string name="world_map_teleport_home">텔레포트 홈</string>
     <string name="world_map_teleport_to">%1$s에 텔레포트</string>
     <string name="world_map_teleport_to_region_or_slurl">지역 또는 SLurl에 텔레포트</string>
+    <string name="world_minimap_about_land">토지 정보</string>
     <string name="world_minimap_altitude_above">위 (+%1$dm)</string>
     <string name="world_minimap_altitude_below">아래 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">같은 높이</string>
+    <string name="world_minimap_auto_center">자동 중앙 정렬</string>
     <string name="world_minimap_callout_dismiss_cd">주민 카드 닫기</string>
     <string name="world_minimap_callout_walk">걷기</string>
+    <string name="world_minimap_chat_rings">채팅 거리 링</string>
+    <string name="world_minimap_menu_cd">미니맵 옵션</string>
+    <string name="world_minimap_recenter">중앙으로 이동</string>
+    <string name="world_minimap_ring_chat">채팅 링</string>
+    <string name="world_minimap_ring_shout">외치기 링</string>
+    <string name="world_minimap_ring_whisper">귓속말 링</string>
+    <string name="world_minimap_show_objects">오브젝트 표시</string>
+    <string name="world_minimap_show_parcels_for_sale">판매 중인 구획 표시</string>
+    <string name="world_minimap_show_property_lines">토지 경계선 표시</string>
+    <string name="world_minimap_stop_tracking">추적 중지</string>
+    <string name="world_minimap_track">추적</string>
+    <string name="world_minimap_world_map">월드맵</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
     <string name="world_outfit_lookbook_add">추가</string>
@@ -996,7 +1052,7 @@
     <string name="world_world_adjusting">%1$s 조정</string>
     <string name="world_world_ao_add_animation">%1$s 애니메이션 추가</string>
     <string name="world_world_ao_add_to">%1$s에 추가</string>
-    <string name="world_world_ao_add_to_client_side_ao">Client-Side AO에 추가하기</string>
+    <string name="world_world_ao_add_to_client_side_ao">클라이언트 AO에 추가</string>
     <plurals name="world_world_ao_animation_count">
         <item quantity="other">%1$d 애니메이션</item>
     </plurals>
@@ -1014,7 +1070,7 @@
     <string name="world_world_ao_import_notecard">수입 Notecard</string>
     <string name="world_world_ao_import_result_title">AO Notecard 수입</string>
     <string name="world_world_ao_import_summary">%2$s에서 %1$s 항목을 \"%3$s\"(으)로 가져왔습니다.</string>
-    <string name="world_world_ao_import_zhao_title">ZHAO-II Notecard를 가져 오기</string>
+    <string name="world_world_ao_import_zhao_title">ZHAO-II 노트카드 가져오기</string>
     <string name="world_world_ao_importing_notecard">ZHAO-II 메모장 가져 오기 …</string>
     <string name="world_world_ao_load_animations_folder">Load Animations 폴더</string>
     <string name="world_world_ao_load_notecards_folder">로드 Notecards 폴더</string>

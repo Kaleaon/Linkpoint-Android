@@ -877,41 +877,20 @@ fun FriendsScreen(host: ViewerHost) {
     }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
-        ThemedDialog(
-            title = stringResource(R.string.social_people_remove_friend),
-            onDismissRequest = { confirmRemoveFriend = null },
-            confirmButton = {
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = {
-                        if (runConnectedSessionAction(host.session) {
-                                host.session.removeFriend(friend.id)
-                            }
-                        ) {
-                            if (selectedFriendId == friend.id) selectedFriendId = null
-                            confirmRemoveFriend = null
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_remove_confirm_button"),
+        RemoveFriendConfirmationDialog(
+            friendName = friend.name,
+            isConnected = isConnected,
+            onConfirmRemove = {
+                if (runConnectedSessionAction(host.session) {
+                        host.session.removeFriend(friend.id)
+                    }
                 ) {
-                    Text(stringResource(R.string.social_people_remove))
+                    if (selectedFriendId == friend.id) selectedFriendId = null
+                    confirmRemoveFriend = null
                 }
             },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { confirmRemoveFriend = null },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.social_info_cancel))
-                }
-            },
-        ) {
-            Text(stringResource(R.string.social_people_remove_from_your_friends_list, friend.name ?: "this resident"))
-        }
+            onDismiss = { confirmRemoveFriend = null },
+        )
     }
 
     val friendDetailContent: @Composable (Friend, () -> Unit, Modifier) -> Unit = { f, onClose, panelModifier ->
@@ -929,9 +908,6 @@ fun FriendsScreen(host: ViewerHost) {
         } else {
             statusLabel
         }
-        val onlineGranted = (f.rightsGiven and FriendRights.ONLINE) != 0
-        val mapGranted = (f.rightsGiven and FriendRights.MAP) != 0
-        val modifyGranted = (f.rightsGiven and FriendRights.MODIFY) != 0
         var friendShareFeedback by remember(f.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
         val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
         var lastShareFeedbackSeq by remember(f.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
@@ -1158,39 +1134,17 @@ fun FriendsScreen(host: ViewerHost) {
                 }
 
                 HorizontalDivider(color = cs.outlineVariant)
-                ThemedSectionTitle(title = stringResource(R.string.social_people_permissions))
-                ThemedSwitchRow(
-                    title = stringResource(R.string.social_people_see_online),
-                    checked = onlineGranted,
+                FriendPermissionsSection(
+                    friend = f,
                     enabled = isConnected,
-                    onCheckedChange = {
+                    onToggleRight = { updatedMask ->
                         val _ = runConnectedSessionAction(host.session) {
-                            host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.ONLINE)
+                            host.session.grantFriendRights(f.id, updatedMask)
                         }
                     },
-                    modifier = Modifier.testTag("friend_right_online_${f.id}"),
-                )
-                ThemedSwitchRow(
-                    title = stringResource(R.string.social_people_map_location),
-                    checked = mapGranted,
-                    enabled = isConnected,
-                    onCheckedChange = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MAP)
-                        }
-                    },
-                    modifier = Modifier.testTag("friend_right_map_${f.id}"),
-                )
-                ThemedSwitchRow(
-                    title = stringResource(R.string.social_people_modify_objects),
-                    checked = modifyGranted,
-                    enabled = isConnected,
-                    onCheckedChange = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MODIFY)
-                        }
-                    },
-                    modifier = Modifier.testTag("friend_right_modify_${f.id}"),
+                    onlineSwitchTestTag = "friend_right_online_${f.id}",
+                    mapSwitchTestTag = "friend_right_map_${f.id}",
+                    modifySwitchTestTag = "friend_right_modify_${f.id}",
                 )
 
                 FriendAliasAndSetsSection(
@@ -1281,6 +1235,7 @@ fun FriendsScreen(host: ViewerHost) {
                                 FriendSortOrder.entries.forEach { order ->
                                     ThemedDropdownMenuItem(
                                         text = { Text(stringResource(order.labelRes)) },
+                                        selected = sortOrder == order,
                                         leadingIcon = if (sortOrder == order) {
                                             {
                                                 Icon(
@@ -2709,6 +2664,7 @@ fun RadarScreen(host: ViewerHost) {
                             ) {
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.DISTANCE,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.DISTANCE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {
@@ -2722,6 +2678,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.NAME,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.NAME) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {
@@ -2735,6 +2692,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.ALTITUDE,
                                     enabled = !hideLocation,
                                     trailingIcon = if (effectiveObjectSort == RadarObjectSort.ALTITUDE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
@@ -2811,6 +2769,7 @@ fun RadarScreen(host: ViewerHost) {
                             ) {
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.DISTANCE,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.DISTANCE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {
@@ -2824,6 +2783,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.NAME,
                                     enabled = !hideNames,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.NAME) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
@@ -2838,6 +2798,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.ALTITUDE,
                                     enabled = !hideLocation,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.ALTITUDE) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
@@ -2852,6 +2813,7 @@ fun RadarScreen(host: ViewerHost) {
                                 )
                                 ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.radar_sort_friends_first)) },
+                                    selected = effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST,
                                     trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST) {
                                         { Icon(Icons.Filled.Check, contentDescription = null) }
                                     } else {
