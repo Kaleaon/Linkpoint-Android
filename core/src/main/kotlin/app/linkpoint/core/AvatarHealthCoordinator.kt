@@ -77,7 +77,7 @@ class AvatarHealthCoordinator(
         val appState = if (selfId != Messages.NULL_UUID) scene.avatarAppearance(selfId) else null
         val animCount = appState?.animations?.size ?: 0
         val sourceCount = appState?.animationSources?.size ?: 0
-        val capturedBits = java.lang.Long.bitCount(scriptControlsProvider().capturedMask)
+        val capturedBits = scriptControlsProvider().capturedMask.countOneBits()
         return AvatarHealthSnapshot(
             activeAnimationCount = animCount,
             animatingObjectCount = sourceCount,

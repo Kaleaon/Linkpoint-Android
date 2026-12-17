@@ -920,7 +920,7 @@ private class Codestream(
         return b.bits(7) + 37
     }
 
-    private fun floorLog2(n: Int): Int = 31 - Integer.numberOfLeadingZeros(n)
+    private fun floorLog2(n: Int): Int = 31 - n.countLeadingZeroBits()
 
     private fun newSegment(cod: Cod, index: Int, previous: Segment?): Segment {
         if (cod.termAll) return Segment(1)

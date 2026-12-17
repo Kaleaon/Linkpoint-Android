@@ -70,11 +70,11 @@ private fun readF32Le(data: ByteArray, p: Int): Float {
         ((data[p + 1].toLong() and 0xFF) shl 8) or
         ((data[p + 2].toLong() and 0xFF) shl 16) or
         ((data[p + 3].toLong() and 0xFF) shl 24)
-    return java.lang.Float.intBitsToFloat(bits.toInt())
+    return Float.fromBits(bits.toInt())
 }
 
 private fun writeF32Le(out: ByteArray, p: Int, v: Float) {
-    val bits = java.lang.Float.floatToRawIntBits(v)
+    val bits = v.toRawBits()
     out[p] = (bits and 0xFF).toByte()
     out[p + 1] = ((bits ushr 8) and 0xFF).toByte()
     out[p + 2] = ((bits ushr 16) and 0xFF).toByte()

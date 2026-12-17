@@ -2193,7 +2193,7 @@ class PreparedInventoryQuery private constructor(
         val lsb = uuid.leastSignificantBits
         val len = trimmed.length
         while (mask != 0L) {
-            val start = java.lang.Long.numberOfTrailingZeros(mask)
+            val start = mask.countTrailingZeroBits()
             mask = mask and (mask - 1L)
             var matched = true
             for (i in 0 until len) {

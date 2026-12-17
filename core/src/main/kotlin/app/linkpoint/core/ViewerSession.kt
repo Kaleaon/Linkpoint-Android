@@ -337,7 +337,7 @@ internal class SynchronizedLruSet<E>(
 
     val size: Int get() = synchronized(lock) { map.size }
 
-    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, true) == null }
 
     fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
 
