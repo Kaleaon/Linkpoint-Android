@@ -76,6 +76,7 @@ fun WardrobeLayerPickerSheet(
     attachedIds: Set<UUID>,
     onWearItem: (InventoryItem, Boolean) -> Unit,
     onDismiss: () -> Unit,
+    wearEnabled: Boolean = true,
 ) {
     val inv by host.session.inventory.collectAsState()
     val scope = rememberCoroutineScope()
@@ -307,6 +308,7 @@ fun WardrobeLayerPickerSheet(
                     items(candidates, key = { "pick_${it.item.id}" }) { candidate ->
                         WardrobeCandidateRow(
                             candidate = candidate,
+                            actionsEnabled = wearEnabled,
                             onAddLayer = { onWearItem(candidate.item, false) },
                             onReplaceSlot = { onWearItem(candidate.item, true) },
                         )
@@ -322,6 +324,7 @@ private fun WardrobeCandidateRow(
     candidate: InventoryWardrobeCandidate,
     onAddLayer: () -> Unit,
     onReplaceSlot: () -> Unit,
+    actionsEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
@@ -386,6 +389,7 @@ private fun WardrobeCandidateRow(
                 if (canStack) {
                     ThemedButton(
                         variant = ThemedButtonVariant.OUTLINED,
+                        enabled = actionsEnabled,
                         onClick = onReplaceSlot,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_replace_${candidate.item.id}"),
                     ) {
@@ -395,7 +399,7 @@ private fun WardrobeCandidateRow(
                     }
                     ThemedButton(
                         onClick = onAddLayer,
-                        enabled = !candidate.isAlreadyWorn,
+                        enabled = actionsEnabled && !candidate.isAlreadyWorn,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_add_${candidate.item.id}"),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -409,7 +413,7 @@ private fun WardrobeCandidateRow(
                 } else {
                     ThemedButton(
                         onClick = if (candidate.isAttachableObject) onAddLayer else onReplaceSlot,
-                        enabled = !candidate.isAlreadyWorn,
+                        enabled = actionsEnabled && !candidate.isAlreadyWorn,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_wear_${candidate.item.id}"),
                     ) {
                         Icon(Icons.Filled.Checkroom, contentDescription = null, modifier = Modifier.size(16.dp))

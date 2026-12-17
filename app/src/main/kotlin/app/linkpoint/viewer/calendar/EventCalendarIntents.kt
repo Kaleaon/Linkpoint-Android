@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.tools.Ics
@@ -35,6 +36,7 @@ data class CalendarEventDraft(
     val slurl: String,
     val webSlurl: String,
     val rawLocation: String = "",
+    val gridScope: String = "",
 ) {
     /** Human-readable region and coordinate label for calendar `EVENT_LOCATION` and UI cards. */
     fun locationLabel(): String = when {
@@ -147,6 +149,21 @@ object EventCalendarIntents {
 
     private fun encodeSlurlRegion(regionName: String): String = Uri.encode(regionName).replace("+", "%20")
 
+    /** Normalizes an optional grid scope into a canonical [GridCacheKey] token (or empty if blank). */
+    fun normalizeGridScope(gridScope: String): String = gridScope.trim().takeIf { it.isNotEmpty() }?.let(GridCacheKey::sanitize).orEmpty()
+
+    /** Builds a grid-scoped reminder ID for an Event Directory entry. */
+    fun eventDirectoryReminderId(eventId: Long, gridScope: String = ""): String {
+        val scope = normalizeGridScope(gridScope)
+        return if (scope.isNotEmpty()) "event_${scope}_$eventId" else "event_$eventId"
+    }
+
+    /** Builds a grid-scoped reminder ID for a [GroupNotice]. */
+    fun groupNoticeReminderId(noticeId: UUID, gridScope: String = ""): String {
+        val scope = normalizeGridScope(gridScope)
+        return if (scope.isNotEmpty()) "notice_${scope}_$noticeId" else "notice_$noticeId"
+    }
+
     private fun extractFirstLocationDestination(text: String): SlurlDestination? = SlurlParser.extractInlineLinks(text).firstNotNullOfOrNull { link ->
         when (val action = link.action) {
             is ViewerUriAction.Teleport -> action.destination
@@ -161,6 +178,7 @@ object EventCalendarIntents {
      */
     fun fromEventDirectoryInfo(
         info: EventDirectoryInfo,
+        gridScope: String = "",
     ): CalendarEventDraft? {
         if (info.dateUtc <= 0L) return null
         val startMs = info.dateUtc * MS_PER_SECOND
@@ -189,8 +207,9 @@ object EventCalendarIntents {
                 append(metadata.joinToString(" · "))
             }
         }
+        val normalizedScope = normalizeGridScope(gridScope)
         return CalendarEventDraft(
-            id = "event_${info.eventId}",
+            id = eventDirectoryReminderId(info.eventId, normalizedScope),
             title = info.name.trim().ifBlank { "Event #${info.eventId}" },
             description = description,
             startTimeUtcMs = startMs,
@@ -201,6 +220,7 @@ object EventCalendarIntents {
             localZ = z,
             slurl = slurl,
             webSlurl = webSlurl,
+            gridScope = normalizedScope,
         )
     }
 
@@ -209,6 +229,7 @@ object EventCalendarIntents {
         notice: GroupNotice,
         defaultZone: ZoneId = ZoneId.systemDefault(),
         now: Instant = Instant.now(),
+        gridScope: String = "",
     ): CalendarEventDraft {
         val icsEvent = Ics.fromGroupNotice(notice, now = now, defaultZone = defaultZone)
         val parsedDest = icsEvent.location?.let { SlurlParser.parseUrl(it) }
@@ -228,8 +249,9 @@ object EventCalendarIntents {
         } else {
             ""
         }
+        val normalizedScope = normalizeGridScope(gridScope)
         return CalendarEventDraft(
-            id = "notice_${notice.id}",
+            id = groupNoticeReminderId(notice.id, normalizedScope),
             title = icsEvent.summary,
             description = icsEvent.description.orEmpty(),
             startTimeUtcMs = icsEvent.start.toEpochMilli(),
@@ -241,6 +263,7 @@ object EventCalendarIntents {
             slurl = appSlurl,
             webSlurl = webSlurl,
             rawLocation = icsEvent.location.orEmpty(),
+            gridScope = normalizedScope,
         )
     }
 
@@ -252,6 +275,7 @@ object EventCalendarIntents {
         where: String,
         details: String,
         id: String = "manual_${UUID.randomUUID()}",
+        gridScope: String = "",
     ): CalendarEventDraft {
         val startMs = startAt.toEpochMilli()
         val endMs = startMs + durationMinutes.coerceAtLeast(MIN_DURATION_MINUTES) * MS_PER_MINUTE
@@ -277,6 +301,7 @@ object EventCalendarIntents {
             slurl = appSlurl,
             webSlurl = webSlurl,
             rawLocation = trimmedWhere,
+            gridScope = normalizeGridScope(gridScope),
         )
     }
 
@@ -301,6 +326,7 @@ object EventCalendarIntents {
             slurl = reminder.slurl,
             webSlurl = webSlurl,
             rawLocation = reminder.rawLocation,
+            gridScope = reminder.gridScope,
         )
     }
 
