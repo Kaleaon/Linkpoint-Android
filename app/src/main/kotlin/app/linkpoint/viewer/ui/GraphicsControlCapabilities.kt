@@ -16,6 +16,13 @@ internal enum class GraphicsCapabilityBadgeKey {
     FILAMENT_ONLY,
     BATTERY_SAVER,
     CONSTRAINED_TIER,
+    VULKAN_BELOW_1_2,
+}
+
+internal enum class PbrMaterialsSummaryKey {
+    VULKAN_BELOW_1_2,
+    ENABLED,
+    DISABLED,
 }
 
 internal enum class DynamicResolutionSummaryKey {
@@ -117,7 +124,21 @@ internal data class GraphicsControlCapabilities(
     val ssrBadgeKey: GraphicsCapabilityBadgeKey?,
     val phototoolsPostFxNoticeKey: PhototoolsPostFxNoticeKey?,
     val phototoolsQualityNoteKey: PhototoolsQualityNoteKey?,
+    val pbrAutoDisabledForVulkan: Boolean = false,
+    val pbrMaterialsControlEnabled: Boolean = !pbrAutoDisabledForVulkan,
+    val pbrMaterialsBadgeKey: GraphicsCapabilityBadgeKey? = if (pbrAutoDisabledForVulkan) {
+        GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
+    } else {
+        null
+    },
 ) {
+    fun effectivePbrMaterialsChecked(rawEnabled: Boolean): Boolean = pbrMaterialsControlEnabled && rawEnabled
+
+    fun pbrMaterialsSummaryKey(rawEnabled: Boolean): PbrMaterialsSummaryKey = when {
+        pbrAutoDisabledForVulkan -> PbrMaterialsSummaryKey.VULKAN_BELOW_1_2
+        rawEnabled -> PbrMaterialsSummaryKey.ENABLED
+        else -> PbrMaterialsSummaryKey.DISABLED
+    }
     fun effectiveDynamicResolutionChecked(rawEnabled: Boolean): Boolean = when {
         !backend.dynamicResolutionEnabled -> false
         dynamicResolutionLockedOn -> true
@@ -289,5 +310,6 @@ internal fun resolveGraphicsControlCapabilities(
         ssrBadgeKey = heavyQualityBadgeKey,
         phototoolsPostFxNoticeKey = phototoolsPostFxNoticeKey,
         phototoolsQualityNoteKey = phototoolsQualityNoteKey,
+        pbrAutoDisabledForVulkan = status.pbrAutoDisabledForVulkan,
     )
 }

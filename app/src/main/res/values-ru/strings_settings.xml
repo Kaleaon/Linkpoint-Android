@@ -459,6 +459,7 @@
     <string name="settings_graphics_badge_battery_saver">Экономия заряда</string>
     <string name="settings_graphics_badge_constrained_tier">Ограниченный уровень</string>
     <string name="settings_graphics_badge_filament_only">Только Filament</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Приостановлено при активной экономии заряда</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Отключено на ограниченных устройствах, пока свечение ограничено</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Включите Свечение / Bloom выше, чтобы применить силу свечения</string>
@@ -488,6 +489,10 @@
     <string name="settings_graphics_keep_world_bg">Держать 3D-мир готовым в фоне</string>
     <string name="settings_graphics_openxr_stereo">Режим OpenXR / стерео (два глаза)</string>
     <string name="settings_graphics_panel_title">Графика и качество</string>
+    <string name="settings_graphics_pbr_materials_summary_off">Выкл — использует стандартные классические диффузные материалы и рельеф</string>
+    <string name="settings_graphics_pbr_materials_summary_on">Вкл — отображает PBR-материалы glTF 2.0 и PBR-слои рельефа</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Автоматически отключено на %1$s (требуется Vulkan 1.2+) — используются стандартные не-PBR материалы и рельеф</string>
+    <string name="settings_graphics_pbr_materials_title">PBR-материалы и рельеф</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Включена экономия заряда — управление лучами, полярным сиянием и свечением приостановлено до её отключения.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Активен ограниченный уровень устройства — управление лучами, полярным сиянием и свечением отключено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
@@ -981,6 +986,9 @@
     <string name="settings_parcel_script_info_toggle_show">Скрипты участка</string>
     <string name="settings_parcel_script_info_unavailable">Сведения о скриптах участка недоступны в этой сети или без подключения.</string>
     <string name="settings_parcel_terraform_mode_tab">Кисть терраформирования</string>
+    <string name="settings_privacy_system_search_summary_off">Выключено. Все проиндексированные закладки, друзья и наряды удаляются из системного поиска Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Индексировать сохранённые закладки, друзей и наряды для системного поиска Android. Сообщения чата и учётные данные никогда не индексируются.</string>
+    <string name="settings_privacy_system_search_title">Индексация в системном поиске</string>
     <string name="settings_reduce_motion">Уменьшить анимацию</string>
     <string name="settings_reduce_motion_disabled_summary">Следует системной настройке Android; включите, чтобы отключить лишнюю анимацию в Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Вкл. — декоративные анимации и экраны восстановления сразу показывают статичный кадр</string>
