@@ -1331,6 +1331,7 @@
     <string name="world_phototools_studio_light_placement_key">Principale</string>
     <string name="world_phototools_studio_light_placement_overhead">Zénithale</string>
     <string name="world_phototools_studio_light_summary">Lumière de portrait locale uniquement — jamais envoyée à la grille</string>
+    <string name="world_phototools_studio_light_thermal_cap">La protection thermique limite la lumière de studio à %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Lumière de studio</string>
     <string name="world_phototools_studio_portrait_backdrop">Portrait et fond de studio</string>
     <string name="world_phototools_sun_azimuth">Soleil Azimuth</string>

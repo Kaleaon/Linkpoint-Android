@@ -1331,6 +1331,7 @@
     <string name="world_phototools_studio_light_placement_key">Principale</string>
     <string name="world_phototools_studio_light_placement_overhead">Zenitale</string>
     <string name="world_phototools_studio_light_summary">Luce per ritratti solo locale — mai inviata alla griglia</string>
+    <string name="world_phototools_studio_light_thermal_cap">La protezione termica limita la luce da studio a %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Luce da studio</string>
     <string name="world_phototools_studio_portrait_backdrop">Ritratto e sfondo da studio</string>
     <string name="world_phototools_sun_azimuth">Azimut sole</string>

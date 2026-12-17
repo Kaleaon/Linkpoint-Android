@@ -989,6 +989,7 @@ fun WorldScreen(
         }
     }
     val videoRecordingState by renderer.videoRecordingState.collectAsState()
+    val studioLightThermalCapActive by renderer.studioLightThermalCapActive.collectAsState()
     var lastHandledVideoClipUri by remember { mutableStateOf<String?>(null) }
     var lastObservedVideoState by remember { mutableStateOf(VideoRecordingState.IDLE) }
     LaunchedEffect(
@@ -5294,6 +5295,7 @@ fun WorldScreen(
                                                 onSelectCaptureMode = { phototoolsCaptureMode = it },
                                                 videoRecordingSupported = renderer.supportsViewportVideoRecording,
                                                 videoRecordingState = videoRecordingState,
+                                                studioLightThermalCapActive = studioLightThermalCapActive,
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
                                                 selectedVideoAudioMode = selectedVideoAudioMode,
