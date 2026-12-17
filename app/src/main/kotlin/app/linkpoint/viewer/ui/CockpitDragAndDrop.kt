@@ -38,9 +38,11 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 /**
@@ -165,6 +167,12 @@ sealed interface ChatDropAction {
     }
 }
 
+/** Outcome of confirming a chat drag-and-drop inventory share action. */
+internal data class ChatDropShareOutcome(
+    val message: String,
+    val isError: Boolean,
+)
+
 /**
  * Pure, JVM-testable drop-action router for cross-pane cockpit drag-and-drop.
  * Enforces RLVa restrictions, Second Life object modify permissions, and inventory share rules.
@@ -283,6 +291,33 @@ internal object CockpitDropRouter {
      * Disabled RLVa never blocks.
      */
     fun isShareBlockedByRlva(rlvaEnabled: Boolean, rlvaAllowsShare: Boolean): Boolean = rlvaEnabled && !rlvaAllowsShare
+
+    /**
+     * Executes the confirmed chat drag-and-drop inventory share action inside a `try/catch`
+     * so runtime failures from `ViewerSession.shareInventoryItem` (such as disconnect or
+     * ineligible-item exceptions) surface actionable error feedback instead of crashing.
+     *
+     * Rethrows [CancellationException], preserves the defensive [Messages.NULL_UUID] check,
+     * and falls back to [shareFailedMessage] when an exception has a null or blank message.
+     */
+    fun executeConfirmedShare(
+        successMessage: String,
+        shareFailedMessage: String,
+        share: () -> UUID,
+    ): ChatDropShareOutcome = try {
+        val ok = share() != Messages.NULL_UUID
+        ChatDropShareOutcome(
+            message = if (ok) successMessage else shareFailedMessage,
+            isError = !ok,
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ChatDropShareOutcome(
+            message = e.message?.takeIf { it.isNotBlank() } ?: shareFailedMessage,
+            isError = true,
+        )
+    }
 
     fun resolveChatDropAction(
         payload: InventoryDragPayload,

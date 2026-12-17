@@ -520,18 +520,23 @@ fun ChatScreen(host: ViewerHost) {
                                 scope = scope,
                             )
                         } else {
-                            val ok = host.session.shareInventoryItem(
-                                shareAction.item.id,
-                                shareAction.recipientId,
-                                shareAction.recipientName,
-                            ) != Messages.NULL_UUID
+                            val outcome = CockpitDropRouter.executeConfirmedShare(
+                                successMessage = shareAction.label,
+                                shareFailedMessage = shareFailedMsg,
+                            ) {
+                                host.session.shareInventoryItem(
+                                    shareAction.item.id,
+                                    shareAction.recipientId,
+                                    shareAction.recipientName,
+                                )
+                            }
                             host.reportInventoryShareFeedback(
                                 recipientId = shareAction.recipientId,
-                                message = if (ok) shareAction.label else shareFailedMsg,
-                                isError = !ok,
+                                message = outcome.message,
+                                isError = outcome.isError,
                             )
                             dragDropState.showChatDropFeedback(
-                                message = if (ok) shareAction.label else shareFailedMsg,
+                                message = outcome.message,
                                 chatSnackbarHost = chatSnackbarHost,
                                 scope = scope,
                             )
