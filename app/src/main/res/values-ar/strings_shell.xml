@@ -110,6 +110,9 @@
     <string name="event_reminder_countdown_in_progress">جارٍ الآن</string>
     <string name="event_reminder_countdown_minutes">خلال %1$d د</string>
     <string name="event_reminder_countdown_starting_soon">يبدأ قريبًا</string>
+    <string name="event_reminder_cross_grid_body">تمت جدولة هذا التذكير للشبكة %1$s، لكنك حاليًا على %2$s. هل تريد متابعة الانتقال على أي حال؟</string>
+    <string name="event_reminder_cross_grid_confirm">المتابعة على أي حال</string>
+    <string name="event_reminder_cross_grid_title">تذكير لشبكة مختلفة</string>
     <string name="event_reminder_exact_alarm_denied_notice">التنبيهات الدقيقة معطّلة في إعدادات Android. قد تصل التذكيرات متأخرة عندما يكون الجهاز في وضع السكون.</string>
     <string name="event_reminder_exact_alarm_settings_action">السماح بالتنبيهات الدقيقة</string>
     <string name="event_reminder_existing_lead_time">التذكير الحالي: قبل %1$d دقيقة</string>

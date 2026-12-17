@@ -1,12 +1,14 @@
 name: Ruleset Drift Check
 
-# Tiered server-side drift detection for refs/heads/main branch protection.
+# Tiered server-side drift detection for refs/heads/main, refs/heads/import-build,
+# and refs/heads/tests-only branch protection.
 # Validates declarative rulesets in `.github/rulesets/` offline, then queries
-# GET /repos/<owner>/<repo>/rules/branches/main using the default read-only
-# GITHUB_TOKEN (permissions: contents: read) and compares effective rules
-# against `.github/rulesets/main-protection.json`. When optional
+# GET /repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only} using the
+# default read-only GITHUB_TOKEN (permissions: contents: read) and compares effective
+# rules against `.github/rulesets/main-protection.json` and
+# `.github/rulesets/sync-branches-protection.json`. When optional
 # `secrets.RULESET_AUDIT_TOKEN` is configured, also runs `--verify` for full
-# admin verification (`bypass_actors`, shared branch rulesets, and
+# admin verification (`bypass_actors`, shared and sync branch rulesets, and
 # `delete_branch_on_merge`) without falling back to `github.token`.
 
 on:
@@ -30,7 +32,7 @@ concurrency:
 
 jobs:
   verify-main-ruleset:
-    name: Verify Effective Main Branch Ruleset
+    name: Verify Effective Branch Rulesets
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -42,7 +44,7 @@ jobs:
       - name: Verify declarative ruleset definitions
         run: ./tools/ci/apply_main_ruleset.sh --dry-run
 
-      - name: Verify effective branch rules on main
+      - name: Verify effective branch rules on main, import-build, and tests-only
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -52,16 +54,16 @@ jobs:
             {
               echo "### Ruleset Drift Check Passed"
               echo ""
-              echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`) are aligned with \`.github/rulesets/main-protection.json\`."
+              echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`, \`import-build\`, \`tests-only\`) are aligned with \`.github/rulesets/main-protection.json\` and \`.github/rulesets/sync-branches-protection.json\`."
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
 
-          echo "::error title=Branch ruleset drift detected::Effective branch rules on ${GITHUB_REPOSITORY} (main) do not match .github/rulesets/main-protection.json (or refs/heads/main has zero active rulesets). Run ./tools/ci/apply_main_ruleset.sh with repository admin credentials to restore enforcement."
+          echo "::error title=Branch ruleset drift detected::Effective branch rules on ${GITHUB_REPOSITORY} (main, import-build, tests-only) do not match .github/rulesets/main-protection.json and .github/rulesets/sync-branches-protection.json (or one or more branches have zero active rulesets). Dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or run ./tools/ci/apply_main_ruleset.sh with repository admin credentials to restore enforcement."
           {
             echo "### Ruleset Drift Check Failed"
             echo ""
-            echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`) are missing or out of sync with \`.github/rulesets/main-protection.json\`."
+            echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`, \`import-build\`, \`tests-only\`) are missing or out of sync with \`.github/rulesets/main-protection.json\` and \`.github/rulesets/sync-branches-protection.json\`."
             echo ""
             echo "#### Verification output"
             echo '```text'
@@ -69,7 +71,7 @@ jobs:
             echo '```'
             echo ""
             echo "#### Remediation"
-            echo "Run the following commands with repository administrator credentials:"
+            echo "Dispatch \`.github/workflows/ruleset-sync.yml\` on \`refs/heads/main\` with \`dry_run=false\` (requires \`ruleset-admin\` environment approval), or run the following commands locally with repository administrator credentials:"
             echo '```sh'
             echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY}"
             echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --verify"

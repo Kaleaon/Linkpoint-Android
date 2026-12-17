@@ -206,4 +206,49 @@ class GestureEditorLogicTest {
             ),
         )
     }
+
+    @Test
+    fun validateWaitSecondsAcceptsRangeAndRejectsInvalidInputs() {
+        val zero = GestureEditorLogic.validateWaitSeconds("0")
+        assertTrue(zero.isValid)
+        assertEquals(0f, zero.seconds)
+        assertNull(zero.errorMessage)
+
+        val fractional = GestureEditorLogic.validateWaitSeconds(" 2.5 ")
+        assertTrue(fractional.isValid)
+        assertEquals(2.5f, fractional.seconds)
+        assertNull(fractional.errorMessage)
+
+        val max = GestureEditorLogic.validateWaitSeconds("30")
+        assertTrue(max.isValid)
+        assertEquals(30f, max.seconds)
+        assertNull(max.errorMessage)
+
+        for (invalid in listOf("", "   ", "abc", "-1", "45", "NaN", "Infinity")) {
+            val result = GestureEditorLogic.validateWaitSeconds(invalid)
+            assertFalse("Expected '$invalid' to be invalid", result.isValid)
+            assertNull("Expected '$invalid' to have null seconds", result.seconds)
+            assertNotNull("Expected '$invalid' to produce an errorMessage", result.errorMessage)
+        }
+    }
+
+    @Test
+    fun restoreStepReinsertsAtOriginalIndexAndClampsSafely() {
+        val first = GestureStep.Chat("First")
+        val second = GestureStep.Chat("Second")
+        val third = GestureStep.Chat("Third")
+        val initial = listOf(first, second, third)
+
+        val afterDelete = GestureEditorLogic.removeStep(initial, 1)
+        assertEquals(listOf(first, third), afterDelete)
+
+        val restored = GestureEditorLogic.restoreStep(afterDelete, DeletedGestureStep(second, index = 1))
+        assertEquals(initial, restored)
+
+        val clamped = GestureEditorLogic.restoreStep(listOf(first), DeletedGestureStep(third, index = 9))
+        assertEquals(listOf(first, third), clamped)
+
+        val full = (0 until GestureEditorLogic.MAX_STEPS).map { GestureStep.Chat("step $it") }
+        assertEquals(full, GestureEditorLogic.restoreStep(full, DeletedGestureStep(first, index = 0)))
+    }
 }

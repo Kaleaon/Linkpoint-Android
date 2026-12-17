@@ -1080,6 +1080,7 @@ internal fun CreateGroupDialog(
     ThemedDialog(
         title = stringResource(R.string.group_create_title),
         onDismissRequest = { if (!submitting) onDismiss() },
+        canDismiss = !submitting,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
