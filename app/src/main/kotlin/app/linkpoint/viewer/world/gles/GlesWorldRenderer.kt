@@ -1558,10 +1558,11 @@ class GlesWorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
             allowCameraUnlock = session.rlva.canUnlockCamera(),
         )
-        val seatTransform = selfAv?.takeIf { it.parentId != 0L }
-            ?.let { session.scene.get(it.parentId) }
-            ?.let { session.scene.interpolatedWorldTransform(it, nowNanos) }
-        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
+        val seatTransform = cameraRig.updateSitFrame(
+            scene = session.scene,
+            fallbackParentLocalId = selfAv?.parentId ?: 0L,
+            nowNanos = nowNanos,
+        )
         cameraRig.updateFocusTargetPosition(session.scene, nowNanos)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)

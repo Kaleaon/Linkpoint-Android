@@ -418,6 +418,11 @@ class CameraRig {
     var sitFrameRotation: Quat? = null
         private set
 
+    /** Full UUID of the active seat target prim (from `AvatarSitResponse.targetId`), or null when unset. */
+    @Volatile
+    var sitTargetId: UUID? = null
+        private set
+
     /** Stateful scripted follow-camera controller (`SetFollowCamProperties` / `ClearFollowCamProperties`). */
     private val followCam = FollowCamController()
 
@@ -524,12 +529,45 @@ class CameraRig {
         sitFrameRotation = rotation
     }
 
+    /**
+     * Resolve and store the live world-space transform of the active seat prim from [scene]
+     * at [nowNanos], preferring [sitTargetId] (O(1) lookup via [SceneStore.findByFullId]) so
+     * child-prim sit targets frame correctly, and falling back to [fallbackParentLocalId]
+     * (the avatar's linkset root `parentId`) when [sitTargetId] is null, zero, missing, or
+     * has an incomplete parent chain.
+     *
+     * Returns the resolved `(origin, rotation)` pair, or null when neither prim can be resolved.
+     */
+    fun updateSitFrame(
+        scene: SceneStore,
+        fallbackParentLocalId: Long = 0L,
+        nowNanos: Long = System.nanoTime(),
+    ): Pair<Vec3, Quat>? {
+        val targetTransform = sitTargetId
+            ?.takeIf { it != ZERO_UUID }
+            ?.let { scene.findByFullId(it) }
+            ?.let { scene.interpolatedWorldTransform(it, nowNanos) }
+        val resolved = targetTransform
+            ?: fallbackParentLocalId
+                .takeIf { it != 0L }
+                ?.let { scene.get(it) }
+                ?.let { scene.interpolatedWorldTransform(it, nowNanos) }
+        updateSitFrame(resolved?.first, resolved?.second)
+        return resolved
+    }
+
     /** Apply simulator-supplied sit camera offsets and optional forced mouselook from `AvatarSitResponse`. */
-    fun applySitCamera(eyeOffset: Vec3, atOffset: Vec3, forceMouselook: Boolean) {
+    fun applySitCamera(
+        eyeOffset: Vec3,
+        atOffset: Vec3,
+        forceMouselook: Boolean,
+        targetId: UUID? = null,
+    ) {
         val hasSitOffsets = eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO
         if (hasSitOffsets) {
             sitEyeOffset = eyeOffset
             sitAtOffset = atOffset
+            sitTargetId = targetId
         } else {
             clearSitCamera()
         }
@@ -578,6 +616,7 @@ class CameraRig {
         sitAtOffset = null
         sitFrameOrigin = null
         sitFrameRotation = null
+        sitTargetId = null
     }
 
     /** Apply an active scripted follow-camera parameter snapshot (or clear when null/inactive). */
@@ -735,6 +774,7 @@ class CameraRig {
         sitAtOffset = other.sitAtOffset
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
+        sitTargetId = other.sitTargetId
         followCam.copyFrom(other.followCam)
         cameraConstraintPlane = other.cameraConstraintPlane
         disableCameraConstraints = other.disableCameraConstraints
@@ -1563,5 +1603,7 @@ class CameraRig {
                 headingChangedFromCamera = headingChangedFromCamera,
             )
         }
+
+        private val ZERO_UUID: UUID = UUID(0L, 0L)
     }
 }
