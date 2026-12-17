@@ -505,21 +505,37 @@ fun ChatScreen(host: ViewerHost) {
                 ThemedButton(
                     onClick = {
                         dragDropState.pendingShareConfirm = null
-                        val ok = host.session.shareInventoryItem(
-                            shareAction.item.id,
-                            shareAction.recipientId,
-                            shareAction.recipientName,
-                        ) != Messages.NULL_UUID
-                        host.reportInventoryShareFeedback(
-                            recipientId = shareAction.recipientId,
-                            message = if (ok) shareAction.label else shareFailedMsg,
-                            isError = !ok,
-                        )
-                        dragDropState.showChatDropFeedback(
-                            message = if (ok) shareAction.label else shareFailedMsg,
-                            chatSnackbarHost = chatSnackbarHost,
-                            scope = scope,
-                        )
+                        // Re-check live RLVa state at confirm time: a share
+                        // restriction arriving while this dialog was up
+                        // blocks the send, with the same reason the drop
+                        // evaluation would have shown.
+                        if (CockpitDropRouter.isShareBlockedByRlva(
+                                rlvaEnabled = host.rlvaEnabled.value,
+                                rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+                            )
+                        ) {
+                            dragDropState.showChatDropFeedback(
+                                message = CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON,
+                                chatSnackbarHost = chatSnackbarHost,
+                                scope = scope,
+                            )
+                        } else {
+                            val ok = host.session.shareInventoryItem(
+                                shareAction.item.id,
+                                shareAction.recipientId,
+                                shareAction.recipientName,
+                            ) != Messages.NULL_UUID
+                            host.reportInventoryShareFeedback(
+                                recipientId = shareAction.recipientId,
+                                message = if (ok) shareAction.label else shareFailedMsg,
+                                isError = !ok,
+                            )
+                            dragDropState.showChatDropFeedback(
+                                message = if (ok) shareAction.label else shareFailedMsg,
+                                chatSnackbarHost = chatSnackbarHost,
+                                scope = scope,
+                            )
+                        }
                     },
                     modifier = Modifier.testTag("chat_drop_share_confirm_button"),
                 ) {

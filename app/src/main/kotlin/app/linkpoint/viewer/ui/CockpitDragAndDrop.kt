@@ -273,14 +273,26 @@ internal object CockpitDropRouter {
         }
     }
 
+    /** Shared drop/confirm feedback when RLVa forbids inventory sharing. */
+    const val RLVA_SHARE_RESTRICTED_REASON: String = "Inventory sharing is restricted by RLVa."
+
+    /**
+     * RLVa gate for inventory sharing, consulted at chat-drop evaluation
+     * and again when the share confirm dialog is accepted, so a `share`
+     * restriction arriving while the dialog is up still blocks the send.
+     * Disabled RLVa never blocks.
+     */
+    fun isShareBlockedByRlva(rlvaEnabled: Boolean, rlvaAllowsShare: Boolean): Boolean =
+        rlvaEnabled && !rlvaAllowsShare
+
     fun resolveChatDropAction(
         payload: InventoryDragPayload,
         inv: InventoryState,
         isConnected: Boolean,
         activeImRecipient: Pair<UUID, String>?,
         selfId: UUID?,
-        rlvaEnabled: Boolean = false,
-        rlvaAllowsShare: Boolean = true,
+        rlvaEnabled: Boolean,
+        rlvaAllowsShare: Boolean,
         resolveShareBlockedReason: (InventoryShareBlockedReason) -> String = ::defaultShareBlockedReasonMessage,
     ): ChatDropAction {
         val item = inv.findItem(payload.itemId)
@@ -295,8 +307,8 @@ internal object CockpitDropRouter {
         if (!isConnected) {
             return ChatDropAction.Rejected("Reconnect to share inventory items.")
         }
-        if (rlvaEnabled && !rlvaAllowsShare) {
-            return ChatDropAction.Rejected("Inventory sharing is restricted by RLVa.")
+        if (isShareBlockedByRlva(rlvaEnabled, rlvaAllowsShare)) {
+            return ChatDropAction.Rejected(RLVA_SHARE_RESTRICTED_REASON)
         }
         val recipient = activeImRecipient
             ?: return ChatDropAction.Rejected("Open an IM conversation to share ${item.name}.")
