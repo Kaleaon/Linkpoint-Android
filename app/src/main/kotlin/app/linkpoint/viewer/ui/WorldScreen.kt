@@ -210,6 +210,7 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -269,6 +270,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PointerCapturePolicy
@@ -293,8 +295,10 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.scaleCapturedPointerDelta
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
+import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -361,6 +365,12 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
+
+internal fun isDockedViewportPanelOpen(
+    activeTool: ActiveWorldTool,
+    camControlsExpanded: Boolean,
+): Boolean = activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT ||
+    camControlsExpanded
 
 @Composable
 internal fun WorldZenToggleButton(
@@ -508,6 +518,9 @@ fun WorldScreen(
             }
         }
 
+        val initialOptionalNames = RenderTierPolicy.forTier(host.deviceTier)
+            .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+
         val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             isActive = isActiveFlow,
@@ -521,6 +534,7 @@ fun WorldScreen(
             },
             completeAttempt = { host.completeRenderAttempt() },
             shouldPreloadCore = { needsCorePreload },
+            optionalNames = initialOptionalNames,
             prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
@@ -623,7 +637,34 @@ fun WorldScreen(
 
     // Synchronize graphics & power-user settings into the active WorldRenderEngine (including across swaps).
     val deviceTier by host.deviceTierState.collectAsState()
-    LaunchedEffect(renderer, deviceTier) { renderer.updateDeviceTier(deviceTier) }
+    LaunchedEffect(renderer, deviceTier) {
+        renderer.updateDeviceTier(deviceTier)
+        if (renderer is WorldRenderer) {
+            val missing = renderer.missingMaterialsForTier(deviceTier)
+            if (missing.isNotEmpty()) {
+                val activeTargetApi = renderer.activeFilamentApi.toMaterialTargetApi()
+                val _ = StagedMaterialPreloader.stageMissingMaterials(
+                    engine = renderer,
+                    missingNames = missing,
+                    prepareMaterial = { name ->
+                        MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+                    },
+                    attachMaterial = { activeRenderer, name, payload ->
+                        activeRenderer.attachOptionalMaterial(name, payload)
+                    },
+                    warmMaterialVariant = { activeRenderer, name ->
+                        val _ = activeRenderer.warmOptionalMaterialVariant(name)
+                    },
+                    cancelPendingWarmups = { activeRenderer ->
+                        activeRenderer.cancelPendingMaterialWarmups()
+                    },
+                    onMaterialFailure = { name, error ->
+                        Log.w("WorldScreen", "Deferred material '$name' failed to stage on tier upgrade; continuing without it", error)
+                    },
+                )
+            }
+        }
+    }
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(renderer, skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()
@@ -1418,12 +1459,16 @@ fun WorldScreen(
     }
     val windowHasFocus by host.worldInput.windowHasFocus.collectAsState()
     val pointerCaptured by host.worldInput.pointerCaptured.collectAsState()
+    val textInputFocused by host.worldInput.textInputFocusedState.collectAsState()
+    val dockedPanelOpen = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     LaunchedEffect(
         surfaceViewRef,
         camMode,
         isActive,
         windowHasFocus,
         anyOverlayOpen,
+        dockedPanelOpen,
+        textInputFocused,
         imeVisible,
         isInPip,
     ) {
@@ -1432,8 +1477,9 @@ fun WorldScreen(
             worldActive = isActive,
             windowHasFocus = windowHasFocus,
             overlayOpen = anyOverlayOpen,
-            textInputFocused = host.worldInput.textInputFocused || imeVisible,
+            textInputFocused = textInputFocused || imeVisible,
             isInPip = isInPip,
+            dockedPanelOpen = dockedPanelOpen,
         )
         surfaceViewRef?.syncPointerCapture(shouldCapture)
     }
@@ -2056,41 +2102,13 @@ fun WorldScreen(
         )
     }
     val gyroViewfinderState by gyroViewfinder.state.collectAsState()
-    DisposableEffect(
-        gyroViewfinder,
-        renderer,
-        isWorldResumed,
-        activeTool,
-        gyroViewfinderState.enabled,
-        gyroViewfinderState.locked,
-    ) {
-        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
-            renderer.cameraRig.applyGyroViewfinderDelta(
-                deltaYawRad = delta.deltaYawRad,
-                deltaPitchRad = delta.deltaPitchRad,
-                deltaRollDeg = delta.deltaRollDeg,
-                applyRoll = applyRoll,
-            )
-        }
-        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
-        val canTrack = isWorldResumed && phototoolsOpen
-        if (canTrack && gyroViewfinderState.enabled && !gyroViewfinderState.locked) {
-            if (!renderer.cameraRig.gyroViewfinderActive) {
-                renderer.cameraRig.beginGyroViewfinder()
-            }
-            gyroViewfinder.syncTracking(true)
-        } else {
-            gyroViewfinder.syncTracking(false)
-            if (!phototoolsOpen || !gyroViewfinderState.enabled) {
-                renderer.cameraRig.endGyroViewfinder()
-            }
-        }
-        onDispose {
-            gyroViewfinder.stopTracking()
-            gyroViewfinder.onCameraDelta = null
-            renderer.cameraRig.endGyroViewfinder()
-        }
-    }
+    GyroViewfinderLifecycleEffect(
+        gyroViewfinder = gyroViewfinder,
+        cameraRig = renderer.cameraRig,
+        isWorldResumed = isWorldResumed,
+        activeTool = activeTool,
+        gyroViewfinderState = gyroViewfinderState,
+    )
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val gyroController = remember(ctx, hostWindowView) {
         GyroCameraController(
@@ -2974,9 +2992,15 @@ fun WorldScreen(
                             }
                             sv.onCapturedPointerDelta = { dx, dy ->
                                 val cfg = host.worldInput.config.value
-                                val sens = cfg.lookSensitivity
-                                val signedDy = if (cfg.invertLookY) -dy else dy
-                                renderer.cameraRig.handleTouchDrag(dx * sens, signedDy * sens)
+                                scaleCapturedPointerDelta(
+                                    dx = dx,
+                                    dy = dy,
+                                    sensitivity = cfg.lookSensitivity,
+                                    invertLookX = cfg.invertLookX,
+                                    invertLookY = cfg.invertLookY,
+                                ) { scaledDx, scaledDy ->
+                                    renderer.cameraRig.handleTouchDrag(scaledDx, scaledDy)
+                                }
                             }
                             sv.onCapturedPointerPrimaryAction = { pressed ->
                                 if (pressed) {
@@ -8507,6 +8531,56 @@ internal fun WorldToolsTeleportHistoryPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+internal fun GyroViewfinderLifecycleEffect(
+    gyroViewfinder: HandheldGyroViewfinderController,
+    cameraRig: CameraRig,
+    isWorldResumed: Boolean,
+    activeTool: ActiveWorldTool,
+    gyroViewfinderState: GyroViewfinderState,
+) {
+    DisposableEffect(gyroViewfinder, cameraRig) {
+        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
+            cameraRig.applyGyroViewfinderDelta(
+                deltaYawRad = delta.deltaYawRad,
+                deltaPitchRad = delta.deltaPitchRad,
+                deltaRollDeg = delta.deltaRollDeg,
+                applyRoll = applyRoll,
+            )
+        }
+        onDispose {
+            gyroViewfinder.stopTracking()
+            gyroViewfinder.onCameraDelta = null
+            cameraRig.endGyroViewfinder()
+        }
+    }
+    DisposableEffect(
+        gyroViewfinder,
+        cameraRig,
+        isWorldResumed,
+        activeTool,
+        gyroViewfinderState.enabled,
+        gyroViewfinderState.locked,
+    ) {
+        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
+        val canTrack = isWorldResumed && phototoolsOpen
+        if (phototoolsOpen && gyroViewfinderState.enabled) {
+            if (!cameraRig.gyroViewfinderActive) {
+                cameraRig.beginGyroViewfinder()
+            }
+            if (canTrack && !gyroViewfinderState.locked) {
+                gyroViewfinder.syncTracking(true)
+            } else {
+                gyroViewfinder.syncTracking(false)
+            }
+        } else {
+            gyroViewfinder.syncTracking(false)
+            cameraRig.endGyroViewfinder()
+        }
+        onDispose {}
     }
 }
 

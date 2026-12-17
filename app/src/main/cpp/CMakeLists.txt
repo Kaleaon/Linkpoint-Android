@@ -42,28 +42,7 @@ target_link_options(linkpoint_texcomp PRIVATE -Wl,-z,max-page-size=16384)
 add_library(
     openjp2_static
     STATIC
-    third_party/openjpeg/bio.c
-    third_party/openjpeg/cio.c
-    third_party/openjpeg/dwt.c
-    third_party/openjpeg/event.c
-    third_party/openjpeg/function_list.c
-    third_party/openjpeg/ht_dec.c
-    third_party/openjpeg/image.c
-    third_party/openjpeg/invert.c
-    third_party/openjpeg/j2k.c
-    third_party/openjpeg/jp2.c
-    third_party/openjpeg/mct.c
-    third_party/openjpeg/mqc.c
-    third_party/openjpeg/openjpeg.c
-    third_party/openjpeg/opj_clock.c
-    third_party/openjpeg/opj_malloc.c
-    third_party/openjpeg/pi.c
-    third_party/openjpeg/sparse_array.c
-    third_party/openjpeg/t1.c
-    third_party/openjpeg/t2.c
-    third_party/openjpeg/tcd.c
-    third_party/openjpeg/tgt.c
-    third_party/openjpeg/thread.c
+    third_party/openjpeg/openjp2_amalgam.c
 )
 
 target_include_directories(openjp2_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openjpeg)
