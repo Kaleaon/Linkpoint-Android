@@ -11058,6 +11058,101 @@ class ViewerSession(
         return newAssetId
     }
 
+    internal suspend fun createInventoryItemViaUdp(
+        circuit: Circuit,
+        folderId: UUID,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int = 0,
+        name: String,
+        description: String,
+        nextOwnerMask: Long = 0x0008E000L,
+        recordSyntheticItemId: Boolean,
+        rejectNullItemId: Boolean,
+    ): InventoryItem? {
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
+        val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = if (recordSyntheticItemId) txId else Messages.NULL_UUID,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
+        recordLocalInventoryTransaction(txId)
+        if (recordSyntheticItemId) {
+            recordLocalInventoryIds(txId)
+        }
+        // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
+        var created: InventoryItem? = null
+        try {
+            circuit.send(
+                Messages.createInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = folderId,
+                    transactionId = txId,
+                    callbackId = callbackId,
+                    nextOwnerMask = nextOwnerMask,
+                    assetType = assetType,
+                    invType = invType,
+                    wearableType = wearableType,
+                    name = name,
+                    description = description,
+                ),
+            )
+            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+            // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
+            if (created == null) {
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    try {
+                        fetchInventoryFolder(folderId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Retry on the next polling attempt.
+                    }
+                    val candidates = _inventory.value.items[folderId].orEmpty()
+                        .filter { it.assetType == assetType && it.id !in beforeIds && (!rejectNullItemId || it.id != Messages.NULL_UUID) }
+                    created = candidates.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (created != null) break
+                }
+            }
+        } finally {
+            val _ = pendingCreations.remove(pending)
+        }
+        val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
+        if (finalItem != null) {
+            recordLocalInventoryIds(finalItem.id)
+        }
+        return finalItem
+    }
+
     /**
      * Create a new notecard in [folderId] via `CreateInventoryItem` (`assetType = 7`, `invType = 7`),
      * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText]
@@ -11077,84 +11172,19 @@ class ViewerSession(
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = txId,
+        val finalItem = createInventoryItemViaUdp(
+            circuit = circuit!!,
             folderId = folderId,
-            deferred = replyDeferred,
+            assetType = 7,
+            invType = 7,
+            wearableType = 0,
+            name = cleanName,
+            description = cleanDesc,
+            recordSyntheticItemId = true,
+            rejectNullItemId = false,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        recordLocalInventoryIds(txId)
-        circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                callbackId = callbackId,
-                assetType = 7,
-                invType = 7,
-                wearableType = 0,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(1_500L) { replyDeferred.await() }
-            // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
-            if (created == null) {
-                for (attempt in 0 until 4) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) 450L else 600L)
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(folderId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[folderId].orEmpty()
-                        .filter { it.assetType == 7 && it.id !in beforeIds }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
         if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
             val newAsset = saveNotecardText(
                 item = finalItem,
@@ -11195,83 +11225,19 @@ class ViewerSession(
         requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.")
         val cleanName = name.trim().ifBlank { "New Script" }.take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = txId,
+        return createInventoryItemViaUdp(
+            circuit = circuit!!,
             folderId = folderId,
-            deferred = replyDeferred,
+            assetType = 10,
+            invType = 10,
+            wearableType = 0,
+            name = cleanName,
+            description = cleanDesc,
+            recordSyntheticItemId = true,
+            rejectNullItemId = false,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        recordLocalInventoryIds(txId)
-        circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                callbackId = callbackId,
-                assetType = 10,
-                invType = 10,
-                wearableType = 0,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-            if (created == null) {
-                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(folderId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[folderId].orEmpty()
-                        .filter { it.assetType == 10 && it.id !in beforeIds }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
-        return finalItem
     }
 
     /**
@@ -16813,83 +16779,20 @@ class ViewerSession(
         val assetType = if (isBodyPart) 13 else 5
         val cleanName = name.trim().take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[targetFolder].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = Messages.NULL_UUID,
+        return createInventoryItemViaUdp(
+            circuit = c,
             folderId = targetFolder,
-            deferred = replyDeferred,
+            assetType = assetType,
+            invType = 18,
+            wearableType = wearableTypeCode,
+            name = cleanName,
+            description = cleanDesc,
+            nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
+            recordSyntheticItemId = false,
+            rejectNullItemId = true,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        c.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = targetFolder,
-                transactionId = txId,
-                callbackId = callbackId,
-                nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
-                assetType = assetType,
-                invType = 18,
-                wearableType = wearableTypeCode,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-            if (created == null) {
-                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(targetFolder, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[targetFolder].orEmpty()
-                        .filter { it.assetType == assetType && it.id !in beforeIds && it.id != Messages.NULL_UUID }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created?.takeUnless { it.id == Messages.NULL_UUID }
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
-        return finalItem
     }
 
     private suspend fun cacheWearableAssetBytes(
