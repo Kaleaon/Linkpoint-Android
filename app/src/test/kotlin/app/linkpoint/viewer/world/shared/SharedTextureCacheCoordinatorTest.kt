@@ -2231,6 +2231,84 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `getResidentMedia returns null without HTTP fetch on miss, returns uploaded handle, and refreshes mediaLastUsed`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val requestedUrls = CopyOnWriteArrayList<String>()
+            val trackingHttp =
+                object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        requestedUrls.add(url)
+                        return HttpResponse(404, ByteArray(0))
+                    }
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(404, ByteArray(0))
+                }
+            var nowMs = 1_000L
+            val fetcher = TextureFetcher(trackingHttp, scope, { "https://sim.test/GetTexture" })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                )
+
+            val syntheticMediaId = UUID.randomUUID()
+            // Miss before any media frame arrives must return null without touching fetcher or HTTP.
+            assertNull(coordinator.getResidentMedia(syntheticMediaId))
+            assertFalse("getResidentMedia miss must not enqueue fetcher decode", fetcher.hasAny(syntheticMediaId))
+            assertTrue("getResidentMedia miss must not trigger HTTP requests", requestedUrls.isEmpty())
+
+            // Even if a non-media pooled entry existed under the same ID, getResidentMedia must only consult mediaTextures.
+            val _ = pool.putTexture(syntheticMediaId, sampleTexture(16))
+            assertNull(coordinator.getResidentMedia(syntheticMediaId))
+            assertTrue("getResidentMedia must not trigger HTTP requests or upload pooled textures", requestedUrls.isEmpty())
+            assertEquals(0L, coordinator.textureBytesUsed)
+
+            // Upload a media frame and verify getResidentMedia returns the handle and refreshes mediaLastUsed.
+            assertTrue(coordinator.updateMediaFrame(syntheticMediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            val uploadedHandle = coordinator.peekResident(syntheticMediaId)
+            assertNotNull(uploadedHandle)
+
+            // Access via getResidentMedia just before the initial MAX_INACTIVE_MS deadline.
+            nowMs = 1_000L + ObjectMediaPlayback.MAX_INACTIVE_MS - 1_000L
+            assertSame(uploadedHandle, coordinator.getResidentMedia(syntheticMediaId))
+
+            // Past the original upload timestamp + MAX_INACTIVE_MS, the refreshed last-used timestamp keeps it alive.
+            nowMs = 1_000L + ObjectMediaPlayback.MAX_INACTIVE_MS + 5_000L
+            coordinator.pruneMediaTextures(nowMs)
+            assertSame(uploadedHandle, coordinator.getResidentMedia(syntheticMediaId))
+
+            // Once idle past MAX_INACTIVE_MS from the last getResidentMedia hit, pruning removes it
+            // and subsequent getResidentMedia calls return null without issuing any HTTP fetch.
+            nowMs += ObjectMediaPlayback.MAX_INACTIVE_MS + 1L
+            coordinator.pruneMediaTextures(nowMs)
+            assertNull(coordinator.getResidentMedia(syntheticMediaId))
+            assertFalse("Post-prune getResidentMedia miss must not enqueue fetcher decode", fetcher.hasAny(syntheticMediaId))
+            assertTrue("Post-prune getResidentMedia miss must not trigger HTTP requests", requestedUrls.isEmpty())
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `updateMediaFrame enforces shared VRAM budget across world and media textures while protecting active IDs`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
@@ -2338,6 +2416,8 @@ class SharedTextureCacheCoordinatorTest {
             assertNotNull(srgbHandle)
             assertNotNull(linearHandle)
             assertTrue("SRGB and LINEAR media variants must use distinct handles", srgbHandle !== linearHandle)
+            assertSame(srgbHandle, coordinator.getResidentMedia(mediaId, TextureColorSpace.SRGB))
+            assertSame(linearHandle, coordinator.getResidentMedia(mediaId, TextureColorSpace.LINEAR))
             assertSame(srgbHandle, coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
             assertSame(linearHandle, coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
             assertSame(srgbHandle, coordinator.peekAnyResident(mediaId))

@@ -546,6 +546,7 @@ private fun EstateTopObjectCard(
                 ThemedButton(
                     onClick = onToggleBeacon,
                     variant = if (isBeaconActive) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                    checked = isBeaconActive,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
