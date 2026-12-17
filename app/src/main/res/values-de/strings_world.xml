@@ -418,6 +418,63 @@
     <string name="world_beacon_width_label">Leuchtfeuer-Breite</string>
     <string name="world_beacons_highlights_section">Leuchtfeuer &amp; Hervorhebungen</string>
     <string name="world_beacons_highlights_subtitle">Transparente Flächen hervorheben und geskriptete, physische, Ton-, Partikel- oder Medienobjekte in 3D finden</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">%1$d gesperrtes Linkset übersprungen</item>
+        <item quantity="other">Alle %1$d gesperrten Linksets übersprungen</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Ausgewählte Linksets sind bereits ausgerichtet</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Bereits ausgerichtet · %1$d gesperrt übersprungen</item>
+        <item quantity="other">Bereits ausgerichtet · %1$d gesperrte übersprungen</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">An Stamm verankern (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">An Stamm verankern</string>
+    <string name="world_build_align_axis_section">Weltachse</string>
+    <string name="world_build_align_distribute_action">Gleichmäßig verteilen</string>
+    <string name="world_build_align_distribute_section">Abstand</string>
+    <string name="world_build_align_edge_center">Mitte</string>
+    <string name="world_build_align_edge_max">Ende</string>
+    <string name="world_build_align_edge_min">Anfang</string>
+    <string name="world_build_align_edge_section">Ausrichtungskante</string>
+    <string name="world_build_align_edit_kind">Ausrichten</string>
+    <string name="world_build_align_mode_distribute">Verteilen</string>
+    <string name="world_build_align_mode_flush">Bündig</string>
+    <string name="world_build_align_mode_section">Ausrichtungsmodus</string>
+    <string name="world_build_align_mode_stack">Stapeln</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Ausrichtung wiederholt (%1$d Linkset aktualisiert)</item>
+        <item quantity="other">Ausrichtung wiederholt (%1$d Linksets aktualisiert)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d Linkset entlang %2$s verteilt · Rückgängig tippen</item>
+        <item quantity="other">%1$d Linksets entlang %2$s verteilt · Rückgängig tippen</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d Linkset entlang %2$s verteilt · %3$d gesperrt</item>
+        <item quantity="other">%1$d Linksets entlang %2$s verteilt · %3$d gesperrt</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d Linkset an %2$s ausgerichtet · Rückgängig tippen</item>
+        <item quantity="other">%1$d Linksets an %2$s ausgerichtet · Rückgängig tippen</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d Linkset an %2$s ausgerichtet · %3$d gesperrt</item>
+        <item quantity="other">%1$d Linksets an %2$s ausgerichtet · %3$d gesperrt</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d Linkset entlang %2$s gestapelt · Rückgängig tippen</item>
+        <item quantity="other">%1$d Linksets entlang %2$s gestapelt · Rückgängig tippen</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d Linkset entlang %2$s gestapelt · %3$d gesperrt</item>
+        <item quantity="other">%1$d Linksets entlang %2$s gestapelt · %3$d gesperrt</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Wähle mindestens 3 Linksets zum gleichmäßigen Verteilen.</string>
+    <string name="world_build_align_select_two_hint">Wähle mindestens 2 Prims zum Ausrichten oder Stapeln.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Ausrichtung rückgängig (%1$d Linkset wiederhergestellt)</item>
+        <item quantity="other">Ausrichtung rückgängig (%1$d Linksets wiederhergestellt)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">%1$s um %2$s verringern</string>
     <string name="world_build_axis_increase_cd">%1$s um %2$s erhöhen</string>
     <string name="world_build_axis_step_group_cd">Schrittweite</string>
@@ -732,6 +789,7 @@
     <string name="world_build_studio_size_x">Größe X</string>
     <string name="world_build_studio_size_y">Größe Y</string>
     <string name="world_build_studio_size_z">Größe Z</string>
+    <string name="world_build_studio_tab_align">Ausrichten</string>
     <string name="world_build_studio_tab_contents">Inhalt</string>
     <string name="world_build_studio_tab_create">Schaffen</string>
     <string name="world_build_studio_tab_features">Funktionen</string>

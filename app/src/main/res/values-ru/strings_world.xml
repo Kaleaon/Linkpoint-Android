@@ -462,6 +462,83 @@
     <string name="world_beacon_width_label">Ширина маяков</string>
     <string name="world_beacons_highlights_section">Маяки и подсветка</string>
     <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">Пропущен %1$d заблокированный набор</item>
+        <item quantity="few">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="many">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="other">Пропущено %1$d заблокированных наборов</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Выбранные наборы уже выровнены</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="few">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="many">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="other">Уже выровнено · Пропущено %1$d</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Закрепить за корнем (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Закрепить за корнем</string>
+    <string name="world_build_align_axis_section">Мировая ось</string>
+    <string name="world_build_align_distribute_action">Распределить равномерно</string>
+    <string name="world_build_align_distribute_section">Интервал</string>
+    <string name="world_build_align_edge_center">Центр</string>
+    <string name="world_build_align_edge_max">Макс</string>
+    <string name="world_build_align_edge_min">Мин</string>
+    <string name="world_build_align_edge_section">Край выравнивания</string>
+    <string name="world_build_align_edit_kind">Выравнивание</string>
+    <string name="world_build_align_mode_distribute">Распределить</string>
+    <string name="world_build_align_mode_flush">Вровень</string>
+    <string name="world_build_align_mode_section">Режим выравнивания</string>
+    <string name="world_build_align_mode_stack">Встык</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Выравнивание повторено (%1$d набор обновлён)</item>
+        <item quantity="few">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="many">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="other">Выравнивание повторено (%1$d наборов обновлено)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">Распределён %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">Распределён %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">Выровнен %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">Выровнен %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">Сложен %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">Сложен %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Выберите 3 или более наборов для распределения.</string>
+    <string name="world_build_align_select_two_hint">Выберите 2 или более примов для выравнивания.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Выравнивание отменено (%1$d набор восстановлен)</item>
+        <item quantity="few">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="many">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="other">Выравнивание отменено (%1$d наборов восстановлено)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Уменьшить %1$s на %2$s</string>
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
@@ -788,6 +865,7 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
     <string name="world_build_studio_tab_create">Создать</string>
     <string name="world_build_studio_tab_features">Свойства</string>

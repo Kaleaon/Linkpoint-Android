@@ -14217,6 +14217,29 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Edit multiple objects' transforms in MTU-safe `MultipleObjectUpdate` (Medium 2) batches and
+     * apply optimistic local updates in [scene].
+     */
+    fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) {
+        requireConnected()
+        val packets = Messages.multipleObjectUpdateBatch(agentId, sessionId, updates)
+        if (packets.isEmpty()) return
+        for (packet in packets) {
+            circuit!!.send(packet)
+        }
+        for (update in updates) {
+            if (update.position == null && update.rotationXyz == null && update.scale == null) continue
+            scene.updateObjectLocal(update.localId) { obj ->
+                obj.copy(
+                    position = update.position ?: obj.position,
+                    rotation = update.rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
+                    scale = update.scale ?: obj.scale,
+                )
+            }
+        }
+    }
+
     /** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
     fun inspectObject(localId: Long) {
         requireConnected()
