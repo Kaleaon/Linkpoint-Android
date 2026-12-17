@@ -1,20 +1,14 @@
 package app.linkpoint.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -26,10 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
@@ -309,40 +302,47 @@ fun WearCompanionScreen(
                             textAlign = TextAlign.Center,
                         )
                     },
+                    message = {
+                        Text(
+                            text = stringResource(R.string.wear_teleport_confirm_body),
+                            textAlign = TextAlign.Center,
+                        )
+                    },
                     content = {
                         item {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.wear_teleport_confirm_body),
-                                    textAlign = TextAlign.Center,
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Button(
-                                        onClick = { showTeleportConfirm = false },
-                                        colors = ButtonDefaults.secondaryButtonColors(),
-                                        modifier = Modifier.testTag(WearCompanionTestTags.TELEPORT_CONFIRM_CANCEL),
-                                    ) {
-                                        Text(text = stringResource(R.string.wear_action_cancel))
-                                    }
-                                    Button(
-                                        onClick = {
-                                            showTeleportConfirm = false
-                                            onCommand(WearCommand.TeleportHome)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(backgroundColor = WearColorDanger),
-                                        modifier = Modifier.testTag(WearCompanionTestTags.TELEPORT_CONFIRM_YES),
-                                    ) {
-                                        Text(text = stringResource(R.string.wear_action_confirm_tp))
-                                    }
-                                }
-                            }
+                            CompactChip(
+                                onClick = {
+                                    showTeleportConfirm = false
+                                    onCommand(WearCommand.TeleportHome)
+                                },
+                                colors = ChipDefaults.chipColors(backgroundColor = WearColorDanger),
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.wear_action_confirm_tp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(WearCompanionTestTags.TELEPORT_CONFIRM_YES),
+                            )
+                        }
+                        item {
+                            CompactChip(
+                                onClick = { showTeleportConfirm = false },
+                                colors = ChipDefaults.secondaryChipColors(),
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.wear_action_cancel),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(WearCompanionTestTags.TELEPORT_CONFIRM_CANCEL),
+                            )
                         }
                     },
                 )

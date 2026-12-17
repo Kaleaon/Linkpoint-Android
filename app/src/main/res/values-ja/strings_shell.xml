@@ -313,6 +313,13 @@
     <string name="privacy_shield_screenshot_banner_body">プライバシー保護はオフです。オンにすると残高・地域名・チャットプレビューを隠せます。</string>
     <string name="privacy_shield_screenshot_banner_enable">有効にする</string>
     <string name="privacy_shield_screenshot_banner_title">スクリーンショットを検出しました</string>
+    <string name="privacy_shield_topbar_pill_cd">プライバシー保護</string>
+    <string name="privacy_shield_topbar_pill_label">保護中</string>
+    <string name="privacy_shield_topbar_recording_action">画面録画保護の状態を表示</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">画面録画中はプライバシー保護が自動的に有効のままになります。</string>
+    <string name="privacy_shield_topbar_state_active">有効</string>
+    <string name="privacy_shield_topbar_state_recording">画面録画中は有効</string>
+    <string name="privacy_shield_topbar_turn_off_action">プライバシー保護をオフにする</string>
     <string name="qr_action_close">QRシートを閉じる</string>
     <string name="qr_action_scan">QRをスキャン</string>
     <string name="qr_action_show">QRを表示</string>

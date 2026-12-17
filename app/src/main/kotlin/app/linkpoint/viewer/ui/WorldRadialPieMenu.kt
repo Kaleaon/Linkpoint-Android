@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,6 +128,79 @@ private val RADIAL_PIE_HUB_DIAMETER_DP = 90.dp
 private val RADIAL_PIE_SLICE_TARGET_DP = 52.dp
 private val RADIAL_PIE_MORE_PILL_GAP_DP = 14.dp
 private val RADIAL_PIE_MORE_PILL_HEIGHT_DP = 48.dp
+private val RADIAL_PIE_EDGE_PAD_DP = 8.dp
+private const val RADIAL_PIE_MIN_RING_DIAMETER_DP = 160f
+
+/**
+ * Resolved responsive geometry for [WorldRadialPieMenu], scaled proportionally with
+ * [LocalDensity.current.fontScale] and clamped to safe viewport bounds.
+ */
+internal data class RadialPieGeometry(
+    val scaleFactor: Float,
+    val outerRadiusDp: Dp,
+    val innerRadiusDp: Dp,
+    val ringDiameterDp: Dp,
+    val hubDiameterDp: Dp,
+    val sliceTargetDp: Dp,
+    val viewportMarginDp: Float,
+)
+
+/**
+ * Computes responsive radial pie menu dimensions for [viewportWidthDp] x [viewportHeightDp]
+ * at the given [fontScale]. Scales radii, hub diameter, and slice targets proportionally with
+ * font scale while clamping the outer ring inside safe viewport bounds with room for the
+ * "More Actions" pill.
+ */
+internal fun computeRadialPieGeometry(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    fontScale: Float,
+): RadialPieGeometry {
+    val baseDiameter = RADIAL_PIE_RING_DIAMETER_DP.value
+    val requestedScale = fontScale.coerceIn(1.0f, 2.0f)
+    val maxDiameterByWidth = (viewportWidthDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f)
+        .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP)
+    val verticalPillAllowance = RADIAL_PIE_MORE_PILL_GAP_DP.value +
+        RADIAL_PIE_MORE_PILL_HEIGHT_DP.value * requestedScale
+    val maxDiameterByHeight = (viewportHeightDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f - verticalPillAllowance)
+        .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP)
+    val maxRingDiameter = minOf(maxDiameterByWidth, maxDiameterByHeight)
+    val effectiveScale = ((baseDiameter * requestedScale).coerceAtMost(maxRingDiameter) / baseDiameter)
+        .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP / baseDiameter)
+    val outerRadius = RADIAL_PIE_OUTER_RADIUS_DP.value * effectiveScale
+    val innerRadius = RADIAL_PIE_INNER_RADIUS_DP.value * effectiveScale
+    val ringDiameter = outerRadius * 2f
+    val hubDiameter = (RADIAL_PIE_HUB_DIAMETER_DP.value * effectiveScale).coerceAtLeast(48f)
+    val sliceTarget = (RADIAL_PIE_SLICE_TARGET_DP.value * effectiveScale).coerceAtLeast(48f)
+    val marginDp = outerRadius + (RADIAL_PIE_VIEWPORT_MARGIN_DP - RADIAL_PIE_OUTER_RADIUS_DP.value)
+    return RadialPieGeometry(
+        scaleFactor = effectiveScale,
+        outerRadiusDp = outerRadius.dp,
+        innerRadiusDp = innerRadius.dp,
+        ringDiameterDp = ringDiameter.dp,
+        hubDiameterDp = hubDiameter.dp,
+        sliceTargetDp = sliceTarget.dp,
+        viewportMarginDp = marginDp,
+    )
+}
+
+/**
+ * Centers a pill of width [pillWidthPx] around [centerXPx] while clamping it inside
+ * `[edgePadPx, viewportWidthPx - pillWidthPx - edgePadPx]`.
+ */
+internal fun computeClampedPillLeftPx(
+    centerXPx: Float,
+    pillWidthPx: Float,
+    viewportWidthPx: Float,
+    edgePadPx: Float,
+    safeLeftPx: Float = 0f,
+    safeRightPx: Float = 0f,
+): Float {
+    val safePillWidth = pillWidthPx.coerceAtLeast(0f)
+    val minLeft = safeLeftPx.coerceAtLeast(0f) + edgePadPx
+    val maxLeft = (viewportWidthPx - safeRightPx.coerceAtLeast(0f) - safePillWidth - edgePadPx).coerceAtLeast(minLeft)
+    return (centerXPx - safePillWidth * 0.5f).coerceIn(minLeft, maxLeft)
+}
 
 /** Result of hit-testing a point relative to the center of the radial pie ring. */
 internal sealed interface RadialPieHitResult {
@@ -312,26 +386,30 @@ fun WorldRadialPieMenu(
     val mutedIds by session.mutedIds.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val performHaptic = rememberHapticPerformer()
-
-    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !session.rlva.canShowNames()
-    }
-    val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
-        if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
-    }
-    val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
-    val canSitByRlva = remember(rlvaEnabled, rlvaRestrictions) {
-        !rlvaEnabled || session.rlva.canSit()
-    }
-    val maxSitDist = remember(rlvaEnabled, rlvaRestrictions) {
-        if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
-    }
-    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
-    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowNames()
+    }
+    val touchReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
+        session.queryRlvaTouchReach(
+            localId = obj.localId,
+            position = hit.worldPoint,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
+    val touchBlockedByRlva = touchReach.blockedByRlva
+    val sitReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+        session.queryRlvaSitReach(
+            targetId = targetId,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
+    val sitBlockedByRlva = sitReach.blockedByRlva
+
     val props = if (!hit.isAvatar) {
         (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
     } else {
@@ -607,7 +685,12 @@ internal fun WorldRadialPieMenuContent(
     ) {
         val viewportWidthPx = with(density) { maxWidth.toPx() }
         val viewportHeightPx = with(density) { maxHeight.toPx() }
-        val marginPx = with(density) { RADIAL_PIE_VIEWPORT_MARGIN_DP.dp.toPx() }
+        val geometry = computeRadialPieGeometry(
+            viewportWidthDp = maxWidth.value,
+            viewportHeightDp = maxHeight.value,
+            fontScale = density.fontScale,
+        )
+        val marginPx = with(density) { geometry.viewportMarginDp.dp.toPx() }
         val (centerXPx, centerYPx) = computeRadialMenuAnchor(
             tapXPx = anchorXPx,
             tapYPx = anchorYPx,
@@ -620,13 +703,13 @@ internal fun WorldRadialPieMenuContent(
             safeBottomPx = safeBottomPx,
         )
 
-        val ringDiameterPx = with(density) { RADIAL_PIE_RING_DIAMETER_DP.toPx() }
-        val outerRadiusPx = with(density) { RADIAL_PIE_OUTER_RADIUS_DP.toPx() }
-        val innerRadiusPx = with(density) { RADIAL_PIE_INNER_RADIUS_DP.toPx() }
+        val ringDiameterPx = with(density) { geometry.ringDiameterDp.toPx() }
+        val outerRadiusPx = with(density) { geometry.outerRadiusDp.toPx() }
+        val innerRadiusPx = with(density) { geometry.innerRadiusDp.toPx() }
         val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
-        val sliceTargetPx = with(density) { RADIAL_PIE_SLICE_TARGET_DP.toPx() }
+        val sliceTargetPx = with(density) { geometry.sliceTargetDp.toPx() }
         val moreGapPx = with(density) { RADIAL_PIE_MORE_PILL_GAP_DP.toPx() }
-        val edgePadPx = with(density) { 8.dp.toPx() }
+        val edgePadPx = with(density) { RADIAL_PIE_EDGE_PAD_DP.toPx() }
 
         // Full-bleed dark neutral dimming scrim keeping the 3D scene crisp in both light and dark themes
         Box(
@@ -663,7 +746,7 @@ internal fun WorldRadialPieMenuContent(
         Box(
             modifier = Modifier
                 .offset { IntOffset(ringLeftPx, ringTopPx) }
-                .size(RADIAL_PIE_RING_DIAMETER_DP)
+                .size(geometry.ringDiameterDp)
                 .scale(effectiveScale)
                 .alpha(effectiveAlpha)
                 .semantics { contentDescription = menuCd }
@@ -779,7 +862,7 @@ internal fun WorldRadialPieMenuContent(
                                 y = (labelCenterY - sliceTargetPx * 0.5f).roundToInt(),
                             )
                         }
-                        .size(RADIAL_PIE_SLICE_TARGET_DP)
+                        .size(geometry.sliceTargetDp)
                         .onFocusChanged { focusState ->
                             if (focusState.isFocused && slice.enabled) {
                                 focusedIndex = i
@@ -831,7 +914,7 @@ internal fun WorldRadialPieMenuContent(
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(RADIAL_PIE_HUB_DIAMETER_DP)
+                    .size(geometry.hubDiameterDp)
                     .semantics(mergeDescendants = true) {
                         contentDescription = cancelCd
                         role = Role.Button
@@ -903,8 +986,14 @@ internal fun WorldRadialPieMenuContent(
                     } else {
                         abovePillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
                     }
-                    val maxMoreLeftPx = (maxMoreRightPx - pillW).coerceAtLeast(minMoreLeftPx)
-                    val morePillLeftPx = (centerXPx - pillW * 0.5f).coerceIn(minMoreLeftPx, maxMoreLeftPx)
+                    val morePillLeftPx = computeClampedPillLeftPx(
+                        centerXPx = centerXPx,
+                        pillWidthPx = pillW,
+                        viewportWidthPx = viewportWidthPx,
+                        edgePadPx = edgePadPx,
+                        safeLeftPx = safeLeftPx,
+                        safeRightPx = safeRightPx,
+                    )
                     layout(placeable.width, placeable.height) {
                         placeable.place(morePillLeftPx.roundToInt(), morePillTopPx.roundToInt())
                     }

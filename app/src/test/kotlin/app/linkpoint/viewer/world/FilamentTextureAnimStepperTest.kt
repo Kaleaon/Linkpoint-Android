@@ -3,10 +3,12 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.Vec3
+import com.google.android.filament.Box
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -14,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.management.ManagementFactory
 import java.util.UUID
+import kotlin.math.sqrt
 
 class FilamentTextureAnimStepperTest {
     private data class RecordedUv(
@@ -30,6 +33,7 @@ class FilamentTextureAnimStepperTest {
         val apps: List<FaceAppearance?>,
         var worldCenterPos: Vec3,
         val worldHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+        var worldCenterRot: Quat = Quat.IDENTITY,
     ) {
         var appliedTexAnimUv: FloatArray? = null
 
@@ -197,6 +201,208 @@ class FilamentTextureAnimStepperTest {
             },
         )
         assertEquals(2, updated3)
+    }
+
+    @Test
+    fun `rotated elongated prims are not falsely culled when rotated into the frustum`() {
+        val anim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+            face = TextureAnimParams.ALL_SIDES,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0f,
+            length = 1f,
+            rate = 0.5f,
+        )
+        val culler = forwardLookingFrustum()
+        val defaultApp = makeAppearance()
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+        val invSqrt2 = 1f / sqrt(2f)
+
+        // Camera looks along +X from origin (fovY = 60 deg, aspect = 16/9, near = 0.1):
+        // - At x=10m, frustum half-width (Y) is ~10.26m and half-height (Z) is ~5.77m.
+        // - At x=18m, frustum half-height (Z) is ~10.39m.
+        // Case 1 (rotY 90 deg): half-extents (8, 0.1, 0.1) at (10, 0, 12):
+        //   unrotated X=[2..18], Z=[11.9..12.1] > 10.39m -> culled;
+        //   rotated 90 deg around Y -> Z=[4..20] intersects Z<=5.77m -> visible.
+        // Case 2 (rotX 90 deg): half-extents (0.1, 0.1, 8) at (10, 15, 0):
+        //   unrotated X=[9.9..10.1], Y=[14.9..15.1] > 10.37m -> culled;
+        //   rotated 90 deg around X -> Y=[7..23] intersects Y<=10.26m -> visible.
+        // Case 3 (rotZ 90 deg): half-extents (0.1, 8, 0.1) at (-3, 0, 0) behind camera:
+        //   unrotated X=[-3.1..-2.9] < near -> culled;
+        //   rotated 90 deg around Z -> X=[-11..5] extends in front of camera -> visible.
+        // Case 4 (degenerate zero quat): falls back to rotation-invariant sphere half-extent.
+        val scene = SceneStore()
+        val idRotY = 20_001L
+        val idRotX = 20_002L
+        val idRotZ = 20_003L
+        val idDegenerateQuat = 20_004L
+        val posAbove = Vec3(10f, 0f, 12f)
+        val posSide = Vec3(10f, 15f, 0f)
+        val posBehind = Vec3(-3f, 0f, 0f)
+        scene.putForTest(makeAnimatedPrim(idRotY, posAbove, anim))
+        scene.putForTest(makeAnimatedPrim(idRotX, posSide, anim))
+        scene.putForTest(makeAnimatedPrim(idRotZ, posBehind, anim))
+        scene.putForTest(makeAnimatedPrim(idDegenerateQuat, posSide, anim))
+
+        val drawnRotY = FakeDrawn(idRotY, intArrayOf(0), listOf(defaultApp), posAbove, Vec3(8f, 0.1f, 0.1f), Quat.IDENTITY)
+        val drawnRotX = FakeDrawn(idRotX, intArrayOf(0), listOf(defaultApp), posSide, Vec3(0.1f, 0.1f, 8f), Quat.IDENTITY)
+        val drawnRotZ = FakeDrawn(idRotZ, intArrayOf(0), listOf(defaultApp), posBehind, Vec3(0.1f, 8f, 0.1f), Quat.IDENTITY)
+        val drawnDegenerate = FakeDrawn(
+            idDegenerateQuat,
+            intArrayOf(0),
+            listOf(defaultApp),
+            posSide,
+            Vec3(0.1f, 0.1f, 8f),
+            Quat(0f, 0f, 0f, 0f),
+        )
+        val drawn = mapOf(
+            idRotY to drawnRotY,
+            idRotX to drawnRotX,
+            idRotZ to drawnRotZ,
+            idDegenerateQuat to drawnDegenerate,
+        )
+
+        // First verify all three unrotated elongated prims outside the frustum ARE culled.
+        val unrotatedUpdated = FilamentTextureAnimStepper.step(
+            texAnimDrawnIds = listOf(idRotY, idRotX, idRotZ),
+            drawn = drawn,
+            scene = scene,
+            elapsedSeconds = 0.5f,
+            frustumCuller = culler,
+            uvScratch = scratch,
+            defaultAppearance = defaultApp,
+            faceCountOf = { it.faceIndices.size },
+            faceIndexOf = { d, slot -> d.faceIndices[slot] },
+            appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+            worldCenterPosOf = { it.worldCenterPos },
+            worldCenterRotOf = { it.worldCenterRot },
+            worldHalfExtentsOf = { it.worldHalfExtents },
+            ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+            applyFaceUv = { _, _, _, _, _, _, _ -> true },
+        )
+        assertEquals("Unrotated elongated prims outside frustum should be culled", 0, unrotatedUpdated)
+
+        // Rotate each prim 90 deg so its long axis reaches into the frustum.
+        drawnRotY.worldCenterRot = Quat(0f, invSqrt2, 0f, invSqrt2)
+        drawnRotX.worldCenterRot = Quat(invSqrt2, 0f, 0f, invSqrt2)
+        drawnRotZ.worldCenterRot = Quat(0f, 0f, invSqrt2, invSqrt2)
+        val rotatedUpdated = FilamentTextureAnimStepper.step(
+            texAnimDrawnIds = listOf(idRotY, idRotX, idRotZ, idDegenerateQuat),
+            drawn = drawn,
+            scene = scene,
+            elapsedSeconds = 0.5f,
+            frustumCuller = culler,
+            uvScratch = scratch,
+            defaultAppearance = defaultApp,
+            faceCountOf = { it.faceIndices.size },
+            faceIndexOf = { d, slot -> d.faceIndices[slot] },
+            appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+            worldCenterPosOf = { it.worldCenterPos },
+            worldCenterRotOf = { it.worldCenterRot },
+            worldHalfExtentsOf = { it.worldHalfExtents },
+            ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+            applyFaceUv = { _, _, _, _, _, _, _ -> true },
+        )
+        assertEquals("All four visible rotated/fallback elongated prims must update", 4, rotatedUpdated)
+    }
+
+    @Test
+    fun `gpu-skinned rigged attachments and animesh use expanded localBoundingBox culling envelope`() {
+        val anim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+            face = TextureAnimParams.ALL_SIDES,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0f,
+            length = 1f,
+            rate = 0.5f,
+        )
+        val culler = forwardLookingFrustum()
+        val defaultApp = makeAppearance()
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+
+        // Bind-pose raw local half-extents around pelvis are tiny (0.15m), while Filament's
+        // GPU-skinned localBoundingBox expands to +-2.2m XY / +-2.5m Z for posed limbs/gestures.
+        val rawLocalHalfExtents = Vec3(0.15f, 0.15f, 0.15f)
+        val gpuSkinnedLocalBox = Box(0f, 0f, 0f, 2.2f, 2.2f, 2.5f)
+        val expandedCullingHalfExtents = cullingLocalHalfExtentsFromBox(rawLocalHalfExtents, gpuSkinnedLocalBox)
+        assertEquals(2.2f, expandedCullingHalfExtents.x, 1e-5f)
+        assertEquals(2.2f, expandedCullingHalfExtents.y, 1e-5f)
+        assertEquals(2.5f, expandedCullingHalfExtents.z, 1e-5f)
+
+        // Verify asymmetric localBoundingBox centers are conservatively enclosed around origin.
+        val asymmetricBox = Box(0.5f, -0.3f, 0.4f, 1.0f, 0.8f, 1.2f)
+        val asymmetricExtents = cullingLocalHalfExtentsFromBox(rawLocalHalfExtents, asymmetricBox)
+        assertEquals(1.5f, asymmetricExtents.x, 1e-5f)
+        assertEquals(1.1f, asymmetricExtents.y, 1e-5f)
+        assertEquals(1.6f, asymmetricExtents.z, 1e-5f)
+
+        // Place root/pelvis at (10, 0, 7.2): frustum top at x=10 is z~5.77m.
+        // Unexpanded +-0.15m spans z=[7.05, 7.35] (falsely culled), while expanded +-2.5m spans
+        // z=[4.7, 9.7] (intersects frustum, so visible posed attachment/Animesh keeps animating).
+        val scene = SceneStore()
+        val riggedAttachId = 30_001L
+        val animeshId = 30_002L
+        val farAnimeshId = 30_003L
+        val nearTopPos = Vec3(10f, 0f, 7.2f)
+        val farOutsidePos = Vec3(10f, 0f, 20f)
+        scene.putForTest(makeAnimatedPrim(riggedAttachId, nearTopPos, anim))
+        scene.putForTest(makeAnimatedPrim(animeshId, nearTopPos, anim))
+        scene.putForTest(makeAnimatedPrim(farAnimeshId, farOutsidePos, anim))
+
+        val drawnRiggedAttach = FakeDrawn(
+            riggedAttachId,
+            intArrayOf(0),
+            listOf(defaultApp),
+            nearTopPos,
+            expandedCullingHalfExtents,
+        )
+        val drawnAnimesh = FakeDrawn(
+            animeshId,
+            intArrayOf(0),
+            listOf(defaultApp),
+            nearTopPos,
+            expandedCullingHalfExtents,
+        )
+        val drawnFarAnimesh = FakeDrawn(
+            farAnimeshId,
+            intArrayOf(0),
+            listOf(defaultApp),
+            farOutsidePos,
+            expandedCullingHalfExtents,
+        )
+        val drawn = mapOf(
+            riggedAttachId to drawnRiggedAttach,
+            animeshId to drawnAnimesh,
+            farAnimeshId to drawnFarAnimesh,
+        )
+
+        val updated = FilamentTextureAnimStepper.step(
+            texAnimDrawnIds = listOf(riggedAttachId, animeshId, farAnimeshId),
+            drawn = drawn,
+            scene = scene,
+            elapsedSeconds = 0.5f,
+            frustumCuller = culler,
+            uvScratch = scratch,
+            defaultAppearance = defaultApp,
+            faceCountOf = { it.faceIndices.size },
+            faceIndexOf = { d, slot -> d.faceIndices[slot] },
+            appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+            worldCenterPosOf = { it.worldCenterPos },
+            worldCenterRotOf = { it.worldCenterRot },
+            worldHalfExtentsOf = { it.worldHalfExtents },
+            ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+            applyFaceUv = { _, _, _, _, _, _, _ -> true },
+        )
+        assertEquals(
+            "Visible GPU-skinned rigged attachment and Animesh must update while far-outside Animesh stays culled",
+            2,
+            updated,
+        )
+        assertNotNull(drawnRiggedAttach.appliedTexAnimUv)
+        assertNotNull(drawnAnimesh.appliedTexAnimUv)
+        assertNull(drawnFarAnimesh.appliedTexAnimUv)
     }
 
     @Test
@@ -492,15 +698,19 @@ class FilamentTextureAnimStepperTest {
         val baseApps = List(facesPerPrim) { defaultApp }
         val faceIndices = IntArray(facesPerPrim) { it }
 
+        val invSqrt2 = 1f / sqrt(2f)
         for (i in 0 until primCount) {
-            val id = (i + 1).toLong()
+            // Use realistic Second Life localIds well outside JVM LongCache (-128..127) so any
+            // hidden Long boxing on hot Map/SceneStore lookups is exposed by allocation tracking.
+            val id = 10_001L + i
             // Half of the prims are off-screen behind the camera; half are in-frustum.
             val pos = if (i < primCount / 2) Vec3(10f + (i % 10) * 2f, (i % 5) - 2f, 0f) else Vec3(-20f - i, 0f, 0f)
+            val rot = if (i % 2 == 0) Quat.IDENTITY else Quat(0f, 0f, invSqrt2, invSqrt2)
             // Mix discrete sprite-sheet (75%) and smooth slide (25%) animations.
             val anim = if (i % 4 == 0) smoothSlide else discreteSprite
             val obj = makeAnimatedPrim(id, pos, anim)
             scene.putForTest(obj)
-            drawn[id] = FakeDrawn(id, faceIndices, baseApps, pos)
+            drawn[id] = FakeDrawn(id, faceIndices, baseApps, pos, worldCenterRot = rot)
             ids.add(id)
         }
 
@@ -546,6 +756,7 @@ class FilamentTextureAnimStepperTest {
             faceIndexOf = { d, slot -> d.faceIndices[slot] },
             appearanceOf = { d, slot -> d.apps[slot] },
             worldCenterPosOf = { it.worldCenterPos },
+            worldCenterRotOf = { it.worldCenterRot },
             worldHalfExtentsOf = { it.worldHalfExtents },
             ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
             applyFaceUv = { _, _, _, _, ou, _, rot ->

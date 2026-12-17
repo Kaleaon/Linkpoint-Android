@@ -190,7 +190,7 @@ object RenderBackendProbe {
 
     /** Probe the device's OpenGL ES major/minor version via Android's [ActivityManager] without opening EGL. */
     fun detectDeviceGlEsVersion(context: Context): Pair<Int, Int> = runCatching {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)
         val cfg = am?.deviceConfigurationInfo
         decodeGlEsVersion(cfg?.reqGlEsVersion ?: 0)
     }.getOrDefault(0 to 0)
@@ -201,7 +201,7 @@ object RenderBackendProbe {
      * actual hardware RAM even when `android:largeHeap="true"` is enabled.
      */
     fun detectDeviceMemoryProfile(context: Context): DeviceMemoryProfile = runCatching {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)
         val memInfo = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(memInfo)
         DeviceMemoryProfile(

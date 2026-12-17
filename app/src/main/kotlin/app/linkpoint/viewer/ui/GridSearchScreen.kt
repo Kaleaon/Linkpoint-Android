@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -76,6 +78,17 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.roundToInt
+
+@StringRes
+private fun GridSearchTab.localizedLabelRes(): Int = when (this) {
+    GridSearchTab.PLACES -> R.string.commerce_grid_search_section_places
+    GridSearchTab.LAND_SALES -> R.string.commerce_grid_search_section_land_sales
+    GridSearchTab.EVENTS -> R.string.commerce_grid_search_section_events
+    GridSearchTab.GROUPS -> R.string.commerce_grid_search_section_groups
+    GridSearchTab.PEOPLE -> R.string.commerce_grid_search_section_people
+    GridSearchTab.CLASSIFIEDS -> R.string.commerce_grid_search_section_classifieds
+}
 
 /**
  * Theme-matched Second Life / OpenSim Grid Directory Search (Places, Land Sales, Events, Groups, People, Classifieds).
@@ -140,6 +153,19 @@ fun GridSearchScreen(host: ViewerHost) {
     val timedOutMsg = stringResource(R.string.grid_search_timed_out)
     val searchFailedMsg = stringResource(R.string.grid_search_failed)
     val teleportLabel = stringResource(R.string.commerce_grid_search_teleport)
+    val localizedTabLabel = stringResource(tab.localizedLabelRes())
+    val searchingTabLabel = stringResource(R.string.commerce_grid_search_searching, localizedTabLabel)
+    val inspectLabel = stringResource(R.string.commerce_grid_search_action_inspect)
+    val profileLabel = stringResource(R.string.commerce_grid_search_action_profile)
+    val detailsLabel = stringResource(R.string.commerce_grid_search_action_details)
+    val forSaleLabel = stringResource(R.string.commerce_grid_search_badge_for_sale)
+    val auctionLabel = stringResource(R.string.commerce_grid_search_badge_auction)
+    val mainlandLabel = stringResource(R.string.commerce_grid_search_land_type_mainland)
+    val estateLabel = stringResource(R.string.commerce_grid_search_land_type_estate)
+    val parcelFallbackLabel = stringResource(R.string.commerce_grid_search_fallback_parcel)
+    val onlineStatusLabel = stringResource(R.string.presence_status_online)
+    val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
+    val memberBadgeLabel = stringResource(R.string.commerce_grid_search_badge_member)
 
     val currentFilter = remember(
         includeGeneral,
@@ -313,8 +339,8 @@ fun GridSearchScreen(host: ViewerHost) {
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
-            title = "Grid Search",
-            subtitle = "Search Places, Land Sales, Events, Groups, People & Classifieds across the grid",
+            title = stringResource(R.string.commerce_grid_search_title),
+            subtitle = stringResource(R.string.commerce_grid_search_subtitle),
             modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
         ) {
             if (!isConnected) {
@@ -331,7 +357,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         query = it
                         statusMessage = null
                     },
-                    label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
+                    label = { Text(stringResource(R.string.commerce_grid_search_search, localizedTabLabel)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
@@ -794,9 +820,9 @@ fun GridSearchScreen(host: ViewerHost) {
                     LinkpointAsyncStateContainer(
                         state = placesState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLabel = searchingTabLabel,
                         loadingLayout = LinkpointLoadingLayout.Block,
-                        idleContent = { EmptySearchHint("Enter a keyword and tap Find to search grid places.") },
+                        idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_places)) },
                         emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
                         emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
@@ -830,7 +856,10 @@ fun GridSearchScreen(host: ViewerHost) {
                                                     if (info != null) {
                                                         selectedPlace = info
                                                     } else {
-                                                        statusMessage = "Parcel details unavailable for ${p.name}"
+                                                        statusMessage = ctx.getString(
+                                                            R.string.commerce_grid_search_parcel_details_unavailable,
+                                                            LocaleFormatters.isolateBidi(p.name),
+                                                        )
                                                     }
                                                 }
                                             } finally {
@@ -839,14 +868,18 @@ fun GridSearchScreen(host: ViewerHost) {
                                         }
                                     }
                                 }
+                                val trafficText = stringResource(
+                                    R.string.commerce_grid_search_traffic,
+                                    LocaleFormatters.formatInteger(p.dwell.roundToInt()),
+                                )
                                 SearchResultCard(
                                     title = p.name,
-                                    subtitle = buildString {
-                                        append("Traffic: %.0f".format(p.dwell))
-                                        if (p.forSale) append(" · For Sale")
-                                        if (p.auction) append(" · Auction")
-                                    },
-                                    actionLabel = "Inspect",
+                                    subtitle = listOfNotNull(
+                                        trafficText,
+                                        forSaleLabel.takeIf { p.forSale },
+                                        auctionLabel.takeIf { p.auction },
+                                    ).joinToString(" · "),
+                                    actionLabel = inspectLabel,
                                     onAction = openPlaceInspector,
                                     isLoading = isInspecting,
                                     secondaryActionLabel = teleportLabel,
@@ -869,12 +902,10 @@ fun GridSearchScreen(host: ViewerHost) {
                     LinkpointAsyncStateContainer(
                         state = landSalesState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLabel = searchingTabLabel,
                         loadingLayout = LinkpointLoadingLayout.Block,
                         idleContent = {
-                            EmptySearchHint(
-                                "Tap Find to browse parcels for sale, or open Filters to narrow by type, price, and area.",
-                            )
+                            EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_land_sales))
                         },
                         emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
                         emptyAction = emptyClearAction,
@@ -914,7 +945,10 @@ fun GridSearchScreen(host: ViewerHost) {
                                                     if (info != null) {
                                                         selectedPlace = info
                                                     } else {
-                                                        statusMessage = "Parcel details unavailable for ${parcel.name}"
+                                                        statusMessage = ctx.getString(
+                                                            R.string.commerce_grid_search_parcel_details_unavailable,
+                                                            LocaleFormatters.isolateBidi(parcel.name),
+                                                        )
                                                     }
                                                 }
                                             } finally {
@@ -924,17 +958,23 @@ fun GridSearchScreen(host: ViewerHost) {
                                     }
                                 }
                                 val listingKind = when {
-                                    parcel.auction -> "Auction"
-                                    searchState.filter.landType == GridSearchLandType.MAINLAND -> "Mainland"
-                                    searchState.filter.landType == GridSearchLandType.ESTATE -> "Estate"
-                                    parcel.forSale -> "For Sale"
-                                    else -> "Parcel"
+                                    parcel.auction -> auctionLabel
+                                    searchState.filter.landType == GridSearchLandType.MAINLAND -> mainlandLabel
+                                    searchState.filter.landType == GridSearchLandType.ESTATE -> estateLabel
+                                    parcel.forSale -> forSaleLabel
+                                    else -> parcelFallbackLabel
                                 }
                                 SearchResultCard(
                                     title = parcel.name,
-                                    subtitle = "${LocaleFormatters.formatLinden(parcel.salePrice, template = "L$%s")} · " +
-                                        "${LocaleFormatters.formatInteger(parcel.actualArea)} m² · $listingKind",
-                                    actionLabel = "Inspect",
+                                    subtitle = listOf(
+                                        LocaleFormatters.formatLinden(parcel.salePrice, template = "L$%s"),
+                                        stringResource(
+                                            R.string.commerce_grid_search_meta_area,
+                                            LocaleFormatters.formatInteger(parcel.actualArea),
+                                        ),
+                                        listingKind,
+                                    ).joinToString(" · "),
+                                    actionLabel = inspectLabel,
                                     onAction = openLandInspector,
                                     isLoading = isInspecting,
                                     secondaryActionLabel = teleportLabel,
@@ -953,9 +993,9 @@ fun GridSearchScreen(host: ViewerHost) {
                     LinkpointAsyncStateContainer(
                         state = peopleState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLabel = searchingTabLabel,
                         loadingLayout = LinkpointLoadingLayout.Block,
-                        idleContent = { EmptySearchHint("Search residents by name to inspect profiles or send IMs.") },
+                        idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_people)) },
                         emptyMessage = stringResource(R.string.commerce_grid_search_no_people),
                         emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
@@ -969,8 +1009,8 @@ fun GridSearchScreen(host: ViewerHost) {
                             items(results, key = { it.agentId }) { person ->
                                 SearchResultCard(
                                     title = person.fullName,
-                                    subtitle = if (person.online) "Online" else "Offline / Hidden",
-                                    actionLabel = "Profile",
+                                    subtitle = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
+                                    actionLabel = profileLabel,
                                     onAction = { profileTarget = person.agentId to person.fullName },
                                 )
                             }
@@ -983,9 +1023,9 @@ fun GridSearchScreen(host: ViewerHost) {
                     LinkpointAsyncStateContainer(
                         state = eventsState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLabel = searchingTabLabel,
                         loadingLayout = LinkpointLoadingLayout.Block,
-                        idleContent = { EmptySearchHint("Search live & upcoming grid events.") },
+                        idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_events)) },
                         emptyMessage = stringResource(R.string.commerce_grid_search_no_events),
                         emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
@@ -1019,7 +1059,10 @@ fun GridSearchScreen(host: ViewerHost) {
                                                     if (resolved != null) {
                                                         selectedEvent = resolved to ev.ownerId
                                                     } else {
-                                                        statusMessage = "Event details unavailable for ${ev.name}"
+                                                        statusMessage = ctx.getString(
+                                                            R.string.commerce_grid_search_event_details_unavailable,
+                                                            LocaleFormatters.isolateBidi(ev.name),
+                                                        )
                                                     }
                                                 }
                                             } finally {
@@ -1030,8 +1073,13 @@ fun GridSearchScreen(host: ViewerHost) {
                                 }
                                 SearchResultCard(
                                     title = ev.name,
-                                    subtitle = ev.date.ifBlank { "Scheduled event #${ev.eventId}" },
-                                    actionLabel = "Details",
+                                    subtitle = ev.date.ifBlank {
+                                        stringResource(
+                                            R.string.commerce_grid_search_scheduled_event_number,
+                                            LocaleFormatters.formatInteger(ev.eventId),
+                                        )
+                                    },
+                                    actionLabel = detailsLabel,
                                     onAction = openEventInspector,
                                     isLoading = isInspecting,
                                 )
@@ -1045,9 +1093,9 @@ fun GridSearchScreen(host: ViewerHost) {
                     LinkpointAsyncStateContainer(
                         state = groupsState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLabel = searchingTabLabel,
                         loadingLayout = LinkpointLoadingLayout.Block,
-                        idleContent = { EmptySearchHint("Search communities and groups across the grid.") },
+                        idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_groups)) },
                         emptyMessage = stringResource(R.string.commerce_grid_search_no_groups),
                         emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
@@ -1082,7 +1130,10 @@ fun GridSearchScreen(host: ViewerHost) {
                                                     if (profile != null) {
                                                         selectedGroup = profile
                                                     } else {
-                                                        statusMessage = "Group profile unavailable for ${g.groupName}"
+                                                        statusMessage = ctx.getString(
+                                                            R.string.commerce_grid_search_group_profile_unavailable,
+                                                            LocaleFormatters.isolateBidi(g.groupName),
+                                                        )
                                                     }
                                                 }
                                             } finally {
@@ -1091,13 +1142,18 @@ fun GridSearchScreen(host: ViewerHost) {
                                         }
                                     }
                                 }
+                                val membersText = pluralStringResource(
+                                    R.plurals.commerce_grid_search_members_count,
+                                    g.members,
+                                    LocaleFormatters.formatInteger(g.members),
+                                )
                                 SearchResultCard(
                                     title = g.groupName,
-                                    subtitle = buildString {
-                                        append("${g.members} members")
-                                        if (isMember) append(" · Member")
-                                    },
-                                    actionLabel = "Details",
+                                    subtitle = listOfNotNull(
+                                        membersText,
+                                        memberBadgeLabel.takeIf { isMember },
+                                    ).joinToString(" · "),
+                                    actionLabel = detailsLabel,
                                     onAction = openGroupInspector,
                                     isLoading = isInspecting,
                                 )
@@ -1115,9 +1171,9 @@ fun GridSearchScreen(host: ViewerHost) {
                     LinkpointAsyncStateContainer(
                         state = classifiedsState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLabel = searchingTabLabel,
                         loadingLayout = LinkpointLoadingLayout.Block,
-                        idleContent = { EmptySearchHint("Search grid classifieds.") },
+                        idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_classifieds)) },
                         emptyMessage = stringResource(R.string.commerce_grid_search_no_classifieds),
                         emptyAction = emptyClearAction,
                         timeoutMessage = timedOutMsg,
@@ -1133,8 +1189,11 @@ fun GridSearchScreen(host: ViewerHost) {
                                 val isInspecting = inspectingItemId == itemKey
                                 SearchResultCard(
                                     title = c.name,
-                                    subtitle = "Listing fee: L$${c.priceForListing}",
-                                    actionLabel = "Details",
+                                    subtitle = stringResource(
+                                        R.string.commerce_grid_search_listing_fee,
+                                        LocaleFormatters.formatLinden(c.priceForListing, template = "L$%s"),
+                                    ),
+                                    actionLabel = detailsLabel,
                                     isLoading = isInspecting,
                                     onAction = {
                                         if (!isInspecting) {
@@ -1155,7 +1214,9 @@ fun GridSearchScreen(host: ViewerHost) {
                                                         if (detail != null) {
                                                             selectedClassified = detail
                                                         } else {
-                                                            statusMessage = "Classified details unavailable"
+                                                            statusMessage = ctx.getString(
+                                                                R.string.commerce_grid_search_classified_details_unavailable,
+                                                            )
                                                         }
                                                     }
                                                 } finally {
@@ -1288,14 +1349,29 @@ fun GridSearchScreen(host: ViewerHost) {
 
     // Place Inspector Sheet (resolved via ParcelInfoRequest -> ParcelInfoReply)
     selectedPlace?.let { info ->
+        val regionText = info.simName.ifBlank {
+            stringResource(
+                R.string.commerce_grid_search_region_coords,
+                LocaleFormatters.formatInteger(info.gridX),
+                LocaleFormatters.formatInteger(info.gridY),
+            )
+        }
+        val coordsText = LocaleFormatters.isolateLtr(
+            "(${LocaleFormatters.formatInteger(info.localX.toInt())}, " +
+                "${LocaleFormatters.formatInteger(info.localY.toInt())}, " +
+                "${LocaleFormatters.formatInteger(info.localZ.toInt())})",
+        )
+        val trafficText = stringResource(
+            R.string.commerce_grid_search_traffic,
+            LocaleFormatters.formatInteger(info.dwell.roundToInt()),
+        )
         ThemedDialog(
-            title = info.name.ifBlank { "Parcel" },
-            subtitle = buildString {
-                append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
-                append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
-                append(" · ${info.maturityLabel}")
-                append(" · Traffic: %.0f".format(info.dwell))
-            },
+            title = info.name.ifBlank { parcelFallbackLabel },
+            subtitle = listOf(
+                "${LocaleFormatters.isolateBidi(regionText)} $coordsText",
+                info.maturityLabel,
+                trafficText,
+            ).joinToString(" · "),
             onDismissRequest = { selectedPlace = null },
             maxWidth = 520.dp,
             scrollableBody = false,
@@ -1309,15 +1385,35 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = info.description.ifBlank { "No description." },
+                    text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                val meta = buildList {
-                    if (info.actualArea > 0) add("Area: ${info.actualArea} m²")
-                    if (info.salePrice > 0) add("For Sale: L$${info.salePrice}")
-                    if (info.auctionId > 0) add("Auction #${info.auctionId}")
+                val areaMeta = if (info.actualArea > 0) {
+                    stringResource(
+                        R.string.commerce_grid_search_meta_area,
+                        LocaleFormatters.formatInteger(info.actualArea),
+                    )
+                } else {
+                    null
                 }
+                val saleMeta = if (info.salePrice > 0) {
+                    stringResource(
+                        R.string.commerce_grid_search_meta_for_sale,
+                        LocaleFormatters.formatLinden(info.salePrice, template = "L$%s"),
+                    )
+                } else {
+                    null
+                }
+                val auctionMeta = if (info.auctionId > 0) {
+                    stringResource(
+                        R.string.commerce_grid_search_meta_auction,
+                        LocaleFormatters.formatInteger(info.auctionId),
+                    )
+                } else {
+                    null
+                }
+                val meta = listOfNotNull(areaMeta, saleMeta, auctionMeta)
                 if (meta.isNotEmpty()) {
                     Text(
                         text = meta.joinToString(" · "),
@@ -1335,7 +1431,8 @@ fun GridSearchScreen(host: ViewerHost) {
                     ThemedButton(
                         onClick = {
                             val ownerId = info.ownerId
-                            val ownerName = host.session.knownName(ownerId) ?: "Resident"
+                            val ownerName = host.session.knownName(ownerId)
+                                ?: ctx.getString(R.string.notif_fallback_resident)
                             selectedPlace = null
                             profileTarget = ownerId to ownerName
                         },
@@ -1402,7 +1499,10 @@ fun GridSearchScreen(host: ViewerHost) {
                         } else {
                             selectedPlace = null
                             statusIsError = true
-                            statusMessage = "Destination coordinates unavailable for ${info.name}"
+                            statusMessage = ctx.getString(
+                                R.string.commerce_grid_search_destination_coords_unavailable,
+                                LocaleFormatters.isolateBidi(info.name),
+                            )
                         }
                     },
                     enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
@@ -1426,14 +1526,27 @@ fun GridSearchScreen(host: ViewerHost) {
                 it.id == draft.id || it.id == "event_${info.eventId}"
             }
         }
+        val durationText = if (info.durationMinutes > 0L) {
+            stringResource(
+                R.string.commerce_grid_search_duration_minutes,
+                LocaleFormatters.formatInteger(info.durationMinutes),
+            )
+        } else {
+            null
+        }
         ThemedDialog(
-            title = info.name.ifBlank { "Event #${info.eventId}" },
-            subtitle = buildList {
-                info.category.takeIf { it.isNotBlank() }?.let { add(it) }
-                info.date.takeIf { it.isNotBlank() }?.let { add(it) }
-                if (info.durationMinutes > 0L) add("${info.durationMinutes} min")
-                add(info.maturityLabel)
-            }.joinToString(" · "),
+            title = info.name.ifBlank {
+                stringResource(
+                    R.string.commerce_grid_search_fallback_event,
+                    LocaleFormatters.formatInteger(info.eventId),
+                )
+            },
+            subtitle = listOfNotNull(
+                info.category.takeIf { it.isNotBlank() },
+                info.date.takeIf { it.isNotBlank() },
+                durationText,
+                info.maturityLabel,
+            ).joinToString(" · "),
             onDismissRequest = { selectedEvent = null },
             maxWidth = 520.dp,
             scrollableBody = false,
@@ -1447,16 +1560,43 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = info.description.ifBlank { "No description." },
+                    text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                val locationLabel = buildString {
-                    append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
-                    append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
-                    if (info.cover > 0L) append(" · Cover: L$${info.amount}")
-                    if (info.creator.isNotBlank()) append(" · Host: ${info.creator}")
+                val eventRegionText = info.simName.ifBlank {
+                    stringResource(
+                        R.string.commerce_grid_search_region_coords,
+                        LocaleFormatters.formatInteger(info.gridX),
+                        LocaleFormatters.formatInteger(info.gridY),
+                    )
                 }
+                val eventCoordsText = LocaleFormatters.isolateLtr(
+                    "(${LocaleFormatters.formatInteger(info.localX.toInt())}, " +
+                        "${LocaleFormatters.formatInteger(info.localY.toInt())}, " +
+                        "${LocaleFormatters.formatInteger(info.localZ.toInt())})",
+                )
+                val coverMeta = if (info.cover > 0L) {
+                    stringResource(
+                        R.string.commerce_grid_search_meta_cover,
+                        LocaleFormatters.formatLinden(info.amount.toInt(), template = "L$%s"),
+                    )
+                } else {
+                    null
+                }
+                val hostMeta = if (info.creator.isNotBlank()) {
+                    stringResource(
+                        R.string.commerce_grid_search_meta_host,
+                        LocaleFormatters.isolateBidi(info.creator),
+                    )
+                } else {
+                    null
+                }
+                val locationLabel = listOfNotNull(
+                    "${LocaleFormatters.isolateBidi(eventRegionText)} $eventCoordsText",
+                    coverMeta,
+                    hostMeta,
+                ).joinToString(" · ")
                 Text(
                     text = locationLabel,
                     style = MaterialTheme.typography.labelSmall,
@@ -1511,7 +1651,10 @@ fun GridSearchScreen(host: ViewerHost) {
                 if (ownerId != Messages.NULL_UUID) {
                     ThemedButton(
                         onClick = {
-                            val hostName = info.creator.ifBlank { host.session.knownName(ownerId) ?: "Host" }
+                            val hostName = info.creator.ifBlank {
+                                host.session.knownName(ownerId)
+                                    ?: ctx.getString(R.string.commerce_grid_search_fallback_host)
+                            }
                             selectedEvent = null
                             profileTarget = ownerId to hostName
                         },
@@ -1577,7 +1720,10 @@ fun GridSearchScreen(host: ViewerHost) {
                         } else {
                             selectedEvent = null
                             statusIsError = true
-                            statusMessage = "Destination coordinates unavailable for ${info.name}"
+                            statusMessage = ctx.getString(
+                                R.string.commerce_grid_search_destination_coords_unavailable,
+                                LocaleFormatters.isolateBidi(info.name),
+                            )
                         }
                     },
                     enabled = isConnected && (info.regionHandle != 0L || info.simName.isNotBlank()),
@@ -1630,13 +1776,34 @@ fun GridSearchScreen(host: ViewerHost) {
     selectedGroup?.let { profile ->
         val isMember = myGroups.any { it.id == profile.groupId }
         val needsFeeConfirmation = !isMember && profile.openEnrollment && profile.membershipFee > 0 && confirmJoinFeeGroupId == profile.groupId
-        ThemedDialog(
-            title = profile.name.ifBlank { "Group" },
-            subtitle = buildString {
-                append("${profile.memberCount} members · ${profile.roleCount} roles · ")
-                append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
-                append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
+        val membersCountText = pluralStringResource(
+            R.plurals.commerce_grid_search_members_count,
+            profile.memberCount,
+            LocaleFormatters.formatInteger(profile.memberCount),
+        )
+        val rolesCountText = pluralStringResource(
+            R.plurals.commerce_grid_search_roles_count,
+            profile.roleCount,
+            LocaleFormatters.formatInteger(profile.roleCount),
+        )
+        val enrollmentText = stringResource(
+            if (profile.openEnrollment) {
+                R.string.commerce_grid_search_open_enrollment
+            } else {
+                R.string.commerce_grid_search_invite_only
             },
+        )
+        val feeText = if (profile.membershipFee > 0) {
+            stringResource(
+                R.string.commerce_grid_search_meta_fee,
+                LocaleFormatters.formatLinden(profile.membershipFee, template = "L$%s"),
+            )
+        } else {
+            stringResource(R.string.commerce_grid_search_meta_free)
+        }
+        ThemedDialog(
+            title = profile.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_group) },
+            subtitle = listOf(membersCountText, rolesCountText, enrollmentText, feeText).joinToString(" · "),
             onDismissRequest = {
                 selectedGroup = null
                 confirmJoinFeeGroupId = null
@@ -1653,27 +1820,31 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = profile.charter.ifBlank { "No group charter provided." },
+                    text = profile.charter.ifBlank { stringResource(R.string.commerce_grid_search_no_group_charter) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (needsFeeConfirmation) {
                     Text(
-                        text = stringResource(R.string.commerce_grid_search_joining_has_a_membership_fee, profile.name, profile.membershipFee),
+                        text = stringResource(
+                            R.string.commerce_grid_search_joining_has_a_membership_fee,
+                            LocaleFormatters.isolateBidi(profile.name),
+                            LocaleFormatters.formatInteger(profile.membershipFee),
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 if (profile.founderId != Messages.NULL_UUID) {
                     ThemedButton(
                         onClick = {
                             val founderId = profile.founderId
-                            val founderName = host.session.knownName(founderId) ?: "Founder"
+                            val founderName = host.session.knownName(founderId)
+                                ?: ctx.getString(R.string.commerce_grid_search_fallback_founder)
                             selectedGroup = null
                             confirmJoinFeeGroupId = null
                             profileTarget = founderId to founderName
@@ -1702,7 +1873,10 @@ fun GridSearchScreen(host: ViewerHost) {
                                 }
                             ) {
                                 statusIsError = false
-                                statusMessage = "Activated tag for ${profile.name}"
+                                statusMessage = ctx.getString(
+                                    R.string.commerce_grid_search_activated_tag,
+                                    LocaleFormatters.isolateBidi(profile.name),
+                                )
                             }
                         },
                         modifier = Modifier
@@ -1728,7 +1902,10 @@ fun GridSearchScreen(host: ViewerHost) {
                             ) {
                                 host.groupTarget.value = profile.groupId to profile.name
                                 statusIsError = false
-                                statusMessage = "Group chat started for ${profile.name}"
+                                statusMessage = ctx.getString(
+                                    R.string.commerce_grid_search_group_chat_started,
+                                    LocaleFormatters.isolateBidi(profile.name),
+                                )
                                 selectedGroup = null
                             }
                         },
@@ -1767,7 +1944,14 @@ fun GridSearchScreen(host: ViewerHost) {
                                         }
                                         if (dispatched) {
                                             statusIsError = !ok
-                                            statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
+                                            statusMessage = ctx.getString(
+                                                if (ok) {
+                                                    R.string.commerce_grid_search_joined_group
+                                                } else {
+                                                    R.string.commerce_grid_search_could_not_join_group
+                                                },
+                                                LocaleFormatters.isolateBidi(profile.name),
+                                            )
                                             if (ok) {
                                                 confirmJoinFeeGroupId = null
                                                 selectedGroup = null
@@ -1791,7 +1975,12 @@ fun GridSearchScreen(host: ViewerHost) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.commerce_grid_search_joining_group))
                             } else {
-                                Text(stringResource(R.string.commerce_grid_search_confirm_join_l, profile.membershipFee))
+                                Text(
+                                    stringResource(
+                                        R.string.commerce_grid_search_confirm_join_l,
+                                        LocaleFormatters.formatInteger(profile.membershipFee),
+                                    ),
+                                )
                             }
                         }
                     } else {
@@ -1817,7 +2006,14 @@ fun GridSearchScreen(host: ViewerHost) {
                                             }
                                             if (dispatched) {
                                                 statusIsError = !ok
-                                                statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
+                                                statusMessage = ctx.getString(
+                                                    if (ok) {
+                                                        R.string.commerce_grid_search_joined_group
+                                                    } else {
+                                                        R.string.commerce_grid_search_could_not_join_group
+                                                    },
+                                                    LocaleFormatters.isolateBidi(profile.name),
+                                                )
                                                 if (ok) selectedGroup = null
                                             }
                                         } finally {
@@ -1839,7 +2035,16 @@ fun GridSearchScreen(host: ViewerHost) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.commerce_grid_search_joining_group))
                             } else {
-                                Text(if (profile.membershipFee > 0) "Join (L$${profile.membershipFee})" else "Join Group")
+                                Text(
+                                    if (profile.membershipFee > 0) {
+                                        stringResource(
+                                            R.string.commerce_grid_search_join_with_fee,
+                                            LocaleFormatters.formatLinden(profile.membershipFee, template = "L$%s"),
+                                        )
+                                    } else {
+                                        stringResource(R.string.commerce_grid_search_join_group)
+                                    },
+                                )
                             }
                         }
                     }
@@ -1863,12 +2068,12 @@ fun GridSearchScreen(host: ViewerHost) {
         val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
         val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
         ThemedDialog(
-            title = detail.name.ifBlank { "Classified" },
-            subtitle = listOf(
-                detail.parcelName.takeIf { it.isNotBlank() },
-                detail.simName.takeIf { it.isNotBlank() },
+            title = detail.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_classified) },
+            subtitle = listOfNotNull(
+                detail.parcelName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
+                detail.simName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
                 LocaleFormatters.formatLinden(detail.priceForListing, template = "L$%s"),
-            ).filterNotNull().joinToString(" · "),
+            ).joinToString(" · "),
             onDismissRequest = { selectedClassified = null },
             maxWidth = 520.dp,
             scrollableBody = false,
@@ -1882,7 +2087,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = detail.description.ifBlank { "No description." },
+                    text = detail.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1896,7 +2101,8 @@ fun GridSearchScreen(host: ViewerHost) {
                     ThemedButton(
                         onClick = {
                             val creatorId = detail.creatorId
-                            val creatorName = host.session.knownName(creatorId) ?: "Resident"
+                            val creatorName = host.session.knownName(creatorId)
+                                ?: ctx.getString(R.string.notif_fallback_resident)
                             selectedClassified = null
                             profileTarget = creatorId to creatorName
                         },
