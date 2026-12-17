@@ -28,6 +28,6 @@ internal fun resolveActiveDisplayRotation(
         val contextRotation = runCatching { context.display.rotation }.getOrNull()
         if (contextRotation != null) return contextRotation
     }
-    val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+    val displayManager = context.getSystemService(DisplayManager::class.java)
     return displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
 }
