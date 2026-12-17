@@ -245,8 +245,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -7196,113 +7194,6 @@ internal fun WorldQuickTouchBanner(
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.world_world_menu))
-            }
-        }
-    }
-}
-
-@Composable
-internal fun WorldHudMenuDropdown(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    scene: SceneStore,
-    wornHuds: List<HudOption>,
-    visibleHudIds: Collection<Long>,
-    onShowAll: () -> Unit,
-    onHideAll: () -> Unit,
-    onOpenLayoutSettings: () -> Unit,
-    onToggleHud: (HudOption) -> Unit,
-    onOpenHudMedia: (mediaObj: SimObject, faceIndex: Int, hit: PickHit) -> Unit,
-    onAdjustHud: (HudOption) -> Unit,
-    onDetachHud: (HudOption) -> Unit,
-) {
-    ThemedDropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
-        val sceneStructuralRevision by scene.structuralRevision.collectAsState()
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_show_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_show_all"),
-            onClick = onShowAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_hide_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_hide_all"),
-            onClick = onHideAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
-            leadingIcon = {
-                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_open_layout_settings"),
-            onClick = onOpenLayoutSettings,
-        )
-        HorizontalDivider()
-        for (option in wornHuds) {
-            val isShown = option.localId in visibleHudIds
-            val statusLabel = stringResource(
-                if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
-            )
-            ThemedDropdownMenuItem(
-                text = { Text("${option.label} · $statusLabel") },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_hud_toggle_${option.localId}"),
-                onClick = { onToggleHud(option) },
-            )
-            val hudMediaMatch = remember(scene, option.localId, sceneStructuralRevision) {
-                SharedMediaLogic.findFirstLinksetMediaFace(
-                    scene = scene,
-                    rootLocalId = option.localId,
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (hudMediaMatch != null) {
-                    ThemedButton(
-                        onClick = {
-                            val (mediaObj, faceIndex) = hudMediaMatch
-                            onOpenHudMedia(
-                                mediaObj,
-                                faceIndex,
-                                SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("world_hud_media_${option.localId}"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(stringResource(R.string.world_shared_media_chip_label))
-                    }
-                }
-                ThemedButton(
-                    onClick = { onAdjustHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_adjust_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_adjust))
-                }
-                ThemedButton(
-                    onClick = { onDetachHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_detach_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_detach))
-                }
             }
         }
     }

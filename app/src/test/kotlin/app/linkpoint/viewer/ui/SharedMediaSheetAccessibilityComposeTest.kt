@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -588,22 +591,45 @@ class SharedMediaSheetAccessibilityComposeTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                WorldHudMenuDropdown(
-                    expanded = true,
-                    onDismissRequest = {},
-                    scene = scene,
+                val sceneStructuralRevision by scene.structuralRevision.collectAsState()
+                val hudMediaByLocalId = remember(scene, wornHuds, sceneStructuralRevision) {
+                    wornHuds.associate { option ->
+                        option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
+                            scene = scene,
+                            rootLocalId = option.localId,
+                        )
+                    }
+                }
+                WornHudPanel(
                     wornHuds = wornHuds,
-                    visibleHudIds = setOf(rootId),
+                    visibleHudIds = listOf(rootId),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { option -> hudMediaByLocalId[option.localId] != null },
+                    statusMessage = null,
+                    statusIsError = false,
                     onShowAll = {},
                     onHideAll = {},
-                    onOpenLayoutSettings = {},
-                    onToggleHud = {},
-                    onOpenHudMedia = { _, faceIndex, hit ->
-                        capturedFace = faceIndex
-                        capturedHit = hit
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = { option ->
+                        val hudMediaMatch = hudMediaByLocalId[option.localId]
+                            ?: SharedMediaLogic.findFirstLinksetMediaFace(
+                                scene = scene,
+                                rootLocalId = option.localId,
+                            )
+                        if (hudMediaMatch != null) {
+                            val (mediaObj, faceIndex) = hudMediaMatch
+                            capturedFace = faceIndex
+                            capturedHit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex)
+                        }
                     },
                     onAdjustHud = {},
                     onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
                 )
             }
         }
@@ -691,24 +717,48 @@ class SharedMediaSheetAccessibilityComposeTest {
         var openedHit: PickHit? = null
         var openedFaceIndex: Int? = null
 
+        val wornHuds = listOf(hudOption)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                WorldHudMenuDropdown(
-                    expanded = true,
-                    onDismissRequest = {},
-                    scene = scene,
-                    wornHuds = listOf(hudOption),
-                    visibleHudIds = setOf(800L),
+                val sceneStructuralRevision by scene.structuralRevision.collectAsState()
+                val hudMediaByLocalId = remember(scene, wornHuds, sceneStructuralRevision) {
+                    wornHuds.associate { option ->
+                        option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
+                            scene = scene,
+                            rootLocalId = option.localId,
+                        )
+                    }
+                }
+                WornHudPanel(
+                    wornHuds = wornHuds,
+                    visibleHudIds = listOf(800L),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { option -> hudMediaByLocalId[option.localId] != null },
+                    statusMessage = null,
+                    statusIsError = false,
                     onShowAll = {},
                     onHideAll = {},
-                    onOpenLayoutSettings = {},
-                    onToggleHud = {},
-                    onOpenHudMedia = { _, faceIndex, hit ->
-                        openedHit = hit
-                        openedFaceIndex = faceIndex
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = { option ->
+                        val hudMediaMatch = hudMediaByLocalId[option.localId]
+                            ?: SharedMediaLogic.findFirstLinksetMediaFace(
+                                scene = scene,
+                                rootLocalId = option.localId,
+                            )
+                        if (hudMediaMatch != null) {
+                            val (mediaObj, faceIndex) = hudMediaMatch
+                            openedHit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex)
+                            openedFaceIndex = faceIndex
+                        }
                     },
                     onAdjustHud = {},
                     onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
                 )
             }
         }
