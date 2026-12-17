@@ -590,6 +590,9 @@
     <string name="my_environments_subtitle">Applica risorse EEP salvate di Cielo, Acqua e Ciclo giornaliero dall\'Inventario</string>
     <string name="my_environments_title">I miei ambienti</string>
     <string name="my_environments_use_shared">Usa ambiente condiviso</string>
+    <string name="notecard_action_open">Apri</string>
+    <string name="notecard_action_preview">Anteprima</string>
+    <string name="notecard_action_teleport">Teletrasporta</string>
     <string name="notecard_asset_type_animation">Animazione</string>
     <string name="notecard_asset_type_body_part">Parte del corpo</string>
     <string name="notecard_asset_type_calling_card">Biglietto da visita</string>
@@ -606,6 +609,12 @@
     <string name="notecard_asset_type_settings">Impostazioni</string>
     <string name="notecard_asset_type_sound">Suono</string>
     <string name="notecard_asset_type_texture">Trama</string>
+    <string name="notecard_attach_picker_attach">Allega</string>
+    <string name="notecard_attach_picker_back_cd">Vai alla cartella superiore</string>
+    <string name="notecard_attach_picker_empty">Nessun elemento in questa cartella.</string>
+    <string name="notecard_attach_picker_no_matches">Nessun elemento corrispondente trovato.</string>
+    <string name="notecard_attach_picker_search_label">Cerca nell\'inventario</string>
+    <string name="notecard_attach_picker_title">Allega elemento dell\'inventario</string>
     <string name="notecard_close_cd">Chiudi nota</string>
     <string name="notecard_copied_item">Copiato</string>
     <string name="notecard_copy_all">Copia tutto</string>
@@ -627,6 +636,7 @@
     <string name="notecard_copy_retry">Riprova</string>
     <string name="notecard_copy_unknown_error">Errore sconosciuto</string>
     <string name="notecard_copying_item">Copia in corso…</string>
+    <string name="notecard_editor_attach_item">Allega elemento</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Contiene %1$d elemento incorporato — conservato al salvataggio.</item>
         <item quantity="many">Contiene %1$d elementi incorporati — conservati al salvataggio.</item>
@@ -637,6 +647,8 @@
         <item quantity="many">Contiene %1$d elementi incorporati — conservati al salvataggio: %2$s</item>
         <item quantity="other">Contiene %1$d elementi incorporati — conservati al salvataggio: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Rimuovi</string>
+    <string name="notecard_editor_remove_item_cd">Rimuovi %1$s</string>
     <string name="notecard_embedded_items_header">Elementi incorporati (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Destinazioni SLurl incorporate</string>
     <string name="notecard_empty_body">Questa nota è vuota.</string>

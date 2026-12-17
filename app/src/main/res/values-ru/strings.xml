@@ -606,6 +606,9 @@
     <string name="my_environments_subtitle">Применяйте сохранённые ресурсы EEP Неба, Воды и Цикла дня из Инвентаря</string>
     <string name="my_environments_title">Мои окружения</string>
     <string name="my_environments_use_shared">Использовать общее окружение</string>
+    <string name="notecard_action_open">Открыть</string>
+    <string name="notecard_action_preview">Предпросмотр</string>
+    <string name="notecard_action_teleport">Телепорт</string>
     <string name="notecard_asset_type_animation">Анимация</string>
     <string name="notecard_asset_type_body_part">Часть тела</string>
     <string name="notecard_asset_type_calling_card">Визитка</string>
@@ -622,6 +625,12 @@
     <string name="notecard_asset_type_settings">Настройки</string>
     <string name="notecard_asset_type_sound">Звук</string>
     <string name="notecard_asset_type_texture">Текстура</string>
+    <string name="notecard_attach_picker_attach">Прикрепить</string>
+    <string name="notecard_attach_picker_back_cd">В родительскую папку</string>
+    <string name="notecard_attach_picker_empty">В этой папке нет объектов.</string>
+    <string name="notecard_attach_picker_no_matches">Подходящие объекты не найдены.</string>
+    <string name="notecard_attach_picker_search_label">Поиск по инвентарю</string>
+    <string name="notecard_attach_picker_title">Прикрепить объект из инвентаря</string>
     <string name="notecard_close_cd">Закрыть заметку</string>
     <string name="notecard_copied_item">Скопировано</string>
     <string name="notecard_copy_all">Копировать все</string>
@@ -645,6 +654,7 @@
     <string name="notecard_copy_retry">Повторить</string>
     <string name="notecard_copy_unknown_error">Неизвестная ошибка</string>
     <string name="notecard_copying_item">Копирование…</string>
+    <string name="notecard_editor_attach_item">Прикрепить объект</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Содержит %1$d встроенный предмет — сохраняется при записи.</item>
         <item quantity="few">Содержит %1$d встроенных предмета — сохраняются при записи.</item>
@@ -657,6 +667,8 @@
         <item quantity="many">Содержит %1$d встроенных предметов — сохраняются при записи: %2$s</item>
         <item quantity="other">Содержит %1$d встроенного предмета — сохраняются при записи: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Удалить</string>
+    <string name="notecard_editor_remove_item_cd">Удалить %1$s</string>
     <string name="notecard_embedded_items_header">Встроенные предметы (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Встроенные ссылки SLurl</string>
     <string name="notecard_empty_body">Эта заметка пуста.</string>

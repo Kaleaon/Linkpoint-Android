@@ -1687,6 +1687,39 @@ private fun Messages(
                     onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_share_feedback_banner",
                 )
+                val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsState()
+                val serverDmHasMore by host.session.serverDmHasMore.collectAsState()
+                val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsState()
+                val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
+                val loadingServerHistory = id in serverDmLoadingPeers
+                LaunchedEffect(id, isConnected, serverDmSyncEnabled) {
+                    if (isConnected && serverDmSyncEnabled) {
+                        host.session.ensureServerDmThreadLoaded(id)
+                    }
+                }
+                if (hasMoreServerHistory || loadingServerHistory) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThemedButton(
+                            onClick = { host.session.requestOlderServerDmPage(id) },
+                            enabled = isConnected && !loadingServerHistory,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("im_load_older_history_button"),
+                        ) {
+                            Text(
+                                text = if (loadingServerHistory) "Loading older messages…" else "Load older messages",
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
                 val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
                 val peerQueued = remember(queuedMessages, id) {
                     queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }

@@ -574,6 +574,9 @@
     <string name="my_environments_subtitle">Gespeicherte EEP-Himmel-, Wasser- und Tageszyklus-Assets aus dem Inventar anwenden</string>
     <string name="my_environments_title">Meine Umgebungen</string>
     <string name="my_environments_use_shared">Geteilte Umgebung verwenden</string>
+    <string name="notecard_action_open">Öffnen</string>
+    <string name="notecard_action_preview">Vorschau</string>
+    <string name="notecard_action_teleport">Teleportieren</string>
     <string name="notecard_asset_type_animation">Animation</string>
     <string name="notecard_asset_type_body_part">Körperteil</string>
     <string name="notecard_asset_type_calling_card">Visitenkarte</string>
@@ -590,6 +593,12 @@
     <string name="notecard_asset_type_settings">Einstellungen</string>
     <string name="notecard_asset_type_sound">Ton</string>
     <string name="notecard_asset_type_texture">Textur</string>
+    <string name="notecard_attach_picker_attach">Anhängen</string>
+    <string name="notecard_attach_picker_back_cd">Zum übergeordneten Ordner</string>
+    <string name="notecard_attach_picker_empty">Keine Objekte in diesem Ordner.</string>
+    <string name="notecard_attach_picker_no_matches">Keine passenden Objekte gefunden.</string>
+    <string name="notecard_attach_picker_search_label">Inventar durchsuchen</string>
+    <string name="notecard_attach_picker_title">Inventarobjekt anhängen</string>
     <string name="notecard_close_cd">Notizkarte schließen</string>
     <string name="notecard_copied_item">Kopiert</string>
     <string name="notecard_copy_all">Alle kopieren</string>
@@ -609,6 +618,7 @@
     <string name="notecard_copy_retry">Erneut versuchen</string>
     <string name="notecard_copy_unknown_error">Unbekannter Fehler</string>
     <string name="notecard_copying_item">Kopiere…</string>
+    <string name="notecard_editor_attach_item">Objekt anhängen</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten.</item>
         <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten.</item>
@@ -617,6 +627,8 @@
         <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten: %2$s</item>
         <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Entfernen</string>
+    <string name="notecard_editor_remove_item_cd">%1$s entfernen</string>
     <string name="notecard_embedded_items_header">Eingebettete Elemente (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Eingebettete SLurl-Ziele</string>
     <string name="notecard_empty_body">Diese Notizkarte ist leer.</string>
