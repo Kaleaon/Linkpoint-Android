@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
@@ -39,6 +37,7 @@ import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -176,7 +175,7 @@ fun QuickPrefsDrawer(
                     ThemedChip(
                         selected = presenceCfg.status == status,
                         onClick = { host.setPresenceStatus(status) },
-                        label = { Text(status.shortLabel) },
+                        label = { Text(status.localizedShortLabel()) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_presence_${status.name.lowercase()}"),
@@ -186,7 +185,7 @@ fun QuickPrefsDrawer(
             ThemedChip(
                 selected = presenceCfg.autoResponseEnabled,
                 onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
-                label = { Text(stringResource(R.string.world_quick_prefs_auto_response)) },
+                label = { Text(stringResource(R.string.world_quick_prefs_presence_auto_response)) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_prefs_presence_auto_response"),

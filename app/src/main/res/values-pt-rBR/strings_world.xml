@@ -1242,6 +1242,7 @@
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
     <string name="world_quick_prefs_land_owners">Proprietários de terreno</string>
     <string name="world_quick_prefs_parcel_section">Terrenos e parcelas</string>
+    <string name="world_quick_prefs_presence_auto_response">Resposta automática</string>
     <string name="world_quick_prefs_privacy_section">Privacidade</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Ativo automaticamente durante a gravação de tela</string>
     <string name="world_quick_prefs_privacy_shield_summary">Oculta saldo L$, nome da região, etiquetas, texto flutuante e prévias de alertas</string>

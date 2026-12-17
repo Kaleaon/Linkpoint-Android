@@ -1210,6 +1210,7 @@
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>
+    <string name="world_quick_prefs_presence_auto_response">自动回复</string>
     <string name="world_quick_prefs_privacy_section">隐私</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
     <string name="world_quick_prefs_privacy_shield_summary">隐藏 L$ 余额、区域名称、名牌、悬浮文本和通知预览</string>

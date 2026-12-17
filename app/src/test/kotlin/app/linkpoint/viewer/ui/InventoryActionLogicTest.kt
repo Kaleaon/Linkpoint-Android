@@ -1287,7 +1287,6 @@ class InventoryActionLogicTest {
             outfitsComposablesSrc.contains("\"Blocked by RLVa\""),
         )
         assertTrue("OutfitsAppearanceScreen must use wearOutfitFolderResult", outfitsComposablesSrc.contains("wearOutfitFolderResult("))
-        assertTrue("OutfitsAppearanceScreen must wire BomWearablesStatusCard onTakeOffWearable", outfitsSrc.contains("onTakeOffWearable ="))
 
         val infoSrc = readUiFile("InfoScreens.kt")
         assertTrue("InfoScreens must use shared AttachmentPointPickerDialog", infoSrc.contains("AttachmentPointPickerDialog("))

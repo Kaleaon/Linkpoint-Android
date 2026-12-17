@@ -1258,6 +1258,7 @@
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>
+    <string name="world_quick_prefs_presence_auto_response">Автоответ</string>
     <string name="world_quick_prefs_privacy_section">Приватность</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Автоматически активно во время записи экрана</string>
     <string name="world_quick_prefs_privacy_shield_summary">Скрывает баланс L$, название региона, таблички имён, всплывающий текст и предпросмотр уведомлений</string>

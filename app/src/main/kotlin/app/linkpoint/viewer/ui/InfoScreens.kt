@@ -1571,113 +1571,99 @@ fun InventoryScreen(host: ViewerHost) {
                     val outfitFolderId = tabContext.actionFolderId
                     if (wearableCountInFolder > 0 && tabContext.canWearFolderOutfit && outfitFolderId != null) {
                         val folderFallbackName = stringResource(R.string.social_info_folder_fallback)
-                        val removeFolderChipLabel = stringResource(R.string.social_info_remove_folder_chip)
                         val removeFolderActionLabel = stringResource(R.string.social_info_remove_from_current_outfit)
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.social_info_replace_count, wearableCountInFolder),
-                                icon = Icons.Filled.Checkroom,
-                                active = true,
-                                enabled = !isOutfitSwapBusy,
-                                onClick = {
-                                    if (isOutfitSwapBusy) return@ThemedHudChip
-                                    val folderName = tabContext.actionFolder?.name ?: folderFallbackName
-                                    val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
-                                    uiScope.launch {
-                                        val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
-                                        outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                                            val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
-                                            when {
-                                                libraryDetail != null -> libraryDetail
+                        val activeFolderName = tabContext.actionFolder?.name ?: folderFallbackName
+                        OutfitFolderActionBar(
+                            entityName = activeFolderName,
+                            enabled = !isOutfitSwapBusy,
+                            itemCount = wearableCountInFolder,
+                            layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
+                            wearTestTag = "inventory_wear_current_folder",
+                            addTestTag = "inventory_add_current_folder",
+                            removeTestTag = "inventory_remove_current_folder",
+                            removeAccessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                removeFolderActionLabel,
+                                tabContext.actionFolder?.name,
+                                fallbackEntity = folderFallbackName,
+                            ),
+                            onWear = {
+                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
+                                val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
+                                uiScope.launch {
+                                    val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                                        when {
+                                            libraryDetail != null -> libraryDetail
 
-                                                ok.itemCount > 0 ->
-                                                    "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                            ok.itemCount > 0 ->
+                                                "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
 
-                                                else -> "No wearable or attachable items found in \"$folderName\"."
-                                            }
+                                            else -> "No wearable or attachable items found in \"$folderName\"."
                                         }
                                     }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_wear_current_folder"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(R.string.social_info_add_count, wearableCountInFolder),
-                                icon = Icons.Filled.Layers,
-                                enabled = !isOutfitSwapBusy,
-                                onClick = {
-                                    if (isOutfitSwapBusy) return@ThemedHudChip
-                                    val folderName = tabContext.actionFolder?.name ?: folderFallbackName
-                                    val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
-                                    uiScope.launch {
-                                        val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
-                                        outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                                            val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
-                                            when {
-                                                libraryDetail != null -> libraryDetail
+                                }
+                            },
+                            onAdd = {
+                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
+                                val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
+                                uiScope.launch {
+                                    val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                                        val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
+                                        when {
+                                            libraryDetail != null -> libraryDetail
 
-                                                ok.itemCount > 0 ->
-                                                    "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                            ok.itemCount > 0 ->
+                                                "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
 
-                                                else -> "No wearable or attachable items found in \"$folderName\"."
-                                            }
+                                            else -> "No wearable or attachable items found in \"$folderName\"."
                                         }
                                     }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_add_current_folder"),
-                            )
-                            ThemedHudChip(
-                                label = removeFolderChipLabel,
-                                icon = Icons.Filled.RemoveCircleOutline,
-                                enabled = !isOutfitSwapBusy,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    removeFolderActionLabel,
-                                    tabContext.actionFolder?.name,
-                                    fallbackEntity = folderFallbackName,
-                                ),
-                                onClick = {
-                                    if (isOutfitSwapBusy) return@ThemedHudChip
-                                    val folderName = tabContext.actionFolder?.name ?: folderFallbackName
-                                    uiScope.launch {
-                                        outfitNotice = try {
-                                            val result = host.session.removeOutfitFolderResult(outfitFolderId)
-                                            InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                                                ok.detail?.takeIf { it.isNotBlank() }
-                                                    ?: ctx.resources.getQuantityString(
-                                                        R.plurals.social_info_remove_folder_success_fallback,
-                                                        ok.itemCount,
-                                                        ok.itemCount,
-                                                        folderName,
-                                                    )
-                                            }
-                                        } catch (e: kotlinx.coroutines.CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folderName)
+                                }
+                            },
+                            onRemove = {
+                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
+                                uiScope.launch {
+                                    outfitNotice = try {
+                                        val result = host.session.removeOutfitFolderResult(outfitFolderId)
+                                        InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                                            ok.detail?.takeIf { it.isNotBlank() }
+                                                ?: ctx.resources.getQuantityString(
+                                                    R.plurals.social_info_remove_folder_success_fallback,
+                                                    ok.itemCount,
+                                                    ok.itemCount,
+                                                    folderName,
+                                                )
                                         }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        e.message?.takeIf { it.isNotBlank() }
+                                            ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folderName)
                                     }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_remove_current_folder"),
-                            )
-                            if (activeOutfitOperationFolderId == outfitFolderId) {
-                                val busyFolderName = tabContext.actionFolder?.name ?: folderFallbackName
-                                CrystalLoader(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .linkpointPoliteStatus("Updating $busyFolderName…")
-                                        .testTag("inventory_folder_outfit_busy"),
-                                    variant = CrystalLoaderVariant.Inline,
-                                    contentDescription = null,
-                                )
-                            }
-                        }
+                                }
+                            },
+                            trailingContent = if (activeOutfitOperationFolderId == outfitFolderId) {
+                                {
+                                    val busyFolderName = tabContext.actionFolder?.name ?: folderFallbackName
+                                    CrystalLoader(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .linkpointPoliteStatus("Updating $busyFolderName…")
+                                            .testTag("inventory_folder_outfit_busy"),
+                                        variant = CrystalLoaderVariant.Inline,
+                                        contentDescription = null,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
                     }
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),

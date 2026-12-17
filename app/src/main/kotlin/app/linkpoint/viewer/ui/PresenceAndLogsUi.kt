@@ -99,6 +99,7 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -181,12 +182,13 @@ fun PresenceStatusChip(
             cs.error,
         )
     }
+    val statusLabel = presence.status.localizedLabel()
+    val autoResponseActiveState = stringResource(R.string.social_presence_auto_response_active_state)
     val clickLabel = if (onlineAutoResponseActive) {
-        "Presence status ${presence.status.label}, auto-response active. Tap to change."
+        stringResource(R.string.social_presence_status_chip_action_auto_response, statusLabel)
     } else {
-        "Presence status ${presence.status.label}. Tap to change."
+        stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
-
     Surface(
         shape = shape,
         color = container,
@@ -197,7 +199,7 @@ fun PresenceStatusChip(
             .clip(shape)
             .semantics {
                 if (onlineAutoResponseActive) {
-                    stateDescription = "Auto-response active"
+                    stateDescription = autoResponseActiveState
                 }
             }
             .clickable(
@@ -218,7 +220,7 @@ fun PresenceStatusChip(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = presence.status.label,
+                text = statusLabel,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = content,
@@ -268,7 +270,7 @@ fun PresenceQuickStatusMenu(
                     ThemedDropdownMenuItem(
                         text = {
                             Text(
-                                text = st.label,
+                                text = st.localizedLabel(),
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         },
@@ -307,7 +309,7 @@ fun PresenceQuickStatusMenu(
             }
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedDropdownMenuItem(
-                text = { Text("Standalone Auto-Response") },
+                text = { Text(stringResource(R.string.social_presence_standalone_auto_response_title)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Reply,
@@ -334,7 +336,7 @@ fun PresenceQuickStatusMenu(
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedDropdownMenuItem(
-                text = { Text("Auto-Response Settings") },
+                text = { Text(stringResource(R.string.social_presence_auto_response_settings)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Settings,
@@ -398,10 +400,18 @@ fun PresenceSettingsDialog(
     var autoResponseMutedDraft by remember(presence.autoResponseMutedMessage) {
         mutableStateOf(presence.autoResponseMutedMessage)
     }
+    val defaultAwayMessage = stringResource(R.string.social_presence_default_away_message)
+    val defaultBusyMessage = stringResource(R.string.social_presence_default_busy_message)
     var awayBusyMessagesExpanded by remember {
         mutableStateOf(
-            presence.awayMessage != PresenceConfig.DEFAULT_AWAY_MESSAGE ||
-                presence.busyMessage != PresenceConfig.DEFAULT_BUSY_MESSAGE,
+            (
+                presence.awayMessage != PresenceConfig.DEFAULT_AWAY_MESSAGE &&
+                    presence.awayMessage != defaultAwayMessage
+                ) ||
+                (
+                    presence.busyMessage != PresenceConfig.DEFAULT_BUSY_MESSAGE &&
+                        presence.busyMessage != defaultBusyMessage
+                    ),
         )
     }
     var showDiscardConfirm by remember { mutableStateOf(false) }
@@ -503,9 +513,9 @@ fun PresenceSettingsDialog(
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (awayBusyMessagesExpanded) {
-                            "Collapse custom Away and Busy messages"
+                            stringResource(R.string.social_presence_collapse_away_busy_messages)
                         } else {
-                            "Expand custom Away and Busy messages"
+                            stringResource(R.string.social_presence_expand_away_busy_messages)
                         },
                         onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
                     )
@@ -520,14 +530,14 @@ fun PresenceSettingsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Custom Away & Busy Replies",
+                            text = stringResource(R.string.social_presence_custom_away_busy_replies_title),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = cs.onSurface,
                         )
                         if (!awayBusyMessagesExpanded) {
                             Text(
-                                text = "Tap to customize automatic Away and Busy IM messages",
+                                text = stringResource(R.string.social_presence_custom_away_busy_replies_summary),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -571,15 +581,15 @@ fun PresenceSettingsDialog(
                 )
             }
             ThemedSwitchRow(
-                title = stringResource(R.string.social_presence_auto_decline_tp_title),
-                summary = stringResource(R.string.social_presence_auto_decline_tp_summary),
+                title = stringResource(R.string.social_presence_busy_decline_tp_title),
+                summary = stringResource(R.string.social_presence_busy_decline_tp_summary),
                 checked = autoDeclineTp,
                 onCheckedChange = { autoDeclineTp = it },
                 modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
             )
             ThemedSwitchRow(
-                title = stringResource(R.string.social_presence_auto_decline_inv_title),
-                summary = stringResource(R.string.social_presence_auto_decline_inv_summary),
+                title = stringResource(R.string.social_presence_busy_decline_inventory_title),
+                summary = stringResource(R.string.social_presence_busy_decline_inventory_summary),
                 checked = autoDeclineInventory,
                 onCheckedChange = { autoDeclineInventory = it },
                 modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
@@ -595,7 +605,11 @@ fun PresenceSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 PresenceConfig.AUTO_AWAY_TIMEOUT_PRESETS_SECONDS.forEach { seconds ->
-                    val label = if (seconds == 0) "Off" else "${seconds / 60}m"
+                    val label = if (seconds == 0) {
+                        stringResource(R.string.social_presence_auto_away_off)
+                    } else {
+                        stringResource(R.string.social_presence_auto_away_minutes, seconds / 60)
+                    }
                     ThemedHudChip(
                         label = label,
                         icon = Icons.Filled.Schedule,
@@ -607,14 +621,14 @@ fun PresenceSettingsDialog(
                 }
             }
             ThemedSwitchRow(
-                title = stringResource(R.string.social_presence_auto_away_bg_title),
-                summary = stringResource(R.string.social_presence_auto_away_bg_summary),
+                title = stringResource(R.string.social_presence_auto_away_background_title),
+                summary = stringResource(R.string.social_presence_auto_away_background_summary),
                 checked = autoAwayOnBackground,
                 onCheckedChange = { autoAwayOnBackground = it },
                 modifier = Modifier.testTag("presence_auto_away_background_switch"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle(stringResource(R.string.social_presence_auto_response_section))
+            ThemedSectionTitle(stringResource(R.string.social_presence_granular_auto_response_section))
             ThemedSwitchRow(
                 title = stringResource(R.string.social_presence_standalone_auto_response_title),
                 summary = stringResource(R.string.social_presence_standalone_auto_response_summary),
@@ -626,7 +640,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseDraft,
                     onValueChange = { autoResponseDraft = it },
-                    label = { Text(stringResource(R.string.social_presence_standalone_auto_reply)) },
+                    label = { Text(stringResource(R.string.social_presence_standalone_auto_reply_label)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -646,7 +660,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseNonFriendsDraft,
                     onValueChange = { autoResponseNonFriendsDraft = it },
-                    label = { Text(stringResource(R.string.social_presence_non_friend_auto_reply)) },
+                    label = { Text(stringResource(R.string.social_presence_non_friends_auto_reply_label)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -666,7 +680,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseMutedDraft,
                     onValueChange = { autoResponseMutedDraft = it },
-                    label = { Text(stringResource(R.string.social_presence_muted_auto_reply)) },
+                    label = { Text(stringResource(R.string.social_presence_muted_auto_reply_label)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -680,10 +694,10 @@ fun PresenceSettingsDialog(
 
     if (showDiscardConfirm) {
         ConfirmDestructiveDialog(
-            title = "Discard unsaved changes?",
-            message = "You have unsaved auto-response and auto-away edits. Discard them?",
-            confirmLabel = "Discard",
-            dismissLabel = "Keep Editing",
+            title = stringResource(R.string.social_presence_discard_changes_title),
+            message = stringResource(R.string.social_presence_discard_changes_message),
+            confirmLabel = stringResource(R.string.social_presence_discard_changes_confirm),
+            dismissLabel = stringResource(R.string.social_presence_discard_changes_cancel),
             onConfirm = {
                 showDiscardConfirm = false
                 onDismiss()
@@ -1300,7 +1314,7 @@ fun AltAccountSwitcherDialog(
             ) {
                 PresenceStatus.entries.forEach { st ->
                     ThemedHudChip(
-                        label = st.label,
+                        label = st.localizedLabel(),
                         icon = st.icon(),
                         selected = presence.status == st,
                         role = Role.RadioButton,
