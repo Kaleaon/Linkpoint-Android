@@ -1034,7 +1034,11 @@
     <string name="world_lsl_script_editor_find_toggle">Localizar e substituir</string>
     <string name="world_lsl_script_editor_goto_action">Ir</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Linha nº</string>
+    <string name="world_lsl_script_editor_indent">Aumentar recuo</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Ir para a linha %1$d, coluna %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Seu script ativo no servidor não foi alterado.</string>
     <string name="world_lsl_script_editor_load_error_fallback">O download do ativo do simulador falhou.</string>
     <string name="world_lsl_script_editor_load_error_title">Não foi possível carregar a fonte do script</string>
@@ -1044,9 +1048,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">O ID de recurso do script não está disponível no simulador</string>
     <string name="world_lsl_script_editor_mono">Mono.</string>
+    <string name="world_lsl_script_editor_outdent">Diminuir recuo</string>
     <string name="world_lsl_script_editor_read_only_badge">Somente leitura</string>
     <string name="world_lsl_script_editor_read_only_body">Este script não concede permissão de modificação. Seu código-fonte não pode ser editado nem sobrescrito, mas você ainda pode inspecioná-lo ou alternar o estado de execução.</string>
     <string name="world_lsl_script_editor_read_only_title">O script é somente leitura (sem modificação)</string>
+    <string name="world_lsl_script_editor_redo">Refazer</string>
     <string name="world_lsl_script_editor_replace_action">Substituir</string>
     <string name="world_lsl_script_editor_replace_all_action">Tudo</string>
     <string name="world_lsl_script_editor_replace_placeholder">Substituir por…</string>
@@ -1056,6 +1062,9 @@
     <string name="world_lsl_script_editor_running">Correndo.</string>
     <string name="world_lsl_script_editor_save_compile">Salvar e compilar</string>
     <string name="world_lsl_script_editor_saving">Salvando…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua não é compatível com esta região</string>
+    <string name="world_lsl_script_editor_snippets">Inserir trecho</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">O compile falhou (erro %1$d)</item>
         <item quantity="many">O compile falhou (erros %1$d)</item>
@@ -1071,6 +1080,12 @@
     <string name="world_lsl_script_editor_status_save_failed">O salvamento falhou.</string>
     <string name="world_lsl_script_editor_status_stopped">Parei de usar o %1$s</string>
     <string name="world_lsl_script_editor_stopped">Parei.</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Inserir %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Destino do compilador: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Desfazer</string>
     <string name="world_lsl_script_editor_unsaved_changes">Mudanças não salvas</string>
     <string name="world_lsl_source_code_cd">Código-fonte do script LSL</string>
     <string name="world_map_action_pan_east">Pan leste.</string>

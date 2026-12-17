@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -78,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 
 /** Validation result for a candidate inventory item or folder inside [InventorySharePickerSheet]. */
@@ -133,11 +135,12 @@ internal object InventorySharePickerLogic {
     fun browseFolderEntries(
         state: InventoryState,
         currentFolderId: UUID,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries = InventoryVisibleEntries(
         isGlobalSearch = false,
-        folders = state.children(currentFolderId),
+        folders = InventoryActionLogic.directChildren(state, currentFolderId, locale),
         items = state.items[currentFolderId].orEmpty()
-            .sortedWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR),
+            .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale)),
     )
 
     /**
@@ -162,10 +165,11 @@ internal object InventorySharePickerLogic {
         state: InventoryState,
         currentFolderId: UUID,
         query: String,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return if (trimmed.isEmpty()) {
-            browseFolderEntries(state, currentFolderId)
+            browseFolderEntries(state, currentFolderId, locale = locale)
         } else {
             val trashId = state.trashFolderId()
             val matchingFolders = ArrayList<InventoryFolder>()
@@ -183,7 +187,7 @@ internal object InventorySharePickerLogic {
                 }
             }
             if (matchingFolders.size > 1) {
-                matchingFolders.sortWith(InventoryActionLogic.CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
+                matchingFolders.sortWith(InventoryActionLogic.folderNameComparator(locale = locale))
             }
 
             val matchingItems = ArrayList<InventoryItem>()
@@ -214,7 +218,7 @@ internal object InventorySharePickerLogic {
                 }
             }
             if (matchingItems.size > 1) {
-                matchingItems.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+                matchingItems.sortWith(InventoryActionLogic.itemNameComparator(locale = locale))
             }
             InventoryVisibleEntries(
                 isGlobalSearch = true,
@@ -230,11 +234,13 @@ internal object InventorySharePickerLogic {
         currentFolderId: UUID,
         query: String,
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries = withContext(dispatcher) {
         filterEntries(
             state = state,
             currentFolderId = currentFolderId,
             query = query,
+            locale = locale,
         )
     }
 
@@ -933,16 +939,18 @@ internal fun InventoryPickerBrowserContent(
 
     val trimmedQuery = searchQuery.trim()
     val isSearchMode = trimmedQuery.isNotEmpty()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
 
-    val browseVisible = remember(inv, activeFolderId, isSearchMode) {
+    val browseVisible = remember(inv, activeFolderId, isSearchMode, activeLocaleTags, defaultLocale) {
         if (isSearchMode || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
-            InventorySharePickerLogic.browseFolderEntries(inv, activeFolderId)
+            InventorySharePickerLogic.browseFolderEntries(inv, activeFolderId, locale = defaultLocale)
         }
     }
 
-    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling) {
+    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling, activeLocaleTags, defaultLocale) {
         if (trimmedQuery.isEmpty() || activeFolderId == null) {
             asyncSearchVisible = null
             lastSearchQuery = ""
@@ -966,6 +974,7 @@ internal fun InventoryPickerBrowserContent(
                 currentFolderId = activeFolderId,
                 query = trimmedQuery,
                 dispatcher = Dispatchers.Default,
+                locale = defaultLocale,
             )
         } finally {
             searching = false

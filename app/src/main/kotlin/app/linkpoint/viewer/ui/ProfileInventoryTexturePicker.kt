@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +38,7 @@ import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -120,6 +122,7 @@ internal fun collectProfilePickerTextures(
     inventory: InventoryState,
     query: String = "",
     useLibrary: Boolean = false,
+    locale: Locale = Locale.getDefault(),
 ): List<PickerTextureEntry> {
     val effectiveUseLibrary = useLibrary && inventory.libraryRootId != null
     val trashId = inventory.trashFolderId()
@@ -154,7 +157,10 @@ internal fun collectProfilePickerTextures(
                 )
             }
         }
-    }.sortedBy { it.displayName.lowercase() }
+    }.sortedWith(
+        compareBy<PickerTextureEntry, String>(LocaleFormatters.stringComparator(locale = locale)) { it.displayName }
+            .thenBy { it.item.id },
+    )
 }
 
 /**
@@ -199,8 +205,10 @@ internal fun InventoryTexturePickerDialog(
         }
     }
 
-    val filteredTextures = remember(inventory, query, effectiveUseLibrary) {
-        collectProfilePickerTextures(inventory, query = query, useLibrary = effectiveUseLibrary)
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val filteredTextures = remember(inventory, query, effectiveUseLibrary, activeLocaleTags, defaultLocale) {
+        collectProfilePickerTextures(inventory, query = query, useLibrary = effectiveUseLibrary, locale = defaultLocale)
     }
 
     val title = stringResource(
