@@ -285,6 +285,64 @@ android {
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
     }
 
+    // Optional external debug signing via Gradle properties or environment
+    // variables (DEBUG_KEYSTORE_PATH, DEBUG_KEYSTORE_PASSWORD, DEBUG_KEY_ALIAS,
+    // DEBUG_KEY_PASSWORD). When all four are omitted, AGP uses the standard
+    // local ~/.android/debug.keystore. Partial configuration, missing files, or
+    // paths inside the repository workspace fail fast so debug keystores are
+    // never accidentally committed or silently ignored.
+    fun optionalDebugSigningInput(name: String): String? = providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+
+    val debugKeystorePath = optionalDebugSigningInput("DEBUG_KEYSTORE_PATH")
+    val debugKeystorePassword = optionalDebugSigningInput("DEBUG_KEYSTORE_PASSWORD")
+    val debugKeyAlias = optionalDebugSigningInput("DEBUG_KEY_ALIAS")
+    val debugKeyPassword = optionalDebugSigningInput("DEBUG_KEY_PASSWORD")
+
+    val providedDebugSigningVars =
+        listOfNotNull(
+            debugKeystorePath?.let { "DEBUG_KEYSTORE_PATH" },
+            debugKeystorePassword?.let { "DEBUG_KEYSTORE_PASSWORD" },
+            debugKeyAlias?.let { "DEBUG_KEY_ALIAS" },
+            debugKeyPassword?.let { "DEBUG_KEY_PASSWORD" },
+        )
+    val missingDebugSigningVars =
+        buildList {
+            if (debugKeystorePath == null) add("DEBUG_KEYSTORE_PATH")
+            if (debugKeystorePassword == null) add("DEBUG_KEYSTORE_PASSWORD")
+            if (debugKeyAlias == null) add("DEBUG_KEY_ALIAS")
+            if (debugKeyPassword == null) add("DEBUG_KEY_PASSWORD")
+        }
+    val hasDebugSigning = missingDebugSigningVars.isEmpty()
+
+    val debugKeystoreFile: File? =
+        if (providedDebugSigningVars.isEmpty()) {
+            null
+        } else if (!hasDebugSigning) {
+            throw org.gradle.api.GradleException(
+                "Partial external debug signing configuration (${providedDebugSigningVars.joinToString(", ")} set), " +
+                    "but missing: ${missingDebugSigningVars.joinToString(", ")}. " +
+                    "Provide all four DEBUG_KEYSTORE_* values or unset all of them to use ~/.android/debug.keystore.",
+            )
+        } else {
+            val resolvedFile = rootProject.file(debugKeystorePath!!)
+            val repoRootCanonical = rootProject.rootDir.canonicalFile.toPath()
+            val keystoreCanonical = resolvedFile.canonicalFile.toPath()
+            if (keystoreCanonical.startsWith(repoRootCanonical)) {
+                throw org.gradle.api.GradleException(
+                    "External debug keystore (DEBUG_KEYSTORE_PATH) must reside outside the repository tree " +
+                        "to prevent accidental commits: ${resolvedFile.path}",
+                )
+            }
+            if (!resolvedFile.isFile) {
+                throw org.gradle.api.GradleException(
+                    "External debug signing is configured, but DEBUG_KEYSTORE_PATH does not point to an existing file: " +
+                        resolvedFile.path,
+                )
+            }
+            resolvedFile
+        }
+
     // Release signing is supplied externally via environment variables
     // (RELEASE_KEYSTORE_PATH, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS,
     // RELEASE_KEY_PASSWORD). Local unconfigured release builds remain unsigned
@@ -324,7 +382,43 @@ android {
         }
     }
 
+    val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
+    val debugAbiFilters =
+        if (rawDebugAbis == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            val parsed =
+                rawDebugAbis
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            if (parsed.isEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.debugAbis must specify at least one supported ABI " +
+                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+                )
+            }
+            val invalid = parsed.filterNot { it in supportedNdkAbis }
+            if (invalid.isNotEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "Unsupported ABI(s) in linkpoint.debugAbis: ${invalid.joinToString(", ")}. " +
+                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+                )
+            }
+            parsed
+        }
+
     signingConfigs {
+        if (hasDebugSigning) {
+            getByName("debug") {
+                storeFile = debugKeystoreFile
+                storePassword = debugKeystorePassword
+                keyAlias = debugKeyAlias
+                keyPassword = debugKeyPassword
+            }
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = rootProject.file(releaseKeystorePath!!)
@@ -352,6 +446,12 @@ android {
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
+            ndk {
+                // Scope debug native builds via -Plinkpoint.debugAbis (default: arm64-v8a,x86_64)
+                // so local iteration and x86_64 GMD CI runs avoid compiling unused ABIs.
+                //noinspection ChromeOsAbiSupport
+                abiFilters += debugAbiFilters
+            }
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
@@ -431,14 +531,47 @@ android {
         }
     }
 
+    fun resolveMaxTestForks(
+        moduleProp: String,
+        defaultCap: Int = 2,
+    ): Int {
+        val raw =
+            providers.gradleProperty(moduleProp).orNull
+                ?: providers.gradleProperty("linkpoint.maxTestForks").orNull
+        if (raw != null) {
+            val trimmed = raw.trim()
+            val parsed =
+                trimmed.toIntOrNull()
+                    ?: throw org.gradle.api.GradleException(
+                        "Invalid integer value '$raw' for $moduleProp / linkpoint.maxTestForks.",
+                    )
+            if (parsed < 1) {
+                throw org.gradle.api.GradleException(
+                    "$moduleProp / linkpoint.maxTestForks must be >= 1, got $parsed.",
+                )
+            }
+            return parsed
+        }
+        return (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, defaultCap)
+    }
+
+    val appTestMaxParallelForks = resolveMaxTestForks("linkpoint.appTestMaxParallelForks")
+    val appTestMaxHeapSize =
+        providers
+            .gradleProperty("linkpoint.appTestMaxHeapSize")
+            .orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "1536m"
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
-            test.maxHeapSize = "2g"
-            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+            test.maxHeapSize = appTestMaxHeapSize
+            test.maxParallelForks = appTestMaxParallelForks
             test.timeout.set(Duration.ofMinutes(5))
             prepareRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
