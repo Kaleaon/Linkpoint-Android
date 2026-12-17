@@ -1728,9 +1728,9 @@ class GlesWorldRenderer(
             if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
                 sunShadowSceneMotionDirty = true
             }
-            if (currentBudget.predictivePreloadsAllowed &&
-                nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
-            ) {
+            if (!currentBudget.predictivePreloadsAllowed) {
+                predictivePreloadCoordinator.clearAll()
+            } else if (nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
             }
         }
@@ -2156,6 +2156,8 @@ class GlesWorldRenderer(
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
+        } else {
+            predictivePreloadCoordinator.clearAll()
         }
         reclaimRetiredGeometry()
 
@@ -5272,6 +5274,9 @@ class GlesWorldRenderer(
         deviceTier = nextTier
         textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        if (!currentBudget.predictivePreloadsAllowed) {
+            predictivePreloadCoordinator.clearAll()
+        }
         val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
         applyResolvedBudgetOnGlThread(tierBudget)
         vsyncDirty = true
