@@ -44,6 +44,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -499,9 +500,9 @@ fun ChatScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        PresenceStatusChip(
+                        PresenceQuickStatusMenu(
                             host = host,
-                            onClick = { showPresenceDialog = true },
+                            onOpenSettings = { showPresenceDialog = true },
                         )
                         Spacer(Modifier.weight(1f))
                         if (activeSubView == "local") {
@@ -2708,6 +2709,8 @@ private fun GroupsChat(
     var groupSearchQuery by remember { mutableStateOf("") }
     var groupSortMode by remember { mutableStateOf(GroupListSortMode.RECENT_ACTIVITY) }
 
+    val groupsLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val groupsDefaultLocale = Locale.getDefault()
     val displayedGroups = remember(
         allGroups,
         groupSearchQuery,
@@ -2717,6 +2720,8 @@ private fun GroupsChat(
         groupNotices,
         unreadGroups,
         unreadGroupNotices,
+        groupsLocaleTags,
+        groupsDefaultLocale,
     ) {
         GroupListSortFilter.filterAndSort(
             groups = allGroups,
@@ -2727,6 +2732,7 @@ private fun GroupsChat(
             groupNotices = groupNotices,
             unreadChatCounts = unreadGroups,
             unreadNoticeCounts = unreadGroupNotices,
+            locale = groupsDefaultLocale,
         )
     }
 
@@ -4524,6 +4530,7 @@ private fun Composer(
                 if (onToggleReplyTranslate != null) {
                     ThemedIconButton(
                         onClick = onToggleReplyTranslate,
+                        checked = replyTranslateEnabled,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("chat_composer_translate_toggle"),
