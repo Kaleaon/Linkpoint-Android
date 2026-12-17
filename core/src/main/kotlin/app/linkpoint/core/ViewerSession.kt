@@ -29221,29 +29221,31 @@ class ViewerSession(
             )
             return
         }
-        pendingFlyState = enabled
-        pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-        controlFlags = if (enabled) {
-            controlFlags or AgentControl.FLY
-        } else {
-            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+        synchronized(autoPilotLock) {
+            pendingFlyState = enabled
+            pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+            controlFlags = if (enabled) {
+                controlFlags or AgentControl.FLY
+            } else {
+                controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            }
+            _locomotion.update { cur ->
+                cur.copy(
+                    isFlying = enabled,
+                    up = if (enabled) cur.up else 0,
+                    isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
+                    isFalling = if (enabled) false else cur.isFalling,
+                    isPreJumping = if (enabled) false else cur.isPreJumping,
+                    isJumping = if (enabled) false else cur.isJumping,
+                    isLanding = if (enabled) false else cur.isLanding,
+                    isSoftLanding = if (enabled) false else cur.isSoftLanding,
+                    isCrouching = if (enabled) false else cur.isCrouching,
+                    isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
+                )
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = enabled
         }
-        _locomotion.update { cur ->
-            cur.copy(
-                isFlying = enabled,
-                up = if (enabled) cur.up else 0,
-                isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
-                isFalling = if (enabled) false else cur.isFalling,
-                isPreJumping = if (enabled) false else cur.isPreJumping,
-                isJumping = if (enabled) false else cur.isJumping,
-                isLanding = if (enabled) false else cur.isLanding,
-                isSoftLanding = if (enabled) false else cur.isSoftLanding,
-                isCrouching = if (enabled) false else cur.isCrouching,
-                isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
-            )
-        }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = enabled
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -29445,30 +29447,23 @@ class ViewerSession(
     }
 
     private fun clearFlightState(clearPending: Boolean = true) {
-        if (clearPending) {
-            pendingFlyState = null
-            pendingFlyUntilMs = 0L
-        }
-        controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
-        val seated = _isSeated.value
-        _locomotion.update { cur ->
-            if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
-                cur
-            } else {
-                cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+        synchronized(autoPilotLock) {
+            if (clearPending) {
+                pendingFlyState = null
+                pendingFlyUntilMs = 0L
             }
+            controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            val seated = _isSeated.value
+            _locomotion.update { cur ->
+                if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                    cur
+                } else {
+                    cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+                }
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = false
         }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = false
-    }
-
-    private fun applyReconciledFlightState(flying: Boolean) {
-        // Serialize against stepAutoPilot: a step that read wasFlying=true
-        // before a simulator force-land must not re-engage flight (via
-        // setMovement) after the reconcile clears it, e.g. on a no-fly
-        // parcel where Auto-Pilot may preserve airborne flight but must
-        // never re-initiate it.
-        synchronized(autoPilotLock) { applyReconciledFlightStateLocked(flying) }
     }
 
     private fun applyReconciledFlightStateLocked(flying: Boolean) {
@@ -29516,20 +29511,39 @@ class ViewerSession(
         }
     }
 
+    private fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
+        synchronized(autoPilotLock) {
+            val now = monotonicClock()
+            val pending = pendingFlyState
+            if (pending != null) {
+                if (onlyIfPendingExpired) {
+                    if (now >= pendingFlyUntilMs) {
+                        pendingFlyState = null
+                        pendingFlyUntilMs = 0L
+                        applyReconciledFlightStateLocked(simFlying)
+                    }
+                } else if (simFlying == pending || now >= pendingFlyUntilMs) {
+                    pendingFlyState = null
+                    pendingFlyUntilMs = 0L
+                    applyReconciledFlightStateLocked(simFlying)
+                }
+            } else if (!onlyIfPendingExpired) {
+                applyReconciledFlightStateLocked(simFlying)
+            }
+        }
+    }
+
+    private fun reconcileExpiredPendingFlight(selfId: UUID) {
+        if (pendingFlyState == null) return
+        val cachedAnimations = scene.avatarAppearance(selfId)?.animations ?: return
+        val simFlying = AvatarAnimations.inferFlightState(cachedAnimations) ?: return
+        reconcileFlightState(simFlying, onlyIfPendingExpired = true)
+    }
+
     private fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
         val simFlying = AvatarAnimations.inferFlightState(animations)
         if (simFlying != null) {
-            val now = clock()
-            val pending = pendingFlyState
-            if (pending != null) {
-                if (simFlying == pending || now >= pendingFlyUntilMs) {
-                    pendingFlyState = null
-                    pendingFlyUntilMs = 0L
-                    applyReconciledFlightState(simFlying)
-                }
-            } else {
-                applyReconciledFlightState(simFlying)
-            }
+            reconcileFlightState(simFlying, onlyIfPendingExpired = false)
         }
 
         val nextSwimming = computeIsSwimming(
@@ -29638,17 +29652,19 @@ class ViewerSession(
         }
         val scriptCtrl = _scriptControls.value
         val effectiveFly = fly && !_isSeated.value && rlva.canFly()
-        val prevFlying = _isFlying.value
-        if (effectiveFly != prevFlying) {
-            pendingFlyState = effectiveFly
-            pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-            // Locomotion first, isFlying last (see
-            // applyReconciledFlightStateLocked); the full locomotion
-            // snapshot below overwrites this with the same isFlying.
-            _locomotion.update { cur ->
-                if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+        synchronized(autoPilotLock) {
+            val prevFlying = _isFlying.value
+            if (effectiveFly != prevFlying) {
+                pendingFlyState = effectiveFly
+                pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+                // Locomotion first, isFlying last (see
+                // applyReconciledFlightStateLocked); the full locomotion
+                // snapshot below overwrites this with the same isFlying.
+                _locomotion.update { cur ->
+                    if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+                }
+                _isFlying.value = effectiveFly
             }
-            _isFlying.value = effectiveFly
         }
         var f = 0L
         if (forward > 0) {
@@ -29944,6 +29960,8 @@ class ViewerSession(
             if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
                 clearFlightState(clearPending = true)
             }
+        } else {
+            reconcileExpiredPendingFlight(selfId)
         }
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
