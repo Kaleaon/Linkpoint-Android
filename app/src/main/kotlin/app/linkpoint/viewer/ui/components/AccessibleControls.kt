@@ -320,6 +320,35 @@ object AccessibleControlsDefaults {
     }
 
     /**
+     * Select [KeyboardOptions] for slider numeric entry fields.
+     *
+     * Signed fields use [KeyboardType.Text] with autocorrect disabled because Android's
+     * [KeyboardType.Decimal] omits `TYPE_NUMBER_FLAG_SIGNED`, causing standard soft keyboards
+     * to hide the minus key. Non-negative fields retain numeric keypads.
+     */
+    fun sliderNumericKeyboardOptions(
+        allowsNegative: Boolean,
+        allowsDecimal: Boolean = true,
+        imeAction: ImeAction = ImeAction.Unspecified,
+    ): KeyboardOptions = when {
+        allowsNegative -> KeyboardOptions(
+            keyboardType = KeyboardType.Text,
+            autoCorrectEnabled = false,
+            imeAction = imeAction,
+        )
+
+        allowsDecimal -> KeyboardOptions(
+            keyboardType = KeyboardType.Decimal,
+            imeAction = imeAction,
+        )
+
+        else -> KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = imeAction,
+        )
+    }
+
+    /**
      * Parse and clamp a user-entered string for [mode] into a normalized `0f..1f` float.
      * Returns `null` when [raw] is blank or cannot be parsed as a finite number.
      */
@@ -2641,12 +2670,9 @@ fun ThemedLabeledSlider(
                         textAlign = TextAlign.Center,
                         fontFeatureSettings = "tnum",
                     ),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M) {
-                            KeyboardType.Decimal
-                        } else {
-                            KeyboardType.Number
-                        },
+                    keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+                        allowsNegative = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
+                        allowsDecimal = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
@@ -2781,7 +2807,7 @@ private fun SliderNumericEntryDialog(
         confirmButton = {
             ThemedButton(
                 onClick = {
-                    val parsed = text.trim().replace(',', '.').toFloatOrNull()
+                    val parsed = LocaleFormatters.parseDecimalFloat(text)
                     when {
                         parsed == null || parsed.isNaN() || parsed.isInfinite() -> {
                             errorMessage = invalidError
@@ -2820,7 +2846,9 @@ private fun SliderNumericEntryDialog(
             singleLine = true,
             isError = errorMessage != null,
             supportingText = errorMessage?.let { err -> { Text(err) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+                allowsNegative = valueRange.start < 0f,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)

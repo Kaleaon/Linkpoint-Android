@@ -307,6 +307,7 @@ fun LindenPaymentModal(
     var submitRejectedReason by remember(target) { mutableStateOf<PaymentValidationResult?>(null) }
     var authenticatingBiometric by remember(target) { mutableStateOf(false) }
     var guardrailAcknowledged by remember(target) { mutableStateOf(false) }
+    var showGuardrailsDialog by remember(target) { mutableStateOf(false) }
 
     LaunchedEffect(balance) {
         submitRejectedReason = null
@@ -863,6 +864,8 @@ fun LindenPaymentModal(
                             onAcknowledgedChange = { guardrailAcknowledged = it },
                             bannerTestTag = "payment_guardrail_banner",
                             ackToggleTestTag = "payment_guardrail_ack_toggle",
+                            onAdjustGuardrails = { showGuardrailsDialog = true },
+                            adjustGuardrailsTestTag = "payment_guardrail_adjust_button",
                         )
                     }
                     val paymentGateDecision = remember(
@@ -1075,6 +1078,19 @@ fun LindenPaymentModal(
                 }
             }
         }
+    }
+
+    if (showGuardrailsDialog) {
+        SpendGuardrailsConfigDialog(
+            host = host,
+            initialConfig = spendGuardrails,
+            onDismiss = { showGuardrailsDialog = false },
+            onSave = { updated ->
+                host.updateLindenSpendGuardrails(updated)
+                guardrailAcknowledged = false
+                showGuardrailsDialog = false
+            },
+        )
     }
 }
 

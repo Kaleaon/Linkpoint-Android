@@ -854,6 +854,17 @@
     <string name="settings_parcel_bounds_zoom_in">放大</string>
     <string name="settings_parcel_bounds_zoom_level">%1$s×</string>
     <string name="settings_parcel_bounds_zoom_out">缩小</string>
+    <string name="settings_parcel_script_info_empty">此地块未报告任何带脚本物体。</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s KB · URL数：%2$s</string>
+    <string name="settings_parcel_script_info_error">无法加载地块脚本信息（%1$s）。</string>
+    <string name="settings_parcel_script_info_loading">正在加载地块脚本使用情况…</string>
+    <string name="settings_parcel_script_info_refresh">刷新</string>
+    <string name="settings_parcel_script_info_summary">总计：%1$s KB · URL：%2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">总计：%1$s / %2$s KB · URL：%3$s</string>
+    <string name="settings_parcel_script_info_title">地块脚本信息</string>
+    <string name="settings_parcel_script_info_toggle_hide">隐藏脚本信息</string>
+    <string name="settings_parcel_script_info_toggle_show">脚本信息</string>
+    <string name="settings_parcel_script_info_unavailable">当前网格或未连接时无法获取地块脚本信息。</string>
     <string name="settings_parcel_terraform_mode_tab">地形画笔</string>
     <string name="settings_reduce_motion">减少运动</string>
     <string name="settings_reduce_motion_disabled_summary">遵循 Android 删除动画设置; 打开以禁用 Linkpoint 中的非必需运动</string>

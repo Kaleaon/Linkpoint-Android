@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,6 +68,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -119,6 +121,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
+import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1224,11 +1227,25 @@ internal data class NearbyChatToastItem(
  */
 internal class NearbyChatToastQueue(
     val maxVisible: Int = DEFAULT_MAX_VISIBLE,
-    val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    timeoutMs: Long = DEFAULT_TIMEOUT_MS,
 ) {
+    var timeoutMs: Long = timeoutMs.coerceAtLeast(0L)
+        private set
+
     private var initialized = false
     private var lastSeenId: Long = Long.MIN_VALUE
     private val active = ArrayList<NearbyChatToastItem>()
+
+    /** Updates the timeout applied to newly ingested toasts without resetting [lastSeenId]. */
+    fun updateTimeoutMs(newTimeoutMs: Long) {
+        timeoutMs = newTimeoutMs.coerceAtLeast(0L)
+    }
+
+    private fun computeExpiresAtMs(nowMs: Long): Long = if (timeoutMs == Long.MAX_VALUE || nowMs > Long.MAX_VALUE - timeoutMs) {
+        Long.MAX_VALUE
+    } else {
+        nowMs + timeoutMs
+    }
 
     /** Returns a snapshot of currently active toast items from oldest to newest. */
     fun activeItems(): List<NearbyChatToastItem> = active.toList()
@@ -1259,7 +1276,7 @@ internal class NearbyChatToastQueue(
         }
 
         active.removeAll { item ->
-            item.expiresAtMs <= nowMs ||
+            (item.expiresAtMs < Long.MAX_VALUE && item.expiresAtMs <= nowMs) ||
                 (item.entry.fromId != null && item.entry.fromId in mutedIds)
         }
 
@@ -1273,7 +1290,7 @@ internal class NearbyChatToastQueue(
             if (entry.outgoing) continue
             if (entry.fromId != null && entry.fromId in mutedIds) continue
             if (entry.text.isBlank()) continue
-            active += NearbyChatToastItem(entry = entry, expiresAtMs = nowMs + timeoutMs)
+            active += NearbyChatToastItem(entry = entry, expiresAtMs = computeExpiresAtMs(nowMs))
         }
 
         if (suppress) {
@@ -1289,13 +1306,16 @@ internal class NearbyChatToastQueue(
 
     /** Removes all toast items whose expiry timestamp is `<= nowMs` and returns remaining items. */
     fun pruneExpired(nowMs: Long): List<NearbyChatToastItem> {
-        active.removeAll { it.expiresAtMs <= nowMs }
+        active.removeAll { it.expiresAtMs < Long.MAX_VALUE && it.expiresAtMs <= nowMs }
         return active.toList()
     }
 
-    /** Returns milliseconds until the earliest active toast expires, or `null` when empty. */
+    /** Returns milliseconds until the earliest expiring active toast, or `null` when none expire. */
     fun nextExpiryDelayMs(nowMs: Long): Long? {
-        val earliest = active.minOfOrNull { it.expiresAtMs } ?: return null
+        val earliest = active.asSequence()
+            .map { it.expiresAtMs }
+            .filter { it < Long.MAX_VALUE }
+            .minOrNull() ?: return null
         return (earliest - nowMs).coerceAtLeast(0L)
     }
 
@@ -1467,7 +1487,17 @@ fun WorldChatBar(
     var slashErrorAnnouncement by remember { mutableStateOf("") }
     val suppressChatSpeech = inputFocused || chatScreenVisible
 
-    val toastQueue = remember(host.session) { NearbyChatToastQueue() }
+    val accessibilityManager = LocalAccessibilityManager.current
+    val toastTimeoutMs = resolveAccessibleTimeoutMs(
+        baseTimeoutMs = NearbyChatToastQueue.DEFAULT_TIMEOUT_MS,
+        accessibilityManager = accessibilityManager,
+        containsText = true,
+        containsControls = true,
+    )
+    val toastQueue = remember(host.session) { NearbyChatToastQueue(timeoutMs = toastTimeoutMs) }
+    SideEffect {
+        toastQueue.updateTimeoutMs(toastTimeoutMs)
+    }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
     val privacyShield by host.privacyShieldState.collectAsState()
 

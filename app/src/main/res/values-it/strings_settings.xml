@@ -890,6 +890,17 @@
     <string name="settings_parcel_bounds_zoom_in">Ingrandisci</string>
     <string name="settings_parcel_bounds_zoom_level">%1$s×</string>
     <string name="settings_parcel_bounds_zoom_out">Riduci</string>
+    <string name="settings_parcel_script_info_empty">Nessun oggetto con script segnalato su questa particella.</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s KB · URL: %2$s</string>
+    <string name="settings_parcel_script_info_error">Impossibile caricare le info script della particella (%1$s).</string>
+    <string name="settings_parcel_script_info_loading">Caricamento utilizzo script particella…</string>
+    <string name="settings_parcel_script_info_refresh">Aggiorna</string>
+    <string name="settings_parcel_script_info_summary">Totale: %1$s KB · URL: %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">Totale: %1$s / %2$s KB · URL: %3$s</string>
+    <string name="settings_parcel_script_info_title">Info script particella</string>
+    <string name="settings_parcel_script_info_toggle_hide">Nascondi info script</string>
+    <string name="settings_parcel_script_info_toggle_show">Info script</string>
+    <string name="settings_parcel_script_info_unavailable">Le informazioni sugli script della particella non sono disponibili su questa griglia o offline.</string>
     <string name="settings_parcel_terraform_mode_tab">Pennello terraformazione</string>
     <string name="settings_reduce_motion">Riduci animazioni</string>
     <string name="settings_reduce_motion_disabled_summary">Segue l\'impostazione Rimuovi animazioni di Android; attiva per disabilitare le animazioni non essenziali in Linkpoint</string>

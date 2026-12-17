@@ -775,8 +775,9 @@ fun NotecardEditorDialog(
         saving = saving,
         attachmentsChanged = attachmentsChanged,
     )
+    val dismissAction = NotecardEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)
     val requestDismiss = {
-        when (NotecardEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)) {
+        when (dismissAction) {
             NotecardEditorDismissAction.BLOCK -> Unit
             NotecardEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
             NotecardEditorDismissAction.DISMISS -> onDismiss()
@@ -790,6 +791,12 @@ fun NotecardEditorDialog(
     ThemedDialog(
         title = if (isCreate) "New Notecard" else "Edit: ${(mode as NotecardEditMode.Edit).item.name}",
         onDismissRequest = requestDismiss,
+        canDismiss = dismissAction == NotecardEditorDismissAction.DISMISS,
+        onDismissBlocked = {
+            if (dismissAction == NotecardEditorDismissAction.CONFIRM_DISCARD) {
+                showDiscardConfirm = true
+            }
+        },
         modifier = Modifier.testTag("notecard_editor_dialog"),
         confirmButton = {
             ThemedButton(

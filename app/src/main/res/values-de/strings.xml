@@ -717,6 +717,8 @@
     <string name="phototools_status_saved_2d">Speicherte %1$s in Bilder / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot fehlgeschlagen</string>
     <string name="phototools_status_upload_failed">Upload fehlgeschlagen: %1$s</string>
+    <string name="phototools_video_audio_mute">Stumm</string>
+    <string name="phototools_video_audio_world">Welt-Audio</string>
     <string name="phototools_video_block_battery_saver">Videoaufnahme ist bei aktivem Energiesparmodus deaktiviert</string>
     <string name="phototools_video_block_conserve_budget">Videoaufnahme ist deaktiviert, während der Renderer im Sparmodus läuft</string>
     <string name="phototools_video_block_constrained_device">Videoaufnahme ist auf leistungsschwachen Geräten deaktiviert</string>
@@ -724,7 +726,8 @@
     <string name="phototools_video_block_insufficient_storage">Nicht genügend freier Cache-Speicher zum Starten der Videoaufnahme</string>
     <string name="phototools_video_block_low_graphics_preset">Videoaufnahme ist bei der Grafikvoreinstellung Niedrig deaktiviert</string>
     <string name="phototools_video_block_thermal_throttling">Videoaufnahme ist bei thermischer Drosselung des Geräts deaktiviert</string>
-    <string name="phototools_video_fps_note">H.264-MP4 ohne HUD · max. 30 fps</string>
+    <string name="phototools_video_fps_note">H.264-MP4 ohne HUD · max. 30 fps · Welt-Audio</string>
+    <string name="phototools_video_fps_note_muted">H.264-MP4 ohne HUD · max. 30 fps · Stumm</string>
     <string name="phototools_video_record">Clip aufnehmen</string>
     <string name="phototools_video_share_chooser">Videoclip teilen</string>
     <string name="phototools_video_share_clip">Clip teilen</string>

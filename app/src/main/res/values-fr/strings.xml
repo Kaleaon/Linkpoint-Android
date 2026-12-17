@@ -737,6 +737,8 @@
     <string name="phototools_status_saved_2d">Enregistré %1$s sur Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Le snapshot a échoué</string>
     <string name="phototools_status_upload_failed">Impossible de télécharger : %1$s</string>
+    <string name="phototools_video_audio_mute">Muet</string>
+    <string name="phototools_video_audio_world">Audio du monde</string>
     <string name="phototools_video_block_battery_saver">L\'enregistrement vidéo est désactivé lorsque l\'économiseur de batterie est actif</string>
     <string name="phototools_video_block_conserve_budget">L\'enregistrement vidéo est désactivé lorsque le moteur de rendu est en mode économie</string>
     <string name="phototools_video_block_constrained_device">L\'enregistrement vidéo est désactivé sur les appareils aux ressources limitées</string>
@@ -744,7 +746,8 @@
     <string name="phototools_video_block_insufficient_storage">Espace cache libre insuffisant pour démarrer l\'enregistrement vidéo</string>
     <string name="phototools_video_block_low_graphics_preset">L\'enregistrement vidéo est désactivé avec le préréglage graphique Faible</string>
     <string name="phototools_video_block_thermal_throttling">L\'enregistrement vidéo est désactivé pendant la limitation thermique de l\'appareil</string>
-    <string name="phototools_video_fps_note">MP4 H.264 sans HUD · 30 ips max</string>
+    <string name="phototools_video_fps_note">MP4 H.264 sans HUD · 30 ips max · Audio du monde</string>
+    <string name="phototools_video_fps_note_muted">MP4 H.264 sans HUD · 30 ips max · Muet</string>
     <string name="phototools_video_record">Enregistrer un clip</string>
     <string name="phototools_video_share_chooser">Partager le clip vidéo</string>
     <string name="phototools_video_share_clip">Partager le clip</string>

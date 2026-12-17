@@ -74,6 +74,7 @@
     <string name="commerce_grid_search_sort">정렬</string>
     <string name="commerce_grid_search_teleport">텔레포트</string>
     <string name="commerce_guardrail_ack_label">경고를 확인했으며 계속 진행하겠습니다</string>
+    <string name="commerce_guardrail_adjust_button">지출 가드레일 조정</string>
     <string name="commerce_guardrail_daily_cap_exceeded">이 결제로 오늘 지출이 L$ %1$d이 되어 일일 한도(L$ %2$d)를 초과합니다.</string>
     <string name="commerce_guardrail_duplicate_detected">중복 결제 가능성: %3$s에 이미 %2$s에게 L$ %1$d를 보냈습니다.</string>
     <string name="commerce_guardrail_hard_block_hint">이 결제를 보내려면 거래 화면에서 지출 한도를 높이거나 완화하세요.</string>
@@ -166,7 +167,12 @@
     <string name="commerce_upload_quoted_fee_remaining">인용된 요금: %1$s → Remaining: %2$s</string>
     <string name="commerce_upload_refresh_balance">새로 고침 균형</string>
     <string name="commerce_upload_server_fee_quote">SERVER FEE 쿼터</string>
+    <string name="transactions_30d_inflow">30일 수입</string>
+    <string name="transactions_30d_outflow">30일 지출</string>
+    <string name="transactions_7d_inflow">7일 수입</string>
     <string name="transactions_7d_outflow">7일 지출</string>
+    <string name="transactions_all_inflow">전체 수입</string>
+    <string name="transactions_all_outflow">전체 지출</string>
     <string name="transactions_clear_history">기록 지우기</string>
     <string name="transactions_clear_history_confirm">지우기</string>
     <string name="transactions_clear_history_done">로컬 L$ 원장을 지웠습니다.</string>
@@ -182,9 +188,12 @@
         <item quantity="other">거래 %1$d건을 CSV로 내보냈습니다.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">알 수 없는 오류</string>
+    <string name="transactions_filtered_label_format">%1$s (필터됨)</string>
     <string name="transactions_guardrails_button">지출 가드레일</string>
     <string name="transactions_guardrails_daily_cap_label">일일 지출 한도 (L$, 0 = 끔)</string>
     <string name="transactions_guardrails_duplicate_window_label">중복 결제 경고 시간 (초, 0 = 끔)</string>
+    <string name="transactions_guardrails_duplicate_window_range_error">0에서 %1$d초 사이의 값을 입력하세요.</string>
+    <string name="transactions_guardrails_limit_range_error">0에서 L$ %1$d 사이의 값을 입력하세요.</string>
     <string name="transactions_guardrails_mode_hard">엄격 차단</string>
     <string name="transactions_guardrails_mode_label">한도 적용 방식</string>
     <string name="transactions_guardrails_mode_soft">경고 표시</string>
@@ -192,6 +201,7 @@
     <string name="transactions_guardrails_saved">지출 가드레일이 저장되었습니다.</string>
     <string name="transactions_guardrails_single_limit_label">단일 결제 경고 기준 (L$, 0 = 끔)</string>
     <string name="transactions_guardrails_title">L$ 지출 가드레일</string>
+    <string name="transactions_today_inflow">오늘 수입</string>
     <string name="transactions_today_outflow">오늘 지출</string>
     <string name="transactions_top_recipients_title">주요 수령인</string>
     <string name="transactions_window_30d">30일</string>

@@ -75,6 +75,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -88,6 +89,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -96,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
@@ -106,6 +109,7 @@ import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.Contact
@@ -127,8 +131,10 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -185,6 +191,7 @@ internal fun filterAndSortFriends(
     sortOrder: FriendSortOrder,
     activeSet: ContactSet? = null,
     contactSetState: ContactSetState = ContactSetState.EMPTY,
+    locale: Locale = Locale.getDefault(),
 ): List<Friend> {
     val statusFiltered = when (activePeopleSubView) {
         "online" -> friends.filter { it.online == true }
@@ -208,28 +215,29 @@ internal fun filterAndSortFriends(
                 friend.id.toString().contains(normalizedQuery, ignoreCase = true)
         }
     }
-    fun sortKey(friend: Friend): String {
+    fun sortName(friend: Friend): String {
         val alias = ContactSets.aliasFor(contactSetState, friend.id)?.trim()?.takeIf { it.isNotEmpty() }
-        return (alias ?: friend.name?.trim().orEmpty()).lowercase(Locale.ROOT)
+        return alias ?: friend.name?.trim().orEmpty()
     }
     val effectiveSortOrder = if (sortOrder == FriendSortOrder.STATUS && activeSet != null && !activeSet.sortByOnline) {
         FriendSortOrder.NAME_ASC
     } else {
         sortOrder
     }
+    val nameComparator = LocaleFormatters.nullableBlankLastComparator(
+        locale = locale,
+        descending = effectiveSortOrder == FriendSortOrder.NAME_DESC,
+    )
     val comparator = when (effectiveSortOrder) {
         FriendSortOrder.STATUS -> compareByDescending<Friend> { it.online == true }
-            .thenBy { sortKey(it).isEmpty() }
-            .thenBy { sortKey(it) }
+            .thenComparator { a, b -> nameComparator.compare(sortName(a), sortName(b)) }
             .thenBy { it.id.toString() }
 
-        FriendSortOrder.NAME_ASC -> compareBy<Friend> { sortKey(it).isEmpty() }
-            .thenBy { sortKey(it) }
-            .thenBy { it.id.toString() }
-
-        FriendSortOrder.NAME_DESC -> compareBy<Friend> { sortKey(it).isEmpty() }
-            .thenByDescending { sortKey(it) }
-            .thenBy { it.id.toString() }
+        FriendSortOrder.NAME_ASC,
+        FriendSortOrder.NAME_DESC,
+        -> Comparator<Friend> { a, b ->
+            nameComparator.compare(sortName(a), sortName(b))
+        }.thenBy { it.id.toString() }
     }
     return queryFiltered.sortedWith(comparator)
 }
@@ -1339,7 +1347,9 @@ fun FriendsScreen(host: ViewerHost) {
                         },
                     )
                 }
-                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState) {
+                val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                val defaultLocale = Locale.getDefault()
+                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
                     filterAndSortFriends(
                         friends = friends,
                         activePeopleSubView = activePeopleSubView,
@@ -1347,6 +1357,7 @@ fun FriendsScreen(host: ViewerHost) {
                         sortOrder = sortOrder,
                         activeSet = activeSet,
                         contactSetState = contactSetState,
+                        locale = defaultLocale,
                     )
                 }
                 if (visibleFriends.isEmpty()) {
@@ -1584,9 +1595,63 @@ fun FriendsScreen(host: ViewerHost) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+internal class RadarElevationTagCache<T>(
+    private val maxEntries: Int = MAX_ELEVATION_TAG_CACHE_ENTRIES,
+) {
+    private val entries = LinkedHashMap<Int, T>()
+
+    val size: Int
+        get() = entries.size
+
+    fun getOrPut(zDelta: Int, compute: () -> T): T {
+        entries[zDelta]?.let { return it }
+        if (entries.size >= maxEntries) {
+            entries.clear()
+        }
+        val computed = compute()
+        entries[zDelta] = computed
+        return computed
+    }
+
+    companion object {
+        const val MAX_ELEVATION_TAG_CACHE_ENTRIES = 256
+    }
+}
+
+@Composable
+internal fun rememberRadarObjectSceneTick(
+    isObjectMode: Boolean,
+    scene: SceneStore,
+): Int {
+    var observedSceneVersion by remember(scene) { mutableLongStateOf(scene.version) }
+    var objectTick by remember(scene) { mutableIntStateOf(0) }
+    LaunchedEffect(isObjectMode, scene) {
+        if (isObjectMode) {
+            observedSceneVersion = scene.version
+            while (true) {
+                delay(1000)
+                val currentVersion = scene.version
+                if (currentVersion != observedSceneVersion) {
+                    observedSceneVersion = currentVersion
+                    objectTick++
+                }
+            }
+        }
+    }
+    return objectTick
+}
+
 @Composable
 fun RadarScreen(host: ViewerHost) {
+    RadarScreenContent(host = host)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun RadarScreenContent(
+    host: ViewerHost,
+    onRadarPlotRecompose: (() -> Unit)? = null,
+) {
     val rawNearby by host.session.nearby.collectAsState()
     val friends by host.session.friends.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
@@ -1595,15 +1660,10 @@ fun RadarScreen(host: ViewerHost) {
     val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
     val isObjectMode = activeRadarSubView == "object"
     val nearby = rawNearby
-    var objectTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isObjectMode) {
-        if (isObjectMode) {
-            while (true) {
-                delay(1000)
-                objectTick++
-            }
-        }
-    }
+    val objectTick = rememberRadarObjectSceneTick(
+        isObjectMode = isObjectMode,
+        scene = host.session.scene,
+    )
     val refPos by rememberQuantizedAgentPosition(host.session.agentPosition)
     val nearbyObjects by produceState<List<AreaSearchItem>>(
         initialValue = emptyList(),
@@ -1634,11 +1694,15 @@ fun RadarScreen(host: ViewerHost) {
     val autoPilot by host.session.autoPilot.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val parcel by host.session.parcel.collectAsState()
+    val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val parcelBannedList by host.session.parcelBannedList.collectAsState()
     val canModerateLand = remember(parcel, groups, estateCovenant) {
         host.session.canManageParcel(parcel)
+    }
+    val canManageEstate = remember(region, host.session.selfId) {
+        host.session.canManageEstate(region)
     }
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1712,8 +1776,28 @@ fun RadarScreen(host: ViewerHost) {
     val uiScope = rememberCoroutineScope()
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var confirmEstateBanTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
+    confirmEstateBanTarget?.let { (targetId, targetName) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.radar_estate_ban_confirm_title),
+            message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+            confirmLabel = stringResource(R.string.radar_action_estate_ban),
+            confirmTestTag = "radar_estate_ban_confirm_btn",
+            dismissTestTag = "radar_estate_ban_dismiss_btn",
+            onDismiss = { confirmEstateBanTarget = null },
+            onConfirm = {
+                confirmEstateBanTarget = null
+                val _ = runConnectedSessionAction(host.session) {
+                    host.session.updateEstateAccess(
+                        flags = EstateAccessDeltaFlags.BANNED_AGENT_ADD,
+                        targetId = targetId,
+                    )
+                }
+            },
+        )
+    }
     confirmRemoveFriendId?.let { (fid, fname) ->
         ThemedDialog(
             title = stringResource(R.string.social_people_remove_friend),
@@ -1774,8 +1858,11 @@ fun RadarScreen(host: ViewerHost) {
             hideLocation,
             nearbyObjects,
             hasActiveObjectFilter,
+            LocalConfiguration.current.locales.toLanguageTags(),
+            Locale.getDefault(),
         ),
     ) {
+        val defaultLocale = Locale.getDefault()
         value = if (!isObjectMode) {
             emptyList()
         } else if (!hasActiveObjectFilter && effectiveObjectSort == RadarObjectSort.DISTANCE) {
@@ -1784,6 +1871,7 @@ fun RadarScreen(host: ViewerHost) {
                 sort = effectiveObjectSort,
                 selfZ = refPos.z,
                 hideLocation = hideLocation,
+                locale = defaultLocale,
             )
         } else {
             withContext(Dispatchers.Default) {
@@ -1798,11 +1886,14 @@ fun RadarScreen(host: ViewerHost) {
                     sort = effectiveObjectSort,
                     selfZ = refPos.z,
                     hideLocation = hideLocation,
+                    locale = defaultLocale,
                 )
             }
         }
     }
 
+    val radarLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val radarDefaultLocale = Locale.getDefault()
     val filteredSortedNearby = remember(
         nearby,
         searchQuery,
@@ -1812,6 +1903,8 @@ fun RadarScreen(host: ViewerHost) {
         refPos,
         hideNames,
         hideLocation,
+        radarLocaleTags,
+        radarDefaultLocale,
     ) {
         RadarFilterSortLogic.filterAndSortAvatars(
             avatars = nearby,
@@ -1824,6 +1917,7 @@ fun RadarScreen(host: ViewerHost) {
             selfZ = refPos.z,
             hideNames = hideNames,
             hideLocation = hideLocation,
+            locale = radarDefaultLocale,
         )
     }
 
@@ -1857,29 +1951,32 @@ fun RadarScreen(host: ViewerHost) {
     }
 
     val radarPlot: @Composable (Modifier) -> Unit = { mod ->
-        val agentPosState = host.session.agentPosition.collectAsState()
-        val selfPosArray = agentPosState.value?.let { floatArrayOf(it.x, it.y, it.z) }
-        val selfX = selfPosArray?.getOrNull(0) ?: refPos.x
-        val selfY = selfPosArray?.getOrNull(1) ?: refPos.y
-        val selfZ = selfPosArray?.getOrNull(2) ?: refPos.z
-        val radarSummary by remember(isObjectMode, nearby, nearbyObjects, friendIdSet, mutedIds, selfPosArray) {
-            derivedStateOf {
-                if (isObjectMode) {
-                    RadarAccessibility.summarizeRadarObjects(
-                        nearbyObjects = nearbyObjects,
-                        selfPosition = selfPosArray,
-                    )
-                } else {
-                    RadarAccessibility.summarizeRadar(
-                        nearby = nearby,
-                        selfPosition = selfPosArray,
-                        friendIds = friendIdSet,
-                        mutedIds = mutedIds,
-                    )
-                }
+        if (onRadarPlotRecompose != null) {
+            onRadarPlotRecompose()
+        }
+        val agentPos by host.session.agentPosition.collectAsState()
+        val selfPosArray = remember(agentPos) {
+            agentPos?.let { floatArrayOf(it.x, it.y, it.z) }
+        }
+        val selfX = agentPos?.x ?: refPos.x
+        val selfY = agentPos?.y ?: refPos.y
+        val selfZ = agentPos?.z ?: refPos.z
+        val radarSummary = remember(isObjectMode, nearby, nearbyObjects, friendIdSet, mutedIds, agentPos) {
+            if (isObjectMode) {
+                RadarAccessibility.summarizeRadarObjects(
+                    nearbyObjects = nearbyObjects,
+                    selfPosition = selfPosArray,
+                )
+            } else {
+                RadarAccessibility.summarizeRadar(
+                    nearby = nearby,
+                    selfPosition = selfPosArray,
+                    friendIds = friendIdSet,
+                    mutedIds = mutedIds,
+                )
             }
         }
-        val nearestAvatar = remember(nearby, selfPosArray) {
+        val nearestAvatar = remember(nearby, agentPos) {
             RadarAccessibility.findNearestAvatar(nearby, selfPosArray)
         }
         val nearestObject = remember(nearbyObjects) {
@@ -1906,11 +2003,12 @@ fun RadarScreen(host: ViewerHost) {
             stringResource(R.string.radar_nearest_none)
         }
         val reducedMotion = rememberReducedMotionEnabled()
-        val pulseScale: Float
-        val pulseAlpha: Float
-        if (decorativeMotionAllowed && !reducedMotion) {
+        val pulseMotionActive = decorativeMotionAllowed && !reducedMotion
+        val pulseScaleState: State<Float>?
+        val pulseAlphaState: State<Float>?
+        if (pulseMotionActive) {
             val infiniteTransition = rememberInfiniteTransition(label = "radar_self_pulse")
-            pulseScale = infiniteTransition.animateFloat(
+            pulseScaleState = infiniteTransition.animateFloat(
                 initialValue = 1f,
                 targetValue = 2.6f,
                 animationSpec = infiniteRepeatable(
@@ -1918,8 +2016,8 @@ fun RadarScreen(host: ViewerHost) {
                     repeatMode = RepeatMode.Restart,
                 ),
                 label = "radar_self_pulse_scale",
-            ).value
-            pulseAlpha = infiniteTransition.animateFloat(
+            )
+            pulseAlphaState = infiniteTransition.animateFloat(
                 initialValue = 0.65f,
                 targetValue = 0f,
                 animationSpec = infiniteRepeatable(
@@ -1927,15 +2025,21 @@ fun RadarScreen(host: ViewerHost) {
                     repeatMode = RepeatMode.Restart,
                 ),
                 label = "radar_self_pulse_alpha",
-            ).value
+            )
         } else {
-            pulseScale = 1f
-            pulseAlpha = 0f
+            pulseScaleState = null
+            pulseAlphaState = null
         }
         val textMeasurer = rememberTextMeasurer()
-        val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.Bold,
-        )
+        val labelSmallTypography = MaterialTheme.typography.labelSmall
+        val badgeTextStyle = remember(labelSmallTypography) {
+            labelSmallTypography.copy(
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        val shoutRingDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) }
+        val friendHaloPath = remember { Path() }
+        val friendDiamondPath = remember { Path() }
 
         Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!isObjectMode) {
@@ -1956,36 +2060,76 @@ fun RadarScreen(host: ViewerHost) {
             val radarShape = look.cardShape
             val radarSurfaceColor = look.tileSurface
             val radarBorder = look.cardBorder ?: BorderStroke(1.dp, outline)
-            val whisperRingColor = ColorContrast.ensureMinContrast(
-                fg = primary,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            val chatRingColor = ColorContrast.ensureMinContrast(
-                fg = okColor,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            val shoutRingColor = ColorContrast.ensureMinContrast(
-                fg = tertiary,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            val positiveElevColor = ColorContrast.ensureMinContrast(
-                fg = primary,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-            val negativeElevColor = ColorContrast.ensureMinContrast(
-                fg = cs.error,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-            val levelElevColor = ColorContrast.ensureMinContrast(
-                fg = cs.onSurfaceVariant,
-                bg = radarSurfaceColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
+            val whisperRingColor = remember(primary, radarSurfaceColor) {
+                ColorContrast.ensureMinContrast(
+                    fg = primary,
+                    bg = radarSurfaceColor,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+            val chatRingColor = remember(okColor, radarSurfaceColor) {
+                ColorContrast.ensureMinContrast(
+                    fg = okColor,
+                    bg = radarSurfaceColor,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+            val shoutRingColor = remember(tertiary, radarSurfaceColor) {
+                ColorContrast.ensureMinContrast(
+                    fg = tertiary,
+                    bg = radarSurfaceColor,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+            val positiveElevColor = remember(primary, radarSurfaceColor) {
+                ColorContrast.ensureMinContrast(
+                    fg = primary,
+                    bg = radarSurfaceColor,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+            val negativeElevColor = remember(cs.error, radarSurfaceColor) {
+                ColorContrast.ensureMinContrast(
+                    fg = cs.error,
+                    bg = radarSurfaceColor,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+            val levelElevColor = remember(cs.onSurfaceVariant, radarSurfaceColor) {
+                ColorContrast.ensureMinContrast(
+                    fg = cs.onSurfaceVariant,
+                    bg = radarSurfaceColor,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+            val positiveElevTextStyle = remember(badgeTextStyle, positiveElevColor) {
+                badgeTextStyle.copy(color = positiveElevColor)
+            }
+            val negativeElevTextStyle = remember(badgeTextStyle, negativeElevColor) {
+                badgeTextStyle.copy(color = negativeElevColor)
+            }
+            val levelElevTextStyle = remember(badgeTextStyle, levelElevColor) {
+                badgeTextStyle.copy(color = levelElevColor)
+            }
+            val elevationTagCache = remember(
+                textMeasurer,
+                badgeTextStyle,
+                positiveElevColor,
+                negativeElevColor,
+                levelElevColor,
+            ) {
+                RadarElevationTagCache<TextLayoutResult>()
+            }
+            val legendSurfaceColor = cs.surfaceContainer
+            val legendWhisperColor = remember(primary, legendSurfaceColor) {
+                ColorContrast.ensureMinContrast(primary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+            }
+            val legendChatColor = remember(okColor, legendSurfaceColor) {
+                ColorContrast.ensureMinContrast(okColor, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+            }
+            val legendShoutColor = remember(tertiary, legendSurfaceColor) {
+                ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+            }
 
             Surface(
                 modifier = Modifier
@@ -2243,7 +2387,7 @@ fun RadarScreen(host: ViewerHost) {
                             center = scopeCenter,
                             style = Stroke(
                                 width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.4f,
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
+                                pathEffect = shoutRingDashEffect,
                             ),
                         )
                         drawCircle(
@@ -2281,16 +2425,18 @@ fun RadarScreen(host: ViewerHost) {
                         fun drawElevationTag(blipPos: Offset, zDelta: Int, isSelectedTarget: Boolean) {
                             if (hideLocation) return
                             if (zDelta == 0 && !isSelectedTarget) return
-                            val labelText = RadarElevationLogic.formatElevationDelta(zDelta)
-                            val labelColor = when {
-                                zDelta > 0 -> positiveElevColor
-                                zDelta < 0 -> negativeElevColor
-                                else -> levelElevColor
+                            val layoutResult = elevationTagCache.getOrPut(zDelta) {
+                                val labelText = RadarElevationLogic.formatElevationDelta(zDelta)
+                                val labelStyle = when {
+                                    zDelta > 0 -> positiveElevTextStyle
+                                    zDelta < 0 -> negativeElevTextStyle
+                                    else -> levelElevTextStyle
+                                }
+                                textMeasurer.measure(
+                                    text = labelText,
+                                    style = labelStyle,
+                                )
                             }
-                            val layoutResult = textMeasurer.measure(
-                                text = labelText,
-                                style = badgeTextStyle.copy(color = labelColor),
-                            )
                             val tx = (blipPos.x - layoutResult.size.width / 2f)
                                 .coerceIn(2f, (size.width - layoutResult.size.width - 2f).coerceAtLeast(2f))
                             val ty = (blipPos.y - 14f - layoutResult.size.height)
@@ -2366,23 +2512,23 @@ fun RadarScreen(host: ViewerHost) {
                                     RadarMarkerKind.FRIEND -> {
                                         val setColor = ContactSets.resolve(contactSetState, a.id, isBlocked = false)
                                             .colorArgb?.let { Color(it) }
-                                        val haloPath = Path().apply {
-                                            moveTo(p.x, p.y - 10f)
-                                            lineTo(p.x + 10f, p.y)
-                                            lineTo(p.x, p.y + 10f)
-                                            lineTo(p.x - 10f, p.y)
-                                            close()
-                                        }
-                                        val diamondPath = Path().apply {
-                                            moveTo(p.x, p.y - 7.5f)
-                                            lineTo(p.x + 7.5f, p.y)
-                                            lineTo(p.x, p.y + 7.5f)
-                                            lineTo(p.x - 7.5f, p.y)
-                                            close()
-                                        }
-                                        drawPath(haloPath, color = selfHalo)
-                                        drawPath(diamondPath, color = setColor ?: bandColor)
-                                        drawPath(diamondPath, color = selfHalo, style = Stroke(width = 1.25f))
+                                        friendHaloPath.reset()
+                                        friendHaloPath.moveTo(p.x, p.y - 10f)
+                                        friendHaloPath.lineTo(p.x + 10f, p.y)
+                                        friendHaloPath.lineTo(p.x, p.y + 10f)
+                                        friendHaloPath.lineTo(p.x - 10f, p.y)
+                                        friendHaloPath.close()
+
+                                        friendDiamondPath.reset()
+                                        friendDiamondPath.moveTo(p.x, p.y - 7.5f)
+                                        friendDiamondPath.lineTo(p.x + 7.5f, p.y)
+                                        friendDiamondPath.lineTo(p.x, p.y + 7.5f)
+                                        friendDiamondPath.lineTo(p.x - 7.5f, p.y)
+                                        friendDiamondPath.close()
+
+                                        drawPath(friendHaloPath, color = selfHalo)
+                                        drawPath(friendDiamondPath, color = setColor ?: bandColor)
+                                        drawPath(friendDiamondPath, color = selfHalo, style = Stroke(width = 1.25f))
                                     }
 
                                     RadarMarkerKind.BLOCKED -> {
@@ -2424,12 +2570,16 @@ fun RadarScreen(host: ViewerHost) {
                         }
 
                         // Centered pulsing self marker (static when LocalDecorativeMotionAllowed is false)
-                        if (decorativeMotionAllowed && pulseAlpha > 0.01f) {
-                            drawCircle(
-                                color = selfFill.copy(alpha = pulseAlpha),
-                                radius = 7f * pulseScale,
-                                center = scopeCenter,
-                            )
+                        if (pulseMotionActive) {
+                            val pulseAlpha = pulseAlphaState?.value ?: 0f
+                            if (pulseAlpha > 0.01f) {
+                                val pulseScale = pulseScaleState?.value ?: 1f
+                                drawCircle(
+                                    color = selfFill.copy(alpha = pulseAlpha),
+                                    radius = 7f * pulseScale,
+                                    center = scopeCenter,
+                                )
+                            }
                         }
                         drawCircle(selfHalo, 9.5f, scopeCenter)
                         drawCircle(selfFill, 6.5f, scopeCenter)
@@ -2452,15 +2602,15 @@ fun RadarScreen(host: ViewerHost) {
                         ) {
                             RadarRingLegendRow(
                                 label = stringResource(R.string.radar_ring_whisper_label),
-                                color = ColorContrast.ensureMinContrast(primary, cs.surfaceContainer, ColorContrast.WCAG_AA_TEXT),
+                                color = legendWhisperColor,
                             )
                             RadarRingLegendRow(
                                 label = stringResource(R.string.radar_ring_chat_label),
-                                color = ColorContrast.ensureMinContrast(okColor, cs.surfaceContainer, ColorContrast.WCAG_AA_TEXT),
+                                color = legendChatColor,
                             )
                             RadarRingLegendRow(
                                 label = stringResource(R.string.radar_ring_shout_label),
-                                color = ColorContrast.ensureMinContrast(tertiary, cs.surfaceContainer, ColorContrast.WCAG_AA_TEXT),
+                                color = legendShoutColor,
                             )
                         }
                     }
@@ -3832,6 +3982,24 @@ fun RadarScreen(host: ViewerHost) {
                                                     },
                                                     modifier = Modifier.testTag("radar_action_ban"),
                                                 )
+                                                if (canManageEstate) {
+                                                    val estateBanLabel = stringResource(R.string.radar_action_estate_ban)
+                                                    ThemedHudChip(
+                                                        label = estateBanLabel,
+                                                        icon = Icons.Filled.Gavel,
+                                                        accent = cs.error,
+                                                        enabled = isConnected,
+                                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                            estateBanLabel,
+                                                            residentDisplayName,
+                                                            "resident",
+                                                        ),
+                                                        onClick = {
+                                                            confirmEstateBanTarget = a.id to residentDisplayName
+                                                        },
+                                                        modifier = Modifier.testTag("radar_action_estate_ban"),
+                                                    )
+                                                }
                                                 val reportRadarLabel = stringResource(R.string.report_abuse_title)
                                                 ThemedHudChip(
                                                     label = reportRadarLabel,

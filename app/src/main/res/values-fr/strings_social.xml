@@ -82,14 +82,19 @@
     <string name="inventory_preview_sound_action">Prévisualiser le son</string>
     <string name="inventory_preview_sound_action_desc">Écouter en local ou diffuser dans le monde</string>
     <string name="inventory_preview_sound_sheet_title">Commandes de lecture audio</string>
+    <string name="inventory_preview_status_asset_unavailable">Le son n\'est pas encore prêt à être lu</string>
+    <string name="inventory_preview_status_audio_focus_denied">Une autre application utilise l\'audio de l\'appareil</string>
     <string name="inventory_preview_status_disconnected">Connectez-vous à une région pour lire dans le monde</string>
     <string name="inventory_preview_status_load_failed">Impossible de charger le son</string>
     <string name="inventory_preview_status_loading_sound">Chargement du son…</string>
+    <string name="inventory_preview_status_playback_failed">Impossible de lire le son localement</string>
     <string name="inventory_preview_status_playing_local_anim">Lecture locale sur l\'avatar</string>
     <string name="inventory_preview_status_playing_local_sound">Lecture locale sur l\'appareil</string>
     <string name="inventory_preview_status_playing_world_anim">Lecture dans le monde</string>
     <string name="inventory_preview_status_playing_world_sound">Déclenché dans le monde</string>
     <string name="inventory_preview_status_sound_muted">Le son est coupé dans les paramètres audio</string>
+    <string name="inventory_preview_status_system_policy_blocked">Bloqué par le mode Silencieux ou Ne pas déranger</string>
+    <string name="inventory_preview_status_voice_or_call_active">Indisponible pendant un appel vocal actif</string>
     <string name="inventory_preview_stop">Arrêter</string>
     <string name="mic_permission_recovery_cancel">Annuler</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de dicter des messages.</string>
@@ -580,6 +585,7 @@
     <string name="social_presence_auto_decline_tp_summary">Refuse automatiquement les invitations de téléportation entrantes en mode Occupé</string>
     <string name="social_presence_auto_decline_tp_title">Refuser automatiquement les téléportations en mode Occupé</string>
     <string name="social_presence_auto_response_section">Réponse automatique granulaire aux MI</string>
+    <string name="social_presence_away_busy_rules_section">Règles Absent et Occupé</string>
     <string name="social_presence_current_status">Statut actuel</string>
     <string name="social_presence_muted_auto_reply">Réponse automatique aux résidents masqués</string>
     <string name="social_presence_muted_auto_response_summary">Envoie une réponse automatique aux MI des résidents masqués tout en gardant les messages cachés</string>
@@ -713,11 +719,15 @@
     <string name="social_voice_action_join_spatial">Joindre la Voix Spatiale</string>
     <string name="social_voice_action_leave">Congés</string>
     <string name="social_voice_action_mute_mic">Couper le micro</string>
+    <string name="social_voice_action_resume_audio">Reprendre l\'audio</string>
     <string name="social_voice_action_unmute_mic">Mic immuable</string>
     <string name="social_voice_active_speakers_header">Haut-parleurs actifs (%1$d)</string>
     <string name="social_voice_aec_title">Annulation d\'écho (AEC)</string>
     <string name="social_voice_agc_title">Contrôle automatique des gains (AGC)</string>
     <string name="social_voice_audio_output_title">Sortie audio</string>
+    <string name="social_voice_audio_paused_body">Une autre application utilise l\'audio. Touchez Reprendre l\'audio pour entendre à nouveau les intervenants.</string>
+    <string name="social_voice_audio_paused_state">Audio mis en pause par une autre application</string>
+    <string name="social_voice_audio_paused_title">Audio vocal en pause</string>
     <string name="social_voice_audio_processing_title">Traitement audio</string>
     <string name="social_voice_call_accept">Accepter</string>
     <string name="social_voice_call_decline">Refuser</string>
@@ -786,6 +796,7 @@
     <string name="social_voice_ns_max">Maximum</string>
     <string name="social_voice_ns_med">Médical</string>
     <string name="social_voice_ns_off">Désactive</string>
+    <string name="social_voice_pill_audio_paused">Audio en pause</string>
     <string name="social_voice_pill_error">La voix, c\'est tout.</string>
     <string name="social_voice_pill_idle">Voix</string>
     <string name="social_voice_pill_joining">Joignez-vous…</string>
@@ -806,6 +817,7 @@
     <string name="social_voice_ptt_tap_to_mute">Transmission · Taper sur Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Appuyez sur pour parler</string>
     <string name="social_voice_ptt_transmitting">Transmettre…</string>
+    <string name="social_voice_resume_audio_cd">Audio vocal mis en pause par une autre application. Touchez pour reprendre l\'audio vocal.</string>
     <string name="social_voice_route_bluetooth">Casque Bluetooth</string>
     <string name="social_voice_route_earpiece">Écouteur</string>
     <string name="social_voice_route_speaker">Haut-parleur</string>
@@ -835,6 +847,7 @@
         <item quantity="many">Voix spatiale connectée · %1$d active</item>
         <item quantity="other">Voix spatiale connectée · %1$d active</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio en pause</string>
     <string name="social_voice_status_suffix_listen_only">· Écouter seulement</string>
     <string name="social_voice_status_suffix_mod_muted">· Modérateur muté</string>
     <string name="social_voice_status_unavailable">Voix non disponible : %1$s</string>

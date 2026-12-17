@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
@@ -83,6 +84,12 @@ fun BomLayerManagerTab(
     val liveMap by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val objectProps by host.session.objectProperties.collectAsState()
+    val connState by host.session.state.collectAsState()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val canMutateOutfit = isConnected && !isOutfitMutationBusy
     val syncState by host.session.appearanceSyncState.collectAsState()
     val isSyncActive = syncState.isActive
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
@@ -311,6 +318,7 @@ fun BomLayerManagerTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
+                        enabled = canMutateOutfit,
                         onClick = { openPicker(slot = null, category = categoryFilter) },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_open_wardrobe_button"),
                     ) {
@@ -320,7 +328,7 @@ fun BomLayerManagerTab(
                     }
                     ThemedButton(
                         variant = ThemedButtonVariant.OUTLINED,
-                        enabled = !isSyncActive,
+                        enabled = canMutateOutfit && !isSyncActive,
                         onClick = {
                             status = null
                             statusIsError = false
@@ -537,6 +545,7 @@ fun BomLayerManagerTab(
                 items(slotStacks, key = { "stack_${it.wearableType.name}" }) { stack ->
                     WearableSlotStackCard(
                         stack = stack,
+                        actionsEnabled = canMutateOutfit,
                         onAddLayer = { openPicker(slot = stack.wearableType) },
                         onClearSlot = {
                             val result = runCatching { host.session.takeOffWearableResult(stack.wearableType) }
@@ -590,6 +599,7 @@ fun BomLayerManagerTab(
                                 ThemedHudChip(
                                     label = slot.label,
                                     icon = Icons.Filled.Add,
+                                    enabled = canMutateOutfit,
                                     onClick = { openPicker(slot = slot) },
                                     modifier = Modifier.testTag("bom_quick_slot_${slot.rlvaName}"),
                                 )
@@ -614,6 +624,7 @@ fun BomLayerManagerTab(
                     ThemedHudChip(
                         label = stringResource(R.string.bom_layer_attach_mesh),
                         icon = Icons.Filled.Add,
+                        enabled = canMutateOutfit,
                         onClick = { openPicker(slot = null, category = LayerManagerCategory.ATTACHMENTS) },
                         modifier = Modifier.testTag("bom_add_attachment_button"),
                     )
@@ -631,6 +642,7 @@ fun BomLayerManagerTab(
                 items(attachmentSummaries, key = { it.key }) { att ->
                     AttachmentSummaryRow(
                         summary = att,
+                        detachEnabled = canMutateOutfit,
                         onDetach = {
                             val detachId = att.detachItemId
                             val localId = att.localId
@@ -665,7 +677,9 @@ fun BomLayerManagerTab(
             initialCategory = pickerCategory,
             wornWearableIds = wornLayerIds,
             attachedIds = attachedTargetIds,
+            wearEnabled = canMutateOutfit,
             onWearItem = { item, replaceSlot ->
+                if (!canMutateOutfit) return@WardrobeLayerPickerSheet
                 val result = runCatching {
                     host.session.wearItemResult(item, replace = replaceSlot)
                 }.getOrElse {

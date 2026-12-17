@@ -64,6 +64,10 @@ fun EstateToolsSection(
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val covenant by host.session.estateCovenant.collectAsState()
+    val region by host.session.region.collectAsState()
+    val canManageEstate = remember(region, host.session.selfId) {
+        host.session.canManageEstate(region)
+    }
     val groups by host.session.groups.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
     val balance by host.session.balance.collectAsState()
@@ -115,6 +119,7 @@ fun EstateToolsSection(
         if (isConnected) {
             val _ = runConnectedSessionAction(host.session) {
                 host.session.requestEstateCovenant()
+                host.session.requestEstateInfo()
             }
         }
     }
@@ -305,35 +310,58 @@ fun EstateToolsSection(
         ) { Text(stringResource(R.string.settings_estate_tools_refresh_estate_covenant)) }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedSectionTitle(stringResource(R.string.world_estate_section_admin))
+        EstateAdminTabs(
+            host = host,
+            isConnected = isConnected,
+            canManageEstate = canManageEstate,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = onStatus,
+        )
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ThemedSectionTitle(stringResource(R.string.world_estate_section_manager_actions))
         ThemedTextField(
             value = broadcastMsg,
             onValueChange = { broadcastMsg = it.take(254) },
             label = { Text(stringResource(R.string.settings_estate_tools_broadcast_region_notice_message)) },
             singleLine = true,
+            enabled = canManageEstate,
             modifier = Modifier
                 .fillMaxWidth()
                 .worldTextInputFocus(host.worldInput)
                 .testTag("estate_broadcast_input"),
         )
-        ThemedButton(
-            onClick = {
-                val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
-                val trimmedMsg = broadcastMsg.trim()
-                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                        host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
+        if (canManageEstate) {
+            ThemedButton(
+                onClick = {
+                    val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
+                    val trimmedMsg = broadcastMsg.trim()
+                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                            host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
+                        }
+                    ) {
+                        onStatus("Sent estate region broadcast.")
+                        broadcastMsg = ""
                     }
-                ) {
-                    onStatus("Sent estate region broadcast.")
-                    broadcastMsg = ""
-                }
-            },
-            enabled = isConnected && broadcastMsg.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
-        ) {
-            Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_estate_tools_broadcast))
+                },
+                enabled = isConnected && broadcastMsg.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
+            ) {
+                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_estate_tools_broadcast))
+            }
+        } else {
+            ThemedButton(
+                onClick = {},
+                enabled = false,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
+            ) {
+                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_estate_tools_broadcast))
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemedButton(
@@ -352,7 +380,7 @@ fun EstateToolsSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemedButton(
                 onClick = { confirmAction = "RESTART" },
-                enabled = isConnected,
+                enabled = isConnected && canManageEstate,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
@@ -369,7 +397,7 @@ fun EstateToolsSection(
                         onStatus("Requested region restart cancellation.")
                     }
                 },
-                enabled = isConnected,
+                enabled = isConnected && canManageEstate,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_cancel_restart)) }

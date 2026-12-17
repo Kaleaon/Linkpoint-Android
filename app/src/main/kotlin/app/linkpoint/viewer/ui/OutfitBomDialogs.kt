@@ -431,6 +431,9 @@ fun BomWearablesStatusCard(
     val syncState by host.session.appearanceSyncState.collectAsState()
     val connState by host.session.state.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val isSyncActive = syncState.isActive
     var selectedWearable by remember { mutableStateOf<WornWearableChipEntry?>(null) }
 
@@ -732,7 +735,7 @@ fun BomWearablesStatusCard(
                             }
                             selectedWearable = null
                         },
-                        enabled = isConnected,
+                        enabled = isConnected && !isOutfitMutationBusy,
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("wearable_sheet_take_off"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {

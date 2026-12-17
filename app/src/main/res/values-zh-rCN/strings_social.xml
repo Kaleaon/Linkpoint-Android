@@ -72,14 +72,19 @@
     <string name="inventory_preview_sound_action">预览音效</string>
     <string name="inventory_preview_sound_action_desc">本地试听或在世界内播放</string>
     <string name="inventory_preview_sound_sheet_title">音效播放控制</string>
+    <string name="inventory_preview_status_asset_unavailable">音效尚未准备好播放</string>
+    <string name="inventory_preview_status_audio_focus_denied">其他应用正在使用设备音频</string>
     <string name="inventory_preview_status_disconnected">请连接到区域以在世界内播放</string>
     <string name="inventory_preview_status_load_failed">无法加载音效</string>
     <string name="inventory_preview_status_loading_sound">正在加载音效…</string>
+    <string name="inventory_preview_status_playback_failed">无法在本地播放音效</string>
     <string name="inventory_preview_status_playing_local_anim">正在虚拟形象上本地播放</string>
     <string name="inventory_preview_status_playing_local_sound">正在设备上本地播放</string>
     <string name="inventory_preview_status_playing_world_anim">正在世界内播放</string>
     <string name="inventory_preview_status_playing_world_sound">已在世界内触发</string>
     <string name="inventory_preview_status_sound_muted">音频设置中已静音</string>
+    <string name="inventory_preview_status_system_policy_blocked">已被静音或勿扰模式阻止</string>
+    <string name="inventory_preview_status_voice_or_call_active">语音通话期间不可用</string>
     <string name="inventory_preview_stop">停止</string>
     <string name="mic_permission_recovery_cancel">取消</string>
     <string name="mic_permission_recovery_dictation_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而进行聊天语音输入。</string>
@@ -540,6 +545,7 @@
     <string name="social_presence_auto_decline_tp_summary">处于忙碌状态时自动拒绝收到的传送邀请</string>
     <string name="social_presence_auto_decline_tp_title">忙碌时自动拒绝传送</string>
     <string name="social_presence_auto_response_section">精细即时消息自动回复</string>
+    <string name="social_presence_away_busy_rules_section">离开与忙碌规则</string>
     <string name="social_presence_current_status">当前状态</string>
     <string name="social_presence_muted_auto_reply">已静音居民自动回复</string>
     <string name="social_presence_muted_auto_response_summary">隐藏已屏蔽居民消息的同时向其发送自动回复</string>
@@ -669,11 +675,15 @@
     <string name="social_voice_action_join_spatial">加入空间之声</string>
     <string name="social_voice_action_leave">离开</string>
     <string name="social_voice_action_mute_mic">静音 Mic</string>
+    <string name="social_voice_action_resume_audio">恢复音频</string>
     <string name="social_voice_action_unmute_mic">解密密克语Name</string>
     <string name="social_voice_active_speakers_header">主动发言者(%1$d)</string>
     <string name="social_voice_aec_title">回声取消( AEC)</string>
     <string name="social_voice_agc_title">自动增益控制( AGC)</string>
     <string name="social_voice_audio_output_title">音频输出</string>
+    <string name="social_voice_audio_paused_body">另一个应用正在使用音频。轻点“恢复音频”即可重新收听其他发言者。</string>
+    <string name="social_voice_audio_paused_state">音频已被其他应用暂停</string>
+    <string name="social_voice_audio_paused_title">语音音频已暂停</string>
     <string name="social_voice_audio_processing_title">音频处理</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>
@@ -742,6 +752,7 @@
     <string name="social_voice_ns_max">马克斯</string>
     <string name="social_voice_ns_med">医疗</string>
     <string name="social_voice_ns_off">关闭</string>
+    <string name="social_voice_pill_audio_paused">音频已暂停</string>
     <string name="social_voice_pill_error">语音错误</string>
     <string name="social_voice_pill_idle">语音</string>
     <string name="social_voice_pill_joining">正在加入…</string>
@@ -762,6 +773,7 @@
     <string name="social_voice_ptt_tap_to_mute">将 ^ 磁带切入静音</string>
     <string name="social_voice_ptt_tap_to_talk">敲打到说话</string>
     <string name="social_voice_ptt_transmitting">传送…</string>
+    <string name="social_voice_resume_audio_cd">语音音频已被其他应用暂停。轻点以恢复语音音频。</string>
     <string name="social_voice_route_bluetooth">蓝牙耳机</string>
     <string name="social_voice_route_earpiece">听筒</string>
     <string name="social_voice_route_speaker">扬声器</string>
@@ -785,6 +797,7 @@
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空间语音连接 ^ %1$d 活动</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · 音频已暂停</string>
     <string name="social_voice_status_suffix_listen_only">· 仅听话</string>
     <string name="social_voice_status_suffix_mod_muted">* 主持人哑音</string>
     <string name="social_voice_status_unavailable">无法使用的声音: %1$s</string>
