@@ -12400,31 +12400,94 @@ class ViewerSession(
         return false
     }
 
+    /**
+     * Side-effect-free result of evaluating RLVa touch reachability (`@fartouch`).
+     */
+    data class RlvaTouchReach(
+        val allowed: Boolean,
+        val maxDistanceMeters: Float? = null,
+        val avatarDistanceMeters: Float? = null,
+        val exemptAsHudOrSelfAttachment: Boolean = false,
+    ) {
+        val blockedByRlva: Boolean get() = !allowed
+    }
+
+    /**
+     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`).
+     */
+    data class RlvaSitReach(
+        val allowed: Boolean,
+        val blockedBySitRestriction: Boolean = false,
+        val blockedByDistance: Boolean = false,
+        val maxDistanceMeters: Float? = null,
+        val avatarDistanceMeters: Float? = null,
+    ) {
+        val blockedByRlva: Boolean get() = !allowed
+    }
+
+    private fun resolveSelfAvatarAndPosition(): Pair<SimObject?, Vec3?> {
+        val selfAvatar = agentIdBacking?.let { scene.findByFullId(it) }
+        val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
+            ?: _agentPosition.value
+        return selfAvatar to ownPos
+    }
+
+    /**
+     * Side-effect-free RLVa sit eligibility and reachability query (`@sit=n`, `@sittp`).
+     *
+     * Reuses the exact avatar position resolution, target position resolution, and
+     * [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by [sitOn] without emitting error notices.
+     */
+    fun queryRlvaSitReach(
+        targetId: UUID?,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaSitReach {
+        if (!rlvaEnabled || !rlva.enabled) return RlvaSitReach(allowed = true)
+        if (!rlva.canSit()) {
+            return RlvaSitReach(
+                allowed = false,
+                blockedBySitRestriction = true,
+            )
+        }
+        val maxSit = rlva.maxSitDistanceMeters() ?: return RlvaSitReach(allowed = true)
+        val sceneObj = targetId?.let { scene.findByFullId(it) }
+        val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
+        val (_, ownPos) = resolveSelfAvatarAndPosition()
+        if (targetPos != null && ownPos != null) {
+            val dx = targetPos.x - ownPos.x
+            val dy = targetPos.y - ownPos.y
+            val dz = targetPos.z - ownPos.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
+                return RlvaSitReach(
+                    allowed = false,
+                    blockedByDistance = true,
+                    maxDistanceMeters = maxSit,
+                    avatarDistanceMeters = dist,
+                )
+            }
+            return RlvaSitReach(
+                allowed = true,
+                maxDistanceMeters = maxSit,
+                avatarDistanceMeters = dist,
+            )
+        }
+        return RlvaSitReach(allowed = true, maxDistanceMeters = maxSit)
+    }
+
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (circuit == null) return false
-        if (!rlva.canSit()) {
+        val sitReach = queryRlvaSitReach(targetId)
+        if (sitReach.blockedBySitRestriction) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
             return false
         }
-        val maxSit = rlva.maxSitDistanceMeters()
-        if (maxSit != null) {
-            val sceneObj = scene.findByFullId(targetId)
-            val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
-            val selfAvatar = scene.findByFullId(agentId)
-            val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                ?: _agentPosition.value
-            if (targetPos != null && ownPos != null) {
-                val dx = targetPos.x - ownPos.x
-                val dy = targetPos.y - ownPos.y
-                val dz = targetPos.z - ownPos.z
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                if (dist > maxSit + 1e-3f) {
-                    _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
-                    return false
-                }
-            }
+        if (sitReach.blockedByDistance) {
+            val maxSit = sitReach.maxDistanceMeters ?: 0f
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
+            return false
         }
         if (_isSeated.value && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
@@ -27682,32 +27745,63 @@ class ViewerSession(
     private val touchGrabLock = Any()
     private var activeTouchGrab: ActiveTouchGrab? = null
 
-    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
-        val maxTouch = rlva.maxTouchDistanceMeters()
-        if (maxTouch != null) {
-            val sceneObj = scene.get(localId)
-            val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
-            val selfAvatar = scene.findByFullId(agentId)
-            val isHudOrSelfAttached = sceneObj != null && (
-                AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
-                    (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
-                    (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
+    /**
+     * Side-effect-free RLVa touch reachability query (`@fartouch`).
+     *
+     * Reuses the exact avatar position resolution, target position resolution, HUD and
+     * self-attachment exemptions, and [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by
+     * [touchObject] and [beginTouchObject] without emitting error notices.
+     */
+    fun queryRlvaTouchReach(
+        localId: Long,
+        position: Vec3 = Vec3.ZERO,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaTouchReach {
+        if (!rlvaEnabled || !rlva.enabled) return RlvaTouchReach(allowed = true)
+        val maxTouch = rlva.maxTouchDistanceMeters() ?: return RlvaTouchReach(allowed = true)
+        val sceneObj = scene.get(localId)
+        val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
+        val (selfAvatar, ownPos) = resolveSelfAvatarAndPosition()
+        val isHudOrSelfAttached = sceneObj != null && (
+            AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
+                (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
+                (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
+            )
+        if (isHudOrSelfAttached) {
+            return RlvaTouchReach(
+                allowed = true,
+                maxDistanceMeters = maxTouch,
+                exemptAsHudOrSelfAttachment = true,
+            )
+        }
+        val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
+        if (targetPos != null && ownPos != null) {
+            val dx = targetPos.x - ownPos.x
+            val dy = targetPos.y - ownPos.y
+            val dz = targetPos.z - ownPos.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxTouch + RLVA_REACH_TOLERANCE_METERS) {
+                return RlvaTouchReach(
+                    allowed = false,
+                    maxDistanceMeters = maxTouch,
+                    avatarDistanceMeters = dist,
                 )
-            if (!isHudOrSelfAttached) {
-                val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
-                val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _agentPosition.value
-                if (targetPos != null && ownPos != null) {
-                    val dx = targetPos.x - ownPos.x
-                    val dy = targetPos.y - ownPos.y
-                    val dz = targetPos.z - ownPos.z
-                    val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                    if (dist > maxTouch + 1e-3f) {
-                        _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
-                        return false
-                    }
-                }
             }
+            return RlvaTouchReach(
+                allowed = true,
+                maxDistanceMeters = maxTouch,
+                avatarDistanceMeters = dist,
+            )
+        }
+        return RlvaTouchReach(allowed = true, maxDistanceMeters = maxTouch)
+    }
+
+    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
+        val reach = queryRlvaTouchReach(localId, position)
+        if (!reach.allowed) {
+            val maxTouch = reach.maxDistanceMeters ?: 0f
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
+            return false
         }
         return true
     }
@@ -30433,6 +30527,9 @@ class ViewerSession(
 
         /** Maximum loop iterations permitted during a single [fetchInventorySubtreesAsync] traversal. */
         const val MAX_SUBTREE_PREFETCH_ITERATIONS = 64
+
+        /** Floating-point tolerance (meters) applied to RLVa `@sittp` and `@fartouch` reach checks. */
+        const val RLVA_REACH_TOLERANCE_METERS = 1e-3f
 
         /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
         const val UDP_BULK_THROTTLE_MS = 50L

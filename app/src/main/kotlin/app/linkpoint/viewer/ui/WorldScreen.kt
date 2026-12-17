@@ -192,6 +192,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -1572,7 +1573,13 @@ fun WorldScreen(
                         scene = host.session.scene,
                         label = label,
                         rlvaEnabled = host.rlvaEnabled.value,
-                        maxTouchDistanceMeters = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null,
+                        evaluateTouchReach = {
+                            host.session.queryRlvaTouchReach(
+                                localId = hit.obj.localId,
+                                position = hit.worldPoint,
+                                rlvaEnabled = host.rlvaEnabled.value,
+                            )
+                        },
                         canSit = host.session.rlva.canSit(),
                         isSeated = host.session.isSeated.value,
                         canUnsit = host.session.rlva.canUnsit(),
@@ -7176,7 +7183,7 @@ internal fun dispatchQuickTouch(
     scene: SceneStore,
     label: String,
     rlvaEnabled: Boolean,
-    maxTouchDistanceMeters: Float?,
+    evaluateTouchReach: () -> ViewerSession.RlvaTouchReach = { ViewerSession.RlvaTouchReach(allowed = true) },
     canSit: Boolean,
     isSeated: Boolean,
     canUnsit: Boolean,
@@ -7191,8 +7198,9 @@ internal fun dispatchQuickTouch(
     disconnectedBannerProvider: () -> String? = { null },
 ): QuickTouchOutcome {
     fun dispatchTouch(): QuickTouchOutcome {
-        val maxTouch = if (rlvaEnabled) maxTouchDistanceMeters else null
-        if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
+        val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
+        if (touchReach.blockedByRlva) {
+            val maxTouch = touchReach.maxDistanceMeters ?: 0f
             return QuickTouchOutcome(
                 bannerMessage = "Too far to touch (RLVa limit: %.1f m)".format(maxTouch),
                 performHaptic = false,
