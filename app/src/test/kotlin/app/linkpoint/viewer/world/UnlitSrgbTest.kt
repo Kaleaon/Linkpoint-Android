@@ -44,8 +44,9 @@ class UnlitSrgbTest {
             assertTrue("$name: must define srgbToLinear", src.contains("vec3 srgbToLinear(vec3 c)"))
             assertTrue("$name: must define linearToSrgb for HUD output", src.contains("vec3 linearToSrgb(vec3 c)"))
             assertTrue(
-                "$name: diffuse texture must be decoded with srgbToLinear",
-                src.contains("vec4 base = materialParams.uUseTexture > 0.5 ? vec4(srgbToLinear(tex.rgb), tex.a) : vec4(1.0);"),
+                "$name: diffuse texture must rely on hardware sRGB for uUseTexture == 1.0 and decode RGB565 via srgbToLinear when > 1.5",
+                src.contains("if (materialParams.uUseTexture > 1.5) {\n            tex.rgb = srgbToLinear(tex.rgb);\n        }") &&
+                    src.contains("vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);"),
             )
             assertTrue(
                 "$name: face color must be decoded with srgbToLinear",

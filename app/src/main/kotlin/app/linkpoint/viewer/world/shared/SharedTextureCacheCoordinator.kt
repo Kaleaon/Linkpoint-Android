@@ -16,10 +16,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Color space in which a GPU texture is uploaded and sampled. */
 enum class TextureColorSpace {
-    /** Hardware-decoded sRGB color texture (lit base-color, emissive, spot-projector). */
+    /** Hardware-decoded sRGB color texture (lit/unlit base-color, HUD, fullbright, emissive, particles, sky, spot-projector). */
     SRGB,
 
-    /** Linear data or unlit color texture (normal, metallic-roughness, unlit prim/HUD/particles). */
+    /** Linear non-color data texture (normal, metallic-roughness, occlusion, cloud noise, heightmap). */
     LINEAR,
 }
 

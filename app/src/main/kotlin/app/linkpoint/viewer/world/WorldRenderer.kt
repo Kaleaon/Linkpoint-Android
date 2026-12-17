@@ -1863,10 +1863,10 @@ class WorldRenderer(
         gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds
         gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement, replacementRequiresShaderSrgbDecode ->
             materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
-            environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement)
+            environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
             waterPrimRenderer.onBeforeDestroyTexture(oldTexture, replacement)
             terrain.onBeforeDestroyTexture(oldTexture, replacement)
-            rebindParticleBatchTexture(oldTexture, replacement)
+            rebindParticleBatchTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
             if (replacement == null) {
                 invalidateEvictedTexture(textureId)
                 if (activeBoundProjector?.texture == textureId) {
@@ -6144,6 +6144,7 @@ class WorldRenderer(
                     khr = khr,
                     masked = true,
                     cutoff = resolvedAlpha.alphaCutoff,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                 ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
@@ -6158,6 +6159,7 @@ class WorldRenderer(
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                 ) to "prim_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
@@ -6172,6 +6174,7 @@ class WorldRenderer(
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                 ) to "prim"
         }
     }
@@ -8786,14 +8789,31 @@ class WorldRenderer(
             // Use the particle's texture once it is available; suppress rendering while downloading
             // so pending particle emitters never draw as opaque white placeholder squares.
             if (needsTexture && key !in particleTextureApplied) {
-                val tex = gpuTextures.get(key.first, targetMaxDimension = 256)
+                val tex = gpuTextures.get(
+                    key.first,
+                    targetMaxDimension = 256,
+                    colorSpace = TextureColorSpace.SRGB,
+                )
                 if (tex != null) {
-                    pair.second.setParameter("uUseTexture", 1f)
+                    pair.second.setParameter(
+                        "uUseTexture",
+                        TextureRebindLogic.resolveLitColorUseFlag(
+                            hasTexture = true,
+                            requiresShaderSrgbDecode = tex.requiresShaderSrgbDecode,
+                        ),
+                    )
                     pair.second.setParameter("uTexture", tex.texture, materials.sampler)
                     particleTextureApplied += key
                     particleBatchTextures[key] = tex.texture
                 } else if (sprites.isNotEmpty()) {
-                    gpuTextures.enqueuePriority(key.first, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 0f, targetMaxDimension = 256, highPriority = false)
+                    gpuTextures.enqueuePriority(
+                        key.first,
+                        PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        0f,
+                        targetMaxDimension = 256,
+                        highPriority = false,
+                        colorSpace = TextureColorSpace.SRGB,
+                    )
                 }
             }
             val readyToDraw = FilamentRenderPolicy.shouldRenderParticleBatch(
@@ -8806,7 +8826,11 @@ class WorldRenderer(
         stats = stats.copy(particles = total)
     }
 
-    private fun rebindParticleBatchTexture(oldTexture: Texture, replacement: Texture?) {
+    private fun rebindParticleBatchTexture(
+        oldTexture: Texture,
+        replacement: Texture?,
+        replacementRequiresShaderSrgbDecode: Boolean = false,
+    ) {
         val it = particleBatchTextures.entries.iterator()
         while (it.hasNext()) {
             val entry = it.next()
@@ -8814,6 +8838,13 @@ class WorldRenderer(
             val pair = particleBatches[entry.key]
             if (pair != null) {
                 if (replacement != null) {
+                    pair.second.setParameter(
+                        "uUseTexture",
+                        TextureRebindLogic.resolveLitColorUseFlag(
+                            hasTexture = true,
+                            requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                        ),
+                    )
                     pair.second.setParameter("uTexture", replacement, materials.sampler)
                     entry.setValue(replacement)
                 } else {
@@ -9364,41 +9395,18 @@ class WorldRenderer(
         textureFullyTransparent: Boolean,
         pbr: ResolvedPbr?,
         legacyMat: LegacyMaterial?,
-    ): TextureColorSpace {
-        if (hud || fullbright) return TextureColorSpace.LINEAR
-        val resolvedAlpha = AlphaResolver.resolve(
-            hud = false,
-            isInvisibleTexture = false,
-            faceAlpha = faceAlpha,
-            isBom = isBom,
-            textureHasAlpha = textureHasAlpha,
-            textureFullyTransparent = textureFullyTransparent,
-            pbrAlphaMode = pbr?.alphaMode,
-            pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
-            legacyAlphaMode = legacyMat?.diffuseAlphaMode,
-            legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
-        )
-        return when (
-            WorldRenderOptimization.selectFilamentFaceShader(
-                resolvedAlpha = resolvedAlpha,
-                fullbright = false,
-                glow = glow,
-                hud = false,
-                allowLitBlend = allowLitBlend,
-            )
-        ) {
-            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
-            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
-            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
-            -> TextureColorSpace.SRGB
-
-            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
-            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
-            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
-            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
-            -> TextureColorSpace.LINEAR
-        }
-    }
+    ): TextureColorSpace = resolveBaseColorSpaceForFace(
+        hud = hud,
+        fullbright = fullbright,
+        glow = glow,
+        allowLitBlend = allowLitBlend,
+        faceAlpha = faceAlpha,
+        isBom = isBom,
+        textureHasAlpha = textureHasAlpha,
+        textureFullyTransparent = textureFullyTransparent,
+        pbr = pbr,
+        legacyMat = legacyMat,
+    )
 
     private fun buildDiagnosticRayTargetsOnMainThread(pose: CameraPose, fov: Float): List<SharedPendingRayTarget> {
         val me = session.selfId
@@ -10137,6 +10145,58 @@ internal data class ResolvedWorldViewSsaoOptions(
         const val DEFAULT_SSCT_DEPTH_SLOPE_BIAS: Float = 0.015f
         const val DEFAULT_SSCT_SAMPLE_COUNT: Int = 4
         const val DEFAULT_SSCT_RAY_COUNT: Int = 1
+    }
+}
+
+/**
+ * Resolve the GPU upload [TextureColorSpace] for any prim/mesh/HUD face's base-color texture.
+ *
+ * All visible color faces — lit, fullbright, HUD, and unlit opaque/mask/blend — upload in
+ * [TextureColorSpace.SRGB] so hardware mipmaps filter in linear light, shaders skip redundant
+ * per-fragment `pow(2.4)` decoding, and shared color textures occupy a single GPU cache entry.
+ */
+internal fun resolveBaseColorSpaceForFace(
+    hud: Boolean,
+    fullbright: Boolean,
+    glow: Float,
+    allowLitBlend: Boolean,
+    faceAlpha: Float,
+    isBom: Boolean,
+    textureHasAlpha: Boolean,
+    textureFullyTransparent: Boolean,
+    pbr: ResolvedPbr?,
+    legacyMat: LegacyMaterial?,
+): TextureColorSpace {
+    if (hud || fullbright) return TextureColorSpace.SRGB
+    val resolvedAlpha = AlphaResolver.resolve(
+        hud = false,
+        isInvisibleTexture = false,
+        faceAlpha = faceAlpha,
+        isBom = isBom,
+        textureHasAlpha = textureHasAlpha,
+        textureFullyTransparent = textureFullyTransparent,
+        pbrAlphaMode = pbr?.alphaMode,
+        pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+        legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+        legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+    )
+    return when (
+        WorldRenderOptimization.selectFilamentFaceShader(
+            resolvedAlpha = resolvedAlpha,
+            fullbright = false,
+            glow = glow,
+            hud = false,
+            allowLitBlend = allowLitBlend,
+        )
+    ) {
+        WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+        WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+        WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+        WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+        -> TextureColorSpace.SRGB
     }
 }
 
