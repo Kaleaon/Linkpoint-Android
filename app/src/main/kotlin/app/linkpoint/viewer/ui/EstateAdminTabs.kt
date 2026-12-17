@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
@@ -148,7 +147,7 @@ fun EstateAdminTabs(
         if (!canManageEstate) {
             Surface(
                 color = cs.surfaceContainerHigh,
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,7 +304,7 @@ fun EstateAdminTabs(
 
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -369,7 +368,7 @@ fun EstateAdminTabs(
                 // Quick Region Actions card (matches Stitch mockup)
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -426,7 +425,7 @@ fun EstateAdminTabs(
             EstateAdminTab.REGION -> {
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -541,7 +540,7 @@ fun EstateAdminTabs(
             EstateAdminTab.DEBUG -> {
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -597,7 +596,7 @@ fun EstateAdminTabs(
             EstateAdminTab.ESTATE -> {
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
