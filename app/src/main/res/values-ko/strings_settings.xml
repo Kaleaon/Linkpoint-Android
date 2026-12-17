@@ -145,6 +145,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
     <string name="settings_brand_header_title">Linkpoint 설정</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s 캐시 사용량</string>
     <string name="settings_cache_cached_grids_active_badge">활성</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -156,6 +157,7 @@
     <string name="settings_cache_confirm_switch_root_action">스위치 &amp; 닦음</string>
     <string name="settings_cache_confirm_switch_root_message">%1$s로 이동 캐시는 활성 스트리밍 버퍼를 삭제하고 이전 캐시 루트 디렉토리를 삭제합니다.</string>
     <string name="settings_cache_confirm_switch_root_title">Cache 위치 및 Wipe 오래된 뿌리를 전환?</string>
+    <string name="settings_cache_grid_share_cd">%1$s 캐시 점유율</string>
     <string name="settings_cache_limit_error_gb">0.25에서 100개 GB에 입장하십시오</string>
     <string name="settings_cache_limit_error_mb">256에서 102400 MB를 입력하십시오.</string>
     <string name="settings_cache_settings_apply">적용</string>
@@ -731,9 +733,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">선택 항목 반환</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">이 토지에 있는 선택한 주민 또는 그룹(선택됨: %1$d)의 모든 오브젝트를 해당 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">선택한 소유자의 오브젝트를 반환하시겠습니까?</string>
+    <string name="settings_parcel_admin_conflict_notice">저장하지 않은 편집 내용이 있는 동안 시뮬레이터가 이 구획을 업데이트했습니다.</string>
     <string name="settings_parcel_admin_description">의 특징</string>
     <string name="settings_parcel_admin_details_section_title">구획 세부정보</string>
+    <string name="settings_parcel_admin_discard_and_load_new">취소하고 새 구획 불러오기</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
+    <string name="settings_parcel_admin_keep_editing">계속 편집</string>
+    <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>
     <string name="settings_parcel_admin_landing_anywhere">어디서나</string>
     <string name="settings_parcel_admin_landing_apply">착지 설정 적용</string>
     <string name="settings_parcel_admin_landing_blocked">차단됨</string>
@@ -756,6 +762,7 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel 미디어 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 음악 스트림 URL</string>
     <string name="settings_parcel_admin_parcel_name">파스텔 이름</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">저장하지 않은 편집 내용이 있는 상태에서 다른 구획(%1$s)(으)로 이동했습니다.</string>
     <string name="settings_parcel_admin_pass_apply">입장권 설정 적용</string>
     <string name="settings_parcel_admin_pass_confirmed">토지 입장권 설정이 업데이트되었습니다(시뮬레이터 확인됨).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">양수 시간 값을 입력하세요(예: 1 또는 2.5).</string>
@@ -768,6 +775,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">적용 소포 허가 ( simulator에 의해 확인).</string>
     <string name="settings_parcel_admin_readonly_notice">읽기 전용 : 소포 소유자 또는 공인 그룹 임원은 소포 설정 또는 반환 개체를 수정할 수 있습니다.</string>
     <string name="settings_parcel_admin_refresh_owners">새로고침</string>
+    <string name="settings_parcel_admin_reload_server_values">서버 값 다시 불러오기</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">잔류 UUID (advanced)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">거주지 이름 또는 풀 UUID를 검색</string>
     <string name="settings_parcel_admin_return_group">반환 그룹</string>

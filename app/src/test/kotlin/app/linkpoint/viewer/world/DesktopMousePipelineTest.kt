@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -420,5 +421,561 @@ class DesktopMousePipelineTest {
         // Reset (on ACTION_HOVER_EXIT or pointer capture) allows immediate next hover.
         throttle.reset()
         assertTrue(throttle.shouldDispatch(107f, 100f, eventTimeMs = 1_221L))
+    }
+
+    @Test
+    fun batchedRelativeMouseHistorySumsHistoricalAndCurrentDeltas() {
+        val histX = floatArrayOf(1.5f, -0.5f, 3.0f)
+        val histY = floatArrayOf(-2.0f, 0.5f, 1.5f)
+        var summedDx = 0f
+        var summedDy = 0f
+
+        sumRelativeMouseDeltas(
+            historySize = histX.size,
+            historicalX = { i -> histX[i] },
+            historicalY = { i -> histY[i] },
+            currentX = 2.0f,
+            currentY = -1.0f,
+        ) { dx, dy ->
+            summedDx = dx
+            summedDy = dy
+        }
+
+        assertEquals(6.0f, summedDx, 1e-5f)
+        assertEquals(-1.0f, summedDy, 1e-5f)
+
+        val processor = CapturedPointerEventProcessor()
+        val deltas = ArrayList<Pair<Float, Float>>()
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = summedDx,
+                y = summedDy,
+                buttonState = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertEquals(listOf(6.0f to -1.0f), deltas)
+
+        // Zero history forwards current sample unchanged.
+        sumRelativeMouseDeltas(
+            historySize = 0,
+            historicalX = { 0f },
+            historicalY = { 0f },
+            currentX = -4.25f,
+            currentY = 2.75f,
+        ) { dx, dy ->
+            summedDx = dx
+            summedDy = dy
+        }
+        assertEquals(-4.25f, summedDx, 1e-5f)
+        assertEquals(2.75f, summedDy, 1e-5f)
+
+        // Non-finite historical samples are skipped instead of poisoning the sum.
+        val badHistX = floatArrayOf(Float.NaN, 2.0f, Float.POSITIVE_INFINITY)
+        val badHistY = floatArrayOf(1.0f, -3.0f, 0.5f)
+        sumRelativeMouseDeltas(
+            historySize = badHistX.size,
+            historicalX = { i -> badHistX[i] },
+            historicalY = { i -> badHistY[i] },
+            currentX = 1.5f,
+            currentY = 0.5f,
+        ) { dx, dy ->
+            summedDx = dx
+            summedDy = dy
+        }
+        assertEquals(3.5f, summedDx, 1e-5f)
+        assertEquals(-2.5f, summedDy, 1e-5f)
+    }
+
+    @Test
+    fun touchpadCapturedPointerTracksRelativeAnchorWithoutJumps() {
+        val processor = CapturedPointerEventProcessor()
+        val deltas = ArrayList<Pair<Float, Float>>()
+        val primaryActions = ArrayList<Boolean>()
+
+        // ACTION_DOWN at absolute touchpad coordinates seeds the anchor with zero delta.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = 640f,
+                y = 480f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue("ACTION_DOWN must not emit a delta", deltas.isEmpty())
+
+        // Subsequent ACTION_MOVE emits relative deltas from the anchor.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 652f,
+                y = 475f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 650f,
+                y = 485f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertEquals(listOf(12f to -5f, -2f to 10f), deltas)
+
+        // Lifting the finger clears the anchor so touching down elsewhere never jumps.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_UP,
+                x = 650f,
+                y = 485f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = 120f,
+                y = 900f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 124f,
+                y = 898f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+
+        assertEquals(listOf(12f to -5f, -2f to 10f, 4f to -2f), deltas)
+        assertTrue("Bare touchpad finger contact must not trigger primary actions", primaryActions.isEmpty())
+    }
+
+    @Test
+    fun touchpadRestingFingerWhenCaptureStartsSeedsAnchorWithoutJump() {
+        val processor = CapturedPointerEventProcessor()
+        val deltas = ArrayList<Pair<Float, Float>>()
+
+        // First ACTION_MOVE with no prior ACTION_DOWN seeds anchor with zero delta.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 500f,
+                y = 300f,
+                buttonState = 0,
+                pointerId = 2,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertTrue("First ACTION_MOVE without anchor must emit zero delta", deltas.isEmpty())
+
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 508f,
+                y = 294f,
+                buttonState = 0,
+                pointerId = 2,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertEquals(listOf(8f to -6f), deltas)
+    }
+
+    @Test
+    fun touchpadMultiFingerPointerUpClearsOnlyTrackedPointerAnchor() {
+        val processor = CapturedPointerEventProcessor()
+        val deltas = ArrayList<Pair<Float, Float>>()
+
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = 200f,
+                y = 200f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        // Second finger touches down at a different coordinate; tracked pointer 0 remains active.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_POINTER_DOWN,
+                x = 700f,
+                y = 700f,
+                buttonState = 0,
+                pointerId = 1,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        // Lifting non-tracked pointer 1 preserves pointer 0's anchor.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_POINTER_UP,
+                x = 700f,
+                y = 700f,
+                buttonState = 0,
+                pointerId = 1,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertEquals(0, processor.activeTouchpadPointerId)
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 205f,
+                y = 197f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertEquals(listOf(5f to -3f), deltas)
+
+        // Lifting tracked pointer 0 clears the anchor so pointer 1 re-seeds cleanly without jumping.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_POINTER_UP,
+                x = 205f,
+                y = 197f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertEquals(MotionEvent.INVALID_POINTER_ID, processor.activeTouchpadPointerId)
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 710f,
+                y = 705f,
+                buttonState = 0,
+                pointerId = 1,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertEquals("Re-seeding on pointer 1 must not emit a jump delta", listOf(5f to -3f), deltas)
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 716f,
+                y = 702f,
+                buttonState = 0,
+                pointerId = 1,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertEquals(listOf(5f to -3f, 6f to -3f), deltas)
+    }
+
+    @Test
+    fun capturedPointerPrimaryActionEnforcesButtonPrimaryTransitions() {
+        val processor = CapturedPointerEventProcessor()
+        val primaryActions = ArrayList<Boolean>()
+
+        // Secondary button alone never triggers primary action.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = 0f,
+                y = 0f,
+                buttonState = MotionEvent.BUTTON_SECONDARY,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_UP,
+                x = 0f,
+                y = 0f,
+                buttonState = 0,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(primaryActions.isEmpty())
+
+        // Mouse left-click: ACTION_DOWN + ACTION_BUTTON_PRESS emits true once; release emits false once.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = 0f,
+                y = 0f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_BUTTON_PRESS,
+                x = 0f,
+                y = 0f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        // Pressing and releasing secondary while primary stays held does not release primary.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_BUTTON_PRESS,
+                x = 0f,
+                y = 0f,
+                buttonState = MotionEvent.BUTTON_PRIMARY or MotionEvent.BUTTON_SECONDARY,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_BUTTON_RELEASE,
+                x = 0f,
+                y = 0f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(processor.isPrimaryActionPressed)
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_BUTTON_RELEASE,
+                x = 0f,
+                y = 0f,
+                buttonState = 0,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_UP,
+                x = 0f,
+                y = 0f,
+                buttonState = 0,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertEquals(listOf(true, false), primaryActions)
+        assertFalse(processor.isPrimaryActionPressed)
+
+        // Clickpad press during touchpad move transitions primary action cleanly, and ACTION_CANCEL releases it.
+        primaryActions.clear()
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = 300f,
+                y = 300f,
+                buttonState = 0,
+                pointerId = 0,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 302f,
+                y = 301f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                pointerId = 0,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_CANCEL,
+                x = 302f,
+                y = 301f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                pointerId = 0,
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertEquals(listOf(true, false), primaryActions)
+        assertFalse(processor.isPrimaryActionPressed)
+    }
+
+    @Test
+    fun capturedPointerResetClearsAnchorAndReleasesStuckPrimaryAction() {
+        val processor = CapturedPointerEventProcessor()
+        val deltas = ArrayList<Pair<Float, Float>>()
+        val primaryActions = ArrayList<Boolean>()
+
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = 400f,
+                y = 400f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+                onPrimaryAction = { primaryActions += it },
+            ),
+        )
+        assertTrue(processor.isPrimaryActionPressed)
+
+        // Losing pointer capture while primary is held releases it once and clears anchor.
+        processor.reset { primaryActions += it }
+        assertFalse(processor.isPrimaryActionPressed)
+        assertEquals(MotionEvent.INVALID_POINTER_ID, processor.activeTouchpadPointerId)
+        assertEquals(listOf(true, false), primaryActions)
+
+        // Calling reset again is idempotent and does not emit duplicate false.
+        processor.reset { primaryActions += it }
+        assertEquals(listOf(true, false), primaryActions)
+
+        // Next touchpad move after reset re-seeds anchor with zero delta.
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 50f,
+                y = 50f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertTrue("Move after reset must re-seed anchor without jumping", deltas.isEmpty())
+    }
+
+    @Test
+    fun capturedPointerGuardsNonFiniteInputsAndForwardsFiniteScroll() {
+        val processor = CapturedPointerEventProcessor()
+        val deltas = ArrayList<Pair<Float, Float>>()
+        val scrolls = ArrayList<Float>()
+
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = Float.NaN,
+                y = 1f,
+                buttonState = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 1f,
+                y = Float.POSITIVE_INFINITY,
+                buttonState = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = 0f,
+                y = 0f,
+                buttonState = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_DOWN,
+                x = Float.NaN,
+                y = 100f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_TOUCHPAD,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                x = Float.NEGATIVE_INFINITY,
+                y = 100f,
+                buttonState = 0,
+                pointerId = 0,
+                onDelta = { dx, dy -> deltas += dx to dy },
+            ),
+        )
+        assertTrue("Non-finite or zero inputs must not emit deltas", deltas.isEmpty())
+
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_SCROLL,
+                x = 0f,
+                y = 0f,
+                buttonState = 0,
+                vscroll = Float.NaN,
+                onScroll = { scrolls += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_SCROLL,
+                x = 0f,
+                y = 0f,
+                buttonState = 0,
+                vscroll = Float.POSITIVE_INFINITY,
+                onScroll = { scrolls += it },
+            ),
+        )
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_SCROLL,
+                x = 0f,
+                y = 0f,
+                buttonState = 0,
+                vscroll = 1.5f,
+                onScroll = { scrolls += it },
+            ),
+        )
+        assertEquals(listOf(1.5f), scrolls)
     }
 }

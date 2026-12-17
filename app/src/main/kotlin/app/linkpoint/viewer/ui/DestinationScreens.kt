@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -82,6 +83,8 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.login.SlurlParser
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -103,6 +106,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -293,6 +298,7 @@ internal object TransactionsLogic {
     fun computeTopRecipients(
         notices: List<PaymentNotice>,
         limit: Int = 5,
+        locale: Locale = Locale.getDefault(),
     ): List<TopRecipientTotal> {
         if (limit <= 0) return emptyList()
         val totals = LinkedHashMap<String, Pair<Int, Int>>()
@@ -308,6 +314,7 @@ internal object TransactionsLogic {
             val prev = totals[key]
             totals[key] = if (prev == null) amt to 1 else (prev.first + amt) to (prev.second + 1)
         }
+        val nameComparator = LocaleFormatters.stringComparator(locale = locale)
         return totals.entries
             .map { (key, agg) ->
                 TopRecipientTotal(
@@ -316,7 +323,13 @@ internal object TransactionsLogic {
                     count = agg.second,
                 )
             }
-            .sortedWith(compareByDescending<TopRecipientTotal> { it.totalOutflow }.thenBy { it.name.lowercase(Locale.ROOT) })
+            .sortedWith(
+                compareByDescending<TopRecipientTotal> { it.totalOutflow }
+                    .thenComparator { a, b ->
+                        val nameCmp = nameComparator.compare(a.name, b.name)
+                        if (nameCmp != 0) nameCmp else a.name.compareTo(b.name)
+                    },
+            )
             .take(limit)
     }
 
@@ -419,7 +432,11 @@ fun TransactionsScreen(
     }
     val todayOutflow = remember(notices) { TransactionsLogic.computeTodayOutflow(notices) }
     val sevenDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 7L) }
-    val topRecipients = remember(filtered) { TransactionsLogic.computeTopRecipients(filtered, limit = 3) }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val topRecipients = remember(filtered, activeLocaleTags, defaultLocale) {
+        TransactionsLogic.computeTopRecipients(filtered, limit = 3, locale = defaultLocale)
+    }
 
     val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
@@ -468,12 +485,13 @@ fun TransactionsScreen(
         }
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
             .testTag("transactions_screen"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
+        contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_transactions_title),
@@ -481,9 +499,7 @@ fun TransactionsScreen(
             accentColor = cs.primary,
             scrollableBody = false,
             fillHeight = true,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             val compactCardPadding = PaddingValues(
                 start = if (look.cardAccentBarWidth > 0.dp) 8.dp else 12.dp,
@@ -805,6 +821,7 @@ fun TransactionsScreen(
                                 ThemedLinearTrack(
                                     progress = ratio,
                                     fillColor = if (overBy > 0) cs.error else cs.primary,
+                                    contentDescription = stringResource(R.string.transactions_daily_budget_title),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 if (overBy > 0) {
@@ -996,7 +1013,6 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            shape = MaterialTheme.shapes.large,
             icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
@@ -1039,7 +1055,6 @@ fun TransactionsScreen(
         }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
-            shape = MaterialTheme.shapes.large,
             icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },
             title = { Text(stringResource(R.string.transactions_receipt_title)) },
             text = {
@@ -1087,6 +1102,12 @@ fun TransactionsScreen(
 }
 
 /**
+ * Projects playable inventory landmarks for [TeleportScreen] using [InventoryState.extractAllLandmarks]
+ * (backed by the incremental `InventoryLandmarkIndex` without initializing `itemById`).
+ */
+internal fun projectTeleportLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks().filter { it.assetId != null }
+
+/**
  * Unified resident-facing Teleport screen combining SLURL/coordinate input, recent teleport
  * history (`host.recentTeleportLocations`), teleport back/forward, and inventory landmarks.
  */
@@ -1114,29 +1135,22 @@ fun TeleportScreen(
         }
     }
 
-    val landmarks = remember(inv.items) {
-        inv.items.values
-            .asSequence()
-            .flatten()
-            .filter { it.assetType == InventoryActionLogic.ASSET_LANDMARK && it.assetId != null }
-            .sortedBy { it.name.lowercase() }
-            .toList()
+    val landmarks = remember(inv) {
+        projectTeleportLandmarks(inv)
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
             .testTag("teleport_screen"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_teleport_title),
             subtitle = stringResource(R.string.dest_teleport_subtitle),
             accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "teleport_reconnecting_banner")
@@ -1520,11 +1534,10 @@ fun OfflineGridScreen(
             .testTag("offline_grid_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .testTag("offline_grid_tab_$activeSubView"),
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
+            maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -2251,20 +2264,18 @@ fun GridConsoleScreen(
         cs.onSurfaceVariant
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
             .testTag("grid_console_screen"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
             subtitle = pluralStringResource(R.plurals.dest_grid_console_subtitle, filtered.size, filtered.size),
             accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),

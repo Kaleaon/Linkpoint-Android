@@ -31,6 +31,18 @@ def _build_matching_effective_rules() -> list[dict]:
     return effective
 
 
+def _build_matching_sync_effective_rules() -> list[dict]:
+    ruleset = json.loads(SYNC_RULESET_FILE.read_text(encoding="utf-8"))
+    effective = []
+    for rule in ruleset["rules"]:
+        entry = copy.deepcopy(rule)
+        entry["ruleset_source_type"] = "Repository"
+        entry["ruleset_source"] = "Kaleaon/Linkpoint-Android"
+        entry["ruleset_id"] = 44
+        effective.append(entry)
+    return effective
+
+
 class ApplyMainRulesetTest(unittest.TestCase):
     def _make_fake_gh(self, state_dir: Path) -> Path:
         bin_dir = state_dir / "bin"
@@ -134,18 +146,69 @@ else:
         self,
         api_payload: object,
         repo: str = "Kaleaon/Linkpoint-Android",
+        branch_payloads: dict[str, object] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        payload_file = tmpdir / "payload.json"
-        payload_file.write_text(json.dumps(api_payload), encoding="utf-8")
+        if branch_payloads is None and isinstance(api_payload, dict) and set(api_payload.keys()).intersection(
+            {"main", "import-build", "tests-only"}
+        ):
+            payloads_by_branch: dict[str, object] = {
+                "main": _build_matching_effective_rules(),
+                "import-build": _build_matching_sync_effective_rules(),
+                "tests-only": _build_matching_sync_effective_rules(),
+                **api_payload,
+            }
+        else:
+            payloads_by_branch = {
+                "main": api_payload,
+                "import-build": _build_matching_sync_effective_rules(),
+                "tests-only": _build_matching_sync_effective_rules(),
+            }
+            if branch_payloads is not None:
+                payloads_by_branch.update(branch_payloads)
+
+        payloads_file = tmpdir / "payloads.json"
+        payloads_file.write_text(json.dumps(payloads_by_branch), encoding="utf-8")
         args_log = tmpdir / "gh_args.txt"
 
         fake_gh = tmpdir / "gh"
         fake_gh.write_text(
-            "#!/usr/bin/env bash\n"
-            "set -euo pipefail\n"
-            f'printf \'%s\\n\' "$@" > "{args_log}"\n'
-            f'cat "{payload_file}"\n',
+            f"""#!/usr/bin/env python3
+import json
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+with Path({str(args_log)!r}).open("a", encoding="utf-8") as fh:
+    fh.write("\\n".join(args) + "\\n---\\n")
+
+endpoint = ""
+i = 0
+while i < len(args):
+    arg = args[i]
+    if arg == "api":
+        i += 1
+    elif arg in ("-H", "--method", "-X", "--input", "-F", "-f"):
+        i += 2
+    elif not arg.startswith("-"):
+        endpoint = arg
+        i += 1
+    else:
+        i += 1
+
+prefix = f"/repos/{repo}/rules/branches/"
+if not endpoint.startswith(prefix):
+    sys.stderr.write(f"unexpected gh endpoint: {{endpoint}}\\n")
+    sys.exit(2)
+
+branch = endpoint[len(prefix):]
+payloads = json.loads(Path({str(payloads_file)!r}).read_text(encoding="utf-8"))
+if branch not in payloads:
+    sys.stderr.write(f"no stub payload configured for branch {{branch}}\\n")
+    sys.exit(2)
+
+print(json.dumps(payloads[branch]))
+""",
             encoding="utf-8",
         )
         fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
@@ -236,7 +299,11 @@ else:
             msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
         self.assertIn("Verified effective branch rules on Kaleaon/Linkpoint-Android (main).", result.stdout)
+        self.assertIn("Verified effective branch rules on Kaleaon/Linkpoint-Android (import-build).", result.stdout)
+        self.assertIn("Verified effective branch rules on Kaleaon/Linkpoint-Android (tests-only).", result.stdout)
         self.assertIn("/repos/Kaleaon/Linkpoint-Android/rules/branches/main", logged_args)
+        self.assertIn("/repos/Kaleaon/Linkpoint-Android/rules/branches/import-build", logged_args)
+        self.assertIn("/repos/Kaleaon/Linkpoint-Android/rules/branches/tests-only", logged_args)
         self.assertIn("Accept: application/vnd.github+json", logged_args)
         self.assertIn("X-GitHub-Api-Version: 2022-11-28", logged_args)
 
@@ -470,6 +537,60 @@ else:
         self.assertIn("integration_id", result.stderr)
         self.assertIn("15368", result.stderr)
         self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
+    def test_verify_effective_fails_when_sync_branch_missing_deletion_rule(self) -> None:
+        for branch in ("import-build", "tests-only"):
+            with self.subTest(branch=branch, case="empty_array"):
+                result, logged_args = self._run_verify_effective({branch: []})
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"({branch}): missing effective rule type deletion", result.stderr)
+                self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
+                self.assertIn(".github/workflows/ruleset-sync.yml", result.stderr)
+                self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+                self.assertIn(f"/repos/Kaleaon/Linkpoint-Android/rules/branches/{branch}", logged_args)
+
+            with self.subTest(branch=branch, case="non_array"):
+                result, _ = self._run_verify_effective({branch: {"message": "unexpected object"}})
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"({branch}): unexpected API response type Hash", result.stderr)
+                self.assertIn(f"({branch}): missing effective rule type deletion", result.stderr)
+                self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
+                self.assertIn(".github/workflows/ruleset-sync.yml", result.stderr)
+
+    def test_verify_effective_fails_when_sync_branch_has_forbidden_rule(self) -> None:
+        for branch in ("import-build", "tests-only"):
+            for forbidden_rule in ("pull_request", "non_fast_forward"):
+                with self.subTest(branch=branch, forbidden_rule=forbidden_rule):
+                    sync_payload = _build_matching_sync_effective_rules()
+                    sync_payload.append({"type": forbidden_rule})
+                    result, _ = self._run_verify_effective({branch: sync_payload})
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(
+                        f"({branch}): unexpected effective rule type {forbidden_rule} (must be excluded)",
+                        result.stderr,
+                    )
+                    self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
+                    self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
+    def test_verify_effective_aggregates_errors_across_multiple_failing_branches(self) -> None:
+        main_no_mq = [r for r in _build_matching_effective_rules() if r["type"] != "merge_queue"]
+        tests_only_forbidden = _build_matching_sync_effective_rules()
+        tests_only_forbidden.append({"type": "non_fast_forward"})
+
+        result, logged_args = self._run_verify_effective(
+            {
+                "main": main_no_mq,
+                "import-build": [],
+                "tests-only": tests_only_forbidden,
+            }
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("/repos/Kaleaon/Linkpoint-Android/rules/branches/main", logged_args)
+        self.assertIn("/repos/Kaleaon/Linkpoint-Android/rules/branches/import-build", logged_args)
+        self.assertIn("/repos/Kaleaon/Linkpoint-Android/rules/branches/tests-only", logged_args)
+        self.assertIn("(main): missing effective rule type merge_queue", result.stderr)
+        self.assertIn("(import-build): missing effective rule type deletion", result.stderr)
+        self.assertIn("(tests-only): unexpected effective rule type non_fast_forward (must be excluded)", result.stderr)
 
 
 if __name__ == "__main__":

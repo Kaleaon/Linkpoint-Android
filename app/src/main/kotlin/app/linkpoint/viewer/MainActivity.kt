@@ -57,6 +57,7 @@ class MainActivity :
     }
     private lateinit var host: ViewerHost
     private var inputManager: InputManager? = null
+    private val screenCaptureToken = Any()
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var worldPresentationController: WorldPresentationController? = null
 
@@ -74,7 +75,9 @@ class MainActivity :
         screenCaptureProtectionBridge = ScreenCaptureProtectionBridge(
             activity = this,
             onScreenCaptured = host::onScreenCaptured,
-            onScreenRecordingStateChanged = host::onScreenRecordingStateChanged,
+            onScreenRecordingStateChanged = { active ->
+                host.onScreenRecordingStateChanged(screenCaptureToken, active)
+            },
         )
         worldPresentationController = WorldPresentationController(
             activity = this,

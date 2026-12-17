@@ -157,7 +157,7 @@ class LookTokenAndControlContractTest {
         )
 
         val canonicalShadowPolicies = loadCanonicalShadowPolicies()
-        assertEquals(14, canonicalShadowPolicies.size)
+        assertEquals(21, canonicalShadowPolicies.size)
 
         val expectedNoneKeys = setOf(
             LayoutPacks.BRUTALIST.key,

@@ -7,19 +7,25 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -34,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -49,14 +56,14 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -86,7 +93,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
@@ -445,10 +451,13 @@ fun ThemedTextField(
 }
 
 /**
- * Accessible look-driven modal dialog wrapper replacing raw Material 3 `AlertDialog` across
- * screens. Wraps [title] with `Modifier.semantics { heading() }` for TalkBack heading navigation
- * (WCAG 2.2 SC 1.3.1, SC 2.4.6), enforces 48dp minimum action button heights, and applies
- * [LocalLinkpointLook.current.panelShape] by default.
+ * Accessible layout-pack modal alert dialog built on [ThemedDialog].
+ *
+ * Applies active layout-pack chrome (`modalChromeTokens`, `themedChromeSurfaceDecoration`,
+ * `PanelSpineContainer`), TalkBack `paneTitle`, initial header focus and restoration via
+ * [NonModalPanelFocusEffect], Escape dismissal via [shouldDismissOverlayOnKeyEvent],
+ * `safeAreaChromePadding()`, `imePadding()`, optional vertical body scrolling via [scrollableBody],
+ * `Modifier.semantics { heading() }` on [title], and 48dp minimum action button heights.
  */
 @Composable
 fun ThemedAlertDialog(
@@ -460,35 +469,112 @@ fun ThemedAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     shape: Shape? = null,
-    containerColor: Color = AlertDialogDefaults.containerColor,
-    iconContentColor: Color = AlertDialogDefaults.iconContentColor,
-    titleContentColor: Color = AlertDialogDefaults.titleContentColor,
-    textContentColor: Color = AlertDialogDefaults.textContentColor,
-    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
-    properties: DialogProperties = DialogProperties(),
+    containerColor: Color = Color.Unspecified,
+    iconContentColor: Color = Color.Unspecified,
+    titleContentColor: Color = Color.Unspecified,
+    textContentColor: Color = Color.Unspecified,
+    tonalElevation: Dp = Dp.Unspecified,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     playTransitionSound: Boolean = true,
+    scrollableBody: Boolean = true,
+    canDismiss: Boolean = true,
+    paneTitleText: String = "Dialog",
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
 ) {
-    val look = LocalLinkpointLook.current
-    val resolvedShape = shape ?: look.panelShape
-    val transitionAudio = rememberModalTransitionAudioController(
-        playTransitionSound = playTransitionSound,
-    )
-    val handleDismissRequest: () -> Unit = {
-        transitionAudio.emitCloseOnce()
-        onDismissRequest()
-    }
-    AlertDialog(
-        onDismissRequest = handleDismissRequest,
-        confirmButton = {
-            SyncDialogWindowSystemBars()
-            Box(
-                modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
-                contentAlignment = Alignment.Center,
-            ) {
-                confirmButton()
+    val accentColor = MaterialTheme.colorScheme.primary
+    ThemedDialog(
+        onDismissRequest = onDismissRequest,
+        headerContent = { style, focusRequester, _ ->
+            if (style.topStripHeight > 0.dp) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(style.topStripHeight)
+                        .background(accentColor),
+                )
+            }
+            if (icon != null || title != null) {
+                val headerBgModifier = when {
+                    style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
+                    style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
+                    else -> Modifier
+                }
+                val resolvedTitleColor = if (titleContentColor != Color.Unspecified) {
+                    titleContentColor
+                } else {
+                    style.titleColor
+                }
+                val resolvedIconColor = if (iconContentColor != Color.Unspecified) {
+                    iconContentColor
+                } else {
+                    resolvedTitleColor
+                }
+                val headerSpacing = if (style.headerSpacing > 0.dp) style.headerSpacing else 10.dp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(headerBgModifier)
+                        .padding(style.headerPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(headerSpacing),
+                ) {
+                    PanelLeadingDecoration(
+                        badge = style.leadingBadge,
+                        accentColor = accentColor,
+                    )
+                    if (icon != null) {
+                        CompositionLocalProvider(LocalContentColor provides resolvedIconColor) {
+                            icon()
+                        }
+                    }
+                    if (title != null) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(focusRequester)
+                                .linkpointFocusable()
+                                .then(Modifier.semantics { heading() }),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalContentColor provides resolvedTitleColor,
+                                LocalTextStyle provides style.titleStyle,
+                            ) {
+                                title()
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .focusRequester(focusRequester)
+                                .linkpointFocusable(),
+                        )
+                    }
+                }
+                PanelDividerRule(style)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .focusRequester(focusRequester)
+                        .linkpointFocusable(),
+                )
             }
         },
         modifier = modifier,
+        accentColor = accentColor,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = textContentColor,
+        tonalElevation = tonalElevation,
+        scrollableBody = scrollableBody,
+        paneTitleText = paneTitleText,
+        properties = properties,
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+        headerFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = focusKey,
         dismissButton = dismissButton?.let { dismissContent ->
             {
                 Box(
@@ -499,22 +585,21 @@ fun ThemedAlertDialog(
                 }
             }
         },
-        icon = icon,
-        title = title?.let { titleContent ->
+        confirmButton = {
+            Box(
+                modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+                contentAlignment = Alignment.Center,
+            ) {
+                confirmButton()
+            }
+        },
+        content = text?.let { bodyContent ->
             {
-                Box(modifier = Modifier.semantics { heading() }) {
-                    titleContent()
+                CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium) {
+                    bodyContent()
                 }
             }
         },
-        text = text,
-        shape = resolvedShape,
-        containerColor = containerColor,
-        iconContentColor = iconContentColor,
-        titleContentColor = titleContentColor,
-        textContentColor = textContentColor,
-        tonalElevation = tonalElevation,
-        properties = properties,
     )
 }
 
@@ -903,6 +988,111 @@ fun ThemedContentColumn(
                 .fillMaxWidth()
                 .padding(resolvedPadding),
             verticalArrangement = Arrangement.spacedBy(resolvedSpacing),
+            horizontalAlignment = horizontalAlignment,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Resolves the effective maximum content width for a responsive screen container by taking the
+ * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
+ * `520.dp`) whenever both are specified.
+ */
+fun effectiveResponsiveMaxWidth(
+    maxWidth: Dp,
+    lookMeasure: Dp?,
+): Dp = when {
+    lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
+    lookMeasure != null -> lookMeasure
+    else -> maxWidth
+}
+
+/**
+ * Shared responsive screen container that centers its child on wide viewports and applies
+ * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
+ * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`).
+ */
+@Composable
+fun ResponsiveScreenContainer(
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 760.dp,
+    fillMaxHeight: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    recessed: Boolean = false,
+    highlighted: Boolean = false,
+    contentModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val backdropModifier = when {
+        highlighted -> Modifier.background(look.highlightedSurface)
+        recessed -> Modifier.background(look.recessedSurface)
+        else -> Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+            .then(backdropModifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
+                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(contentPadding)
+                .then(contentModifier),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
+ * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
+ * `LocalLinkpointLook.current.measure`.
+ */
+@Composable
+fun ResponsiveLazyColumn(
+    modifier: Modifier = Modifier,
+    listModifier: Modifier = Modifier,
+    maxWidth: Dp = 760.dp,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    recessed: Boolean = false,
+    highlighted: Boolean = false,
+    content: LazyListScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val backdropModifier = when {
+        highlighted -> Modifier.background(look.highlightedSurface)
+        recessed -> Modifier.background(look.recessedSurface)
+        else -> Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .then(backdropModifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .then(listModifier),
+            state = state,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
             horizontalAlignment = horizontalAlignment,
             content = content,
         )

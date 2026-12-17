@@ -202,9 +202,16 @@ open class LinkpointApp : Application() {
                 title = "Coil image loader init failed",
             )
         }
+        onHostCreated(created)
         _host = created
         created
     }
+
+    /**
+     * Hook invoked immediately after [ViewerHost] is created in [ensureHostInitialized].
+     * Overridable in tests to configure test-specific dispatchers without changing production defaults.
+     */
+    protected open fun onHostCreated(host: ViewerHost) {}
 
     /**
      * Installs native JPEG 2000 decoding (`liblinkpoint_j2k.so`) on first [ViewerHost] creation.

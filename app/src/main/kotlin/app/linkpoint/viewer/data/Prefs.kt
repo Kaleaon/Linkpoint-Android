@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
@@ -13,6 +14,7 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -22,6 +24,8 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
@@ -41,6 +45,8 @@ class Prefs(
     },
     defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
     internal val secrets: SecretStore = SecretStore(sp),
+    internal val localeSp: SharedPreferences = sp,
+    private val defaultContext: Context? = null,
 ) {
     @Volatile
     var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
@@ -78,10 +84,12 @@ class Prefs(
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
     ) : this(
-        sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE),
+        sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
         deviceTierDefaults = deviceTierDefaults,
         hardwareTier = hardwareTier,
         defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
+        localeSp = context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE),
+        defaultContext = context.applicationContext ?: context,
     )
 
     private val defaultUiEffectsEnabled: Boolean
@@ -113,12 +121,22 @@ class Prefs(
             if (v.isBlank()) remove(KEY_CUSTOM_THEME_JSON) else putString(KEY_CUSTOM_THEME_JSON, v)
         }
 
-    /** Persisted BCP-47 language tag, or empty string for System default. */
+    /**
+     * Persisted BCP-47 language tag, or empty string for System default.
+     * Stored in the dedicated non-sensitive [LOCALE_PREFS_NAME] SharedPreferences file so
+     * Android Auto Backup and Device Transfer can restore language choice without backing up
+     * [PREFS_NAME].
+     */
     var appLanguageTag: String
-        get() = sp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
-        set(v) = sp.edit {
-            putString(KEY_APP_LANGUAGE_TAG, v)
-            remove(KEY_APP_LOCALE_TAGS)
+        get() = readAndMigrateLocaleTag(localeSp, sp)
+        set(v) {
+            localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, v) }
+            sp.edit {
+                if (localeSp !== sp) {
+                    remove(KEY_APP_LANGUAGE_TAG)
+                }
+                remove(KEY_APP_LOCALE_TAGS)
+            }
         }
 
     /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
@@ -437,6 +455,21 @@ class Prefs(
         get() = sp.getBoolean("show_avatar_nameplates", true)
         set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
 
+    /** Render 3D and minimap parcel property boundary lines (`ParcelOverlay` west/south flags). */
+    var showPropertyLines: Boolean
+        get() = sp.getBoolean("show_property_lines", false)
+        set(v) = sp.edit { putBoolean("show_property_lines", v) }
+
+    /** Tint 3D terrain and minimap parcels by land ownership category. */
+    var showLandOwners: Boolean
+        get() = sp.getBoolean("show_land_owners", false)
+        set(v) = sp.edit { putBoolean("show_land_owners", v) }
+
+    /** Visibility mode for 40m 3D parcel ban-line fences (`hide`, `collision`, `proximity`). */
+    var banLineMode: BanLineMode
+        get() = BanLineMode.byKey(sp.getString("ban_line_mode", BanLineMode.HIDE.key))
+        set(v) = sp.edit { putString("ban_line_mode", v.key) }
+
     /** Persisted manual toggle for the unified Privacy Shield (recording auto-activation is never persisted). */
     var privacyShieldManualEnabled: Boolean
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
@@ -599,6 +632,8 @@ class Prefs(
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
+        const val PREFS_NAME = "linkpoint"
+        const val LOCALE_PREFS_NAME = "locale_prefs"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
@@ -699,14 +734,37 @@ class Prefs(
             }
         }
 
-        fun readAppLanguageTag(context: Context): String {
-            val sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
-            val canonical = sp.getString(KEY_APP_LANGUAGE_TAG, "").orEmpty()
-            if (canonical.isNotBlank()) {
-                return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonical)
+        internal fun readAndMigrateLocaleTag(
+            localeSp: SharedPreferences,
+            legacySp: SharedPreferences,
+        ): String {
+            if (localeSp.contains(KEY_APP_LANGUAGE_TAG)) {
+                return localeSp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
             }
-            val legacy = sp.getString(KEY_APP_LOCALE_TAGS, "").orEmpty()
-            return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacy)
+            if (localeSp === legacySp) {
+                return ""
+            }
+            val legacyCanonical = legacySp.getString(KEY_APP_LANGUAGE_TAG, "").orEmpty()
+            val legacyRaw = legacyCanonical.ifBlank {
+                legacySp.getString(KEY_APP_LOCALE_TAGS, "").orEmpty()
+            }
+            if (legacyRaw.isNotBlank()) {
+                val migrated = app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacyRaw)
+                localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, migrated) }
+                legacySp.edit {
+                    remove(KEY_APP_LANGUAGE_TAG)
+                    remove(KEY_APP_LOCALE_TAGS)
+                }
+                return migrated
+            }
+            return ""
+        }
+
+        fun readAppLanguageTag(context: Context): String {
+            val localeSp = context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
+            val legacySp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val tag = readAndMigrateLocaleTag(localeSp, legacySp)
+            return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(tag)
         }
     }
 
@@ -2201,17 +2259,65 @@ class Prefs(
         )
         set(v) = sp.edit { putString("display_name_format", v.key) }
 
+    private fun localizedDefaultString(@StringRes resId: Int, fallback: String): String {
+        val ctx = defaultContext ?: return fallback
+        return runCatching { LocalizedContextProvider.wrap(ctx).getString(resId) }.getOrDefault(fallback)
+    }
+
+    private fun readPresenceMessage(
+        key: String,
+        @StringRes defaultResId: Int,
+        fallback: String,
+    ): String {
+        val stored = sp.getString(key, null)
+        if (!stored.isNullOrBlank()) return stored
+        return localizedDefaultString(defaultResId, fallback)
+    }
+
+    private fun writePresenceMessage(
+        key: String,
+        value: String,
+        @StringRes defaultResId: Int,
+        fallback: String,
+    ) {
+        val trimmed = value.take(500)
+        val localizedDefault = localizedDefaultString(defaultResId, fallback)
+        sp.edit {
+            if (trimmed.isBlank() || (!sp.contains(key) && trimmed == localizedDefault)) {
+                remove(key)
+            } else {
+                putString(key, trimmed)
+            }
+        }
+    }
+
     /** Custom Away IM auto-response text. */
     var awayMessage: String
-        get() = sp.getString("presence_away_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE)
-            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE
-        set(v) = sp.edit { putString("presence_away_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_away_message",
+            defaultResId = R.string.social_presence_default_away_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_away_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_away_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        )
 
     /** Custom Busy (Do Not Disturb) IM auto-response text. */
     var busyMessage: String
-        get() = sp.getString("presence_busy_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE)
-            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE
-        set(v) = sp.edit { putString("presence_busy_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_busy_message",
+            defaultResId = R.string.social_presence_default_busy_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_busy_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_busy_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        )
 
     /** Automatically decline teleport offers while in Busy mode. */
     var busyAutoDeclineTp: Boolean
@@ -2248,11 +2354,17 @@ class Prefs(
 
     /** Custom standalone IM auto-response text. */
     var autoResponseMessage: String
-        get() = sp.getString(
-            "presence_auto_response_message",
-            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
-        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE
-        set(v) = sp.edit { putString("presence_auto_response_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_auto_response_message",
+            defaultResId = R.string.social_presence_default_auto_response_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_auto_response_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_auto_response_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        )
 
     /** Send IM auto-responses to non-friends while Online. */
     var autoResponseNonFriendsEnabled: Boolean
@@ -2261,11 +2373,17 @@ class Prefs(
 
     /** Custom non-friend IM auto-response text. */
     var autoResponseNonFriendsMessage: String
-        get() = sp.getString(
-            "presence_auto_response_non_friends_message",
-            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE
-        set(v) = sp.edit { putString("presence_auto_response_non_friends_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_auto_response_non_friends_message",
+            defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_auto_response_non_friends_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        )
 
     /** Send IM auto-responses to muted residents while keeping their messages suppressed. */
     var autoResponseMutedEnabled: Boolean
@@ -2274,11 +2392,17 @@ class Prefs(
 
     /** Custom muted resident IM auto-response text. */
     var autoResponseMutedMessage: String
-        get() = sp.getString(
-            "presence_auto_response_muted_message",
-            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE
-        set(v) = sp.edit { putString("presence_auto_response_muted_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_auto_response_muted_message",
+            defaultResId = R.string.social_presence_default_auto_response_muted_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_auto_response_muted_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_auto_response_muted_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        )
 
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(
@@ -2807,6 +2931,10 @@ class Prefs(
             val typed = TypedPrefValue.fromRaw(rawValue, resolved.valueType) ?: continue
             result[resolved.category]?.set(key, typed)
         }
+        if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in categories && localeSp.contains(KEY_APP_LANGUAGE_TAG)) {
+            val tag = localeSp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
+            result[SettingsCategory.APPEARANCE_UI]?.set(KEY_APP_LANGUAGE_TAG, TypedPrefValue.StringVal(tag))
+        }
         return result
     }
 
@@ -2888,10 +3016,22 @@ class Prefs(
             }
             validatedEntries["mouselook_self_visibility"] = TypedPrefValue.StringVal(mappedMode.storageKey)
         }
-        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey) {
+        val appliedEntryCount = validatedEntries.size
+        val importedLocaleEntry = if (localeSp !== sp) {
+            validatedEntries.remove(KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
+        } else {
+            null
+        }
+        if (importedLocaleEntry != null) {
+            localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
+        }
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null) {
             sp.edit {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
+                }
+                if (importedLocaleEntry != null) {
+                    remove(KEY_APP_LANGUAGE_TAG)
                 }
                 if (clearLegacyLocaleKey) {
                     remove(KEY_APP_LOCALE_TAGS)
@@ -2900,7 +3040,7 @@ class Prefs(
         }
         return SettingsImportResult(
             appliedCategories = appliedCategories,
-            appliedEntryCount = validatedEntries.size,
+            appliedEntryCount = appliedEntryCount,
             rollbackSnapshot = rollback,
         )
     }
@@ -2938,6 +3078,9 @@ class Prefs(
                 }
             }
         }
+        if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in categories) {
+            localeSp.edit { remove(KEY_APP_LANGUAGE_TAG) }
+        }
         return rollback
     }
 
@@ -2966,10 +3109,22 @@ class Prefs(
             for ((cat, entries) in snapshot.previousValues) {
                 if (cat !in snapshot.categories) continue
                 for ((key, typed) in entries) {
+                    if (localeSp !== sp && key == KEY_APP_LANGUAGE_TAG) continue
                     val resolved = PrefsKeyRegistry.resolve(key) ?: continue
                     if (resolved.category == cat && resolved.valueType == typed.type) {
                         writeTypedPref(key, typed)
                     }
+                }
+            }
+        }
+        if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in snapshot.categories) {
+            val previousLocale = snapshot.previousValues[SettingsCategory.APPEARANCE_UI]
+                ?.get(KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
+            localeSp.edit {
+                if (previousLocale != null) {
+                    putString(KEY_APP_LANGUAGE_TAG, previousLocale.value)
+                } else {
+                    remove(KEY_APP_LANGUAGE_TAG)
                 }
             }
         }

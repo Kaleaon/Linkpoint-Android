@@ -160,6 +160,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -364,94 +365,100 @@ internal fun BlockedListScreen(host: ViewerHost) {
                 }.sortedWith(compareBy<MuteEntry> { it.type.code }.thenBy { it.name.lowercase() })
         }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize(),
+        maxWidth = 760.dp,
+        contentModifier = Modifier.testTag("blocked_list_screen_content"),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ThemedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("blocked_search_input"),
-                )
-                ThemedButton(
-                    onClick = { showAddDialog = true },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("blocked_add_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) { Text(stringResource(R.string.shell_more_add_block)) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("blocked_search_input"),
+                    )
+                    ThemedButton(
+                        onClick = { showAddDialog = true },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("blocked_add_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) { Text(stringResource(R.string.shell_more_add_block)) }
+                }
             }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (filtered.isEmpty()) {
-            LinkpointStateBlock(
-                message = if (entries.isEmpty()) {
-                    "Nobody and nothing is blocked."
-                } else {
-                    "No blocked entries match the current filter."
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                items(
-                    filtered,
-                    key = { e -> "${e.type.code}:${e.id}:${e.name}" },
-                ) { entry ->
-                    val displayName =
-                        entry.name.ifBlank {
-                            host.session.knownName(entry.id) ?: "—"
-                        }
-                    val detail =
-                        buildString {
-                            append(entry.type.label)
-                            if (entry.id != MuteListCodec.NULL_UUID) {
-                                append(" · ")
-                                append(entry.id)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (filtered.isEmpty()) {
+                LinkpointStateBlock(
+                    message = if (entries.isEmpty()) {
+                        "Nobody and nothing is blocked."
+                    } else {
+                        "No blocked entries match the current filter."
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    items(
+                        filtered,
+                        key = { e -> "${e.type.code}:${e.id}:${e.name}" },
+                    ) { entry ->
+                        val displayName =
+                            entry.name.ifBlank {
+                                host.session.knownName(entry.id) ?: "—"
+                            }
+                        val detail =
+                            buildString {
+                                append(entry.type.label)
+                                if (entry.id != MuteListCodec.NULL_UUID) {
+                                    append(" · ")
+                                    append(entry.id)
+                                }
+                            }
+                        Column(Modifier.fillMaxWidth()) {
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = {
+                                    ThemedButton(
+                                        onClick = { host.session.unmuteEntry(entry) },
+                                        modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) { Text(stringResource(R.string.shell_more_unblock)) }
+                                },
+                            )
+                            if (entry.type != MuteType.BY_NAME && entry.id != MuteListCodec.NULL_UUID) {
+                                MuteFlagChipsRow(
+                                    flags = entry.flags,
+                                    tagPrefix = "blocked_flag_${entry.id}",
+                                    onToggleFlag = { flag ->
+                                        host.session.muteEntity(
+                                            id = entry.id,
+                                            name = entry.name,
+                                            isObject = entry.type == MuteType.OBJECT,
+                                            flags = toggleMutePropertyFlag(entry.flags, flag),
+                                            muteType = entry.type,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                                )
                             }
                         }
-                    Column(Modifier.fillMaxWidth()) {
-                        SafeListItem(
-                            headlineContent = {
-                                Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            trailingContent = {
-                                ThemedButton(
-                                    onClick = { host.session.unmuteEntry(entry) },
-                                    modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) { Text(stringResource(R.string.shell_more_unblock)) }
-                            },
-                        )
-                        if (entry.type != MuteType.BY_NAME && entry.id != MuteListCodec.NULL_UUID) {
-                            MuteFlagChipsRow(
-                                flags = entry.flags,
-                                tagPrefix = "blocked_flag_${entry.id}",
-                                onToggleFlag = { flag ->
-                                    host.session.muteEntity(
-                                        id = entry.id,
-                                        name = entry.name,
-                                        isObject = entry.type == MuteType.OBJECT,
-                                        flags = toggleMutePropertyFlag(entry.flags, flag),
-                                        muteType = entry.type,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                            )
-                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }

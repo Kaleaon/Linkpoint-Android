@@ -46,7 +46,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +68,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DirPeopleResult
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.ParcelAccessEntry
@@ -100,11 +102,18 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -120,15 +129,19 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import java.util.UUID
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
@@ -158,6 +171,16 @@ private enum class ParcelGridDragMode {
 private enum class ParcelBoundaryAction {
     SUBDIVIDE,
     JOIN,
+}
+
+private enum class ParcelSaveAction {
+    GENERAL,
+    MEDIA,
+    LANDING,
+    FLAGS,
+    AUTO_RETURN,
+    PASS,
+    ACCESS_GROUP,
 }
 
 internal data class ParcelAccessValidation(
@@ -240,24 +263,23 @@ internal fun validateParcelPassInput(
  */
 @Composable
 fun ParcelAdminScreen(host: ViewerHost) {
+    LocalRecompositionObserver.current?.invoke("ParcelAdminScreen")
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val connState by host.session.state.collectAsState()
-    val isConnected = connState == ConnectionState.CONNECTED
     val capabilities by host.session.capabilities.collectAsState()
     val hasLandResourcesCap = !capabilities["LandResources"].isNullOrBlank()
     val parcel by host.session.parcel.collectAsState()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val allowedList by host.session.parcelAllowedList.collectAsState()
     val bannedList by host.session.parcelBannedList.collectAsState()
     val objectOwners by host.session.parcelObjectOwners.collectAsState()
-    val agentPosition by host.session.agentPosition.collectAsState()
     val audioState by host.parcelAudio.state.collectAsState()
     val audioSettings by host.audioSettings.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
-    val nearbyAvatars by host.session.nearby.collectAsState()
     val friends by host.session.friends.collectAsState()
     val gridSearch by host.session.gridSearch.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -277,32 +299,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
             p != null && host.session.canManageParcel(p)
         }
 
-    var name by remember(p?.localId, p?.name) { mutableStateOf(p?.name.orEmpty()) }
-    var description by remember(p?.localId, p?.description) { mutableStateOf(p?.description.orEmpty()) }
-    var musicUrl by remember(p?.localId, p?.musicUrl) { mutableStateOf(p?.musicUrl.orEmpty()) }
-    var mediaUrl by remember(p?.localId, p?.mediaUrl) { mutableStateOf(p?.mediaUrl.orEmpty()) }
-    var flags by remember(p?.localId, p?.parcelFlags) { mutableLongStateOf(p?.parcelFlags ?: 0L) }
-    var landingType by remember(p?.localId, p?.landingType) {
-        mutableStateOf(ParcelLandingType.fromCode(p?.landingType ?: 0))
+    var draft by remember { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
+    LaunchedEffect(p) {
+        if (p != null) {
+            draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p)
+        }
     }
-    var landingLocation by remember(p?.localId, p?.userLocation) {
-        mutableStateOf(p?.userLocation ?: Vec3.ZERO)
-    }
-    var landingLookAt by remember(p?.localId, p?.userLookAt) {
-        mutableStateOf(p?.userLookAt ?: Vec3(1f, 0f, 0f))
-    }
-    var autoReturnText by remember(p?.localId, p?.otherCleanTime) {
-        mutableStateOf((p?.otherCleanTime ?: 0).toString())
-    }
-    var autoReturnError by remember { mutableStateOf<String?>(null) }
-    var passPriceText by remember(p?.localId, p?.passPrice) {
-        mutableStateOf((p?.passPrice ?: 0).coerceAtLeast(0).toString())
-    }
-    var passHoursText by remember(p?.localId, p?.passHours) {
-        mutableStateOf(formatParcelPassHoursInput(p?.passHours ?: 0f))
-    }
-    var passPriceErrorRes by remember(p?.localId, p?.passPrice) { mutableStateOf<Int?>(null) }
-    var passHoursErrorRes by remember(p?.localId, p?.passHours) { mutableStateOf<Int?>(null) }
+    val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
+
+    var autoReturnError by remember(activeDraft?.localId) { mutableStateOf<String?>(null) }
+    var passPriceErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
+    var passHoursErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
     var selectedOwnerIds by remember(p?.localId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
@@ -310,8 +317,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
     var residentSearchError by remember { mutableStateOf<String?>(null) }
     var addUuidError by remember { mutableStateOf<String?>(null) }
-    var statusText by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    var actionFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    var retryAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var savingAction by remember { mutableStateOf<ParcelSaveAction?>(null) }
+    val saving = savingAction != null
     var pendingReturnType by remember { mutableStateOf<Long?>(null) }
     var pendingReturnSelectedIds by remember { mutableStateOf<List<UUID>?>(null) }
 
@@ -327,32 +336,39 @@ fun ParcelAdminScreen(host: ViewerHost) {
     )
 
     fun awaitParcelConfirmation(
+        action: ParcelSaveAction,
         revBefore: Long,
         confirmedMessageRes: Int,
+        onConfirmed: () -> Unit,
+        onRetry: () -> Unit,
     ) {
-        saving = true
-        statusText = ctx.getString(R.string.settings_parcel_admin_saving_changes)
+        savingAction = action
+        retryAction = null
+        actionFeedback = AsyncActionFeedback.Running(ctx.getString(R.string.settings_parcel_admin_saving_changes))
         scope.launch {
             try {
                 val confirmed =
                     withTimeoutOrNull(5_000L) {
                         host.session.parcelPropertiesRevision.first { it > revBefore }
                     }
-                statusText =
-                    if (confirmed != null) {
-                        ctx.getString(confirmedMessageRes)
-                    } else {
-                        ctx.getString(R.string.settings_parcel_admin_save_timeout)
-                    }
+                if (confirmed != null) {
+                    onConfirmed()
+                    actionFeedback = AsyncActionFeedback.Success(ctx.getString(confirmedMessageRes))
+                    retryAction = null
+                } else {
+                    actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_save_timeout))
+                    retryAction = onRetry
+                }
             } catch (e: CancellationException) {
                 throw e
             } finally {
-                saving = false
+                savingAction = null
             }
         }
     }
 
     fun saveParcelProperties(
+        action: ParcelSaveAction,
         updateFlags: Long,
         confirmedMessageRes: Int,
         overrideLandingLocation: Vec3 = p?.userLocation ?: Vec3.ZERO,
@@ -361,18 +377,52 @@ fun ParcelAdminScreen(host: ViewerHost) {
         overridePassPrice: Int = p?.passPrice ?: 0,
         overridePassHours: Float = p?.passHours ?: 0f,
     ) {
-        if (!canManage) {
-            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+        val currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel) ?: return
+        val retrySave: () -> Unit = {
+            saveParcelProperties(
+                action = action,
+                updateFlags = updateFlags,
+                confirmedMessageRes = confirmedMessageRes,
+                overrideLandingLocation = overrideLandingLocation,
+                overrideLandingLookAt = overrideLandingLookAt,
+                overrideLandingType = overrideLandingType,
+                overridePassPrice = overridePassPrice,
+                overridePassHours = overridePassHours,
+            )
+        }
+        if (host.session.state.value != ConnectionState.CONNECTED) {
+            retryAction = retrySave
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable))
+            return
+        }
+        val liveParcel = host.session.parcel.value
+        if (liveParcel == null || liveParcel.localId != currentDraft.localId) {
+            retryAction = null
+            actionFeedback = AsyncActionFeedback.Error(
+                if (liveParcel == null) {
+                    ctx.getString(R.string.settings_parcel_admin_waiting_for_parcel_data_from)
+                } else {
+                    ctx.getString(
+                        R.string.settings_parcel_admin_parcel_switched_notice,
+                        liveParcel.name.ifBlank { "Parcel #${liveParcel.localId}" },
+                    )
+                },
+            )
+            return
+        }
+        if (!canManage || !host.session.canManageParcel(liveParcel)) {
+            retryAction = null
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
             return
         }
         val revBefore = host.session.parcelPropertiesRevision.value
         val sent =
             host.session.updateParcelProperties(
-                name = name,
-                description = description,
-                musicUrl = musicUrl,
-                mediaUrl = mediaUrl,
-                parcelFlags = flags,
+                name = currentDraft.name,
+                description = currentDraft.description,
+                musicUrl = currentDraft.musicUrl,
+                mediaUrl = currentDraft.mediaUrl,
+                parcelFlags = currentDraft.flags,
                 passPrice = overridePassPrice,
                 passHours = overridePassHours,
                 updateFlags = updateFlags,
@@ -381,18 +431,52 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 landingType = overrideLandingType,
             )
         if (!sent) {
-            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+            retryAction = null
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
             return
         }
-        awaitParcelConfirmation(revBefore, confirmedMessageRes)
+        awaitParcelConfirmation(
+            action = action,
+            revBefore = revBefore,
+            confirmedMessageRes = confirmedMessageRes,
+            onConfirmed = {
+                draft = (draft ?: currentDraft).clearDirtyForUpdateFlags(
+                    updateFlags = updateFlags,
+                    confirmedParcel = host.session.parcel.value,
+                )
+            },
+            onRetry = retrySave,
+        )
     }
 
     fun applyAutoReturnTimer() {
-        if (!canManage) {
-            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+        val currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel) ?: return
+        if (host.session.state.value != ConnectionState.CONNECTED) {
+            retryAction = { applyAutoReturnTimer() }
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable))
             return
         }
-        val minutes = autoReturnText.trim().toIntOrNull()?.takeIf { it >= 0 }
+        val liveParcel = host.session.parcel.value
+        if (liveParcel == null || liveParcel.localId != currentDraft.localId) {
+            retryAction = null
+            actionFeedback = AsyncActionFeedback.Error(
+                if (liveParcel == null) {
+                    ctx.getString(R.string.settings_parcel_admin_waiting_for_parcel_data_from)
+                } else {
+                    ctx.getString(
+                        R.string.settings_parcel_admin_parcel_switched_notice,
+                        liveParcel.name.ifBlank { "Parcel #${liveParcel.localId}" },
+                    )
+                },
+            )
+            return
+        }
+        if (!canManage || !host.session.canManageParcel(liveParcel)) {
+            retryAction = null
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            return
+        }
+        val minutes = currentDraft.autoReturnText.trim().toIntOrNull()?.takeIf { it >= 0 }
         if (minutes == null) {
             autoReturnError = ctx.getString(R.string.settings_parcel_admin_auto_return_invalid)
             return
@@ -400,10 +484,21 @@ fun ParcelAdminScreen(host: ViewerHost) {
         autoReturnError = null
         val revBefore = host.session.parcelPropertiesRevision.value
         if (!host.session.setParcelAutoReturn(minutes)) {
-            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+            retryAction = null
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
             return
         }
-        awaitParcelConfirmation(revBefore, R.string.settings_parcel_admin_auto_return_confirmed)
+        awaitParcelConfirmation(
+            action = ParcelSaveAction.AUTO_RETURN,
+            revBefore = revBefore,
+            confirmedMessageRes = R.string.settings_parcel_admin_auto_return_confirmed,
+            onConfirmed = {
+                draft = (draft ?: currentDraft).clearDirtyForAutoReturn(
+                    confirmedParcel = host.session.parcel.value,
+                )
+            },
+            onRetry = { applyAutoReturnTimer() },
+        )
     }
 
     DisposableEffect(host.worldInput) {
@@ -457,20 +552,74 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
     }
 
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        maxWidth = 760.dp,
+    ) {
         ThemedToolPanel(
             title = p?.name?.ifBlank { "Parcel Admin" } ?: "Land & Parcel",
             subtitle =
             "Region: ${region?.name ?: "—"} · ${p?.areaSqm ?: 0} m² · " +
                 "Prims ${p?.totalPrims ?: "—"}/${p?.maxPrims ?: "—"}",
-            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("parcel_admin_screen"),
+            modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
         ) {
-            if (p == null) {
-                Text(
-                    stringResource(R.string.settings_parcel_admin_waiting_for_parcel_data_from),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.linkpointPoliteStatus(),
+            if (p == null || activeDraft == null) {
+                if (!isConnected) {
+                    SimulatorReconnectingBanner(testTag = "parcel_admin_reconnecting_banner")
+                }
+                LinkpointInlineStatusBanner(
+                    feedback = actionFeedback,
+                    onDismiss = if (actionFeedback !is AsyncActionFeedback.Running) {
+                        {
+                            actionFeedback = AsyncActionFeedback.Idle
+                            retryAction = null
+                        }
+                    } else {
+                        null
+                    },
+                    onRetry = retryAction,
+                    testTag = "parcel_admin_status_banner",
+                )
+                LinkpointLoadingState(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("parcel_admin_loading_state"),
+                    layout = LinkpointLoadingLayout.Block,
+                    label = stringResource(R.string.settings_parcel_admin_waiting_for_parcel_data_from),
+                    boundedAnimation = true,
+                    action = {
+                        ThemedButton(
+                            onClick = {
+                                val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
+                                val sent = host.session.requestParcelProperties(
+                                    west = bounds.west,
+                                    south = bounds.south,
+                                    east = bounds.east,
+                                    north = bounds.north,
+                                    snapSelection = false,
+                                )
+                                if (!sent) {
+                                    retryAction = null
+                                    actionFeedback = AsyncActionFeedback.Error(
+                                        ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                                    )
+                                } else {
+                                    actionFeedback = AsyncActionFeedback.Idle
+                                    retryAction = null
+                                }
+                            },
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                )
+                                .testTag("parcel_admin_retry_btn"),
+                        ) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    },
                 )
                 return@ThemedToolPanel
             }
@@ -490,14 +639,135 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
             }
 
-            statusText?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
+            val pendingSwitch = activeDraft.pendingParcelSwitch
+            if (pendingSwitch != null) {
+                val cs = MaterialTheme.colorScheme
+                ThemedCard(
+                    containerColor = cs.secondaryContainer,
+                    contentColor = cs.onSecondaryContainer,
+                    accentBarColor = cs.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("parcel_draft_switch_banner"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.settings_parcel_admin_parcel_switched_notice,
+                                pendingSwitch.name.ifBlank { "Parcel #${pendingSwitch.localId}" },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSecondaryContainer,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                        ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                            ThemedButton(
+                                onClick = {
+                                    draft = activeDraft.discardAndLoadPendingParcel()
+                                    autoReturnError = null
+                                    passPriceErrorRes = null
+                                    passHoursErrorRes = null
+                                },
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                        minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    )
+                                    .testTag("parcel_draft_discard_switch"),
+                            ) {
+                                Text(stringResource(R.string.settings_parcel_admin_discard_and_load_new))
+                            }
+                            ThemedButton(
+                                onClick = { draft = activeDraft.keepEditingAfterParcelSwitch() },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                        minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    )
+                                    .testTag("parcel_draft_keep_editing"),
+                            ) {
+                                Text(stringResource(R.string.settings_parcel_admin_keep_editing))
+                            }
+                        }
+                    }
+                }
+            } else if (activeDraft.serverChangedWhileDirty) {
+                val cs = MaterialTheme.colorScheme
+                ThemedCard(
+                    containerColor = cs.secondaryContainer,
+                    contentColor = cs.onSecondaryContainer,
+                    accentBarColor = cs.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("parcel_draft_conflict_banner"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_parcel_admin_conflict_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSecondaryContainer,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                        ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                            ThemedButton(
+                                onClick = { draft = activeDraft.keepLocalEdits() },
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                        minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    )
+                                    .testTag("parcel_draft_keep_local"),
+                            ) {
+                                Text(stringResource(R.string.settings_parcel_admin_keep_local_edits))
+                            }
+                            ThemedButton(
+                                onClick = {
+                                    draft = activeDraft.reloadServerValues()
+                                    autoReturnError = null
+                                    passPriceErrorRes = null
+                                    passHoursErrorRes = null
+                                },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                        minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    )
+                                    .testTag("parcel_draft_reload_server"),
+                            ) {
+                                Text(stringResource(R.string.settings_parcel_admin_reload_server_values))
+                            }
+                        }
+                    }
+                }
             }
+
+            LinkpointInlineStatusBanner(
+                feedback = actionFeedback,
+                onDismiss = if (actionFeedback !is AsyncActionFeedback.Running) {
+                    {
+                        actionFeedback = AsyncActionFeedback.Idle
+                        retryAction = null
+                    }
+                } else {
+                    null
+                },
+                onRetry = retryAction,
+                testTag = "parcel_admin_status_banner",
+            )
 
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -549,6 +819,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ThemedLinearTrack(
                                     progress = primFraction,
                                     fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                                    contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -594,8 +865,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         ThemedTextField(
-                            value = name,
-                            onValueChange = { if (canManage) name = it },
+                            value = activeDraft.name,
+                            onValueChange = { if (canManage) draft = activeDraft.withName(it) },
                             readOnly = !canManage,
                             label = { Text(stringResource(R.string.settings_parcel_admin_parcel_name)) },
                             singleLine = true,
@@ -606,8 +877,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .testTag("parcel_name_input"),
                         )
                         ThemedTextField(
-                            value = description,
-                            onValueChange = { if (canManage) description = it },
+                            value = activeDraft.description,
+                            onValueChange = { if (canManage) draft = activeDraft.withDescription(it) },
                             readOnly = !canManage,
                             label = { Text(stringResource(R.string.settings_parcel_admin_description)) },
                             minLines = 2,
@@ -619,6 +890,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         ThemedButton(
                             onClick = {
                                 saveParcelProperties(
+                                    action = ParcelSaveAction.GENERAL,
                                     updateFlags = ParcelUpdateFlags.GENERAL,
                                     confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
                                 )
@@ -631,6 +903,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     minHeight = 48.dp,
                                 ).testTag("parcel_save_general"),
                         ) {
+                            if (savingAction == ParcelSaveAction.GENERAL) {
+                                CrystalLoader(
+                                    modifier = Modifier.size(16.dp).testTag("parcel_save_general_progress"),
+                                    variant = CrystalLoaderVariant.Inline,
+                                    bounded = true,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
                         }
                     }
@@ -650,7 +930,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ?: audioState.activeMusicUrl?.takeIf { it.isNotBlank() }
                                 ?: p.musicUrl.takeIf { it.isNotBlank() }
                                 ?: stringResource(R.string.parcel_audio_no_stream)
-                        val externalMediaUrl = validatedExternalParcelMediaUrl(mediaUrl)
+                        val externalMediaUrl = validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
 
                         Surface(
                             shape = look.cardShape,
@@ -706,8 +986,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                             if (isMusicActive) {
                                                 host.setAudio { it.copy(musicOn = false) }
                                             } else {
-                                                if (musicUrl.isNotBlank() && musicUrl != p.musicUrl) {
-                                                    host.parcelAudio.setCustomMusicUrl(musicUrl)
+                                                if (activeDraft.musicUrl.isNotBlank() && activeDraft.musicUrl != p.musicUrl) {
+                                                    host.parcelAudio.setCustomMusicUrl(activeDraft.musicUrl)
                                                 }
                                                 host.setAudio { it.copy(musicOn = true, masterMuted = false) }
                                                 host.parcelAudio.reconnectMusic()
@@ -766,8 +1046,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         }
 
                         ThemedTextField(
-                            value = musicUrl,
-                            onValueChange = { if (canManage) musicUrl = it },
+                            value = activeDraft.musicUrl,
+                            onValueChange = { if (canManage) draft = activeDraft.withMusicUrl(it) },
                             readOnly = !canManage,
                             label = { Text(stringResource(R.string.settings_parcel_admin_parcel_music_stream_url)) },
                             singleLine = true,
@@ -778,8 +1058,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .testTag("parcel_music_url_input"),
                         )
                         ThemedTextField(
-                            value = mediaUrl,
-                            onValueChange = { if (canManage) mediaUrl = it },
+                            value = activeDraft.mediaUrl,
+                            onValueChange = { if (canManage) draft = activeDraft.withMediaUrl(it) },
                             readOnly = !canManage,
                             label = { Text(stringResource(R.string.settings_parcel_admin_parcel_media_url)) },
                             singleLine = true,
@@ -791,7 +1071,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                         ThemedButton(
                             onClick = {
-                                val safeUrl = validatedExternalParcelMediaUrl(mediaUrl)
+                                val safeUrl = validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
                                 if (safeUrl != null) {
                                     val _ =
                                         runCatching {
@@ -823,6 +1103,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         ThemedButton(
                             onClick = {
                                 saveParcelProperties(
+                                    action = ParcelSaveAction.MEDIA,
                                     updateFlags = ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.MEDIA_URL,
                                     confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
                                 )
@@ -834,6 +1115,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("parcel_save_media"),
                         ) {
+                            if (savingAction == ParcelSaveAction.MEDIA) {
+                                CrystalLoader(
+                                    modifier = Modifier.size(16.dp).testTag("parcel_save_media_progress"),
+                                    variant = CrystalLoaderVariant.Inline,
+                                    bounded = true,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
                         }
                     }
@@ -862,27 +1151,29 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     horizontalSpacing = 6.dp,
                                 ) {
                                     ThemedChip(
-                                        selected = landingType == ParcelLandingType.NONE,
+                                        selected = activeDraft.landingType == ParcelLandingType.NONE,
                                         enabled = canManage,
-                                        onClick = { if (canManage) landingType = ParcelLandingType.NONE },
+                                        onClick = { if (canManage) draft = activeDraft.withLandingType(ParcelLandingType.NONE) },
                                         label = {
                                             Text(stringResource(R.string.settings_parcel_admin_landing_blocked))
                                         },
                                         modifier = Modifier.testTag("parcel_landing_blocked"),
                                     )
                                     ThemedChip(
-                                        selected = landingType == ParcelLandingType.LANDING_POINT,
+                                        selected = activeDraft.landingType == ParcelLandingType.LANDING_POINT,
                                         enabled = canManage,
-                                        onClick = { if (canManage) landingType = ParcelLandingType.LANDING_POINT },
+                                        onClick = {
+                                            if (canManage) draft = activeDraft.withLandingType(ParcelLandingType.LANDING_POINT)
+                                        },
                                         label = {
                                             Text(stringResource(R.string.settings_parcel_admin_landing_point))
                                         },
                                         modifier = Modifier.testTag("parcel_landing_point"),
                                     )
                                     ThemedChip(
-                                        selected = landingType == ParcelLandingType.DIRECT,
+                                        selected = activeDraft.landingType == ParcelLandingType.DIRECT,
                                         enabled = canManage,
-                                        onClick = { if (canManage) landingType = ParcelLandingType.DIRECT },
+                                        onClick = { if (canManage) draft = activeDraft.withLandingType(ParcelLandingType.DIRECT) },
                                         label = {
                                             Text(stringResource(R.string.settings_parcel_admin_landing_anywhere))
                                         },
@@ -890,15 +1181,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     )
                                 }
                                 val hasLandingPoint =
-                                    landingLocation.x != 0f || landingLocation.y != 0f || landingLocation.z != 0f
+                                    activeDraft.landingLocation.x != 0f ||
+                                        activeDraft.landingLocation.y != 0f ||
+                                        activeDraft.landingLocation.z != 0f
                                 Text(
                                     text =
                                     if (hasLandingPoint) {
                                         stringResource(
                                             R.string.settings_parcel_admin_landing_coords,
-                                            LocaleFormatters.formatDecimal(landingLocation.x, decimals = 1),
-                                            LocaleFormatters.formatDecimal(landingLocation.y, decimals = 1),
-                                            LocaleFormatters.formatDecimal(landingLocation.z, decimals = 1),
+                                            LocaleFormatters.formatDecimal(activeDraft.landingLocation.x, decimals = 1),
+                                            LocaleFormatters.formatDecimal(activeDraft.landingLocation.y, decimals = 1),
+                                            LocaleFormatters.formatDecimal(activeDraft.landingLocation.z, decimals = 1),
                                         )
                                     } else {
                                         stringResource(R.string.settings_parcel_admin_landing_not_set)
@@ -910,18 +1203,24 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ThemedButton(
                                         onClick = {
-                                            val pos = agentPosition
+                                            val pos = host.session.agentPosition.value
                                             if (pos == null) {
-                                                statusText =
-                                                    ctx.getString(
-                                                        R.string.settings_parcel_admin_landing_position_unavailable,
+                                                retryAction = null
+                                                actionFeedback =
+                                                    AsyncActionFeedback.Error(
+                                                        ctx.getString(
+                                                            R.string.settings_parcel_admin_landing_position_unavailable,
+                                                        ),
                                                     )
                                             } else {
-                                                landingLocation = pos
-                                                landingLookAt = host.session.currentAvatarLookAt()
-                                                if (landingType == ParcelLandingType.NONE) {
-                                                    landingType = ParcelLandingType.LANDING_POINT
+                                                var nextDraft =
+                                                    activeDraft
+                                                        .withLandingLocation(pos)
+                                                        .withLandingLookAt(host.session.currentAvatarLookAt())
+                                                if (nextDraft.landingType == ParcelLandingType.NONE) {
+                                                    nextDraft = nextDraft.withLandingType(ParcelLandingType.LANDING_POINT)
                                                 }
+                                                draft = nextDraft
                                             }
                                         },
                                         enabled = canManage,
@@ -936,8 +1235,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     }
                                     ThemedButton(
                                         onClick = {
-                                            landingLocation = Vec3.ZERO
-                                            landingLookAt = Vec3(1f, 0f, 0f)
+                                            draft =
+                                                activeDraft
+                                                    .withLandingLocation(Vec3.ZERO)
+                                                    .withLandingLookAt(Vec3(1f, 0f, 0f))
                                         },
                                         enabled = canManage,
                                         variant = ThemedButtonVariant.OUTLINED,
@@ -953,11 +1254,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ThemedButton(
                                     onClick = {
                                         saveParcelProperties(
+                                            action = ParcelSaveAction.LANDING,
                                             updateFlags = ParcelUpdateFlags.LANDING,
                                             confirmedMessageRes = R.string.settings_parcel_admin_landing_confirmed,
-                                            overrideLandingLocation = landingLocation,
-                                            overrideLandingLookAt = landingLookAt,
-                                            overrideLandingType = landingType.code,
+                                            overrideLandingLocation = activeDraft.landingLocation,
+                                            overrideLandingLookAt = activeDraft.landingLookAt,
+                                            overrideLandingType = activeDraft.landingType.code,
                                         )
                                     },
                                     enabled = canManage && !saving,
@@ -967,6 +1269,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("parcel_landing_apply"),
                                 ) {
+                                    if (savingAction == ParcelSaveAction.LANDING) {
+                                        CrystalLoader(
+                                            modifier = Modifier.size(16.dp).testTag("parcel_landing_apply_progress"),
+                                            variant = CrystalLoaderVariant.Inline,
+                                            bounded = true,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
                                     Text(stringResource(R.string.settings_parcel_admin_landing_apply))
                                 }
                             }
@@ -992,13 +1302,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ParcelFlags.USE_BAN_LIST to "Enforce Ban List",
                             )
                         for ((bit, label) in flagDefs) {
-                            val checked = (flags and bit) != 0L
+                            val checked = (activeDraft.flags and bit) != 0L
                             ThemedSwitchRow(
                                 title = label,
                                 checked = checked,
                                 onCheckedChange = { on ->
                                     if (canManage) {
-                                        flags = if (on) (flags or bit) else (flags and bit.inv())
+                                        val nextFlags = if (on) (activeDraft.flags or bit) else (activeDraft.flags and bit.inv())
+                                        draft = activeDraft.withFlags(nextFlags)
                                     }
                                 },
                                 enabled = canManage,
@@ -1007,6 +1318,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         ThemedButton(
                             onClick = {
                                 saveParcelProperties(
+                                    action = ParcelSaveAction.FLAGS,
                                     updateFlags = ParcelUpdateFlags.OPTIONS_FLAGS,
                                     confirmedMessageRes = R.string.settings_parcel_admin_permissions_confirmed,
                                 )
@@ -1019,6 +1331,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     minHeight = 48.dp,
                                 ).testTag("parcel_save_flags"),
                         ) {
+                            if (savingAction == ParcelSaveAction.FLAGS) {
+                                CrystalLoader(
+                                    modifier = Modifier.size(16.dp).testTag("parcel_save_flags_progress"),
+                                    variant = CrystalLoaderVariant.Inline,
+                                    bounded = true,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(stringResource(R.string.settings_parcel_admin_apply_permissions))
                         }
                     }
@@ -1029,11 +1349,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             host = host,
                             canManage = canManage,
                             saving = saving,
-                            autoReturnText = autoReturnText,
+                            savingAutoReturn = savingAction == ParcelSaveAction.AUTO_RETURN,
+                            autoReturnText = activeDraft.autoReturnText,
                             autoReturnError = autoReturnError,
                             onAutoReturnTextChange = {
                                 if (canManage) {
-                                    autoReturnText = it
+                                    draft = activeDraft.withAutoReturnText(it)
                                     autoReturnError = null
                                 }
                             },
@@ -1071,8 +1392,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.ACCESS -> {
                         val cs = MaterialTheme.colorScheme
                         val hasAssignedGroup = p.groupId != null && p.groupId != Messages.NULL_UUID
-                        val groupAccessEnabled = (flags and ParcelFlags.USE_ACCESS_GROUP) != 0L
-                        val sellPasses = (flags and ParcelFlags.USE_PASS_LIST) != 0L
+                        val groupAccessEnabled = (activeDraft.flags and ParcelFlags.USE_ACCESS_GROUP) != 0L
+                        val sellPasses = (activeDraft.flags and ParcelFlags.USE_PASS_LIST) != 0L
                         val passPriceErrorText = passPriceErrorRes?.let { stringResource(it) }
                         val passHoursErrorText = passHoursErrorRes?.let { stringResource(it) }
                         Surface(
@@ -1098,12 +1419,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     checked = sellPasses,
                                     onCheckedChange = { on ->
                                         if (canManage) {
-                                            flags =
+                                            val nextFlags =
                                                 if (on) {
-                                                    flags or ParcelFlags.USE_PASS_LIST
+                                                    activeDraft.flags or ParcelFlags.USE_PASS_LIST
                                                 } else {
-                                                    flags and ParcelFlags.USE_PASS_LIST.inv()
+                                                    activeDraft.flags and ParcelFlags.USE_PASS_LIST.inv()
                                                 }
+                                            draft = activeDraft.withFlags(nextFlags)
                                             passPriceErrorRes = null
                                             passHoursErrorRes = null
                                         }
@@ -1112,10 +1434,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     modifier = Modifier.testTag("parcel_pass_sell_switch"),
                                 )
                                 ThemedTextField(
-                                    value = passPriceText,
+                                    value = activeDraft.passPriceText,
                                     onValueChange = {
                                         if (canManage) {
-                                            passPriceText = it
+                                            draft = activeDraft.withPassPriceText(it)
                                             passPriceErrorRes = null
                                         }
                                     },
@@ -1132,10 +1454,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         .testTag("parcel_pass_price_input"),
                                 )
                                 ThemedTextField(
-                                    value = passHoursText,
+                                    value = activeDraft.passHoursText,
                                     onValueChange = {
                                         if (canManage) {
-                                            passHoursText = it
+                                            draft = activeDraft.withPassHoursText(it)
                                             passHoursErrorRes = null
                                         }
                                     },
@@ -1156,8 +1478,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         val validation =
                                             validateParcelPassInput(
                                                 sellPasses = sellPasses,
-                                                priceText = passPriceText,
-                                                hoursText = passHoursText,
+                                                priceText = activeDraft.passPriceText,
+                                                hoursText = activeDraft.passHoursText,
                                                 fallbackPrice = p.passPrice,
                                                 fallbackHours = p.passHours,
                                             )
@@ -1165,6 +1487,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         passHoursErrorRes = validation.hoursErrorRes
                                         if (validation.isValid) {
                                             saveParcelProperties(
+                                                action = ParcelSaveAction.PASS,
                                                 updateFlags = ParcelUpdateFlags.ACCESS,
                                                 confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
                                                 overridePassPrice = validation.passPrice,
@@ -1179,6 +1502,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("parcel_pass_apply"),
                                 ) {
+                                    if (savingAction == ParcelSaveAction.PASS) {
+                                        CrystalLoader(
+                                            modifier = Modifier.size(16.dp).testTag("parcel_pass_apply_progress"),
+                                            variant = CrystalLoaderVariant.Inline,
+                                            bounded = true,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
                                     Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
                                 }
                             }
@@ -1213,12 +1544,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     checked = groupAccessEnabled,
                                     onCheckedChange = { on ->
                                         if (canManage && (hasAssignedGroup || !on)) {
-                                            flags =
+                                            val nextFlags =
                                                 if (on) {
-                                                    flags or ParcelFlags.USE_ACCESS_GROUP
+                                                    activeDraft.flags or ParcelFlags.USE_ACCESS_GROUP
                                                 } else {
-                                                    flags and ParcelFlags.USE_ACCESS_GROUP.inv()
+                                                    activeDraft.flags and ParcelFlags.USE_ACCESS_GROUP.inv()
                                                 }
+                                            draft = activeDraft.withFlags(nextFlags)
                                         }
                                     },
                                     enabled = canManage && (hasAssignedGroup || groupAccessEnabled),
@@ -1227,6 +1559,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ThemedButton(
                                     onClick = {
                                         saveParcelProperties(
+                                            action = ParcelSaveAction.ACCESS_GROUP,
                                             updateFlags = ParcelUpdateFlags.ACCESS,
                                             confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
                                         )
@@ -1238,6 +1571,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("parcel_access_group_apply"),
                                 ) {
+                                    if (savingAction == ParcelSaveAction.ACCESS_GROUP) {
+                                        CrystalLoader(
+                                            modifier = Modifier.size(16.dp).testTag("parcel_access_group_apply_progress"),
+                                            variant = CrystalLoaderVariant.Inline,
+                                            bounded = true,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
                                     Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
                                 }
                             }
@@ -1265,90 +1606,35 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .linkpointFieldError(residentSearchError)
                                 .testTag("parcel_resident_search_input"),
                         )
-                        val suggestions =
-                            remember(
-                                residentQuery,
-                                gridSearch.people,
-                                nearbyAvatars,
-                                friends,
-                                knownNames,
-                                host.session.selfId,
-                            ) {
-                                buildResidentSuggestions(
-                                    query = residentQuery,
-                                    directoryPeople = gridSearch.people,
-                                    nearbyAvatars = nearbyAvatars,
-                                    friends = friends,
-                                    knownNames = knownNames,
-                                    selfId = host.session.selfId,
-                                ).take(8)
-                            }
-                        for (suggestion in suggestions) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .clickable(role = Role.Button) {
-                                            selectedResident = suggestion
-                                            residentSearchError = null
-                                            addUuidError = null
-                                        }.testTag("parcel_resident_suggestion_${suggestion.agentId}"),
-                                ) {
-                                    Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        suggestion.source,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                        ParcelAccessResidentSuggestions(
+                            host = host,
+                            residentQuery = residentQuery,
+                            directoryPeople = gridSearch.people,
+                            friends = friends,
+                            knownNames = knownNames,
+                            allowedList = allowedList,
+                            bannedList = bannedList,
+                            canManage = canManage,
+                            onSelectResident = { suggestion ->
+                                selectedResident = suggestion
+                                residentSearchError = null
+                                addUuidError = null
+                            },
+                            onAccessMutationResult = { succeeded, message ->
+                                if (succeeded) {
+                                    selectedResident = null
+                                    residentSearchError = null
+                                    addUuidError = null
                                 }
-                                ThemedButton(
-                                    onClick = {
-                                        if (host.session.updateParcelAccessList(
-                                                false,
-                                                (
-                                                    allowedList +
-                                                        ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                                    ).distinctBy { it.agentId },
-                                            )
-                                        ) {
-                                            selectedResident = null
-                                            residentSearchError = null
-                                            addUuidError = null
-                                            statusText = "Requested adding ${suggestion.name} to Allowed list."
-                                        } else {
-                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
-                                        }
-                                    },
-                                    enabled = canManage,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
-                                ThemedButton(
-                                    onClick = {
-                                        if (host.session.updateParcelAccessList(
-                                                true,
-                                                (
-                                                    bannedList +
-                                                        ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                                    ).distinctBy { it.agentId },
-                                            )
-                                        ) {
-                                            selectedResident = null
-                                            residentSearchError = null
-                                            addUuidError = null
-                                            statusText = "Requested adding ${suggestion.name} to Ban list."
-                                        } else {
-                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
-                                        }
-                                    },
-                                    enabled = canManage,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
-                            }
-                        }
+                                retryAction = null
+                                actionFeedback =
+                                    if (succeeded) {
+                                        AsyncActionFeedback.Success(message)
+                                    } else {
+                                        AsyncActionFeedback.Error(message)
+                                    }
+                            },
+                        )
                         if (selectedResident != null) {
                             Text(
                                 stringResource(
@@ -1434,9 +1720,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         ) {
                                             addUuidText = ""
                                             selectedResident = null
-                                            statusText = "Requested adding resident to Allowed list."
+                                            retryAction = null
+                                            actionFeedback =
+                                                AsyncActionFeedback.Success("Requested adding resident to Allowed list.")
                                         } else {
-                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                                            retryAction = null
+                                            actionFeedback =
+                                                AsyncActionFeedback.Error(
+                                                    ctx.getString(R.string.settings_parcel_admin_not_authorized),
+                                                )
                                         }
                                     }
                                 },
@@ -1474,9 +1766,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         ) {
                                             addUuidText = ""
                                             selectedResident = null
-                                            statusText = "Requested adding resident to Ban list."
+                                            retryAction = null
+                                            actionFeedback =
+                                                AsyncActionFeedback.Success("Requested adding resident to Ban list.")
                                         } else {
-                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                                            retryAction = null
+                                            actionFeedback =
+                                                AsyncActionFeedback.Error(
+                                                    ctx.getString(R.string.settings_parcel_admin_not_authorized),
+                                                )
                                         }
                                     }
                                 },
@@ -1564,7 +1862,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             ParcelBoundsSelectorSection(
                                 host = host,
                                 parcel = p,
-                                onStatus = { statusText = it },
+                                onFeedback = { fb ->
+                                    retryAction = null
+                                    actionFeedback = fb
+                                },
                             )
                         } else {
                             ThemedSectionTitle("Terraform Brush (Around Avatar)")
@@ -1622,7 +1923,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         brushSize = brushSize,
                                         radiusMeters = brushRadius,
                                     )
-                                    statusText = "Applied ${terraformAction.label} brush around avatar."
+                                    retryAction = null
+                                    actionFeedback =
+                                        AsyncActionFeedback.Success(
+                                            "Applied ${terraformAction.label} brush around avatar.",
+                                        )
                                 },
                                 enabled = canManage,
                                 modifier =
@@ -1641,7 +1946,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         EstateToolsSection(
                             host = host,
                             parcel = p,
-                            onStatus = { statusText = it },
+                            onFeedback = { fb ->
+                                retryAction = null
+                                actionFeedback = fb
+                            },
                         )
                     }
                 }
@@ -1680,20 +1988,25 @@ fun ParcelAdminScreen(host: ViewerHost) {
             onConfirm = {
                 pendingReturnType = null
                 if (host.session.returnParcelObjects(returnTypeToConfirm)) {
-                    statusText =
-                        ctx.getString(
-                            if (isOthers) {
-                                R.string.settings_parcel_admin_return_others_requested
-                            } else {
-                                R.string.settings_parcel_admin_return_group_requested
-                            },
+                    retryAction = null
+                    actionFeedback =
+                        AsyncActionFeedback.Success(
+                            ctx.getString(
+                                if (isOthers) {
+                                    R.string.settings_parcel_admin_return_others_requested
+                                } else {
+                                    R.string.settings_parcel_admin_return_group_requested
+                                },
+                            ),
                         )
                     scope.launch {
                         delay(500L)
                         val _ = runCatching { host.session.requestParcelObjectOwners() }
                     }
                 } else {
-                    statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                    retryAction = null
+                    actionFeedback =
+                        AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
                 }
             },
             onDismiss = { pendingReturnType = null },
@@ -1715,13 +2028,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 pendingReturnSelectedIds = null
                 if (host.session.returnParcelObjects(16L, selectedIdsToReturn)) {
                     selectedOwnerIds = selectedOwnerIds - selectedIdsToReturn.toSet()
-                    statusText = ctx.getString(R.string.settings_parcel_admin_return_selected_requested)
+                    retryAction = null
+                    actionFeedback =
+                        AsyncActionFeedback.Success(
+                            ctx.getString(R.string.settings_parcel_admin_return_selected_requested),
+                        )
                     scope.launch {
                         delay(500L)
                         val _ = runCatching { host.session.requestParcelObjectOwners() }
                     }
                 } else {
-                    statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                    retryAction = null
+                    actionFeedback =
+                        AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
                 }
             },
             onDismiss = { pendingReturnSelectedIds = null },
@@ -1736,6 +2055,7 @@ private fun ParcelObjectsSection(
     host: ViewerHost,
     canManage: Boolean,
     saving: Boolean,
+    savingAutoReturn: Boolean,
     autoReturnText: String,
     autoReturnError: String?,
     onAutoReturnTextChange: (String) -> Unit,
@@ -1791,6 +2111,7 @@ private fun ParcelObjectsSection(
             ThemedLinearTrack(
                 progress = primFraction,
                 fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )
         }
@@ -1850,6 +2171,14 @@ private fun ParcelObjectsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_auto_return_apply"),
         ) {
+            if (savingAutoReturn) {
+                CrystalLoader(
+                    modifier = Modifier.size(16.dp).testTag("parcel_auto_return_apply_progress"),
+                    variant = CrystalLoaderVariant.Inline,
+                    bounded = true,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             Text(stringResource(R.string.settings_parcel_admin_auto_return_apply))
         }
     }
@@ -1944,6 +2273,204 @@ private const val PARCEL_GRID_MIN_ZOOM = 1f
 private const val PARCEL_GRID_MAX_ZOOM = 4f
 private const val PARCEL_GRID_ZOOM_STEP = 0.5f
 
+internal object ParcelGridAccessibility {
+    const val KEYBOARD_PAN_STEP_METERS: Float = 16f
+    const val KEYBOARD_SELECT_STEP_METERS: Float = ParcelSelectionBounds.GRID_STEP_METERS
+    const val DEFAULT_KEYBOARD_SELECTION_SIZE_METERS: Float = 16f
+
+    /**
+     * Pan viewport center by ([deltaX], [deltaY]) meters on 4m grid boundaries, clamped within
+     * the valid visible viewport bounds inside `0f..256f`.
+     */
+    fun panCenter(
+        centerX: Float,
+        centerY: Float,
+        deltaX: Float,
+        deltaY: Float,
+        zoom: Float,
+    ): Pair<Float, Float> {
+        val clampedZoom = zoom.coerceIn(PARCEL_GRID_MIN_ZOOM, PARCEL_GRID_MAX_ZOOM)
+        val visibleSpan = ParcelSelectionBounds.REGION_SIZE_METERS / clampedZoom
+        val halfSpan = visibleSpan * 0.5f
+        val step = ParcelSelectionBounds.GRID_STEP_METERS
+        val minSnapped = ceil(halfSpan / step) * step
+        val maxSnapped = floor((ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan) / step) * step
+        if (minSnapped > maxSnapped) {
+            return (ParcelSelectionBounds.REGION_SIZE_METERS * 0.5f) to (ParcelSelectionBounds.REGION_SIZE_METERS * 0.5f)
+        }
+        val nextX = ParcelSelectionBounds.snapCoordinate(centerX + deltaX).coerceIn(minSnapped, maxSnapped)
+        val nextY = ParcelSelectionBounds.snapCoordinate(centerY + deltaY).coerceIn(minSnapped, maxSnapped)
+        return nextX to nextY
+    }
+
+    /** Create a 4m-snapped selection centered around ([centerX], [centerY]) clamped to `0f..256f`. */
+    fun selectCenteredAt(
+        centerX: Float,
+        centerY: Float,
+        sizeMeters: Float = DEFAULT_KEYBOARD_SELECTION_SIZE_METERS,
+    ): ParcelSelectionBounds {
+        val snappedSize = ParcelSelectionBounds.snapCoordinate(sizeMeters)
+            .coerceAtLeast(ParcelSelectionBounds.GRID_STEP_METERS)
+        val maxOrigin = (ParcelSelectionBounds.REGION_SIZE_METERS - snappedSize).coerceAtLeast(0f)
+        val west = ParcelSelectionBounds.snapCoordinate(centerX - snappedSize * 0.5f).coerceIn(0f, maxOrigin)
+        val south = ParcelSelectionBounds.snapCoordinate(centerY - snappedSize * 0.5f).coerceIn(0f, maxOrigin)
+        return ParcelSelectionBounds(
+            west = west,
+            south = south,
+            east = (west + snappedSize).coerceAtMost(ParcelSelectionBounds.REGION_SIZE_METERS),
+            north = (south + snappedSize).coerceAtMost(ParcelSelectionBounds.REGION_SIZE_METERS),
+        )
+    }
+
+    /**
+     * Initialize a 4m-snapped selection at ([centerX], [centerY]) if [current] is null, or nudge
+     * [current] by ([deltaX], [deltaY]) meters while keeping all edges 4m-snapped inside `0f..256f`.
+     */
+    fun nudgeOrInitSelection(
+        current: ParcelSelectionBounds?,
+        centerX: Float,
+        centerY: Float,
+        deltaX: Float,
+        deltaY: Float,
+    ): ParcelSelectionBounds {
+        if (current == null) {
+            return selectCenteredAt(centerX, centerY)
+        }
+        val width = ParcelSelectionBounds.snapCoordinate(current.widthMeters)
+            .coerceAtLeast(ParcelSelectionBounds.GRID_STEP_METERS)
+        val height = ParcelSelectionBounds.snapCoordinate(current.heightMeters)
+            .coerceAtLeast(ParcelSelectionBounds.GRID_STEP_METERS)
+        val maxWest = (ParcelSelectionBounds.REGION_SIZE_METERS - width).coerceAtLeast(0f)
+        val maxSouth = (ParcelSelectionBounds.REGION_SIZE_METERS - height).coerceAtLeast(0f)
+        val newWest = ParcelSelectionBounds.snapCoordinate(current.west + deltaX).coerceIn(0f, maxWest)
+        val newSouth = ParcelSelectionBounds.snapCoordinate(current.south + deltaY).coerceIn(0f, maxSouth)
+        return ParcelSelectionBounds(
+            west = newWest,
+            south = newSouth,
+            east = (newWest + width).coerceAtMost(ParcelSelectionBounds.REGION_SIZE_METERS),
+            north = (newSouth + height).coerceAtMost(ParcelSelectionBounds.REGION_SIZE_METERS),
+        )
+    }
+
+    /** Build TalkBack semantics and custom accessibility actions for the parcel grid canvas. */
+    fun buildParcelGridCanvasSemantics(
+        canvasDescription: String,
+        canvasState: String,
+        panNorthLabel: String,
+        panSouthLabel: String,
+        panEastLabel: String,
+        panWestLabel: String,
+        zoomInLabel: String,
+        zoomOutLabel: String,
+        selectLabel: String,
+        resetLabel: String,
+        onPanNorth: () -> Unit,
+        onPanSouth: () -> Unit,
+        onPanEast: () -> Unit,
+        onPanWest: () -> Unit,
+        onZoomIn: () -> Unit,
+        onZoomOut: () -> Unit,
+        onSelect: () -> Unit,
+        onReset: () -> Unit,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        contentDescription = canvasDescription
+        stateDescription = canvasState
+        customActions = listOf(
+            CustomAccessibilityAction(panNorthLabel) {
+                onPanNorth()
+                true
+            },
+            CustomAccessibilityAction(panSouthLabel) {
+                onPanSouth()
+                true
+            },
+            CustomAccessibilityAction(panEastLabel) {
+                onPanEast()
+                true
+            },
+            CustomAccessibilityAction(panWestLabel) {
+                onPanWest()
+                true
+            },
+            CustomAccessibilityAction(zoomInLabel) {
+                onZoomIn()
+                true
+            },
+            CustomAccessibilityAction(zoomOutLabel) {
+                onZoomOut()
+                true
+            },
+            CustomAccessibilityAction(selectLabel) {
+                onSelect()
+                true
+            },
+            CustomAccessibilityAction(resetLabel) {
+                onReset()
+                true
+            },
+        )
+    }
+
+    /** Handle keyboard/D-pad events on the parcel grid canvas (ignores non-KeyDown events). */
+    fun handleParcelGridKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        onMoveNorth: () -> Unit,
+        onMoveSouth: () -> Unit,
+        onMoveEast: () -> Unit,
+        onMoveWest: () -> Unit,
+        onZoomIn: () -> Unit,
+        onZoomOut: () -> Unit,
+        onConfirm: () -> Unit,
+        onReset: () -> Unit,
+    ): Boolean {
+        if (type != KeyEventType.KeyDown) return false
+        return when (key) {
+            Key.DirectionUp -> {
+                onMoveNorth()
+                true
+            }
+
+            Key.DirectionDown -> {
+                onMoveSouth()
+                true
+            }
+
+            Key.DirectionRight -> {
+                onMoveEast()
+                true
+            }
+
+            Key.DirectionLeft -> {
+                onMoveWest()
+                true
+            }
+
+            Key.Plus, Key.Equals, Key.NumPadAdd, Key.ZoomIn -> {
+                onZoomIn()
+                true
+            }
+
+            Key.Minus, Key.NumPadSubtract, Key.ZoomOut -> {
+                onZoomOut()
+                true
+            }
+
+            Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter -> {
+                onConfirm()
+                true
+            }
+
+            Key.R, Key.Escape, Key.Zero, Key.NumPad0 -> {
+                onReset()
+                true
+            }
+
+            else -> false
+        }
+    }
+}
+
 internal fun parcelCanvasPointToRegionMeters(
     point: Offset,
     canvasWidth: Float,
@@ -1964,7 +2491,7 @@ internal fun parcelCanvasPointToRegionMeters(
 internal fun ParcelBoundsSelectorSection(
     host: ViewerHost,
     parcel: ParcelInfo,
-    onStatus: (String) -> Unit,
+    onFeedback: (AsyncActionFeedback) -> Unit,
     initialSelection: ParcelSelectionBounds? = null,
 ) {
     val ctx = LocalContext.current
@@ -1976,7 +2503,6 @@ internal fun ParcelBoundsSelectorSection(
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val parcelOverlay by host.session.parcelOverlay.collectAsState()
     val terrainTile by host.terrainTileBitmap.collectAsState()
-    val agentPosition by host.session.agentPosition.collectAsState()
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }
@@ -1987,7 +2513,8 @@ internal fun ParcelBoundsSelectorSection(
     var dragMode by remember { mutableStateOf(ParcelGridDragMode.SELECT) }
     var selectedBounds by remember { mutableStateOf(initialSelection) }
     var pendingAction by remember { mutableStateOf<ParcelBoundaryAction?>(null) }
-    var opInFlight by remember { mutableStateOf(false) }
+    var inFlightAction by remember { mutableStateOf<ParcelBoundaryAction?>(null) }
+    val opInFlight = inFlightAction != null
 
     val visibleSpan = ParcelSelectionBounds.REGION_SIZE_METERS / zoom
     val halfSpan = visibleSpan * 0.5f
@@ -2011,26 +2538,28 @@ internal fun ParcelBoundsSelectorSection(
         }
         when (result) {
             ParcelBoundaryOpResult.Disconnected -> {
-                onStatus(ctx.getString(R.string.shell_reconnecting_action_unavailable))
+                onFeedback(AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable)))
             }
 
             ParcelBoundaryOpResult.InvalidBounds -> {
-                onStatus(ctx.getString(R.string.settings_parcel_bounds_invalid))
+                onFeedback(AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_bounds_invalid)))
             }
 
             ParcelBoundaryOpResult.NotAuthorized -> {
-                onStatus(ctx.getString(R.string.settings_parcel_bounds_unauthorized))
+                onFeedback(AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_bounds_unauthorized)))
             }
 
             is ParcelBoundaryOpResult.Sent -> {
-                opInFlight = true
-                onStatus(
-                    ctx.getString(
-                        if (action == ParcelBoundaryAction.SUBDIVIDE) {
-                            R.string.settings_parcel_bounds_subdividing
-                        } else {
-                            R.string.settings_parcel_bounds_joining
-                        },
+                inFlightAction = action
+                onFeedback(
+                    AsyncActionFeedback.Running(
+                        ctx.getString(
+                            if (action == ParcelBoundaryAction.SUBDIVIDE) {
+                                R.string.settings_parcel_bounds_subdividing
+                            } else {
+                                R.string.settings_parcel_bounds_joining
+                            },
+                        ),
                     ),
                 )
                 scope.launch {
@@ -2057,23 +2586,25 @@ internal fun ParcelBoundsSelectorSection(
                         }
                         when {
                             outcome == null -> {
-                                onStatus(ctx.getString(R.string.settings_parcel_bounds_timeout))
+                                onFeedback(AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_bounds_timeout)))
                             }
 
                             !outcome.first && !outcome.second.isNullOrBlank() -> {
                                 selectedBounds = null
-                                onStatus(outcome.second!!)
+                                onFeedback(AsyncActionFeedback.Error(outcome.second!!))
                             }
 
                             else -> {
                                 selectedBounds = null
-                                onStatus(
-                                    ctx.getString(
-                                        if (action == ParcelBoundaryAction.SUBDIVIDE) {
-                                            R.string.settings_parcel_bounds_subdivide_confirmed
-                                        } else {
-                                            R.string.settings_parcel_bounds_join_confirmed
-                                        },
+                                onFeedback(
+                                    AsyncActionFeedback.Success(
+                                        ctx.getString(
+                                            if (action == ParcelBoundaryAction.SUBDIVIDE) {
+                                                R.string.settings_parcel_bounds_subdivide_confirmed
+                                            } else {
+                                                R.string.settings_parcel_bounds_join_confirmed
+                                            },
+                                        ),
                                     ),
                                 )
                             }
@@ -2081,7 +2612,7 @@ internal fun ParcelBoundsSelectorSection(
                     } catch (e: CancellationException) {
                         throw e
                     } finally {
-                        opInFlight = false
+                        inFlightAction = null
                     }
                 }
             }
@@ -2183,7 +2714,7 @@ internal fun ParcelBoundsSelectorSection(
             Text(
                 text = stringResource(
                     R.string.settings_parcel_bounds_zoom_level,
-                    String.format(Locale.US, "%.1f", zoom),
+                    LocaleFormatters.formatDecimal(zoom, decimals = 1),
                 ),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -2235,6 +2766,93 @@ internal fun ParcelBoundsSelectorSection(
         val avatarColor = cs.error
         val avatarHalo = cs.surface
 
+        val zoomIn: () -> Unit = {
+            zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM)
+        }
+        val zoomOut: () -> Unit = {
+            zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM)
+        }
+        val resetGrid: () -> Unit = {
+            zoom = 1f
+            centerX = 128f
+            centerY = 128f
+            selectedBounds = null
+            dragMode = ParcelGridDragMode.SELECT
+        }
+        val panBy: (Float, Float) -> Unit = { dx, dy ->
+            val (nextX, nextY) = ParcelGridAccessibility.panCenter(
+                centerX = clampedCenterX,
+                centerY = clampedCenterY,
+                deltaX = dx,
+                deltaY = dy,
+                zoom = zoom,
+            )
+            centerX = nextX
+            centerY = nextY
+        }
+        val moveGrid: (Float, Float) -> Unit = { dirX, dirY ->
+            if (dragMode == ParcelGridDragMode.PAN) {
+                panBy(
+                    dirX * ParcelGridAccessibility.KEYBOARD_PAN_STEP_METERS,
+                    dirY * ParcelGridAccessibility.KEYBOARD_PAN_STEP_METERS,
+                )
+            } else {
+                selectedBounds = ParcelGridAccessibility.nudgeOrInitSelection(
+                    current = selectedBounds,
+                    centerX = clampedCenterX,
+                    centerY = clampedCenterY,
+                    deltaX = dirX * ParcelGridAccessibility.KEYBOARD_SELECT_STEP_METERS,
+                    deltaY = dirY * ParcelGridAccessibility.KEYBOARD_SELECT_STEP_METERS,
+                )
+            }
+        }
+        val confirmOrSelectAtCenter: () -> Unit = {
+            val targetBounds = selectedBounds ?: ParcelGridAccessibility.selectCenteredAt(
+                centerX = clampedCenterX,
+                centerY = clampedCenterY,
+            ).also { selectedBounds = it }
+            if (isConnected) {
+                val _ = host.session.requestParcelProperties(
+                    west = targetBounds.west,
+                    south = targetBounds.south,
+                    east = targetBounds.east,
+                    north = targetBounds.north,
+                    snapSelection = false,
+                )
+            }
+        }
+
+        val gridCanvasDescription = stringResource(R.string.settings_parcel_bounds_title)
+        val modeLabel = stringResource(
+            if (dragMode == ParcelGridDragMode.PAN) {
+                R.string.settings_parcel_bounds_pan_mode
+            } else {
+                R.string.settings_parcel_bounds_select_mode
+            },
+        )
+        val zoomText = stringResource(
+            R.string.settings_parcel_bounds_zoom_level,
+            LocaleFormatters.formatDecimal(zoom, decimals = 1),
+        )
+        val selectionStateText = selectedBounds?.let { sel ->
+            stringResource(
+                R.string.settings_parcel_bounds_coords,
+                sel.west.toInt(),
+                sel.south.toInt(),
+                sel.east.toInt(),
+                sel.north.toInt(),
+            )
+        } ?: stringResource(R.string.settings_parcel_bounds_no_selection)
+        val gridCanvasState = "$modeLabel · $zoomText · $selectionStateText"
+        val panNorthLabel = stringResource(R.string.world_map_action_pan_north)
+        val panSouthLabel = stringResource(R.string.world_map_action_pan_south)
+        val panEastLabel = stringResource(R.string.world_map_action_pan_east)
+        val panWestLabel = stringResource(R.string.world_map_action_pan_west)
+        val zoomInLabel = stringResource(R.string.settings_parcel_bounds_zoom_in)
+        val zoomOutLabel = stringResource(R.string.settings_parcel_bounds_zoom_out)
+        val selectActionLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+        val resetActionLabel = stringResource(R.string.settings_parcel_bounds_reset)
+
         Surface(
             shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
@@ -2244,15 +2862,6 @@ internal fun ParcelBoundsSelectorSection(
                 .aspectRatio(1f)
                 .clip(MaterialTheme.shapes.medium),
         ) {
-            val canvasLabel = stringResource(R.string.settings_parcel_bounds_title)
-            val canvasZoomState = stringResource(
-                R.string.settings_parcel_bounds_zoom_level,
-                LocaleFormatters.formatDecimal(zoom, decimals = 1),
-            )
-            val canvasZoomInLabel = stringResource(R.string.settings_parcel_bounds_zoom_in)
-            val canvasZoomOutLabel = stringResource(R.string.settings_parcel_bounds_zoom_out)
-            val canvasResetLabel = stringResource(R.string.settings_parcel_bounds_reset)
-            val keyPanStepMeters = 16f
             Box(Modifier.fillMaxSize()) {
                 Canvas(
                     modifier = Modifier
@@ -2260,79 +2869,41 @@ internal fun ParcelBoundsSelectorSection(
                         .testTag("parcel_grid_canvas")
                         .linkpointFocusable(shape = MaterialTheme.shapes.medium)
                         .onKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) {
-                                false
-                            } else {
-                                when (event.key) {
-                                    Key.DirectionLeft -> {
-                                        centerX = (centerX - keyPanStepMeters)
-                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
-                                        true
-                                    }
-
-                                    Key.DirectionRight -> {
-                                        centerX = (centerX + keyPanStepMeters)
-                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
-                                        true
-                                    }
-
-                                    Key.DirectionUp -> {
-                                        centerY = (centerY + keyPanStepMeters)
-                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
-                                        true
-                                    }
-
-                                    Key.DirectionDown -> {
-                                        centerY = (centerY - keyPanStepMeters)
-                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
-                                        true
-                                    }
-
-                                    Key.Equals, Key.Plus, Key.NumPadAdd -> {
-                                        zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM)
-                                        true
-                                    }
-
-                                    Key.Minus, Key.NumPadSubtract -> {
-                                        zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM)
-                                        true
-                                    }
-
-                                    Key.Zero, Key.R -> {
-                                        zoom = 1f
-                                        centerX = 128f
-                                        centerY = 128f
-                                        selectedBounds = null
-                                        dragMode = ParcelGridDragMode.SELECT
-                                        true
-                                    }
-
-                                    else -> false
-                                }
-                            }
-                        }
-                        .semantics {
-                            contentDescription = canvasLabel
-                            stateDescription = canvasZoomState
-                            customActions = listOf(
-                                CustomAccessibilityAction(canvasZoomInLabel) {
-                                    zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM)
-                                    true
-                                },
-                                CustomAccessibilityAction(canvasZoomOutLabel) {
-                                    zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM)
-                                    true
-                                },
-                                CustomAccessibilityAction(canvasResetLabel) {
-                                    zoom = 1f
-                                    centerX = 128f
-                                    centerY = 128f
-                                    selectedBounds = null
-                                    dragMode = ParcelGridDragMode.SELECT
-                                    true
-                                },
+                            ParcelGridAccessibility.handleParcelGridKeyEvent(
+                                key = event.key,
+                                type = event.type,
+                                onMoveNorth = { moveGrid(0f, 1f) },
+                                onMoveSouth = { moveGrid(0f, -1f) },
+                                onMoveEast = { moveGrid(1f, 0f) },
+                                onMoveWest = { moveGrid(-1f, 0f) },
+                                onZoomIn = zoomIn,
+                                onZoomOut = zoomOut,
+                                onConfirm = confirmOrSelectAtCenter,
+                                onReset = resetGrid,
                             )
                         }
+                        .semantics(
+                            properties = ParcelGridAccessibility.buildParcelGridCanvasSemantics(
+                                canvasDescription = gridCanvasDescription,
+                                canvasState = gridCanvasState,
+                                panNorthLabel = panNorthLabel,
+                                panSouthLabel = panSouthLabel,
+                                panEastLabel = panEastLabel,
+                                panWestLabel = panWestLabel,
+                                zoomInLabel = zoomInLabel,
+                                zoomOutLabel = zoomOutLabel,
+                                selectLabel = selectActionLabel,
+                                resetLabel = resetActionLabel,
+                                onPanNorth = { panBy(0f, ParcelGridAccessibility.KEYBOARD_PAN_STEP_METERS) },
+                                onPanSouth = { panBy(0f, -ParcelGridAccessibility.KEYBOARD_PAN_STEP_METERS) },
+                                onPanEast = { panBy(ParcelGridAccessibility.KEYBOARD_PAN_STEP_METERS, 0f) },
+                                onPanWest = { panBy(-ParcelGridAccessibility.KEYBOARD_PAN_STEP_METERS, 0f) },
+                                onZoomIn = zoomIn,
+                                onZoomOut = zoomOut,
+                                onSelect = confirmOrSelectAtCenter,
+                                onReset = resetGrid,
+                            ),
+                        )
                         .pointerInput(dragMode, zoom, clampedCenterX, clampedCenterY, isConnected) {
                             var anchorMeters: Pair<Float, Float>? = null
                             detectDragGestures(
@@ -2504,18 +3075,7 @@ internal fun ParcelBoundsSelectorSection(
                         }
                     }
 
-                    // 4. Avatar position marker
-                    val pos = agentPosition
-                    if (pos != null) {
-                        val avX = regionXToPx(pos.x.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS))
-                        val avY = regionYToPx(pos.y.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS))
-                        if (avX in -12f..(canvasW + 12f) && avY in -12f..(canvasH + 12f)) {
-                            drawCircle(color = avatarHalo, radius = 7.dp.toPx(), center = Offset(avX, avY))
-                            drawCircle(color = avatarColor, radius = 4.5.dp.toPx(), center = Offset(avX, avY))
-                        }
-                    }
-
-                    // 5. Selected 4m-snapped rectangle
+                    // 4. Selected 4m-snapped rectangle
                     val sel = selectedBounds
                     if (sel != null) {
                         val left = regionXToPx(sel.west)
@@ -2535,6 +3095,17 @@ internal fun ParcelBoundsSelectorSection(
                         )
                     }
                 }
+
+                // 5. Avatar position marker in a dedicated draw-phase overlay so movement does not recompose the grid
+                ParcelBoundsAvatarMarkerOverlay(
+                    agentPositionFlow = host.session.agentPosition,
+                    viewWest = viewWest,
+                    viewSouth = viewSouth,
+                    visibleSpan = visibleSpan,
+                    avatarHalo = avatarHalo,
+                    avatarColor = avatarColor,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
                 // North indicator badge
                 Surface(
@@ -2627,6 +3198,14 @@ internal fun ParcelBoundsSelectorSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("parcel_subdivide_btn"),
             ) {
+                if (inFlightAction == ParcelBoundaryAction.SUBDIVIDE) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_subdivide_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(stringResource(R.string.settings_parcel_bounds_subdivide))
             }
             ThemedButton(
@@ -2638,6 +3217,14 @@ internal fun ParcelBoundsSelectorSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("parcel_join_btn"),
             ) {
+                if (inFlightAction == ParcelBoundaryAction.JOIN) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_join_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(stringResource(R.string.settings_parcel_bounds_join))
             }
         }
@@ -2705,5 +3292,123 @@ private fun ParcelLegendDot(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun ParcelAccessResidentSuggestions(
+    host: ViewerHost,
+    residentQuery: String,
+    directoryPeople: List<DirPeopleResult>,
+    friends: List<Friend>,
+    knownNames: Map<UUID, String>,
+    allowedList: List<ParcelAccessEntry>,
+    bannedList: List<ParcelAccessEntry>,
+    canManage: Boolean,
+    onSelectResident: (ResidentSuggestion) -> Unit,
+    onAccessMutationResult: (succeeded: Boolean, message: String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val nearbyAvatars by host.session.nearby.collectAsState()
+    val suggestions =
+        remember(
+            residentQuery,
+            directoryPeople,
+            nearbyAvatars,
+            friends,
+            knownNames,
+            host.session.selfId,
+        ) {
+            buildResidentSuggestions(
+                query = residentQuery,
+                directoryPeople = directoryPeople,
+                nearbyAvatars = nearbyAvatars,
+                friends = friends,
+                knownNames = knownNames,
+                selfId = host.session.selfId,
+            ).take(8)
+        }
+    for (suggestion in suggestions) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(role = Role.Button) {
+                        onSelectResident(suggestion)
+                    }.testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+            ) {
+                Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    suggestion.source,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ThemedButton(
+                onClick = {
+                    if (host.session.updateParcelAccessList(
+                            false,
+                            (
+                                allowedList +
+                                    ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
+                                ).distinctBy { it.agentId },
+                        )
+                    ) {
+                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Allowed list.")
+                    } else {
+                        onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                    }
+                },
+                enabled = canManage,
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
+            ThemedButton(
+                onClick = {
+                    if (host.session.updateParcelAccessList(
+                            true,
+                            (
+                                bannedList +
+                                    ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
+                                ).distinctBy { it.agentId },
+                        )
+                    ) {
+                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Ban list.")
+                    } else {
+                        onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                    }
+                },
+                enabled = canManage,
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
+        }
+    }
+}
+
+@Composable
+private fun ParcelBoundsAvatarMarkerOverlay(
+    agentPositionFlow: StateFlow<Vec3?>,
+    viewWest: Float,
+    viewSouth: Float,
+    visibleSpan: Float,
+    avatarHalo: Color,
+    avatarColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val agentPositionState = agentPositionFlow.collectAsState()
+    Canvas(modifier = modifier) {
+        val canvasW = size.width
+        val canvasH = size.height
+        if (canvasW <= 0f || canvasH <= 0f) return@Canvas
+        val pos = agentPositionState.value ?: return@Canvas
+        val avX = ((pos.x.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS) - viewWest) / visibleSpan) * canvasW
+        val avY = (1f - (pos.y.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS) - viewSouth) / visibleSpan) * canvasH
+        if (avX in -12f..(canvasW + 12f) && avY in -12f..(canvasH + 12f)) {
+            drawCircle(color = avatarHalo, radius = 7.dp.toPx(), center = Offset(avX, avY))
+            drawCircle(color = avatarColor, radius = 4.5.dp.toPx(), center = Offset(avX, avY))
+        }
     }
 }

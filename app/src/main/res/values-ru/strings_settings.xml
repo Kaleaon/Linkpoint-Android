@@ -160,6 +160,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
     <string name="settings_brand_header_title">Настройки Linkpoint</string>
+    <string name="settings_cache_bucket_usage_cd">Использование кэша %1$s</string>
     <string name="settings_cache_cached_grids_active_badge">Активный</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Это удалит кэшированные файлы на диске для %1$s (%2$s). Активный грид и остальные кэшированные гриды останутся нетронутыми.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -174,6 +175,7 @@
     <string name="settings_cache_confirm_switch_root_action">Перенести и удалить</string>
     <string name="settings_cache_confirm_switch_root_message">Перенос кэша в %1$s очистит активные буферы потоков и удалит предыдущий корневой каталог кэша.</string>
     <string name="settings_cache_confirm_switch_root_title">Сменить каталог кэша и удалить старый?</string>
+    <string name="settings_cache_grid_share_cd">Доля кэша %1$s</string>
     <string name="settings_cache_limit_error_gb">Введите от 0.25 до 100 ГБ</string>
     <string name="settings_cache_limit_error_mb">Введите от 256 до 102400 МБ</string>
     <string name="settings_cache_settings_apply">Применить</string>
@@ -782,9 +784,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Вернуть выбранные</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Возвращает все объекты выбранных жителей или групп на этом участке (выбрано: %1$d) в их инвентари. Это действие нельзя отменить.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Вернуть объекты выбранных владельцев?</string>
+    <string name="settings_parcel_admin_conflict_notice">Симулятор обновил этот участок, пока у вас есть несохранённые изменения.</string>
     <string name="settings_parcel_admin_description">Описание</string>
     <string name="settings_parcel_admin_details_section_title">Сведения об участке</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Сбросить и загрузить новый участок</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
+    <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
+    <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>
     <string name="settings_parcel_admin_landing_anywhere">В любом месте</string>
     <string name="settings_parcel_admin_landing_apply">Применить посадку</string>
     <string name="settings_parcel_admin_landing_blocked">Заблокировано</string>
@@ -807,6 +813,7 @@
     <string name="settings_parcel_admin_parcel_media_url">URL медиа участка</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL музыкального потока участка</string>
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">Вы перешли на другой участок (%1$s), не сохранив изменения.</string>
     <string name="settings_parcel_admin_pass_apply">Применить настройки пропусков</string>
     <string name="settings_parcel_admin_pass_confirmed">Настройки пропусков участка обновлены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Введите положительную длительность в часах (например, 1 или 2.5).</string>
@@ -819,6 +826,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Права участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_readonly_notice">Только чтение: изменять настройки участка или возвращать объекты могут только владелец или уполномоченные офицеры группы.</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>
+    <string name="settings_parcel_admin_reload_server_values">Загрузить значения сервера</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">UUID жителя (дополнительно)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Поиск имени жителя или вставка UUID</string>
     <string name="settings_parcel_admin_return_group">Вернуть групповые</string>

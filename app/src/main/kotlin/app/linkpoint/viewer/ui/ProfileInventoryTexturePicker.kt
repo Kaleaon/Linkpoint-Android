@@ -88,9 +88,7 @@ internal fun selectProfileTexturesRootFolderId(
             it.typeDefault == InventoryActionLogic.ASSET_TEXTURE && inventory.isLibraryFolder(it.id)
         }?.id ?: libraryRootId
     }
-    return inventory.folders.values.firstOrNull {
-        it.typeDefault == InventoryActionLogic.ASSET_TEXTURE && !inventory.isLibraryFolder(it.id)
-    }?.id
+    return inventory.personalSystemFolderId(InventoryActionLogic.ASSET_TEXTURE)
 }
 
 /**

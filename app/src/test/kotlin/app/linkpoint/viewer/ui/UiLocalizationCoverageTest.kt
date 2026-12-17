@@ -322,6 +322,7 @@ class UiLocalizationCoverageTest {
 
         for (surfacePath in listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
@@ -399,7 +400,7 @@ class UiLocalizationCoverageTest {
             }
         }
 
-        val maxAllowed = 479
+        val maxAllowed = 335
         assertTrue(
             "Hardcoded English literals in wrapper composables, contentDescription, and showSnackbar " +
                 "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown). " +

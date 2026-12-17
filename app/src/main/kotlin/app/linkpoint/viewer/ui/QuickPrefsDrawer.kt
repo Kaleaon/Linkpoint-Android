@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
@@ -30,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
@@ -38,6 +37,7 @@ import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -82,6 +82,9 @@ fun QuickPrefsDrawer(
     val frameRateCap by host.frameRateCap.collectAsState()
     val showHoverText by host.showHoverText.collectAsState()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
+    val showPropertyLines by host.showPropertyLines.collectAsState()
+    val showLandOwners by host.showLandOwners.collectAsState()
+    val banLineMode by host.banLineMode.collectAsState()
     val privacyShield by host.privacyShieldState.collectAsState()
     val renderDebugFilter by host.renderDebugFilter.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
@@ -163,7 +166,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Presence quick bar
-            ThemedSectionTitle("Presence")
+            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -172,7 +175,7 @@ fun QuickPrefsDrawer(
                     ThemedChip(
                         selected = presenceCfg.status == status,
                         onClick = { host.setPresenceStatus(status) },
-                        label = { Text(status.shortLabel) },
+                        label = { Text(status.localizedShortLabel()) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_presence_${status.name.lowercase()}"),
@@ -182,7 +185,7 @@ fun QuickPrefsDrawer(
             ThemedChip(
                 selected = presenceCfg.autoResponseEnabled,
                 onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
-                label = { Text("Auto-Response") },
+                label = { Text(stringResource(R.string.world_quick_prefs_presence_auto_response)) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_prefs_presence_auto_response"),
@@ -458,6 +461,46 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setShowAvatarNameplates,
                 modifier = Modifier.testTag("quick_prefs_avatar_nameplates"),
             )
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_parcel_section))
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_property_lines),
+                checked = showPropertyLines,
+                onCheckedChange = host::setShowPropertyLines,
+                modifier = Modifier.testTag("quick_prefs_property_lines"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_land_owners),
+                checked = showLandOwners,
+                onCheckedChange = host::setShowLandOwners,
+                modifier = Modifier.testTag("quick_prefs_land_owners"),
+            )
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_ban_lines_title))
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val banLineOptions = listOf(
+                    BanLineMode.HIDE to R.string.world_quick_prefs_ban_lines_hide,
+                    BanLineMode.ON_COLLISION to R.string.world_quick_prefs_ban_lines_collision,
+                    BanLineMode.ON_PROXIMITY to R.string.world_quick_prefs_ban_lines_proximity,
+                )
+                for ((mode, labelRes) in banLineOptions) {
+                    ThemedHudChip(
+                        label = stringResource(labelRes),
+                        selected = banLineMode == mode,
+                        accent = cs.primary,
+                        role = Role.RadioButton,
+                        onClick = { host.setBanLineMode(mode) },
+                        modifier = Modifier.testTag("quick_prefs_ban_line_mode_${mode.key}"),
+                    )
+                }
+            }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 

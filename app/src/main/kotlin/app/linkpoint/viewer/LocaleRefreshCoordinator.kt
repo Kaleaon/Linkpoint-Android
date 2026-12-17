@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.NotificationManager
 import android.content.Context
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -33,7 +34,10 @@ object LocaleRefreshCoordinator {
                 if (manager != null) {
                     manager.ensureChannelsRegistered(context)
                 } else {
-                    AndroidBackgroundNotificationPoster(context).ensureChannelsRegistered()
+                    AndroidBackgroundNotificationPoster(
+                        context = context,
+                        channelConfigProvider = backgroundNotificationChannelConfigProvider(Prefs(appContext)),
+                    ).ensureChannelsRegistered()
                 }
             },
             refreshVoiceCallNotifications = {
@@ -82,6 +86,10 @@ object LocaleRefreshCoordinator {
                     )
                 }
             },
+            refreshPresenceConfig = {
+                val host = app?.hostOrNull
+                host?.refreshPresenceConfigForLocale()
+            },
         )
     }
 
@@ -97,6 +105,7 @@ object LocaleRefreshCoordinator {
         refreshPresenceWidget: () -> Unit,
         refreshQuickSettingsTiles: () -> Unit,
         refreshLauncherShortcuts: () -> Unit = {},
+        refreshPresenceConfig: () -> Unit = {},
     ) {
         val _ = runCatching { refreshBackgroundNotifications() }
         val _ = runCatching { refreshVoiceCallNotifications() }
@@ -109,5 +118,6 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshPresenceWidget() }
         val _ = runCatching { refreshQuickSettingsTiles() }
         val _ = runCatching { refreshLauncherShortcuts() }
+        val _ = runCatching { refreshPresenceConfig() }
     }
 }

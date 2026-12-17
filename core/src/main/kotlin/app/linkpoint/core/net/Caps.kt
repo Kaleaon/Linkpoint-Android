@@ -81,6 +81,7 @@ object Caps {
         "UpdateAgentExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
+        "EstateChangeInfo",
     )
 
     private val LOCAL_WANTED = listOf(
@@ -144,7 +145,7 @@ object Caps {
     ): SeedResult {
         val seedUri = endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
         val hostAllowedCache = HashMap<String, Boolean>()
-        hostAllowedCache[normalizeHost(seedUri.host)] = true
+        hostAllowedCache["${seedUri.scheme.lowercase()}:${normalizeHost(seedUri.host)}"] = true
         val r = http.post(
             seedUrl,
             Llsd.toXml(names).toByteArray(),
@@ -163,10 +164,11 @@ object Caps {
             } catch (_: Exception) {
                 return@mapNotNull null
             }
-            val normalizedHost = normalizeHost(uri.host)
-            val allowed = hostAllowedCache.getOrPut(normalizedHost) {
+            val isHttps = uri.scheme.equals("https", ignoreCase = true)
+            val cacheKey = "${uri.scheme.lowercase()}:${normalizeHost(uri.host)}"
+            val allowed = hostAllowedCache.getOrPut(cacheKey) {
                 try {
-                    val _ = endpointPolicy.resolveAndValidate(uri.host)
+                    val _ = endpointPolicy.resolveAndValidate(uri.host, allowTrustedGridPrivateProxy = isHttps)
                     true
                 } catch (_: java.net.UnknownHostException) {
                     true

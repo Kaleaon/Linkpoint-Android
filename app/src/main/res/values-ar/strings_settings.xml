@@ -170,6 +170,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
     <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
     <string name="settings_brand_header_title">إعدادات Linkpoint</string>
+    <string name="settings_cache_bucket_usage_cd">استخدام ذاكرة التخزين المؤقت لـ %1$s</string>
     <string name="settings_cache_cached_grids_active_badge">نشطة</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">سيؤدي هذا إلى حذف الملفات المخزنة مؤقتًا على القرص لشبكة %1$s (%2$s). ستبقى شبكتك النشطة والشبكات الأخرى المخزنة مؤقتًا دون تغيير.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -186,6 +187,7 @@
     <string name="settings_cache_confirm_switch_root_action">تبديل ومسح</string>
     <string name="settings_cache_confirm_switch_root_message">يؤدي نقل ذاكرة التخزين المؤقت إلى %1$s إلى مسح مخازن البث النشطة وحذف مجلد الجذر السابق.</string>
     <string name="settings_cache_confirm_switch_root_title">تبديل موقع الذاكرة المؤقتة ومسح المجلد القديم؟</string>
+    <string name="settings_cache_grid_share_cd">حصة ذاكرة التخزين المؤقت لـ %1$s</string>
     <string name="settings_cache_limit_error_gb">أدخل من 0.25 إلى 100 غيغابايت</string>
     <string name="settings_cache_limit_error_mb">أدخل من 256 إلى 102400 ميغابايت</string>
     <string name="settings_cache_settings_apply">تطبيق</string>
@@ -816,9 +818,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">إرجاع المحدد</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">يُعيد جميع الكائنات على هذه القطعة المملوكة للمقيمين أو المجموعات المحددة (المحدد: %1$d) إلى مخازنهم. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">إرجاع كائنات المالكين المحددين؟</string>
+    <string name="settings_parcel_admin_conflict_notice">حدّث المحاكي هذه القطعة بينما لديك تعديلات غير محفوظة.</string>
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
+    <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
+    <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
+    <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
     <string name="settings_parcel_admin_landing_anywhere">أي مكان</string>
     <string name="settings_parcel_admin_landing_apply">تطبيق الهبوط</string>
     <string name="settings_parcel_admin_landing_blocked">محظور</string>
@@ -841,6 +847,7 @@
     <string name="settings_parcel_admin_parcel_media_url">رابط وسائط القطعة</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">رابط بث موسيقى القطعة</string>
     <string name="settings_parcel_admin_parcel_name">اسم بارسيل</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">انتقلت إلى قطعة أخرى (%1$s) بينما لديك تعديلات غير محفوظة.</string>
     <string name="settings_parcel_admin_pass_apply">تطبيق إعدادات التصاريح</string>
     <string name="settings_parcel_admin_pass_confirmed">تم تحديث إعدادات تصاريح قطعة الأرض (مؤكد من المحاكي).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة موجبة بالساعات (مثلاً 1 أو 2.5).</string>
@@ -853,6 +860,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
     <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>
+    <string name="settings_parcel_admin_reload_server_values">إعادة تحميل قيم الخادم</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">UUID (مضاف)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">البحث عن الاسم المقيم أو المعكرة UUID</string>
     <string name="settings_parcel_admin_return_group">مجموعة العودة</string>

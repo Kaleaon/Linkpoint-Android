@@ -12,6 +12,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.incomingCallAlertSnapshots
 import app.linkpoint.viewer.resolveIncomingCallAlertMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -34,6 +35,7 @@ class IncomingCallRingtoneAndRoutingTest {
         val stoppedTokens = mutableListOf<Long>()
         val playedUris = mutableListOf<String?>()
         var onPlay: ((Long) -> Unit)? = null
+        var onStop: ((Long) -> Unit)? = null
 
         override fun play(token: Long, uriString: String?): Boolean {
             playCalls++
@@ -47,6 +49,7 @@ class IncomingCallRingtoneAndRoutingTest {
             stoppedTokens += token
             if (activeTokens.remove(token)) {
                 stopCalls++
+                onStop?.invoke(token)
             }
         }
     }
@@ -488,6 +491,65 @@ class IncomingCallRingtoneAndRoutingTest {
         assertFalse(controller.isRinging.value)
         assertFalse(coordinator.isRingtoneFocusActive)
         assertTrue(ringtoneBridge.activeTokens.isEmpty())
+    }
+
+    @Test
+    fun `start runs bridge play off caller thread and stops cleanly when canceled mid-start`() {
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge()
+        val playEntered = java.util.concurrent.CountDownLatch(1)
+        val allowPlayFinish = java.util.concurrent.CountDownLatch(1)
+        val stoppedAfterPlay = java.util.concurrent.CountDownLatch(1)
+        val playThreadName = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val callerThreadName = Thread.currentThread().name
+
+        ringtoneBridge.onPlay = {
+            playThreadName.set(Thread.currentThread().name)
+            playEntered.countDown()
+            assertTrue(allowPlayFinish.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        ringtoneBridge.onStop = {
+            stoppedAfterPlay.countDown()
+        }
+
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "incoming-ringtone-io-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        val controllerScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + ioDispatcher)
+        try {
+            val controller = IncomingCallRingtoneController(
+                audioFocusCoordinator = coordinator,
+                bridge = ringtoneBridge,
+                scope = controllerScope,
+                ioDispatcher = ioDispatcher,
+            )
+
+            controller.start("call-async-cancel")
+            assertTrue("bridge.play should start on IO dispatcher", playEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(
+                "bridge.play must execute off caller thread",
+                playThreadName.get() != null && playThreadName.get() != callerThreadName,
+            )
+
+            // Stop while bridge.play is still in flight on IO.
+            controller.stop()
+            allowPlayFinish.countDown()
+
+            assertTrue(
+                "Canceled mid-start ringtone must stop immediately",
+                stoppedAfterPlay.await(5, java.util.concurrent.TimeUnit.SECONDS),
+            )
+            assertFalse(controller.isRinging.value)
+            assertFalse(coordinator.isRingtoneFocusActive)
+            assertTrue("Canceled mid-start ringtone must stop immediately", ringtoneBridge.activeTokens.isEmpty())
+            assertEquals(1, focusBridge.ringtoneAbandonCount)
+        } finally {
+            controllerScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            ioDispatcher.close()
+            val _ = executor.shutdownNow()
+        }
     }
 
     @Test

@@ -349,7 +349,11 @@ class EditorDirtyGuardsTest {
         val revertFn = studioSrc.substringAfter("fun handleRevert()").substringBefore("fun handleResetNeutral()")
         assertTrue("handleRevert must show undo snackbar", revertFn.contains("showUndoSnackbar("))
         val sheetFn = studioSrc.substringAfter("fun BodyShapeStudioSheet(")
-        assertTrue("BodyShapeStudioSheet must check editorState.hasAnyDirty", sheetFn.contains("editorState.hasAnyDirty"))
+        assertTrue(
+            "BodyShapeStudioSheet must scope close guard to SHAPE and revert only shape edits",
+            listOf("editorState.hasDirtyLayerInSlot(WearableType.SHAPE)", "host.appearanceDraft.onRevert()")
+                .all { sheetFn.contains(it) },
+        )
         assertTrue("BodyShapeStudioSheet must show ConfirmDestructiveDialog", sheetFn.contains("ConfirmDestructiveDialog("))
         assertTrue("BodyShapeStudioSheet must revert scene preview on discard", sheetFn.contains("applyShapePreviewToScene("))
 
