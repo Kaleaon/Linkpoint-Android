@@ -1474,14 +1474,35 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
 
     /**
+     * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted
+     * under the current power, frame-budget, and device-tier policy. Falls back to unlit
+     * `prim_blend` when Battery Saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE], or a
+     * constrained [RenderTierPolicy] (`!tierPolicy.allowLitBlend`) is active.
+     */
+    fun isLitBlendAllowed(
+        batterySaverActive: Boolean,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier,
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+    ): Boolean = !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        tierPolicy.allowLitBlend
+
+    /**
      * Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is
-     * permitted under the current power and frame-budget policy. Falls back to single-pass blend
-     * materials when Battery Saver or [AdaptiveFrameGovernor.BudgetTier.CONSERVE] is active.
+     * permitted under the current power, frame-budget, device-tier, and thermal-pressure policy.
+     * Falls back to single-pass blend materials when Battery Saver,
+     * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], `!tierPolicy.allowTwoPassBlend`, or
+     * elevated/throttling [thermalPressure] is active.
      */
     fun isTwoPassBlendAllowed(
         batterySaverActive: Boolean,
         budgetTier: AdaptiveFrameGovernor.BudgetTier,
-    ): Boolean = !batterySaverActive && budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        thermalPressure: ThermalPressure = ThermalPressure.NONE,
+    ): Boolean = !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        tierPolicy.allowTwoPassBlend &&
+        thermalPressure == ThermalPressure.NONE
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
@@ -1712,15 +1733,18 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Whether a Battery Saver / budget-tier `allowLitBlend` transition should trigger a material
-     * rebind for a face currently bound with [appliedShaderPath]. Faces already using the unlit
-     * `"prim_blend_highlight"` path do not depend on `allowLitBlend`.
+     * Whether a Battery Saver / budget-tier / device-tier / thermal-pressure `allowLitBlend` or
+     * `allowTwoPassBlend` transition should trigger a material rebind for a face currently bound
+     * with [appliedShaderPath]. Faces already using the unlit `"prim_blend_highlight"` path do not
+     * depend on `allowLitBlend` or `allowTwoPassBlend`.
      */
     fun shouldRebindForBlendTierChange(
         appliedLitBlendAllowed: Boolean,
         allowLitBlend: Boolean,
         appliedShaderPath: String,
-    ): Boolean = appliedLitBlendAllowed != allowLitBlend &&
+        appliedTwoPassBlendAllowed: Boolean = true,
+        allowTwoPassBlend: Boolean = appliedTwoPassBlendAllowed,
+    ): Boolean = (appliedLitBlendAllowed != allowLitBlend || appliedTwoPassBlendAllowed != allowTwoPassBlend) &&
         appliedShaderPath != SHADER_PATH_PRIM_BLEND_HIGHLIGHT &&
         isBlendShaderPath(appliedShaderPath)
 
@@ -1871,6 +1895,8 @@ object WorldRenderOptimization {
         appliedHighlightTransparent: Boolean,
         appliedLitBlendAllowed: Boolean,
         allowLitBlend: Boolean,
+        appliedTwoPassBlendAllowed: Boolean = true,
+        allowTwoPassBlend: Boolean = appliedTwoPassBlendAllowed,
     ): EarlyRefreshFaceGuard {
         val wantEarlyHighlight = highlightTransparent && (
             staticHidden ||
@@ -1882,6 +1908,8 @@ object WorldRenderOptimization {
             appliedLitBlendAllowed = appliedLitBlendAllowed,
             allowLitBlend = allowLitBlend,
             appliedShaderPath = appliedShaderPath,
+            appliedTwoPassBlendAllowed = appliedTwoPassBlendAllowed,
+            allowTwoPassBlend = allowTwoPassBlend,
         )
         return EarlyRefreshFaceGuard(
             wantEarlyHighlight = wantEarlyHighlight,
