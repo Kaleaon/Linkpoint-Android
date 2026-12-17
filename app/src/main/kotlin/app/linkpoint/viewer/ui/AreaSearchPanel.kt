@@ -338,6 +338,33 @@ internal fun rememberQuantizedAgentPosition(
 }
 
 /**
+ * Quantizes [pos] to a 0.25 m grid so RLVa reach UI gates re-evaluate when the avatar moves
+ * across tight `@fartouch`/`@sittp` limits without recomposing on sub-decimeter idle jitter.
+ */
+internal fun quantizePositionQuarterMeter(pos: Vec3?): Vec3? = pos?.let {
+    fun normalizeZero(v: Float): Float = if (v == 0f) 0f else v
+    Vec3(
+        x = normalizeZero(floor(it.x * 4f) / 4f),
+        y = normalizeZero(floor(it.y * 4f) / 4f),
+        z = normalizeZero(floor(it.z * 4f) / 4f),
+    )
+}
+
+/** Collects [agentPositionFlow] quantized to 0.25 m cells for live RLVa sit/touch reach gating. */
+@Composable
+internal fun rememberRlvaReachAgentPosition(
+    agentPositionFlow: StateFlow<Vec3?>,
+): State<Vec3?> {
+    val initial = remember(agentPositionFlow) {
+        quantizePositionQuarterMeter(agentPositionFlow.value)
+    }
+    val quantizedFlow = remember(agentPositionFlow) {
+        agentPositionFlow.map(::quantizePositionQuarterMeter).distinctUntilChanged()
+    }
+    return quantizedFlow.collectAsState(initial = initial)
+}
+
+/**
  * Debounces updates to [value] by [delayMillis] while publishing the initial value immediately
  * so first composition is not delayed.
  */

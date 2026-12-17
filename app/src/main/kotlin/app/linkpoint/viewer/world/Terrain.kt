@@ -374,6 +374,7 @@ class TerrainRenderer(
         dim = pbrArrayDimension,
         maxEntries = resolveTerrainPbrSliceCacheMaxEntries(deviceTier),
     )
+    private val uploadedSliceIds = HashSet<UUID>(16)
     private var lastTextureCapabilityUrl: String? = null
     private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
@@ -459,7 +460,11 @@ class TerrainRenderer(
         pbrArrayUploader = TerrainPbrArrayUploader(
             dim = pbrArrayDimension,
             supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
-            supportsSrgb8A8Mipmaps = textures.supportsSrgb8A8Mipmaps,
+            supportsSrgb8A8Mipmaps = resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = textures.supportsSrgb8A8,
+                supportsSrgb8A8Mipmaps = textures.supportsSrgb8A8Mipmaps,
+                supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
+            ),
             createTexture = { dim, mipPlan ->
                 createArrayTexture(dim, mipPlan, Texture.InternalFormat.RGBA8)
             },
@@ -721,103 +726,119 @@ class TerrainRenderer(
         }
         if (info == null) return
         val expectedSliceBytes = pbrArrayDimension * pbrArrayDimension * 4
-        reconcileTerrainPbrLayers(
-            info = info,
-            state = pbrState,
-            pbrEnabled = pbrEnabled,
-            requestMaterial = { id -> val _ = materialFetcher?.request(id) },
-            peekMaterial = { id -> materialFetcher?.peek(id) },
-            resolveDetailSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            resolveNormalSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            resolveMrSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            resolveOcclusionSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            resolveEmissiveSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            uploadDetailSlice = { slot, rgba -> pbrArrayUploader.uploadDetailSlice(slot, rgba) },
-            uploadNormalSlice = { slot, rgba -> pbrArrayUploader.uploadNormalSlice(slot, rgba) },
-            uploadMrSlice = { slot, rgba -> pbrArrayUploader.uploadMrSlice(slot, rgba) },
-            uploadOcclusionSlice = { slot, rgba -> pbrArrayUploader.uploadOcclusionSlice(slot, rgba) },
-            uploadEmissiveSlice = { slot, rgba -> pbrArrayUploader.uploadEmissiveSlice(slot, rgba) },
-            updateDetailUse = { applied ->
-                instance.setParameter(
-                    "uDetailUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
-            updateNormalUse = { applied ->
-                instance.setParameter(
-                    "uNormalUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
-            updateMrUse = { applied ->
-                instance.setParameter(
-                    "uMrUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
-            updateEmissiveUse = { applied ->
-                instance.setParameter(
-                    "uEmissiveUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
-            updateFallbackColor = { slot, r, g, b -> instance.setParameter("uFallback$slot", r, g, b) },
-            updateBaseColorFactor = { slot, r, g, b -> instance.setParameter("uBaseColorFactor$slot", r, g, b) },
-            updateEmissiveFactor = { slot, r, g, b -> instance.setParameter("uEmissiveFactor$slot", r, g, b) },
-            updateRoughnessFactors = { f -> instance.setParameter("uRoughnessFactors", f[0], f[1], f[2], f[3]) },
-            updateMetallicFactors = { f -> instance.setParameter("uMetallicFactors", f[0], f[1], f[2], f[3]) },
-            updateNormalScales = { f -> instance.setParameter("uNormalScales", f[0], f[1], f[2], f[3]) },
-            updateOcclusionStrengths = { f -> instance.setParameter("uOcclusionStrengths", f[0], f[1], f[2], f[3]) },
-            updateOcclusionUse = { f -> instance.setParameter("uOcclusionUse", f[0], f[1], f[2], f[3]) },
-            updateBaseTransform = { slot, xf -> instance.setParameter("uBaseXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateBaseOffsets = { xfs ->
-                instance.setParameter("uBaseOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uBaseOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            updateNormalTransform = { slot, xf -> instance.setParameter("uNormalXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateNormalOffsets = { xfs ->
-                instance.setParameter("uNormalOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uNormalOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            updateMrTransform = { slot, xf -> instance.setParameter("uMrXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateMrOffsets = { xfs ->
-                instance.setParameter("uMrOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uMrOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            updateOcclusionTransform = { slot, xf -> instance.setParameter("uOcclusionXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateOcclusionOffsets = { xfs ->
-                instance.setParameter("uOcclusionOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uOcclusionOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            updateEmissiveTransform = { slot, xf -> instance.setParameter("uEmissiveXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateEmissiveOffsets = { xfs ->
-                instance.setParameter("uEmissiveOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uEmissiveOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            onUnbindTexture = { textures.touch(it) },
-        )
+        uploadedSliceIds.clear()
+        try {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = pbrState,
+                pbrEnabled = pbrEnabled,
+                requestMaterial = { id -> val _ = materialFetcher?.request(id) },
+                peekMaterial = { id -> materialFetcher?.peek(id) },
+                resolveDetailSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveNormalSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveMrSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveOcclusionSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveEmissiveSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                uploadDetailSlice = { slot, rgba -> pbrArrayUploader.uploadDetailSlice(slot, rgba) },
+                uploadNormalSlice = { slot, rgba -> pbrArrayUploader.uploadNormalSlice(slot, rgba) },
+                uploadMrSlice = { slot, rgba -> pbrArrayUploader.uploadMrSlice(slot, rgba) },
+                uploadOcclusionSlice = { slot, rgba -> pbrArrayUploader.uploadOcclusionSlice(slot, rgba) },
+                uploadEmissiveSlice = { slot, rgba -> pbrArrayUploader.uploadEmissiveSlice(slot, rgba) },
+                updateDetailUse = { applied ->
+                    instance.setParameter(
+                        "uDetailUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateNormalUse = { applied ->
+                    instance.setParameter(
+                        "uNormalUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateMrUse = { applied ->
+                    instance.setParameter(
+                        "uMrUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateEmissiveUse = { applied ->
+                    instance.setParameter(
+                        "uEmissiveUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateFallbackColor = { slot, r, g, b -> instance.setParameter("uFallback$slot", r, g, b) },
+                updateBaseColorFactor = { slot, r, g, b -> instance.setParameter("uBaseColorFactor$slot", r, g, b) },
+                updateEmissiveFactor = { slot, r, g, b -> instance.setParameter("uEmissiveFactor$slot", r, g, b) },
+                updateRoughnessFactors = { f -> instance.setParameter("uRoughnessFactors", f[0], f[1], f[2], f[3]) },
+                updateMetallicFactors = { f -> instance.setParameter("uMetallicFactors", f[0], f[1], f[2], f[3]) },
+                updateNormalScales = { f -> instance.setParameter("uNormalScales", f[0], f[1], f[2], f[3]) },
+                updateOcclusionStrengths = { f -> instance.setParameter("uOcclusionStrengths", f[0], f[1], f[2], f[3]) },
+                updateOcclusionUse = { f -> instance.setParameter("uOcclusionUse", f[0], f[1], f[2], f[3]) },
+                updateBaseTransform = { slot, xf -> instance.setParameter("uBaseXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateBaseOffsets = { xfs ->
+                    instance.setParameter("uBaseOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uBaseOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateNormalTransform = { slot, xf -> instance.setParameter("uNormalXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateNormalOffsets = { xfs ->
+                    instance.setParameter("uNormalOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uNormalOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateMrTransform = { slot, xf -> instance.setParameter("uMrXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateMrOffsets = { xfs ->
+                    instance.setParameter("uMrOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uMrOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateOcclusionTransform = { slot, xf -> instance.setParameter("uOcclusionXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateOcclusionOffsets = { xfs ->
+                    instance.setParameter("uOcclusionOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uOcclusionOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateEmissiveTransform = { slot, xf -> instance.setParameter("uEmissiveXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateEmissiveOffsets = { xfs ->
+                    instance.setParameter("uEmissiveOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uEmissiveOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                onUnbindTexture = { textures.touch(it) },
+            )
+            sliceCache.evictAll(uploadedSliceIds)
+        } finally {
+            uploadedSliceIds.clear()
+        }
         pbrArrayUploader.flushDirtyMipmaps()
     }
 
@@ -844,17 +865,14 @@ class TerrainRenderer(
 
     /** Reset cached PBR slices, resolved materials, and bound detail/PBR uniforms for a live texture/material flush. */
     fun resetPbrCaches() {
-        sliceCache.reset()
-        pbrState.clearAll { textures.touch(it) }
-        if (safeMaterialNativeObject(instance) == 0L) return
-        for (i in 0..3) {
-            instance.setParameter("uEmissiveFactor$i", 0f, 0f, 0f)
-        }
-        instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uOcclusionUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uEmissiveUse", 0f, 0f, 0f, 0f)
+        resetTerrainPbrCaches(
+            state = pbrState,
+            onUnbindTexture = { textures.touch(it) },
+            resetSliceCache = { sliceCache.reset() },
+            isMaterialAlive = { safeMaterialNativeObject(instance) != 0L },
+            setFloat3 = { name, x, y, z -> instance.setParameter(name, x, y, z) },
+            setFloat4 = { name, x, y, z, w -> instance.setParameter(name, x, y, z, w) },
+        )
     }
 
     /**
@@ -1112,6 +1130,12 @@ internal fun resolveTerrainPbrArrayMipPlan(
         formatMipmappable = supportsRgba8Mipmaps,
     )
 }
+
+internal fun resolveTerrainSrgbArrayMipmappable(
+    supportsSrgb8A8: Boolean,
+    supportsSrgb8A8Mipmaps: Boolean,
+    supportsRgba8Mipmaps: Boolean,
+): Boolean = if (supportsSrgb8A8) supportsSrgb8A8Mipmaps else supportsRgba8Mipmaps
 
 internal data class DetachedTerrainArrays<T : Any>(
     val detail: T?,
@@ -1593,6 +1617,16 @@ internal class TerrainPbrSliceCache(
 
     fun reset() {
         trim()
+    }
+
+    /** Evict specific cached slices (e.g. immediately after uploading them into GPU texture arrays). */
+    fun evictAll(ids: Collection<UUID>) {
+        if (ids.isEmpty()) return
+        synchronized(stateLock) {
+            for (id in ids) {
+                val _ = ready.remove(id)
+            }
+        }
     }
 
     /**
@@ -2183,6 +2217,33 @@ internal inline fun reconcileTerrainPbrLayers(
     if (mrOffsetsChanged) updateMrOffsets(state.appliedMrTransforms)
     if (occlusionOffsetsChanged) updateOcclusionOffsets(state.appliedOcclusionTransforms)
     if (emissiveOffsetsChanged) updateEmissiveOffsets(state.appliedEmissiveTransforms)
+}
+
+internal fun resetTerrainPbrCaches(
+    state: TerrainPbrLayerState,
+    onUnbindTexture: (UUID) -> Unit = {},
+    resetSliceCache: () -> Unit = {},
+    isMaterialAlive: () -> Boolean = { true },
+    setFloat3: (name: String, x: Float, y: Float, z: Float) -> Unit,
+    setFloat4: (name: String, x: Float, y: Float, z: Float, w: Float) -> Unit,
+) {
+    resetSliceCache()
+    state.clearAll(onUnbindTexture)
+    if (!isMaterialAlive()) return
+    for (i in 0..3) {
+        setFloat3("uEmissiveFactor$i", 0f, 0f, 0f)
+        setFloat4("uOcclusionXform$i", 1f, 0f, 0f, 1f)
+        setFloat4("uEmissiveXform$i", 1f, 0f, 0f, 1f)
+    }
+    setFloat4("uOcclusionOffset01", 0f, 0f, 0f, 0f)
+    setFloat4("uOcclusionOffset23", 0f, 0f, 0f, 0f)
+    setFloat4("uEmissiveOffset01", 0f, 0f, 0f, 0f)
+    setFloat4("uEmissiveOffset23", 0f, 0f, 0f, 0f)
+    setFloat4("uDetailUse", 0f, 0f, 0f, 0f)
+    setFloat4("uNormalUse", 0f, 0f, 0f, 0f)
+    setFloat4("uMrUse", 0f, 0f, 0f, 0f)
+    setFloat4("uOcclusionUse", 0f, 0f, 0f, 0f)
+    setFloat4("uEmissiveUse", 0f, 0f, 0f, 0f)
 }
 
 internal fun linearizeTerrainFallbackColor(srgb: FloatArray): FloatArray = floatArrayOf(

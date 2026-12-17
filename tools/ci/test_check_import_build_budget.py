@@ -82,6 +82,9 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             ".gitattributes",
         ]
         excluded = [
+            "app/src/main/design-tokens/canonical-tokens.json",
+            "app/src/main/design-tokens/skin-contracts.v1.json",
+            "materials/README.md",
             "mockgrid/build.gradle.kts",
             ".editorconfig",
             "app/src/test/kotlin/FooTest.kt",
@@ -111,7 +114,7 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             "core/src/main/kotlin/D.kt",
             "core/src/main/kotlin/E.kt",
             "app/src/main/res/values/strings.xml",
-            "app/src/main/cpp/third_party/openjpeg/a.c",
+            "app/src/main/cpp/third_party/openjpeg/openjp2_amalgam.c",
             "app/src/main/cpp/linkpoint_j2k.cpp",
             "core/src/main/resources/data.bin",
             "app/src/main/assets/shader.filamat",
@@ -260,7 +263,7 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
         self.assertIn("import-build file count is 2 / 999 (997 files of headroom remaining", stdout)
         self.assertEqual(stderr, "")
 
-    def test_historical_commit_3aa797f11_reports_838_when_present(self) -> None:
+    def test_historical_commit_3aa797f11_reports_836_when_present(self) -> None:
         check_commit = subprocess.run(
             ["git", "cat-file", "-e", "3aa797f11^{commit}"],
             cwd=REPO_ROOT,
@@ -274,13 +277,13 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             ["--repo-root", str(REPO_ROOT), "--git-ref", "3aa797f11"]
         )
         self.assertEqual(code, 0)
-        self.assertIn("838 / 999", stdout)
-        self.assertIn("161 files of headroom remaining", stdout)
+        self.assertIn("836 / 999", stdout)
+        self.assertIn("163 files of headroom remaining", stdout)
         self.assertIn("app/src/main/kotlin: 378", stdout)
         self.assertIn("core/src/main/kotlin: 210", stdout)
         self.assertIn("app/src/main/res: 89", stdout)
         self.assertIn("app/src/main/cpp/third_party/openjpeg: 54", stdout)
-        self.assertIn("materials/: 30", stdout)
+        self.assertIn("materials/: 29", stdout)
         self.assertEqual(stderr, "")
 
     def test_parity_with_export_sync_branches_on_repository(self) -> None:
@@ -298,6 +301,10 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
         self.assertEqual(len(budget_files), export_result.import_build_count)
         self.assertIn(".gitattributes", budget_files)
         self.assertIn("LICENSE", budget_files)
+        self.assertIn("app/src/main/cpp/third_party/openjpeg/LICENSE", budget_files)
+        self.assertIn("app/src/main/cpp/third_party/openjpeg/openjp2_amalgam.c", budget_files)
+        self.assertNotIn("app/src/main/design-tokens/canonical-tokens.json", budget_files)
+        self.assertNotIn("materials/README.md", budget_files)
         self.assertNotIn("mockgrid/build.gradle.kts", budget_files)
         self.assertNotIn(".editorconfig", budget_files)
 
