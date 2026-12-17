@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -212,7 +213,10 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun InventoryScreen(host: ViewerHost) {
+fun InventoryScreen(
+    host: ViewerHost,
+    enableCrossPaneDrag: Boolean = LocalCockpitDragEnabled.current,
+) {
     val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
@@ -1859,6 +1863,7 @@ fun InventoryScreen(host: ViewerHost) {
                                     isSelected = i.id in selectionState.selectedIds,
                                     isHighlighted = i.id == highlightedEntryId,
                                     busy = mutationBusy,
+                                    enableCrossPaneDrag = enableCrossPaneDrag,
                                     onPrimaryTap = { handlePrimaryItemTap(i) },
                                     onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                                     onToggleSelect = { selectionState = selectionState.toggle(i.id) },
@@ -3381,6 +3386,7 @@ private fun ItemRow(
     isSelected: Boolean = false,
     isHighlighted: Boolean = false,
     busy: Boolean = false,
+    enableCrossPaneDrag: Boolean = false,
     onPrimaryTap: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
@@ -3557,10 +3563,18 @@ private fun ItemRow(
                     enabled = !busy,
                     role = Role.Button,
                     onClick = onPrimaryTap,
-                    onLongClick = onEnterMultiSelect,
+                    onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
                 )
             }
-            ).then(if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier),
+            ).then(
+            if (enableCrossPaneDrag && !isMultiSelectMode && !busy) {
+                Modifier.dragAndDropSource(
+                    transferData = { InventoryDragPayload.fromItem(item, inv).toTransferData() },
+                )
+            } else {
+                Modifier
+            },
+        ).then(if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier),
     )
 }
 

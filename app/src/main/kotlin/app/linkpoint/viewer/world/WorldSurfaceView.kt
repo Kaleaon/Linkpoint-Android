@@ -73,6 +73,15 @@ class WorldSurfaceView @JvmOverloads constructor(
     /** Invoked on direct pointer down so Compose overlays/chips can release keyboard focus back to the 3D view. */
     var onViewportTouchDown: (() -> Unit)? = null
 
+    /**
+     * Invoked for non-TalkBack stylus/eraser hover events (`ACTION_HOVER_ENTER`, throttled
+     * `ACTION_HOVER_MOVE` <= 30 Hz, and `ACTION_HOVER_EXIT`).
+     */
+    var onStylusHover: ((action: Int, x: Float, y: Float) -> Unit)? = null
+
+    /** Invoked when the stylus primary side button is pressed while hovering over the viewport. */
+    var onStylusHoverPrimaryButton: ((x: Float, y: Float) -> Unit)? = null
+
     /** Supplies bounded virtual accessibility nodes for the current `(width, height)` viewport. */
     var virtualNodesProvider: ((width: Int, height: Int) -> List<VirtualWorldNode>)? = null
 
@@ -101,6 +110,7 @@ class WorldSurfaceView @JvmOverloads constructor(
     var onPointerCaptureStateChanged: ((hasCapture: Boolean) -> Unit)? = null
 
     private val exploreByTouchHelper = ExploreByTouchHelper(this)
+    private val stylusHoverTracker = StylusHoverTracker()
     private val mouseHoverThrottle = MouseHoverThrottle()
     private val capturedPointerProcessor = CapturedPointerEventProcessor()
     private var appliedPointerIconType: Int = PointerIcon.TYPE_ARROW
@@ -332,11 +342,55 @@ class WorldSurfaceView @JvmOverloads constructor(
         if (isTouchExplorationEnabled()) {
             return exploreByTouchHelper.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
         }
+        if (handleStylusHoverEvent(event)) {
+            return true
+        }
         val isMouse = (event.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
         if (isMouse && handleMouseHoverEvent(event.actionMasked, event.x, event.y, event.eventTime, width, height)) {
             return true
         }
         return super.dispatchHoverEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!isTouchExplorationEnabled() && event.pointerCount > 0) {
+            val toolType = event.getToolType(0)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_BUTTON_PRESS -> {
+                    if (stylusHoverTracker.onGenericButtonPress(toolType, event.actionButton)) {
+                        onStylusHoverPrimaryButton?.invoke(event.x, event.y)
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_BUTTON_RELEASE -> {
+                    stylusHoverTracker.onGenericButtonRelease(toolType, event.actionButton)
+                }
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    private fun handleStylusHoverEvent(event: MotionEvent): Boolean {
+        if (event.pointerCount <= 0) return false
+        val toolType = event.getToolType(0)
+        if (!StylusHoverTracker.isStylusToolType(toolType)) return false
+        val hasListener = onStylusHover != null || onStylusHoverPrimaryButton != null
+        val dispatch = stylusHoverTracker.onHoverEvent(
+            actionMasked = event.actionMasked,
+            toolType = toolType,
+            x = event.x,
+            y = event.y,
+            buttonState = event.buttonState,
+            eventTimeMs = event.eventTime,
+        )
+        if (dispatch != null) {
+            onStylusHover?.invoke(dispatch.action, dispatch.x, dispatch.y)
+            if (dispatch.primaryButtonPressedEdge) {
+                onStylusHoverPrimaryButton?.invoke(dispatch.x, dispatch.y)
+            }
+        }
+        return hasListener
     }
 
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
@@ -351,6 +405,7 @@ class WorldSurfaceView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        stylusHoverTracker.reset()
         syncPointerCapture(false)
         clearMouseHoverState()
         viewTreeObserver.removeOnGlobalFocusChangeListener(globalFocusListener)

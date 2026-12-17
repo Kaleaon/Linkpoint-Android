@@ -2873,6 +2873,9 @@ class ViewerHost(
     /** Active inventory share picker modal target (recipient resident), or null when closed. */
     val inventoryShareTarget = MutableStateFlow<InventoryShareTarget?>(null)
 
+    /** Pending inventory drag payload dropped onto the Chat tab selector to be handled by ChatScreen. */
+    val pendingChatDropPayload = MutableStateFlow<app.linkpoint.viewer.ui.InventoryDragPayload?>(null)
+
     /** Latest inventory share outcome reported to the originating social surface. */
     val inventoryShareFeedback = MutableStateFlow<InventoryShareFeedback?>(null)
     private var inventoryShareFeedbackSeq = 0L
@@ -3604,6 +3607,7 @@ class ViewerHost(
                     parcelInspectorState.value = null
                     paymentTarget.value = null
                     inventoryShareTarget.value = null
+                    pendingChatDropPayload.value = null
                     inventoryShareFeedback.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
@@ -5731,6 +5735,7 @@ class ViewerHost(
         profileTarget.value = null
         imTarget.value = null
         inventoryShareTarget.value = null
+        pendingChatDropPayload.value = null
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
         abuseReportTarget.value = null

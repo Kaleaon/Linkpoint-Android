@@ -178,6 +178,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
     var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var onStylusContextMenu: ((PickHit) -> Unit)?
+        get() = null
+        set(_) {}
     var doubleTapLandEnabled: Boolean
         get() = false
         set(_) {}
@@ -188,7 +191,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = null
         set(_) {}
     var onHudMediaPick: ((PickHit) -> Unit)?
+        get() = null
+        set(_) {}
     var onHudClickAction: ((PickHit, Int) -> Unit)?
+        get() = null
+        set(_) {}
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter
@@ -277,6 +284,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?
+    fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = null
+    fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? = null
+    fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean = false
     fun pickDiagnosticCenter(): Boolean
     fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean = true,
