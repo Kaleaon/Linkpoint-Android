@@ -14,8 +14,8 @@ import java.util.IdentityHashMap
  * - [WorldRenderOptimization.resolveAnisotropyLevel] Battery Saver, thermal-tier, device-tier,
  *   conserve-mode, and GPU-overload overrides,
  * - [SamplerAnisotropyLogic] clamping, no-op gating, and active slot rebinding,
- * - [rebindTerrainDetailSlots] (`uDetail0`–`uDetail3`) and [rebindWaterNormalMapSlots]
- *   (`uNormalMap`, `uNormalMap2`) sampler rebinding.
+ * - [rebindTerrainArraySamplers] (`uDetailArray`, `uNormalArray`, `uMrArray`, `uEmissiveArray`)
+ *   and [rebindWaterNormalMapSlots] (`uNormalMap`, `uNormalMap2`) sampler rebinding.
  */
 class AnisotropicFilteringTest {
 
@@ -266,25 +266,33 @@ class AnisotropicFilteringTest {
     }
 
     @Test
-    fun `rebindTerrainDetailSlots rebinds all four detail slots with alive textures or fallback`() {
-        val white = FakeTexture("white")
-        val grass = FakeTexture("grass", alive = true)
-        val rock = FakeTexture("rock", alive = false)
-        val sand = FakeTexture("sand", alive = true)
-        val detailTex = arrayOf<FakeTexture?>(grass, null, rock, sand)
-        val rebound = arrayOfNulls<FakeTexture>(4)
+    fun `rebindTerrainArraySamplers rebinds all four array samplers with alive textures or defaults`() {
+        val defaultDetail = FakeTexture("default_detail")
+        val defaultNormal = FakeTexture("default_normal")
+        val defaultMr = FakeTexture("default_mr")
+        val defaultEmissive = FakeTexture("default_emissive")
+        val detail = FakeTexture("detail_array", alive = true)
+        val deadNormal = FakeTexture("normal_array", alive = false)
+        val emissive = FakeTexture("emissive_array", alive = true)
+        val rebound = LinkedHashMap<String, FakeTexture>()
 
-        rebindTerrainDetailSlots(
-            detailTex = detailTex,
-            fallbackTexture = white,
+        rebindTerrainArraySamplers(
+            detailArray = detail,
+            defaultDetailArray = defaultDetail,
+            normalArray = deadNormal,
+            defaultNormalArray = defaultNormal,
+            mrArray = null,
+            defaultMrArray = defaultMr,
+            emissiveArray = emissive,
+            defaultEmissiveArray = defaultEmissive,
             isTextureAlive = { it.alive },
-            bindSlot = { slot, texture -> rebound[slot] = texture },
+            bindSampler = { paramName, texture -> rebound[paramName] = texture },
         )
 
-        assertSame(grass, rebound[0])
-        assertSame(white, rebound[1])
-        assertSame(white, rebound[2])
-        assertSame(sand, rebound[3])
+        assertSame(detail, rebound["uDetailArray"])
+        assertSame(defaultNormal, rebound["uNormalArray"])
+        assertSame(defaultMr, rebound["uMrArray"])
+        assertSame(emissive, rebound["uEmissiveArray"])
     }
 
     @Test
