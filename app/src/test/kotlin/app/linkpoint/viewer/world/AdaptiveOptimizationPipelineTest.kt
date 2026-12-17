@@ -10,6 +10,7 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
@@ -1866,5 +1867,80 @@ class AdaptiveOptimizationPipelineTest {
                 "existing.boundsDirty = true\n                        if (batchIntersectsProjector) {\n                            projectorShadowSceneMotionDirty = true",
             ),
         )
+    }
+
+    @Test
+    fun `static instancing excludes alpha-blended faces while keeping opaque and alpha-masked copies batched`() {
+        assertEquals(64, StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH)
+
+        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), and hidden faces remain eligible.
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("hidden")))
+        assertTrue(
+            StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(
+                arrayOf("prim_lit", "prim_lit_mask", "prim_mask", "hidden"),
+            ),
+        )
+
+        // Empty or any alpha-blended face disqualifies the candidate from static instancing.
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(emptyArray()))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_highlight")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
+
+        // Partitioning eligible candidates keeps opaque and masked copies in batches and excludes blended copies.
+        val prim =
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            )
+        val geomKey = SharedGeometryKey.Prim(prim.params, 0)
+        val opaqueKey = StaticInstanceBatchKey(geomKey, materialSignature = 10, castShadows = true)
+        val maskedLitKey = StaticInstanceBatchKey(geomKey, materialSignature = 20, castShadows = true)
+        val unlitMaskKey = StaticInstanceBatchKey(geomKey, materialSignature = 30, castShadows = false)
+        val blendKey = StaticInstanceBatchKey(geomKey, materialSignature = 40, castShadows = false)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, opaqueKey.renderPriority)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, maskedLitKey.renderPriority)
+
+        data class Candidate(val localId: Long, val key: StaticInstanceBatchKey, val shaderPaths: Array<String>)
+
+        val sceneCandidates =
+            listOf(
+                Candidate(101L, opaqueKey, arrayOf("prim_lit")),
+                Candidate(102L, opaqueKey, arrayOf("prim_lit")),
+                Candidate(201L, maskedLitKey, arrayOf("prim_lit_mask")),
+                Candidate(202L, maskedLitKey, arrayOf("prim_lit_mask")),
+                Candidate(301L, unlitMaskKey, arrayOf("prim_mask")),
+                Candidate(302L, unlitMaskKey, arrayOf("prim_mask")),
+                Candidate(401L, blendKey, arrayOf("prim_lit_blend")),
+                Candidate(402L, blendKey, arrayOf("prim_lit_blend")),
+                Candidate(403L, blendKey, arrayOf("prim_lit", "prim_blend")),
+            )
+
+        val eligible =
+            sceneCandidates
+                .filter { StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(it.shaderPaths) }
+                .map { it.key to it.localId }
+
+        val (batches, singletons) = StaticInstancingPolicy.partitionBatches(eligible, localIdOf = { it })
+        assertEquals(3, batches.size)
+        assertTrue(singletons.isEmpty())
+        assertEquals(listOf(101L, 102L), batches[0].second)
+        assertEquals(listOf(201L, 202L), batches[1].second)
+        assertEquals(listOf(301L, 302L), batches[2].second)
+        val batchedIds = batches.flatMap { it.second }.toSet()
+        assertFalse(401L in batchedIds)
+        assertFalse(402L in batchedIds)
+        assertFalse(403L in batchedIds)
     }
 }
