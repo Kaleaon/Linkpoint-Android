@@ -433,7 +433,7 @@ fun FavoritesBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = "Hide Favorites bar",
+                        contentDescription = stringResource(R.string.world_places_hide_favorites_bar_cd),
                         tint = cs.onSurfaceVariant,
                     )
                 }
@@ -2106,7 +2106,7 @@ private fun PlacesHistoryRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Map,
-                    contentDescription = "Preview on World Map",
+                    contentDescription = stringResource(R.string.world_places_preview_world_map_cd),
                     tint = cs.primary,
                 )
             }

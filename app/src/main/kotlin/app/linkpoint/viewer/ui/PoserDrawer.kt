@@ -133,7 +133,7 @@ fun PoserDrawer(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThemedSwitchRow(
-                title = "Enable Local Poser",
+                title = stringResource(R.string.world_poser_enable_local_title),
                 summary =
                 if (poseState.activeBoneCount >
                     0
@@ -148,15 +148,15 @@ fun PoserDrawer(
             )
 
             ThemedSwitchRow(
-                title = "Mirror Left ↔ Right",
-                summary = "Applies symmetric yaw/roll to paired limbs.",
+                title = stringResource(R.string.world_poser_mirror_lr_title),
+                summary = stringResource(R.string.world_poser_mirror_lr_summary),
                 checked = poseState.mirrorSymmetry,
                 onCheckedChange = { host.setAvatarPoserMirror(it) },
                 modifier = Modifier.testTag("poser_mirror_switch"),
             )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Quick Pose Presets")
+            ThemedSectionTitle(stringResource(R.string.world_poser_section_quick_presets))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -192,7 +192,7 @@ fun PoserDrawer(
                             ) {
                                 Icon(
                                     Icons.Filled.Delete,
-                                    contentDescription = "Delete preset ${preset.name}",
+                                    contentDescription = stringResource(R.string.world_poser_delete_preset_cd, preset.name),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -202,7 +202,7 @@ fun PoserDrawer(
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Body Group & Joint")
+            ThemedSectionTitle(stringResource(R.string.world_poser_section_body_group_joint))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -287,13 +287,13 @@ fun PoserDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = "Reset Joint",
+                    label = stringResource(R.string.world_poser_reset_joint_chip),
                     icon = Icons.Filled.RestartAlt,
                     onClick = { host.resetAvatarPoseBone(activeJoint.boneName) },
                     modifier = Modifier.testTag("poser_reset_joint_button"),
                 )
                 ThemedHudChip(
-                    label = "Reset All",
+                    label = stringResource(R.string.world_build_studio_scripts_reset_all),
                     icon = Icons.Filled.RestartAlt,
                     onClick = {
                         val previousPose = poseState

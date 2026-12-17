@@ -476,10 +476,13 @@ object AccessibleControlsDefaults {
     fun buildMilestoneSemantics(
         label: String,
         state: String,
+        description: String = formatMilestoneDescription(label),
     ): SemanticsPropertyReceiver.() -> Unit = {
-        contentDescription = "Milestone $label"
+        contentDescription = description
         stateDescription = state
     }
+
+    private fun formatMilestoneDescription(label: String): String = "Milestone $label"
 
     /**
      * Formats an entity-qualified accessible name that ALWAYS begins with the exact visible

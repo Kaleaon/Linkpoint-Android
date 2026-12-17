@@ -213,8 +213,8 @@ internal fun ColladaToGltfPipelineCard(
             if (isCollada && rawByteSize > 0) {
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSwitchRow(
-                    title = "Convert Z-Up / X-Up → glTF Y-Up",
-                    summary = "Rotates Collada Z-Up coordinates into glTF 2.0 right-handed Y-Up space",
+                    title = stringResource(R.string.world_upload_convert_z_up_title),
+                    summary = stringResource(R.string.world_upload_convert_z_up_summary),
                     checked = options.convertToYUp,
                     onCheckedChange = { checked ->
                         onOptionsChanged(options.copy(convertToYUp = checked))
@@ -222,8 +222,8 @@ internal fun ColladaToGltfPipelineCard(
                     modifier = Modifier.testTag("collada_convert_yup_switch"),
                 )
                 ThemedSwitchRow(
-                    title = "Normalize Collada Unit Scale",
-                    summary = "Applies <asset><unit meter=\"…\"/> scaling so dimensions are in meters",
+                    title = stringResource(R.string.world_upload_normalize_unit_title),
+                    summary = stringResource(R.string.world_upload_normalize_unit_summary),
                     checked = options.applyUnitScale,
                     onCheckedChange = { checked ->
                         onOptionsChanged(options.copy(applyUnitScale = checked))
@@ -284,7 +284,7 @@ internal fun ColladaToGltfPipelineCard(
             meshInspection?.let { mesh ->
                 val conv = mesh.conversionResult
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                ThemedSectionTitle("Converted Geometry & Payload Telemetry")
+                ThemedSectionTitle(stringResource(R.string.world_upload_section_geometry_telemetry))
 
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (conv != null) {
@@ -471,6 +471,7 @@ private fun PipelineStepPill(
             properties = AccessibleControlsDefaults.buildMilestoneSemantics(
                 label = label,
                 state = milestoneState,
+                description = stringResource(R.string.world_slider_milestone_cd, label),
             ),
         ),
         shape = MaterialTheme.shapes.small,
@@ -537,11 +538,11 @@ internal fun NonMeshAssetInspectionCard(
         ) {
             when (inspection) {
                 is AssetInspection.Image -> {
-                    ThemedSectionTitle("Image / Texture Pre-Flight")
+                    ThemedSectionTitle(stringResource(R.string.world_upload_section_image_preflight))
                     if (imagePreviewBitmap != null && !imagePreviewBitmap.isRecycled) {
                         Image(
                             bitmap = imagePreviewBitmap.asImageBitmap(),
-                            contentDescription = "Selected image preview",
+                            contentDescription = stringResource(R.string.world_upload_selected_image_preview_cd),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -578,7 +579,7 @@ internal fun NonMeshAssetInspectionCard(
                 }
 
                 is AssetInspection.Animation -> {
-                    ThemedSectionTitle("Animation On-Device Encoder")
+                    ThemedSectionTitle(stringResource(R.string.world_upload_section_animation_encoder))
                     TelemetryStatRow("Format", inspection.formatLabel)
                     inspection.jointCount?.let { TelemetryStatRow("Skeleton Joints", "$it") }
                     inspection.frameCount?.let { TelemetryStatRow("Frames", "$it") }
@@ -613,8 +614,8 @@ internal fun NonMeshAssetInspectionCard(
                             }
                         }
                         ThemedSwitchRow(
-                            title = "Loop Animation",
-                            summary = "Repeats playback continuously from start to end",
+                            title = stringResource(R.string.world_upload_loop_animation_title),
+                            summary = stringResource(R.string.world_upload_loop_animation_summary),
                             checked = bvhOptions.loop,
                             onCheckedChange = { checked ->
                                 onBvhOptionsChanged(bvhOptions.copy(loop = checked))
@@ -628,7 +629,7 @@ internal fun NonMeshAssetInspectionCard(
                 }
 
                 is AssetInspection.Sound -> {
-                    ThemedSectionTitle("Sound On-Device Transcoder")
+                    ThemedSectionTitle(stringResource(R.string.world_upload_section_sound_transcoder))
                     TelemetryStatRow("Format", inspection.formatLabel)
                     inspection.channels?.let { ch ->
                         TelemetryStatRow(
@@ -658,7 +659,7 @@ internal fun NonMeshAssetInspectionCard(
                 }
 
                 is AssetInspection.Material -> {
-                    ThemedSectionTitle("PBR Material Pre-Flight")
+                    ThemedSectionTitle(stringResource(R.string.world_upload_section_pbr_preflight))
                     val bc = inspection.parsed.baseColor
                     val swatchColor = Color(
                         red = bc.getOrElse(0) { 1f }.coerceIn(0f, 1f),
@@ -759,7 +760,7 @@ internal fun UploadReceiptsCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ThemedSectionTitle("Uploaded to Inventory (${receipts.size})")
+            ThemedSectionTitle(stringResource(R.string.world_upload_section_uploaded_inventory, receipts.size))
             for (r in receipts) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

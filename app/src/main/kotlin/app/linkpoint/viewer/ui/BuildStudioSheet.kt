@@ -1373,7 +1373,7 @@ fun BuildStudioSheet(
         ) {
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
-                    ThemedSectionTitle("Rez New Primitive (2m Ahead)")
+                    ThemedSectionTitle(stringResource(R.string.world_build_section_rez_prim))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1404,7 +1404,7 @@ fun BuildStudioSheet(
                         }
                     }
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                    ThemedSectionTitle("Multi-Select & Linking")
+                    ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1465,13 +1465,13 @@ fun BuildStudioSheet(
                     }
                     if (selectedObject != null) {
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        ThemedSectionTitle("Selected Object Actions")
+                        ThemedSectionTitle(stringResource(R.string.world_build_section_selected_actions))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             ThemedHudChip(
-                                label = "Duplicate",
+                                label = stringResource(R.string.automation_duplicate_button),
                                 icon = Icons.Filled.ContentCopy,
                                 enabled = isConnected,
                                 onClick = {
@@ -1507,7 +1507,7 @@ fun BuildStudioSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
                             )
                             ThemedHudChip(
-                                label = "Delete",
+                                label = stringResource(R.string.world_places_action_delete),
                                 icon = Icons.Filled.Delete,
                                 accent = cs.error,
                                 enabled = isConnected,
@@ -1961,7 +1961,7 @@ fun BuildStudioSheet(
                         }
 
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        ThemedSectionTitle("Prim Flags")
+                        ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -2109,7 +2109,7 @@ fun BuildStudioSheet(
                             onStatus = ::setStatus,
                         )
 
-                        ThemedSectionTitle("For Sale")
+                        ThemedSectionTitle(stringResource(R.string.inventory_properties_for_sale))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(
                                 0 to "Not for sale",
@@ -2346,7 +2346,7 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.SHAPE -> {
                     if (selectedObject != null) {
-                        ThemedSectionTitle("Prim Type Preset")
+                        ThemedSectionTitle(stringResource(R.string.world_build_section_prim_type_preset))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -3760,7 +3760,7 @@ internal fun BuildStudioContentsTab(
                     minHeight = 48.dp,
                 ).testTag("contents_refresh"),
         ) {
-            Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
+            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.world_build_refresh_contents_cd))
         }
     }
     if (!canModify) {
@@ -4274,7 +4274,7 @@ internal fun BuildStudioContentsTab(
                             ) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
-                                    contentDescription = "Copy item to inventory",
+                                    contentDescription = stringResource(R.string.world_build_copy_to_inventory_cd),
                                     tint = cs.primary,
                                 )
                             }
@@ -4290,7 +4290,7 @@ internal fun BuildStudioContentsTab(
                             ) {
                                 Icon(
                                     Icons.Filled.Delete,
-                                    contentDescription = "Remove item",
+                                    contentDescription = stringResource(R.string.world_build_remove_item_cd),
                                     tint = cs.error,
                                 )
                             }
@@ -4554,7 +4554,7 @@ private fun BuildStudioTextureTab(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedSectionTitle("Target Face")
+        ThemedSectionTitle(stringResource(R.string.world_build_section_target_face))
         Text(
             text =
             if (faceIdx < 0) {
@@ -5817,9 +5817,12 @@ internal fun PbrColorCard(
                             .border(1.dp, cs.outlineVariant, swatchShape),
                     )
                     Text(
-                        text = "R ${BuildStudioTextureLogic.channelTo255(
-                            r,
-                        )}  G ${BuildStudioTextureLogic.channelTo255(g)}  B ${BuildStudioTextureLogic.channelTo255(b)}",
+                        text = stringResource(
+                            R.string.world_build_studio_rgb_channels,
+                            BuildStudioTextureLogic.channelTo255(r),
+                            BuildStudioTextureLogic.channelTo255(g),
+                            BuildStudioTextureLogic.channelTo255(b),
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )

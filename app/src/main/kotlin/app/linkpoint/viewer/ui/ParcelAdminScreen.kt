@@ -1282,7 +1282,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             }
                         }
 
-                        ThemedSectionTitle("Parcel Rights & Flags")
+                        ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
                         val flagDefs =
                             listOf(
                                 ParcelFlags.ALLOW_FLY to "Allow Flying",
@@ -1584,7 +1584,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             }
                         }
 
-                        ThemedSectionTitle("Allowed & Banned Residents")
+                        ThemedSectionTitle(stringResource(R.string.world_parcel_section_allowed_banned))
                         ThemedTextField(
                             value = residentQuery,
                             onValueChange = {
@@ -1868,7 +1868,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 },
                             )
                         } else {
-                            ThemedSectionTitle("Terraform Brush (Around Avatar)")
+                            ThemedSectionTitle(stringResource(R.string.world_parcel_section_terraform_brush))
                             Text(
                                 stringResource(R.string.settings_parcel_admin_applies_a_second_life_modifyland),
                                 style = MaterialTheme.typography.bodySmall,

@@ -1326,12 +1326,13 @@ fun InventoryScreen(
                         val breadcrumbText = remember(inv, current, libraryMissing) {
                             if (libraryMissing) "" else inv.folderBreadcrumb(current)
                         }
+                        val breadcrumbCd = stringResource(R.string.social_info_current_folder_path_cd, breadcrumbText)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(breadcrumbScroll)
                                 .padding(horizontal = 12.dp, vertical = 2.dp)
-                                .semantics { contentDescription = "Current folder path: $breadcrumbText" }
+                                .semantics { contentDescription = breadcrumbCd }
                                 .testTag("inventory_breadcrumb_row"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1404,7 +1405,7 @@ fun InventoryScreen(
                                     onClick = { clearSearchAndFilters() },
                                     enabled = !mutationBusy,
                                 ) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.inventory_share_clear_search_cd))
                                 }
                             }
                         },
@@ -3329,10 +3330,10 @@ private fun FolderRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
-                    Icon(Icons.Filled.Folder, contentDescription = "Folder")
+                    Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
                 }
             } else {
-                Icon(Icons.Filled.Folder, contentDescription = "Folder")
+                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
             }
         },
         trailingContent = if (isMultiSelectMode) {
@@ -3633,9 +3634,15 @@ private fun InventoryCreateMenuBottomSheet(
     val clothingTypes = remember { WearableType.entries.filterNot { it.isBodyPart }.sortedBy { it.code } }
     val bodyPartTypes = remember { WearableType.entries.filter { it.isBodyPart }.sortedBy { it.code } }
 
+    val sheetTitle = when (currentPage) {
+        InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, folderName)
+        InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
+        InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
+    }
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(R.string.inventory_create_menu_title, folderName),
+        paneTitleText = sheetTitle,
         sheetState = sheetState,
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
     ) {
@@ -3665,11 +3672,7 @@ private fun InventoryCreateMenuBottomSheet(
                     }
                 }
                 Text(
-                    text = when (currentPage) {
-                        InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, folderName)
-                        InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
-                        InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
-                    },
+                    text = sheetTitle,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -4221,7 +4224,7 @@ internal fun InventoryActionBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close ${target.name}",
+                        contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, target.name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -5171,7 +5174,9 @@ private fun InventoryDestinationFolderPickerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
+                            leadingContent = {
+                                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                            },
                             modifier = if (isCurrentParent && disableCurrentParent) {
                                 Modifier.fillMaxWidth()
                             } else {
@@ -5394,7 +5399,7 @@ fun GroupsScreen(host: ViewerHost) {
                     }
                 }
                 item(key = "roles_list_header") {
-                    ThemedSectionTitle("Group Roles (${roleList.size})")
+                    ThemedSectionTitle(stringResource(R.string.social_info_group_roles_count, roleList.size))
                 }
                 if (roleList.isEmpty()) {
                     item(key = "roles_loading") {
@@ -5975,7 +5980,7 @@ fun GroupsScreen(host: ViewerHost) {
 
                             if (topLiveNotices.isNotEmpty()) {
                                 item(key = "grp_live_notice_cards_hdr") {
-                                    ThemedSectionTitle("Received Notices (${topLiveNotices.size})")
+                                    ThemedSectionTitle(stringResource(R.string.social_info_received_notices_count, topLiveNotices.size))
                                 }
                                 items(topLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
                                     GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
@@ -6760,7 +6765,7 @@ fun GroupsScreen(host: ViewerHost) {
                             )
                             if (activeGroupId != null) {
                                 ThemedHudChip(
-                                    label = "Clear Active Group Tag",
+                                    label = stringResource(R.string.social_info_clear_active_group_tag),
                                     icon = Icons.Filled.Badge,
                                     onClick = { host.session.activateGroup(null) },
                                 )

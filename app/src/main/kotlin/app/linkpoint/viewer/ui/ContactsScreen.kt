@@ -280,7 +280,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                         ) {
                                             Icon(
                                                 Icons.AutoMirrored.Filled.Chat,
-                                                contentDescription = "Send IM to ${c.name}",
+                                                contentDescription = stringResource(R.string.social_contacts_send_im_cd, c.name),
                                             )
                                         }
                                         ThemedIconButton(
@@ -290,7 +290,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .testTag("contact_open_profile_${c.id}"),
                                         ) {
-                                            Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
+                                            Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.social_contacts_open_profile_cd, c.name))
                                         }
                                     }
                                     ThemedIconButton(

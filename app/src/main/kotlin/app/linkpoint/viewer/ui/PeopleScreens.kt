@@ -4528,12 +4528,13 @@ private fun RadarShapeLegend(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val radarLegendCd = stringResource(R.string.social_radar_legend_cd)
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
             .testTag("radar_shape_legend")
             .semantics(mergeDescendants = true) {
-                contentDescription = "Radar legend: Diamond is Friend, Circle is Resident, Crossed square is Blocked, Crosshair is You"
+                contentDescription = radarLegendCd
             },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

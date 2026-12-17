@@ -416,7 +416,7 @@ fun ChatScreen(host: ViewerHost) {
                             )
                         }
                         ThemedHudChip(
-                            label = "Logs",
+                            label = stringResource(R.string.social_chat_logs_chip),
                             icon = Icons.Filled.History,
                             checked = showLogsSheet,
                             onClick = { showLogsSheet = true },
@@ -929,6 +929,7 @@ private fun LocalChat(
                     LocalChatRange.WHISPER -> cs.secondary
                 }
                 val nextRange = range.next()
+                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, range.shortLabel, nextRange.shortLabel)
                 Surface(
                     shape = pillShape,
                     color = pillBg,
@@ -942,7 +943,7 @@ private fun LocalChat(
                             onClick = { range = range.next() },
                         )
                         .semantics {
-                            contentDescription = "${range.shortLabel} mode enabled. Tap to switch to ${nextRange.shortLabel}."
+                            contentDescription = rangeSwitchCd
                         }
                         .testTag("chat_shout_switch"),
                 ) {

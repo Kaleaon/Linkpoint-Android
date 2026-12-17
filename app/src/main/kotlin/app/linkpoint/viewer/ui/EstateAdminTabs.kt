@@ -128,7 +128,7 @@ fun EstateAdminTabs(
         mutableStateOf((region?.maxAgents ?: 40).coerceAtLeast(1).toString())
     }
     var objectBonusText by remember(region?.objectBonusFactor) {
-        mutableStateOf(String.format(Locale.US, "%.2f", region?.objectBonusFactor ?: 1.0f))
+        mutableStateOf(String.format(Locale.ROOT, "%.2f", region?.objectBonusFactor ?: 1.0f))
     }
 
     // Debug tab draft state synced to live RegionInfo.

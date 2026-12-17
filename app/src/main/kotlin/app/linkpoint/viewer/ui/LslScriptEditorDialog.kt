@@ -1223,6 +1223,7 @@ private fun LslScriptEditorDialogContent(
                                     .fillMaxHeight()
                                     .background(cs.outlineVariant.copy(alpha = 0.4f)),
                             )
+                            val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
                             BasicTextField(
                                 value = editorValue,
                                 onValueChange = { next ->
@@ -1251,7 +1252,7 @@ private fun LslScriptEditorDialogContent(
                                     .padding(horizontal = 10.dp)
                                     .worldTextInputFocus(host.worldInput)
                                     .semantics {
-                                        contentDescription = "LSL script source code"
+                                        contentDescription = lslSourceCd
                                     }
                                     .testTag("lsl_source_input"),
                             )

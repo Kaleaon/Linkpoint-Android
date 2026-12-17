@@ -173,13 +173,13 @@ internal fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Open MCP Agent Server control center" }
+                            .semantics { contentDescription = ctx.getString(R.string.settings_dev_open_mcp_cd) }
                             .testTag("dev_settings_open_mcp_agent_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(text = "MCP Agent Server")
+                        Text(text = stringResource(R.string.more_mcp_agent_label))
                     }
                 }
             }
@@ -192,7 +192,7 @@ internal fun DeveloperSettingsScreen(
                     modifier = Modifier.testTag("dev_settings_3d_hud_panel"),
                 ) {
                     ThemedSwitchRow(
-                        title = "Activate 3D Diagnostic HUD",
+                        title = stringResource(R.string.settings_dev_activate_3d_hud),
                         summary = if (diagnosticHudEnabled) {
                             "Enabled — shows the floating Inspect 3D HUD button for Tap-to-Inspect, layer isolation, mesh integrity checks, and Self-Diagnostic Sweep."
                         } else {
@@ -285,7 +285,7 @@ internal fun DeveloperSettingsScreen(
                     modifier = Modifier.testTag("dev_settings_perf_panel"),
                 ) {
                     ThemedSwitchRow(
-                        title = "Activate Performance Monitor Overlay",
+                        title = stringResource(R.string.settings_dev_activate_perf_overlay),
                         summary = if (perfMonitorEnabled) {
                             "Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view."
                         } else {
@@ -335,7 +335,7 @@ internal fun DeveloperSettingsScreen(
                     modifier = Modifier.testTag("dev_settings_file_log_panel"),
                 ) {
                     ThemedSwitchRow(
-                        title = "Activate File Log Export to Downloads",
+                        title = stringResource(R.string.settings_dev_activate_file_log_export),
                         summary = if (fileLogExportEnabled) {
                             "Enabled — automatically writes sanitized Markdown logs & crash reports to Downloads/${BugReportExporter.DOWNLOADS_SUBFOLDER} (zero storage permissions needed)."
                         } else {
@@ -346,7 +346,7 @@ internal fun DeveloperSettingsScreen(
                         modifier = Modifier.testTag("dev_settings_file_log_export_toggle"),
                     )
                     ThemedSwitchRow(
-                        title = "Automatic Crash & Error Capture",
+                        title = stringResource(R.string.settings_dev_auto_crash_capture),
                         summary = if (autoCaptureEnabled) {
                             "Enabled — records fatal crashes, native exits/ANRs, coroutine failures, and shader compile errors."
                         } else {
@@ -374,7 +374,7 @@ internal fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Export current session and telemetry log file to Downloads" }
+                            .semantics { contentDescription = ctx.getString(R.string.settings_dev_export_session_log_cd) }
                             .testTag("dev_settings_export_session_log_button"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
@@ -392,7 +392,7 @@ internal fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Export all captured bug reports to Downloads" }
+                            .semantics { contentDescription = ctx.getString(R.string.settings_dev_export_bug_reports_cd) }
                             .testTag("dev_settings_export_all_reports_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -407,7 +407,7 @@ internal fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Open full Bug Reports and shader diagnostics view" }
+                            .semantics { contentDescription = ctx.getString(R.string.settings_dev_open_bug_reports_cd) }
                             .testTag("dev_settings_open_bug_reports_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -422,7 +422,7 @@ internal fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Open Offline Grid sandbox host controls" }
+                            .semantics { contentDescription = ctx.getString(R.string.settings_dev_open_offline_grid_cd) }
                             .testTag("dev_open_offline_grid_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -437,7 +437,7 @@ internal fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Open live Grid Telemetry Console" }
+                            .semantics { contentDescription = ctx.getString(R.string.settings_dev_open_telemetry_console_cd) }
                             .testTag("dev_open_grid_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {

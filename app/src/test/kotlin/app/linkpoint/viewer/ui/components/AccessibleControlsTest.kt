@@ -930,9 +930,9 @@ class AccessibleControlsTest {
         val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt").readText()
         assertTrue(
             "ControlsSettingsScreen rebind chips must start accessible names with visible text",
-            controlsSrc.contains("""contentDescription = "${'$'}primaryVisibleLabel,""") &&
-                controlsSrc.contains("""contentDescription = "${'$'}secondaryVisibleLabel,""") &&
-                controlsSrc.contains("""contentDescription = "${'$'}gamepadVisibleLabel,"""),
+            controlsSrc.contains("stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel,") &&
+                controlsSrc.contains("stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel,") &&
+                controlsSrc.contains("stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel,"),
         )
         assertTrue(
             "ControlsSettingsScreen rebind chips must expose Bound/Unbound stateDescription",

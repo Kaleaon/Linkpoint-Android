@@ -1967,6 +1967,7 @@ fun WorldChatBar(
                 }
                 val rangeLabel = if (pack.uppercaseHeaders) range.shortLabel.uppercase() else range.shortLabel
                 if (compactLayout) {
+                    val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, range.shortLabel, activeChannelLabel)
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1976,7 +1977,7 @@ fun WorldChatBar(
                                 range = range.next()
                             }
                             .semantics {
-                                contentDescription = "Chat range: ${range.shortLabel}, $activeChannelLabel. Double tap to switch."
+                                contentDescription = rangeChannelCd
                             }
                             .padding(vertical = 4.dp)
                             .testTag("world_chat_range_toggle"),
@@ -2013,6 +2014,7 @@ fun WorldChatBar(
                         }
                     }
                 } else {
+                    val rangeOnlyCd = stringResource(R.string.social_world_chat_range_cd, range.shortLabel)
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -2022,7 +2024,7 @@ fun WorldChatBar(
                                 range = range.next()
                             }
                             .semantics {
-                                contentDescription = "Chat range: ${range.shortLabel}. Double tap to switch."
+                                contentDescription = rangeOnlyCd
                             }
                             .padding(horizontal = 2.dp, vertical = 8.dp)
                             .testTag("world_chat_range_toggle"),
@@ -2200,7 +2202,7 @@ fun WorldChatBar(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send local chat",
+                        contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
                         tint = if (canSend) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
                         modifier = Modifier.size(20.dp),
                     )

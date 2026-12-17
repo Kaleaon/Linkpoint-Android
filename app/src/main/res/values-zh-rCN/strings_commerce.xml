@@ -44,6 +44,7 @@
     <string name="commerce_grid_search_invite_only">只邀请</string>
     <string name="commerce_grid_search_joining_group">正在加入…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">加入 %1$s 需要 L$%2$s 的会员费。点击“确认加入”继续。</string>
+    <string name="commerce_grid_search_land_type">土地类型</string>
     <string name="commerce_grid_search_loading">加载中</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">成人 (A)</string>
@@ -70,6 +71,7 @@
     <string name="commerce_grid_search_reset_filters">重置</string>
     <string name="commerce_grid_search_search">搜索 %1$s</string>
     <string name="commerce_grid_search_show_on_map">在地图上显示</string>
+    <string name="commerce_grid_search_sort">排序</string>
     <string name="commerce_grid_search_teleport">远程传送</string>
     <string name="commerce_guardrail_ack_label">我已查看此警告并确认继续</string>
     <string name="commerce_guardrail_adjust_button">调整消费护栏</string>
@@ -79,6 +81,14 @@
     <string name="commerce_guardrail_hard_block_title">已被消费护栏拦截</string>
     <string name="commerce_guardrail_single_limit_exceeded">此笔付款（L$ %1$d）达到或超出单笔警告阈值 L$ %2$d。</string>
     <string name="commerce_guardrail_warning_title">消费护栏警告</string>
+    <string name="commerce_inv_alpha_chip">透明通道</string>
+    <string name="commerce_inv_dismiss_unpack_cd">关闭解包状态</string>
+    <string name="commerce_inv_pan_down_cd">向下平移</string>
+    <string name="commerce_inv_pan_left_cd">向左平移</string>
+    <string name="commerce_inv_pan_right_cd">向右平移</string>
+    <string name="commerce_inv_pan_up_cd">向上平移</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">重置缩放和平移</string>
+    <string name="commerce_inv_texture_preview_cd">%1$s 的纹理预览</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s 字节 UTF-8</string>
@@ -149,6 +159,8 @@
     <string name="commerce_object_buy_remaining_label">\"还道:\"</string>
     <string name="commerce_object_buy_sale_type">\"销售类型:%1$s-\"</string>
     <string name="commerce_object_buy_your_balance_label">\"你的平衡:\"</string>
+    <string name="commerce_refresh_linden_balance_cd">刷新 L$ 余额</string>
+    <string name="commerce_session_payment_notices_section">会话付款通知 (%1$d)</string>
     <string name="commerce_spend_today_summary">今日已消费：L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">今日已消费：L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">动画优先级（0–6）</string>

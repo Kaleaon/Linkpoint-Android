@@ -44,6 +44,7 @@
     <string name="commerce_grid_search_invite_only">دعوة فقط</string>
     <string name="commerce_grid_search_joining_group">جارٍ الانضمام…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">يتطلب الانضمام إلى %1$s رسوم عضوية قدرها L$%2$s. اضغط على تأكيد الانضمام للمتابعة.</string>
+    <string name="commerce_grid_search_land_type">نوع الأرض</string>
     <string name="commerce_grid_search_loading">جارٍ التحميل</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">للبالغين (A)</string>
@@ -70,6 +71,7 @@
     <string name="commerce_grid_search_reset_filters">إعادة تعيين</string>
     <string name="commerce_grid_search_search">البحث %1$s</string>
     <string name="commerce_grid_search_show_on_map">عرض على الخريطة</string>
+    <string name="commerce_grid_search_sort">فرز</string>
     <string name="commerce_grid_search_teleport">انتقال فوري</string>
     <string name="commerce_guardrail_ack_label">لقد راجعت هذا التحذير وأريد المتابعة</string>
     <string name="commerce_guardrail_adjust_button">تعديل ضوابط الإنفاق</string>
@@ -79,6 +81,14 @@
     <string name="commerce_guardrail_hard_block_title">محظور بواسطة ضوابط الإنفاق</string>
     <string name="commerce_guardrail_single_limit_exceeded">تبلغ هذه الدفعة (L$ %1$d) أو تتجاوز حد الدفعة الواحدة البالغ L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">تحذير ضوابط الإنفاق</string>
+    <string name="commerce_inv_alpha_chip">ألفا</string>
+    <string name="commerce_inv_dismiss_unpack_cd">إغلاق حالة فك الحزمة</string>
+    <string name="commerce_inv_pan_down_cd">تحريك للأسفل</string>
+    <string name="commerce_inv_pan_left_cd">تحريك لليسار</string>
+    <string name="commerce_inv_pan_right_cd">تحريك لليمين</string>
+    <string name="commerce_inv_pan_up_cd">تحريك للأعلى</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">إعادة ضبط التكبير والتحريك</string>
+    <string name="commerce_inv_texture_preview_cd">معاينة نسيج %1$s</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s بايت UTF-8</string>
@@ -154,6 +164,8 @@
     <string name="commerce_object_buy_remaining_label">\"أبقى\"</string>
     <string name="commerce_object_buy_sale_type">\"النوع المبيع: %1$s\"</string>
     <string name="commerce_object_buy_your_balance_label">توازنك:</string>
+    <string name="commerce_refresh_linden_balance_cd">تحديث رصيد L$</string>
+    <string name="commerce_session_payment_notices_section">إشعارات الدفع في الجلسة (%1$d)</string>
     <string name="commerce_spend_today_summary">إنفاق اليوم: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">إنفاق اليوم: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">أولوية التقدير )٠-٦(</string>

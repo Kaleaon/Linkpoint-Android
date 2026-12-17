@@ -263,7 +263,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Send recovery error bug report to reporting endpoint" }
+                    .semantics { contentDescription = ctx.getString(R.string.shell_error_recovery_send_report_cd) }
                     .testTag("error_recovery_send_endpoint_button"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)

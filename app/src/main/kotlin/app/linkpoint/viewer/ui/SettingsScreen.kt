@@ -1191,7 +1191,7 @@ internal fun SettingsScreen(
                                     modifier = Modifier.testTag("settings_controls_panel"),
                                 ) {
                                     ThemedSwitchRow(
-                                        title = "Tactile Haptic Feedback",
+                                        title = stringResource(R.string.settings_tactile_haptic_feedback),
                                         summary =
                                         if (hapticsEnabled) {
                                             "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
@@ -1683,7 +1683,7 @@ internal fun SettingsScreen(
                                     modifier = Modifier.testTag("settings_advanced_panel"),
                                 ) {
                                     ThemedSwitchRow(
-                                        title = "Enable RLVa (RestrainedLove API)",
+                                        title = stringResource(R.string.settings_enable_rlva_title),
                                         summary = if (rlvaEnabled) {
                                             "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
                                         } else {
@@ -2227,7 +2227,7 @@ internal fun LocalRegionSettingsPanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ThemedSwitchRow(
-            title = "Run local region",
+            title = stringResource(R.string.settings_run_local_region),
             summary = if (effectiveEnabled) {
                 "A foreground notification keeps the region available while Linkpoint runs"
             } else {

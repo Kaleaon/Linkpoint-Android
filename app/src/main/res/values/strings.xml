@@ -932,6 +932,7 @@
     <string name="snapshot_preview_default_folder">Photo Album</string>
     <string name="snapshot_preview_description_label">Description</string>
     <string name="snapshot_preview_destination">Destination: %1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Encoding JPEG2000 &amp; requesting fee quote…</string>
     <string name="snapshot_preview_fee_free">Fee: Free</string>
     <string name="snapshot_preview_fee_paid">Paid: L$%1$d</string>
