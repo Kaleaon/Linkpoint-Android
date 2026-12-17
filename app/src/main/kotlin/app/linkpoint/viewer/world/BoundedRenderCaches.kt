@@ -195,21 +195,28 @@ internal class PendingBudgetSignal {
  * [app.linkpoint.viewer.ViewerHost] cache clears or grid switches so texture and geometry
  * destruction always executes on the owning render or GL thread.
  *
- * Requests OR-coalesce `FLUSH_TEXTURES` and `FLUSH_GEOMETRY` bits so back-to-back Settings
- * clears while `WorldScreen` is paused never lose either flag before the next frame.
+ * Requests OR-coalesce `FLUSH_TEXTURES`, `FLUSH_GEOMETRY`, and `FLUSH_MEDIA` bits so
+ * back-to-back Settings clears while `WorldScreen` is paused never lose any flag before the
+ * next frame.
  */
 internal class PendingGpuCacheFlushSignal {
     data class Request(
         val flushTextures: Boolean,
         val flushGeometry: Boolean,
+        val flushMedia: Boolean = false,
     )
 
     private val bits = AtomicInteger(NONE)
 
-    fun request(flushTextures: Boolean, flushGeometry: Boolean) {
+    fun request(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        flushMedia: Boolean = false,
+    ) {
         var mask = NONE
         if (flushTextures) mask = mask or FLUSH_TEXTURES
         if (flushGeometry) mask = mask or FLUSH_GEOMETRY
+        if (flushMedia) mask = mask or FLUSH_MEDIA
         if (mask == NONE) return
         while (true) {
             val current = bits.get()
@@ -229,6 +236,7 @@ internal class PendingGpuCacheFlushSignal {
         return Request(
             flushTextures = (mask and FLUSH_TEXTURES) != 0,
             flushGeometry = (mask and FLUSH_GEOMETRY) != 0,
+            flushMedia = (mask and FLUSH_MEDIA) != 0,
         )
     }
 
@@ -243,6 +251,7 @@ internal class PendingGpuCacheFlushSignal {
         const val NONE = 0
         const val FLUSH_TEXTURES = 1 shl 0
         const val FLUSH_GEOMETRY = 1 shl 1
+        const val FLUSH_MEDIA = 1 shl 2
     }
 }
 
@@ -286,10 +295,15 @@ internal class ActiveRenderEngineRegistry {
     fun dispatchInvalidateGpuCaches(
         flushTextures: Boolean = true,
         flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
     ): Boolean {
-        if (!flushTextures && !flushGeometry) return false
+        if (!flushTextures && !flushGeometry && !flushMedia) return false
         val engine = current() as? WorldRenderEngine ?: return false
-        engine.invalidateGpuCaches(flushTextures = flushTextures, flushGeometry = flushGeometry)
+        engine.invalidateGpuCaches(
+            flushTextures = flushTextures,
+            flushGeometry = flushGeometry,
+            flushMedia = flushMedia,
+        )
         return true
     }
 

@@ -1741,6 +1741,21 @@ data class InventoryState(
         return item.parentId in trashSubtreeIds
     }
 
+    /**
+     * True when [item] or its resolved `AT_LINK` target resides in Trash or inside a subfolder
+     * under Trash. Callers that have already resolved [item] may pass [resolved] to avoid a
+     * duplicate link lookup.
+     */
+    fun isItemOrTargetInTrash(
+        item: InventoryItem,
+        resolved: InventoryItem? = null,
+    ): Boolean {
+        if (trashFolderIdCached == null) return false
+        if (isItemInTrash(item)) return true
+        val target = resolved ?: resolveItem(item)
+        return target !== item && isItemInTrash(target)
+    }
+
     /** True when [folderId] is inside Trash (strictly below the Trash root itself). */
     fun isFolderInTrash(folderId: UUID): Boolean {
         val trash = trashFolderIdCached ?: return false
@@ -2193,7 +2208,7 @@ class PreparedInventoryQuery private constructor(
         val lsb = uuid.leastSignificantBits
         val len = trimmed.length
         while (mask != 0L) {
-            val start = java.lang.Long.numberOfTrailingZeros(mask)
+            val start = mask.countTrailingZeroBits()
             mask = mask and (mask - 1L)
             var matched = true
             for (i in 0 until len) {
@@ -5473,6 +5488,10 @@ data class TaskInventoryItem(
     val ownerMask: Long = 0L,
     val nextOwnerMask: Long = 0L,
     val ownerId: UUID? = null,
+    val baseMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val groupId: UUID? = null,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
@@ -5636,9 +5655,13 @@ object TaskInventoryParser {
         var assetType = -1
         var invType = -1
         var flags = 0L
+        var baseMask = 0L
         var ownerMask = 0L
+        var groupMask = 0L
+        var everyoneMask = 0L
         var nextMask = 0L
         var ownerId: UUID? = null
+        var groupId: UUID? = null
 
         fun flush() {
             val id = itemId ?: return
@@ -5654,6 +5677,10 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
                 ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                baseMask = baseMask,
+                groupMask = groupMask,
+                everyoneMask = everyoneMask,
+                groupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -5663,9 +5690,13 @@ object TaskInventoryParser {
             assetType = -1
             invType = -1
             flags = 0L
+            baseMask = 0L
             ownerMask = 0L
+            groupMask = 0L
+            everyoneMask = 0L
             nextMask = 0L
             ownerId = null
+            groupId = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -5709,9 +5740,13 @@ object TaskInventoryParser {
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
                         "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "base_mask" -> baseMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "group_mask" -> groupMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "everyone_mask" -> everyoneMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "group_id" -> groupId = runCatching { UUID.fromString(value) }.getOrNull()
                     }
                 }
             }

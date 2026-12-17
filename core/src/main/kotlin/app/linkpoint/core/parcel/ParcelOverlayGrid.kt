@@ -165,7 +165,7 @@ class ParcelOverlayGrid {
         val maxWritable = (TOTAL_CELLS - offset).coerceAtMost(CHUNK_SIZE)
         val count = data.size.coerceAtMost(maxWritable)
         if (count <= 0) return version
-        System.arraycopy(data, 0, cells, offset, count)
+        data.copyInto(cells, destinationOffset = offset, startIndex = 0, endIndex = count)
         receivedChunkMask = receivedChunkMask or (1 shl sequenceId)
         version++
         return version
