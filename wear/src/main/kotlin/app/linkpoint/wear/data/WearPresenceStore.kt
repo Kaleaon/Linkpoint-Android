@@ -105,9 +105,14 @@ object WearPresenceStore {
 
     fun update(context: Context, candidate: WearPresenceSnapshot) {
         val normalized = candidate.normalized()
+        val loadedBeforeUpdate = if (!hydrated) loadFromPreferences(context) else null
         val changed = synchronized(lock) {
-            hydrated = true
-            val prev = _snapshot.value
+            val prev = if (!hydrated) {
+                hydrated = true
+                loadedBeforeUpdate ?: loadFromPreferences(context)
+            } else {
+                _snapshot.value
+            }
             _snapshot.value = normalized
             prev != normalized
         }
