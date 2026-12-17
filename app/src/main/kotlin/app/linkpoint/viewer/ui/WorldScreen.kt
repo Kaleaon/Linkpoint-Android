@@ -190,6 +190,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -644,6 +645,11 @@ fun WorldScreen(
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
     val ssrEnabled by host.ssrEnabled.collectAsState()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsState()
+    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
+    LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {
+        renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
+    }
     val bounceLightLevel by host.bounceLightLevel.collectAsState()
     LaunchedEffect(renderer, bounceLightLevel) { renderer.bounceLightLevel = bounceLightLevel }
     val adaptiveExposure by host.adaptiveExposure.collectAsState()
@@ -7444,13 +7450,45 @@ private class WorldDragAndStylusState {
                 val hit = withContext(Dispatchers.Default) {
                     renderer.pickAtScreen(dropX, dropY)
                 }
+                val inv = host.session.inventory.value
+                val droppedItem = inv.findItem(payload.itemId)
+                val isTextureDrop = droppedItem != null &&
+                    inv.effectiveAssetType(droppedItem) == InventoryActionLogic.ASSET_TEXTURE
+                val isConnected = host.session.state.value == ConnectionState.CONNECTED
+                var loadedInspectInfo: ObjectPropertiesInfo? = null
                 if (hit != null && !hit.isAvatar) {
-                    val targetId = hit.fullId ?: hit.obj.fullId
-                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                        host.session.requestObjectProperties(hit.obj.localId, targetId)
+                    val nilUuid = UUID(0L, 0L)
+                    val resolvedTargetId = hit.fullId?.takeIf { it != nilUuid }
+                        ?: hit.obj.fullId?.takeIf { it != nilUuid }
+                        ?: host.session.scene.get(hit.obj.localId)?.fullId?.takeIf { it != nilUuid }
+                    val cachedProps = host.session.objectPropertiesFor(hit.obj.localId, resolvedTargetId)
+                    if (cachedProps != null) {
+                        loadedInspectInfo = cachedProps
+                    } else if (isTextureDrop && isConnected && resolvedTargetId != null) {
+                        val awaited = CockpitDropRouter.awaitObjectPropertiesForDrop(
+                            targetId = resolvedTargetId,
+                            objectProperties = host.session.objectProperties,
+                            requestProperties = {
+                                host.session.requestObjectProperties(
+                                    localId = hit.obj.localId,
+                                    fullId = resolvedTargetId,
+                                    force = true,
+                                )
+                            },
+                        )
+                        if (awaited == null) {
+                            if (host.session.state.value == ConnectionState.CONNECTED) {
+                                onFeedback(CockpitDropRouter.OBJECT_PROPERTIES_TIMEOUT_REASON, true)
+                                return@launch
+                            }
+                        } else {
+                            loadedInspectInfo = awaited
+                        }
+                    } else if (isConnected) {
+                        host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
                     }
                 }
-                when (val action = evaluateWorldDrop(host, payload, hit)) {
+                when (val action = evaluateWorldDrop(host, payload, hit, hitInspectInfoOverride = loadedInspectInfo)) {
                     is WorldDropAction.RezObject -> {
                         val result = host.session.rezInventoryItemResult(action.item)
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
@@ -7526,21 +7564,26 @@ private fun evaluateWorldDrop(
     host: ViewerHost,
     payload: InventoryDragPayload,
     hit: PickHit?,
+    hitInspectInfoOverride: ObjectPropertiesInfo? = null,
 ): WorldDropAction {
     val rlvaOn = host.rlvaEnabled.value
     val rlvaEngine = host.session.rlva
     val targetId = hit?.fullId ?: hit?.obj?.fullId
-    val inspectInfo = if (hit != null && !hit.isAvatar) {
+    val inspectInfo = hitInspectInfoOverride ?: if (hit != null && !hit.isAvatar) {
         host.session.objectPropertiesFor(hit.obj.localId, targetId)
     } else {
         null
+    }
+    val targetName = hit?.let {
+        hitInspectInfoOverride?.name?.takeIf { name -> name.isNotBlank() }
+            ?: resolveWorldPickTargetName(host, it)
     }
     return CockpitDropRouter.resolveWorldDropAction(
         payload = payload,
         inv = host.session.inventory.value,
         isConnected = host.session.state.value == ConnectionState.CONNECTED,
         hit = hit,
-        hitTargetName = hit?.let { resolveWorldPickTargetName(host, it) },
+        hitTargetName = targetName,
         hitInspectInfo = inspectInfo,
         selfId = host.session.selfId,
         activeGroupId = host.session.activeGroupId.value,
