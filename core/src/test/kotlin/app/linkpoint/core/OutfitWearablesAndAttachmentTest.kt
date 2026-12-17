@@ -4608,13 +4608,7 @@ class OutfitWearablesAndAttachmentTest {
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                 val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
-                val wearablesPacket = WireWriter()
-                    .uuid(sim.agent)
-                    .uuid(UUID.randomUUID())
-                    .u32(1L)
-                    .u8(0)
-                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket.toByteArray(), true))
-                val _ = sim.awaitState(what = "wearables synced") { session.wornWearables.value.isEmpty() }
+                syncInitialWearables(sim, session)
 
                 val result = session.wearOutfitFolderResult(mixedOutfitId, replace = false)
                 assertTrue("Mixed outfit with valid items must succeed, got $result", result is OutfitActionResult.Success)
@@ -4927,12 +4921,7 @@ class OutfitWearablesAndAttachmentTest {
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                 val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
-                val wearablesPacket = WireWriter()
-                    .uuid(sim.agent)
-                    .uuid(UUID.randomUUID())
-                    .u32(1L)
-                    .u8(0)
-                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket.toByteArray(), true))
+                syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(folderId)
 
                 val _ = session.wearFolderOutfitItems(folderId)
@@ -4947,7 +4936,7 @@ class OutfitWearablesAndAttachmentTest {
                 assertTrue(validHatId in session.wornAttachmentIds.value)
                 assertFalse(trashedHatId in session.wornAttachmentIds.value)
                 assertFalse(missingAttachTargetId in session.wornAttachmentIds.value)
-                assertTrue(session.wornWearables.value.isEmpty())
+                assertEquals(setOf(WearableType.SHAPE), session.wornWearables.value.keys)
 
                 val _ = notices.awaitStateValue(what = "3 skipped links notice") { list ->
                     list.filterIsInstance<ViewerNotice.Error>().firstOrNull { "Skipped 3 broken outfit links" in it.text }
