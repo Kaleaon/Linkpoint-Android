@@ -608,8 +608,12 @@ class Prefs(
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
-        const val KEY_AUTOMATION_CUSTOM_ROUTINES = "automation_custom_routines_v1"
-        const val KEY_AUTOMATION_RULES = "automation_rules_v1"
+        internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"
+        const val KEY_AUTOMATION_CUSTOM_ROUTINES = KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY
+        const val KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX = "automation_custom_routines_v2_"
+        internal const val KEY_AUTOMATION_RULES_LEGACY = "automation_rules_v1"
+        const val KEY_AUTOMATION_RULES = KEY_AUTOMATION_RULES_LEGACY
+        const val KEY_AUTOMATION_RULES_V2_PREFIX = "automation_rules_v2_"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
@@ -711,7 +715,14 @@ class Prefs(
 
     fun addCustomGrid(grid: Grid): List<Grid> {
         val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(grid.loginUrl) }.getOrDefault(grid.loginUrl)
-        val updated = loadCustomGrids().filterNot { it.key == grid.key || it.loginUrl == normalizedUrl } + grid
+        val normalizedGrid = if (normalizedUrl != grid.loginUrl) grid.copy(loginUrl = normalizedUrl) else grid
+        val incomingKey = normalizedGrid.key.trim().lowercase(Locale.US)
+        val incomingScope = GridCacheKey.fromGrid(normalizedGrid)
+        val updated = loadCustomGrids().filterNot {
+            it.key.trim().lowercase(Locale.US) == incomingKey ||
+                (normalizedUrl.isNotEmpty() && it.loginUrl == normalizedUrl) ||
+                GridCacheKey.fromGrid(it) == incomingScope
+        } + normalizedGrid
         saveCustomGrids(updated)
         return loadCustomGrids()
     }
@@ -724,23 +735,45 @@ class Prefs(
         val removed = existing.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val updated = existing.filterNot { it.key.trim().lowercase(Locale.US) == cleanKey }
         val gridScope = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val gridScopeInUse = updated.any { GridCacheKey.fromGrid(it) == gridScope } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == gridScope }
         val scopes = buildSet {
-            add(gridScope)
-            add(GridCacheKey.fromIdentity(cleanKey))
-            add(ChatLogStore.sanitizeKey(cleanKey))
+            if (!gridScopeInUse) {
+                add(gridScope)
+            }
+            val keyScope = GridCacheKey.fromIdentity(cleanKey)
+            if (!gridScopeInUse || keyScope != gridScope) {
+                add(keyScope)
+            }
+            val legacyKeyScope = ChatLogStore.sanitizeKey(cleanKey)
+            if (!gridScopeInUse || legacyKeyScope != gridScope) {
+                add(legacyKeyScope)
+            }
         }
         val mfaPrefixes = buildSet {
-            add(AccountKey.mfaCustomPrefix(cleanKey))
-            add(AccountKey.mfaCustomPrefix(gridScope))
+            if (!gridScopeInUse || cleanKey != gridScope) {
+                add(AccountKey.mfaCustomPrefix(cleanKey))
+            }
+            if (!gridScopeInUse) {
+                add(AccountKey.mfaCustomPrefix(gridScope))
+            }
         }
         val pwdPrefixes = buildSet {
-            add(AccountKey.passwordCustomPrefix(cleanKey))
-            add(AccountKey.passwordCustomPrefix(gridScope))
+            if (!gridScopeInUse || cleanKey != gridScope) {
+                add(AccountKey.passwordCustomPrefix(cleanKey))
+            }
+            if (!gridScopeInUse) {
+                add(AccountKey.passwordCustomPrefix(gridScope))
+            }
         }
         val tosExactKeys = buildSet {
-            add("tos_accepted_$cleanKey")
-            add("tos_accepted_$gridScope")
-            if (rawTrimmed.isNotEmpty()) add("tos_accepted_$rawTrimmed")
+            if (!gridScopeInUse || cleanKey != gridScope) {
+                add("tos_accepted_$cleanKey")
+                if (rawTrimmed.isNotEmpty()) add("tos_accepted_$rawTrimmed")
+            }
+            if (!gridScopeInUse) {
+                add("tos_accepted_$gridScope")
+            }
         }
         val matchingKeys = sp.all.keys.filter { storedKey ->
             mfaPrefixes.any { storedKey.startsWith(it) } ||
@@ -765,16 +798,22 @@ class Prefs(
                         storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
-                        storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
+                        storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_AUTOMATION_RULES_V2_PREFIX}$scope"
                 }
         }
         val currentSavedAccounts = loadSavedAccounts()
         val filteredSavedAccounts = currentSavedAccounts.filterNot { profile ->
             val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
-            profileGrid == cleanKey || canonicalGridCacheKey(profileGrid, existing) == gridScope
+            if (gridScopeInUse) {
+                profileGrid == cleanKey && cleanKey != gridScope
+            } else {
+                profileGrid == cleanKey || canonicalGridCacheKey(profileGrid, existing) == gridScope
+            }
         }
         val savedAccountsChanged = filteredSavedAccounts.size != currentSavedAccounts.size
-        val resetGrid = gridKey.trim().lowercase(Locale.US) == cleanKey
+        val resetGrid = gridKey.trim().lowercase(Locale.US) == cleanKey && (!gridScopeInUse || cleanKey != gridScope)
         sp.edit {
             putString("custom_grids", Grid.encodeCustomList(updated))
             if (savedAccountsChanged) {
@@ -787,7 +826,7 @@ class Prefs(
                 putString("grid", Grid.AGNI.key)
             }
         }
-        if (resetGrid || activeGridCacheKey == gridScope) {
+        if (resetGrid || (!gridScopeInUse && activeGridCacheKey == gridScope)) {
             activeGridCacheKey = GridCacheKey.fromGrid(Grid.AGNI)
         }
         return updated
@@ -2603,17 +2642,37 @@ class Prefs(
 
     fun saveMcpToolPermissions(perms: Map<String, String>) = writeMcpToolPermissions(perms)
 
-    fun loadCustomRoutines(): List<app.linkpoint.core.mcp.QuickRoutine> = app.linkpoint.core.mcp.AutomationStorageCodec.decodeCustomRoutines(readAutomationCustomRoutinesJson())
+    fun loadCustomRoutines(gridScope: String = activeGridCacheKey): List<app.linkpoint.core.mcp.QuickRoutine> = app.linkpoint.core.mcp.AutomationStorageCodec.decodeCustomRoutines(readAutomationCustomRoutinesJson(gridScope))
 
-    fun saveCustomRoutines(routines: List<app.linkpoint.core.mcp.QuickRoutine>) = writeAutomationCustomRoutinesJson(
-        app.linkpoint.core.mcp.AutomationStorageCodec.encodeCustomRoutines(routines),
+    fun saveCustomRoutines(
+        routines: List<app.linkpoint.core.mcp.QuickRoutine>,
+        gridScope: String = activeGridCacheKey,
+    ) = writeAutomationCustomRoutinesJson(
+        encoded = app.linkpoint.core.mcp.AutomationStorageCodec.encodeCustomRoutines(routines),
+        gridScope = gridScope,
     )
 
-    fun loadAutomationRules(): List<app.linkpoint.core.mcp.AutomationRule>? = app.linkpoint.core.mcp.AutomationStorageCodec.decodeRules(readAutomationRulesJson())
+    fun loadAutomationRules(gridScope: String = activeGridCacheKey): List<app.linkpoint.core.mcp.AutomationRule>? {
+        val scope = resolveGridScope(gridScope)
+        val decoded = app.linkpoint.core.mcp.AutomationStorageCodec.decodeRules(readAutomationRulesJson(scope)) ?: return null
+        return decoded.map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = scope) else rule
+        }
+    }
 
-    fun saveAutomationRules(rules: List<app.linkpoint.core.mcp.AutomationRule>) = writeAutomationRulesJson(
-        app.linkpoint.core.mcp.AutomationStorageCodec.encodeRules(rules),
-    )
+    fun saveAutomationRules(
+        rules: List<app.linkpoint.core.mcp.AutomationRule>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val scopedRules = rules.map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = scope) else rule
+        }
+        writeAutomationRulesJson(
+            encoded = app.linkpoint.core.mcp.AutomationStorageCodec.encodeRules(scopedRules),
+            gridScope = scope,
+        )
+    }
 
     var weatherPresetKey: String
         get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)

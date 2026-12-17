@@ -176,6 +176,7 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
@@ -258,6 +259,8 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
+import app.linkpoint.viewer.world.ExternalPresentationPolicy
+import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -850,6 +853,9 @@ class ViewerHost(
 
     private var streamingCacheRef: StreamingCacheController? = null
     private var soundControllerRef: SoundController? = null
+
+    @Volatile
+    private var assetBlacklistStoreRef: AssetBlacklistStore? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
@@ -1298,6 +1304,7 @@ class ViewerHost(
         maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
+        blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1765,7 +1772,7 @@ class ViewerHost(
      */
     val assetBlacklistStore = AssetBlacklistStore(
         initialPermanent = prefs.loadAssetBlacklist(activeAccountKey(), legacyActiveAccountKey()),
-    )
+    ).also { assetBlacklistStoreRef = it }
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
@@ -2041,6 +2048,93 @@ class ViewerHost(
     /** Shared host-managed monitor for display refresh rate, OS Battery Saver, and thermal throttling. */
     val displayPowerMonitor: DevicePowerDisplayMonitor = DevicePowerDisplayMonitor(app).apply {
         updateAppBatterySaver(prefs.batterySaverEnabled)
+    }
+
+    private val _externalPresentationState = MutableStateFlow(
+        ExternalPresentationState(availableDisplays = displayPowerMonitor.externalDisplays.value),
+    )
+
+    /** Live dual-display Presentation Theater Mode state observed by MainActivity and WorldScreen. */
+    val externalPresentationState: StateFlow<ExternalPresentationState> = _externalPresentationState.asStateFlow()
+
+    private val _activeWorldRenderEngine = MutableStateFlow<WorldRenderEngine?>(null)
+
+    /** Active 3D [WorldRenderEngine] currently mounted by WorldScreen, or null when unmounted. */
+    val activeWorldRenderEngine: StateFlow<WorldRenderEngine?> = _activeWorldRenderEngine.asStateFlow()
+
+    internal fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
+        _activeWorldRenderEngine.value = engine
+        if (engine == null || !engine.supportsExternalPresentationDisplay) {
+            _externalPresentationState.update { current ->
+                if (current.theaterModeEnabled) {
+                    ExternalPresentationPolicy.setTheaterModeEnabled(current, enabled = false)
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    internal fun unregisterActiveWorldRenderEngine(engine: WorldRenderEngine) {
+        if (_activeWorldRenderEngine.value === engine) {
+            registerActiveWorldRenderEngine(null)
+        }
+    }
+
+    fun setTheaterModeEnabled(
+        enabled: Boolean,
+        displayId: Int? = null,
+    ) {
+        if (enabled) {
+            val fresh = displayPowerMonitor.refreshExternalDisplays()
+            _externalPresentationState.update { current ->
+                val synced = ExternalPresentationPolicy.onAvailableDisplaysChanged(current, fresh)
+                ExternalPresentationPolicy.setTheaterModeEnabled(synced, enabled = true, preferredDisplayId = displayId)
+            }
+        } else {
+            _externalPresentationState.update { current ->
+                ExternalPresentationPolicy.setTheaterModeEnabled(current, enabled = false)
+            }
+        }
+    }
+
+    fun toggleTheaterMode() {
+        val current = _externalPresentationState.value
+        setTheaterModeEnabled(enabled = !current.theaterModeEnabled)
+    }
+
+    fun setExternalDisplayShowWornHuds(show: Boolean) {
+        _externalPresentationState.update { current ->
+            if (current.showWornHudsOnExternalDisplay == show) {
+                current
+            } else {
+                current.copy(showWornHudsOnExternalDisplay = show)
+            }
+        }
+    }
+
+    fun toggleExternalDisplayShowWornHuds() {
+        setExternalDisplayShowWornHuds(!_externalPresentationState.value.showWornHudsOnExternalDisplay)
+    }
+
+    fun selectExternalPresentationDisplay(displayId: Int) {
+        setTheaterModeEnabled(enabled = true, displayId = displayId)
+    }
+
+    internal fun updateExternalPresentationSurfaceReady(
+        ready: Boolean,
+        widthPx: Int = 0,
+        heightPx: Int = 0,
+    ) {
+        _externalPresentationState.update { current ->
+            ExternalPresentationPolicy.onSurfaceReadyChanged(current, ready, widthPx, heightPx)
+        }
+    }
+
+    internal fun onExternalPresentationDismissed(displayId: Int? = null) {
+        _externalPresentationState.update { current ->
+            ExternalPresentationPolicy.onPresentationDismissed(current, displayId)
+        }
     }
 
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
@@ -2688,6 +2782,15 @@ class ViewerHost(
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Event reminder SLURL targeting a different grid than the active grid, awaiting explicit user confirmation. */
+    data class CrossGridReminderTeleportPrompt(
+        val slurl: String,
+        val reminderGridScope: String,
+        val activeGridScope: String,
+    )
+
+    val pendingCrossGridReminderTeleport = MutableStateFlow<CrossGridReminderTeleportPrompt?>(null)
+
     /** SLurl destination queued from chat or social cards to prefill and view on the World Map tab. */
     val pendingMapDestination = MutableStateFlow<SlurlDestination?>(null)
 
@@ -2760,14 +2863,16 @@ class ViewerHost(
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
-    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines())
+    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
         BuiltInRoutines.ALL + customRoutinesState.value,
     )
     val allRoutines: StateFlow<List<QuickRoutine>> = allRoutinesState.asStateFlow()
     internal val automationRulesState = MutableStateFlow(
-        prefs.loadAutomationRules() ?: DefaultAutomationRules.STARTER_RULES,
+        (prefs.loadAutomationRules(prefs.activeGridCacheKey) ?: DefaultAutomationRules.STARTER_RULES).map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = prefs.activeGridCacheKey) else rule
+        },
     )
     val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
     internal val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
@@ -3105,7 +3210,8 @@ class ViewerHost(
                 session.parcel,
                 displayPowerMonitor.telemetry,
                 appInForeground,
-            ) { region, parcel, telemetry, inForeground ->
+                activeGridCacheKey,
+            ) { region, parcel, telemetry, inForeground, gridScope ->
                 AutomationContextSnapshot(
                     regionName = region?.name,
                     regionHandle = region?.handle,
@@ -3114,9 +3220,17 @@ class ViewerHost(
                     batterySaverActive = telemetry.powerState.osPowerSaveMode || telemetry.powerState.appBatterySaver,
                     thermalThrottlingActive = telemetry.powerState.isThermalProtectionActive,
                     appInForeground = inForeground,
+                    gridScope = gridScope,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
+            }
+        }
+        scope.launch {
+            displayPowerMonitor.externalDisplays.collect { displays ->
+                _externalPresentationState.update { current ->
+                    ExternalPresentationPolicy.onAvailableDisplaysChanged(current, displays)
+                }
             }
         }
         scope.launch {
@@ -3336,6 +3450,7 @@ class ViewerHost(
                     localHoverHeight.value = 0f
                     appearanceDraft.reset(selfId = null, appearance = null)
                     pendingTeleportPrompt.value = null
+                    pendingCrossGridReminderTeleport.value = null
                     pendingMapDestination.value = null
                     pendingChatCommandPrompt.value = null
                     groupInspectorJob?.cancel()
@@ -4645,6 +4760,22 @@ class ViewerHost(
         }
     }
 
+    internal fun reloadAutomationPrefs(
+        gridScope: String,
+        cancelPendingTriggers: Boolean = false,
+    ) {
+        val canonicalScope = prefs.resolveGridScope(gridScope)
+        if (cancelPendingTriggers) {
+            automationRuleEngine.onGridSwitched()
+        }
+        val reloadedRoutines = prefs.loadCustomRoutines(canonicalScope)
+        customRoutinesState.value = reloadedRoutines
+        allRoutinesState.value = BuiltInRoutines.ALL + reloadedRoutines
+        val reloadedRules = (prefs.loadAutomationRules(canonicalScope) ?: DefaultAutomationRules.STARTER_RULES)
+            .map { rule -> if (rule.gridScope.isBlank()) rule.copy(gridScope = canonicalScope) else rule }
+        automationRulesState.value = reloadedRules
+    }
+
     private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
@@ -4658,6 +4789,7 @@ class ViewerHost(
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
+        reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
 
     private fun clearAccountScopedState() {
@@ -5386,6 +5518,7 @@ class ViewerHost(
         groupNoticeTarget.value = null
         peopleHubTab.value = null
         pendingTeleportPrompt.value = null
+        pendingCrossGridReminderTeleport.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
         pendingEepEditorSettingsItem.value = null
@@ -5759,6 +5892,37 @@ class ViewerHost(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /**
+     * Routes a teleport SLURL originating from a scheduled event reminder. If [reminderGridScope]
+     * is non-blank and does not match the active grid scope, queues an explicit cross-grid
+     * confirmation prompt instead of routing onto the wrong grid.
+     */
+    fun handleReminderSlurl(rawUri: String, reminderGridScope: String): Boolean {
+        val trimmedUri = rawUri.trim()
+        if (trimmedUri.isEmpty()) return false
+        val normalizedReminderScope = reminderGridScope.trim().takeIf { it.isNotEmpty() }?.let(prefs::resolveGridScope).orEmpty()
+        val currentScope = prefs.resolveGridScope(activeGridCacheKey.value)
+        if (normalizedReminderScope.isNotEmpty() && !normalizedReminderScope.equals(currentScope, ignoreCase = true)) {
+            pendingCrossGridReminderTeleport.value = CrossGridReminderTeleportPrompt(
+                slurl = trimmedUri,
+                reminderGridScope = normalizedReminderScope,
+                activeGridScope = currentScope,
+            )
+            return true
+        }
+        return handleExternalSlurl(trimmedUri)
+    }
+
+    fun confirmCrossGridReminderTeleport() {
+        val prompt = pendingCrossGridReminderTeleport.value ?: return
+        pendingCrossGridReminderTeleport.value = null
+        val _ = handleExternalSlurl(prompt.slurl)
+    }
+
+    fun dismissCrossGridReminderTeleport() {
+        pendingCrossGridReminderTeleport.value = null
+    }
 
     private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
         when (upload) {
@@ -7929,26 +8093,54 @@ class ViewerHost(
         if (cleanKey.isEmpty()) return
         val removed = customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val wasSelectedGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey
         val currentRetained = retainedGrid
+        val retainedMatchesKey = currentRetained != null &&
+            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey
         val retainedMatchesDeleted = currentRetained != null && (
-            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey ||
+            retainedMatchesKey ||
                 GridCacheKey.fromGrid(currentRetained) == removedCacheKey
             )
-        val wasActiveGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+        val wasActiveGrid = wasSelectedGrid ||
             activeGridCacheKey.value == removedCacheKey ||
             prefs.activeGridCacheKey == removedCacheKey ||
             retainedMatchesDeleted
-        if (retainedMatchesDeleted) {
+        val updated = prefs.removeCustomGrid(key)
+        val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
+        if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
         }
-        val updated = prefs.removeCustomGrid(key)
+        if (!removedCacheKeyInUse) {
+            val _ = EventReminderScheduler.cancelRemindersForGrid(
+                context = app,
+                gridScope = removedCacheKey,
+                additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+            )
+        } else {
+            val aliasScopes = buildSet {
+                if (cleanKey != removedCacheKey) add(cleanKey)
+                val keyScope = GridCacheKey.fromIdentity(cleanKey)
+                if (keyScope != removedCacheKey) add(keyScope)
+            }
+            if (aliasScopes.isNotEmpty()) {
+                val _ = EventReminderScheduler.cancelRemindersForGrid(
+                    context = app,
+                    gridScope = aliasScopes.first(),
+                    additionalScopes = aliasScopes.drop(1).toSet(),
+                )
+            }
+        }
         customGrids.value = updated
         savedAccounts.value = prefs.loadSavedAccounts()
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
-        if (wasActiveGrid) {
+        if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
             reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
+        }
+        if (removedCacheKeyInUse) {
+            return
         }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
@@ -9449,13 +9641,15 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
 
 /**
  * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
- * either the app is in the foreground (allowed on Android 12+) or [LocalGridService] is already
- * running (safe to update in place while the app is in the background).
+ * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
+ * either the app is in the foreground or [LocalGridService] is already running (safe to update in
+ * place while the app is in the background).
  */
 internal fun shouldStartLocalGridForegroundService(
     appInForeground: Boolean,
     serviceRunning: Boolean,
-): Boolean = appInForeground || serviceRunning
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean = sdkInt < Build.VERSION_CODES.S || appInForeground || serviceRunning
 
 /**
  * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
@@ -9471,10 +9665,12 @@ internal fun startLocalGridForegroundService(
     setLocalGridShareable: () -> Unit,
     updateStatus: (LocalGridStatus) -> Unit,
     startForegroundService: () -> Unit,
+    sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     if (!shouldStartLocalGridForegroundService(
             appInForeground = appInForeground,
             serviceRunning = serviceRunning,
+            sdkInt = sdkInt,
         )
     ) {
         updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
@@ -9488,7 +9684,10 @@ internal fun startLocalGridForegroundService(
     try {
         startForegroundService()
     } catch (e: Exception) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+        if (sdkInt >= Build.VERSION_CODES.S &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            e is ForegroundServiceStartNotAllowedException
+        ) {
             setLocalGridEnabled(currentLocalGridEnabled)
             updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
         } else {

@@ -447,5 +447,34 @@ internal class AvatarRenderer(
         isAnimesh = isAnimesh,
     )
 
+    fun attachmentWorldTransformInto(
+        avatar: SimObject,
+        avatarWorldPos: Vec3,
+        avatarWorldRot: Quat,
+        attachRoot: SimObject,
+        member: SimObject,
+        scene: SceneStore,
+        isRigged: Boolean,
+        out: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch,
+        isAnimesh: Boolean = false,
+    ): Boolean = coordinator.attachmentWorldTransformInto(
+        avatar = avatar,
+        avatarWorldPos = avatarWorldPos,
+        avatarWorldRot = avatarWorldRot,
+        attachRoot = attachRoot,
+        member = member,
+        scene = scene,
+        isRigged = isRigged,
+        out = out,
+        isAnimesh = isAnimesh,
+    )
+
+    fun resolveOwnerTransform(
+        cache: SharedAvatarPoseCoordinator.OwnerTransformCache,
+        ownerLocalId: Long,
+        scene: SceneStore,
+        nowNanos: Long,
+    ): SharedAvatarPoseCoordinator.OwnerTransformCache.Entry? = cache.resolve(ownerLocalId, scene, coordinator, nowNanos)
+
     fun clear() = coordinator.clear()
 }

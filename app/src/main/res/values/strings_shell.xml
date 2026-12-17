@@ -5,10 +5,12 @@
     <string name="blacklist_filter_all">All</string>
     <string name="blacklist_filter_permanent">Permanent</string>
     <string name="blacklist_filter_temporary">Temporary</string>
+    <string name="blacklist_play_sound">Play Sound</string>
     <string name="blacklist_restore">Restore</string>
     <string name="blacklist_scope_permanent">Permanent</string>
     <string name="blacklist_scope_temporary">Temporary</string>
     <string name="blacklist_search_label">Search by name, UUID, or region</string>
+    <string name="blacklist_stop_sound">Stop</string>
     <string name="blacklist_summary_counts">%1$s · %2$s</string>
     <plurals name="blacklist_summary_permanent_count">
         <item quantity="one">%1$d permanent</item>
@@ -93,6 +95,9 @@
     <string name="event_reminder_countdown_in_progress">In progress</string>
     <string name="event_reminder_countdown_minutes">In %1$dm</string>
     <string name="event_reminder_countdown_starting_soon">Starting soon</string>
+    <string name="event_reminder_cross_grid_body">This reminder was scheduled for grid %1$s, but you are currently on %2$s. Continue teleporting anyway?</string>
+    <string name="event_reminder_cross_grid_confirm">Continue Anyway</string>
+    <string name="event_reminder_cross_grid_title">Different Grid Reminder</string>
     <string name="event_reminder_exact_alarm_denied_notice">Exact alarms are disabled in Android settings. Reminders may arrive late when the device is idle.</string>
     <string name="event_reminder_exact_alarm_settings_action">Allow Exact Alarms</string>
     <string name="event_reminder_existing_lead_time">Current reminder: %1$d min before start</string>
