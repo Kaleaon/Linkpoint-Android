@@ -31940,7 +31940,6 @@ class ViewerSession(
         }
         pendingFlyState = enabled
         pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-        _isFlying.value = enabled
         controlFlags = if (enabled) {
             controlFlags or AgentControl.FLY
         } else {
@@ -31960,6 +31959,8 @@ class ViewerSession(
                 isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
             )
         }
+        // Publish isFlying last (see applyReconciledFlightStateLocked).
+        _isFlying.value = enabled
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -32146,7 +32147,6 @@ class ViewerSession(
             pendingFlyState = null
             pendingFlyUntilMs = 0L
         }
-        _isFlying.value = false
         controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
         val seated = _isSeated.value
         _locomotion.update { cur ->
@@ -32156,12 +32156,22 @@ class ViewerSession(
                 cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
             }
         }
+        // Publish isFlying last (see applyReconciledFlightStateLocked).
+        _isFlying.value = false
     }
 
     private fun applyReconciledFlightState(flying: Boolean) {
+        // Serialize against stepAutoPilot: a step that read wasFlying=true
+        // before a simulator force-land must not re-engage flight (via
+        // setMovement) after the reconcile clears it, e.g. on a no-fly
+        // parcel where Auto-Pilot may preserve airborne flight but must
+        // never re-initiate it.
+        synchronized(autoPilotLock) { applyReconciledFlightStateLocked(flying) }
+    }
+
+    private fun applyReconciledFlightStateLocked(flying: Boolean) {
         val flagSet = (controlFlags and AgentControl.FLY) != 0L
         if (_isFlying.value == flying && _locomotion.value.isFlying == flying && flagSet == flying) return
-        _isFlying.value = flying
         controlFlags = if (flying) {
             controlFlags or AgentControl.FLY
         } else {
@@ -32180,6 +32190,9 @@ class ViewerSession(
                 isCrouchWalking = if (flying) false else cur.isCrouchWalking,
             )
         }
+        // Publish isFlying last: observers awaiting it must already see the
+        // matching locomotion snapshot.
+        _isFlying.value = flying
     }
 
     private fun computeIsSwimming(
@@ -32326,6 +32339,12 @@ class ViewerSession(
         if (effectiveFly != prevFlying) {
             pendingFlyState = effectiveFly
             pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
+            // Locomotion first, isFlying last (see
+            // applyReconciledFlightStateLocked); the full locomotion
+            // snapshot below overwrites this with the same isFlying.
+            _locomotion.update { cur ->
+                if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+            }
             _isFlying.value = effectiveFly
         }
         var f = 0L
