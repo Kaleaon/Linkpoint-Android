@@ -351,8 +351,12 @@ class InventoryFindOriginalUiTest {
         composeRule.waitForIdle()
         assertEquals(originalJacket.id, host.pendingInventoryReveal.value?.itemId)
 
-        // 3. Tap Find Original on worn attachment from Current Outfit Folder.
-        composeRule.onNodeWithTag("cof_find_original_${cofSwordLink.id}").performClick()
+        // 3. Open WornAttachmentActionSheet from Current Outfit Folder and tap Find Original.
+        composeRule.onNodeWithTag("cof_attachment_row_${cofSwordLink.id}").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cof_find_original_${cofSwordLink.id}")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertNotNull(host.pendingInventoryReveal.value)
         assertEquals(cofSwordLink.id, host.pendingInventoryReveal.value?.itemId)

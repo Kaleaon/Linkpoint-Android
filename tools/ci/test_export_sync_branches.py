@@ -72,6 +72,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/testFixtures/kotlin/FakeGrid.kt": ("class FakeGrid\n", False),
             "core/src/liveTest/kotlin/LiveTest.kt": ("class LiveTest\n", False),
             "core/src/benchmarkTest/kotlin/CoreBench.kt": ("class CoreBench\n", False),
+            "core/src/settingsTest/kotlin/SettingsTest.kt": ("class SettingsTest\n", False),
             "mockgrid/src/main/kotlin/MockGrid.kt": ("class MockGrid\n", False),
             "test-vectors/sample.bin": ("vector-data\n", False),
             "tools/opensim/live.py": ("print('opensim')\n", False),
@@ -150,6 +151,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "app/src/androidTest/kotlin/AppAndroidTest.kt",
             "core/src/test/kotlin/CoreTest.kt",
             "core/src/testFixtures/kotlin/FakeGrid.kt",
+            "core/src/settingsTest/kotlin/SettingsTest.kt",
             "README.md",
             "tools/ci/helper.py",
             "tools/opensim/live.py",
@@ -161,11 +163,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 12)  # 11 test/fixture/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 13)  # 12 test/fixture/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("mockgrid/src/main/kotlin/MockGrid.kt", tests_files)
         self.assertIn("test-vectors/sample.bin", tests_files)
         self.assertIn("core/src/testFixtures/kotlin/FakeGrid.kt", tests_files)
+        self.assertIn("core/src/settingsTest/kotlin/SettingsTest.kt", tests_files)
         self.assertIn("tools/opensim/live.py", tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", tests_files)
         self.assertTrue(os.access(tests_dir / "tools/j2k/make-fixtures.sh", os.X_OK))
@@ -177,8 +180,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
         self.assertEqual(manifest["import_build_file_count"], 18)
-        self.assertEqual(manifest["tests_only_file_count"], 11)
-        self.assertEqual(manifest["tests_only_total_files"], 12)
+        self.assertEqual(manifest["tests_only_file_count"], 12)
+        self.assertEqual(manifest["tests_only_total_files"], 13)
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
 
@@ -237,7 +240,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 12)
+        self.assertEqual(len(remote_tests_files), 13)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("tools/opensim/live.py", remote_tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", remote_tests_files)
@@ -297,6 +300,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertNotIn("/src/androidTest/", rel)
             self.assertNotIn("/src/benchmarkTest/", rel)
             self.assertNotIn("/src/liveTest/", rel)
+            self.assertNotIn("/src/settingsTest/", rel)
             self.assertNotIn("/src/testFixtures/", rel)
 
         self.assertTrue(
@@ -427,7 +431,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 12)
+            self.assertEqual(len(ext_files), 13)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
@@ -806,7 +810,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("schedule:", text)
         self.assertIn("cron:", text)
         self.assertIn("workflow_dispatch:", text)
-        self.assertIn("cancel-in-progress: true", text)
+        self.assertIn("group: sync-branches-${{ github.workflow }}", text)
+        self.assertIn("cancel-in-progress: false", text)
+        self.assertNotIn("cancel-in-progress: true", text)
         self.assertIn("contents: read", text)
         self.assertIn("contents: write", text)
         self.assertIn("LINKPOINT_TESTS_REPO", text)

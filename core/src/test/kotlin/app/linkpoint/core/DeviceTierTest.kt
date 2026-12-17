@@ -526,4 +526,26 @@ class DeviceTierTest {
             assertTrue(defaults.serverDmPageLimit <= defaults.serverDmMaxMessagesPerPeer)
         }
     }
+
+    @Test
+    fun `DeviceTierDefaults defines tier-scaled live translator, translation cache, and message state caps`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(2, constrained.maxLiveTranslators)
+        assertEquals(4, standard.maxLiveTranslators)
+        assertEquals(6, highEnd.maxLiveTranslators)
+
+        assertEquals(64, constrained.translationCacheMaxEntries)
+        assertEquals(128, standard.translationCacheMaxEntries)
+        assertEquals(256, highEnd.translationCacheMaxEntries)
+
+        assertEquals(300, constrained.maxTranslationMessageStates)
+        assertEquals(1_000, standard.maxTranslationMessageStates)
+        assertEquals(1_000, highEnd.maxTranslationMessageStates)
+        assertEquals(constrained.maxChatEntries, constrained.maxTranslationMessageStates)
+        assertEquals(standard.maxChatEntries, standard.maxTranslationMessageStates)
+        assertEquals(highEnd.maxChatEntries, highEnd.maxTranslationMessageStates)
+    }
 }
