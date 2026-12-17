@@ -7605,7 +7605,7 @@ class ViewerSession(
         serverDmPageJobs[residentId] = job
     }
 
-    private fun applyServerDmHistoryPage(me: UUID, page: ServerDmHistoryPage) {
+    internal fun applyServerDmHistoryPage(me: UUID, page: ServerDmHistoryPage) {
         val peerId = page.residentId
         if (page.terminal || page.nextCursor == null) {
             val _ = serverDmCursors.remove(peerId)
@@ -7629,14 +7629,15 @@ class ViewerSession(
             current + (peerId to peerMerged)
         }
 
-        // Also update in-memory historical chat directly so pure :core sessions (and sessions with
-        // local chat logs disabled) immediately see merged server DM history without duplicates.
-        if (peerMerged.isNotEmpty()) {
+        // Incrementally merge only the affected peer's incoming page into `_chat` so unrelated
+        // IM sessions and local chat never enter pairwise deduplication scans.
+        if (filteredRows.isNotEmpty()) {
             val imSession = Messages.imSessionId(me, peerId)
+            if (imSession == Messages.NULL_UUID) return
             val peerName = names[peerId]?.takeIf { it.isNotBlank() }
                 ?: _friends.value.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
                 ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
-            val incomingEntries = peerMerged.map { msg ->
+            val incomingEntries = filteredRows.map { msg ->
                 val outgoing = msg.fromId == me
                 ChatEntry(
                     id = serverDmDeterministicId(msg.msgId),
@@ -7654,17 +7655,37 @@ class ViewerSession(
                 )
             }
             _chat.update { current ->
-                val existingHistorical = current.filter { it.isHistorical }
-                val live = current.filterNot { it.isHistorical }
-                val mergedHistorical = ChatHistoryDeduplicator.mergeImSources(
+                val peerHistorical = ArrayList<ChatEntry>()
+                val otherHistorical = ArrayList<ChatEntry>(current.size)
+                val live = ArrayList<ChatEntry>()
+                val peerLive = ArrayList<ChatEntry>()
+                for (entry in current) {
+                    if (entry.isHistorical) {
+                        if (entry.kind == ChatKind.IM && entry.sessionId == imSession) {
+                            peerHistorical.add(entry)
+                        } else {
+                            otherHistorical.add(entry)
+                        }
+                    } else {
+                        live.add(entry)
+                        if (entry.kind == ChatKind.IM && entry.sessionId == imSession) {
+                            peerLive.add(entry)
+                        }
+                    }
+                }
+                val mergedPeerHistorical = ChatHistoryDeduplicator.mergeImSources(
                     primary = incomingEntries,
-                    secondary = existingHistorical,
+                    secondary = peerHistorical,
                 )
-                val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
-                    historical = mergedHistorical,
-                    live = live,
+                val dedupedPeerHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+                    historical = mergedPeerHistorical,
+                    live = peerLive,
                 )
-                (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
+                val allHistorical = ArrayList<ChatEntry>(otherHistorical.size + dedupedPeerHistorical.size)
+                allHistorical.addAll(otherHistorical)
+                allHistorical.addAll(dedupedPeerHistorical)
+                allHistorical.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
+                (allHistorical + live).takeLast(effectiveMaxChatEntries)
             }
         }
     }
@@ -33267,15 +33288,73 @@ class ViewerSession(
     /**
      * Prepends hydrated historical local/IM entries before any live session entries without
      * advancing live IDs, incrementing unread counts, or emitting live notifications.
-     * Repeated calls replace previously hydrated entries idempotently and deduplicate historical
-     * IMs against any live or `ReadOfflineMsgs` entries already present.
+     * Repeated calls replace previously hydrated local entries idempotently, atomically preserve
+     * any historical server DM entries (`serverMessageId != null`) that arrived concurrently,
+     * and deduplicate historical IMs against any live or `ReadOfflineMsgs` entries already present.
      */
     fun hydrateChatHistory(entries: List<ChatEntry>) {
         val historical = entries.filter { it.isHistorical && it.id < 0L }
         _chat.update { current ->
-            val live = current.filterNot { it.isHistorical }
+            val live = ArrayList<ChatEntry>()
+            val existingServerDms = ArrayList<ChatEntry>()
+            for (entry in current) {
+                if (!entry.isHistorical) {
+                    live.add(entry)
+                } else if (entry.serverMessageId != null) {
+                    existingServerDms.add(entry)
+                }
+            }
+            val mergedHistorical = if (existingServerDms.isEmpty()) {
+                historical
+            } else {
+                val nonImHistorical = ArrayList<ChatEntry>()
+                val incomingImsBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>()
+                for (entry in historical) {
+                    val sid = entry.sessionId
+                    if (entry.kind == ChatKind.IM && sid != null) {
+                        incomingImsBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                    } else {
+                        nonImHistorical.add(entry)
+                    }
+                }
+                val serverDmsBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>()
+                for (entry in existingServerDms) {
+                    val sid = entry.sessionId
+                    if (entry.kind == ChatKind.IM && sid != null) {
+                        serverDmsBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                    } else {
+                        nonImHistorical.add(entry)
+                    }
+                }
+                val allSessionIds = LinkedHashSet<UUID>(serverDmsBySession.size + incomingImsBySession.size)
+                allSessionIds.addAll(serverDmsBySession.keys)
+                allSessionIds.addAll(incomingImsBySession.keys)
+
+                val combined = ArrayList<ChatEntry>(nonImHistorical.size + existingServerDms.size + historical.size)
+                combined.addAll(nonImHistorical)
+                for (sid in allSessionIds) {
+                    val serverList = serverDmsBySession[sid]
+                    val incomingList = incomingImsBySession[sid]
+                    when {
+                        serverList.isNullOrEmpty() && !incomingList.isNullOrEmpty() -> combined.addAll(incomingList)
+
+                        !serverList.isNullOrEmpty() && incomingList.isNullOrEmpty() -> combined.addAll(serverList)
+
+                        !serverList.isNullOrEmpty() && !incomingList.isNullOrEmpty() -> {
+                            combined.addAll(
+                                ChatHistoryDeduplicator.mergeImSources(
+                                    primary = serverList,
+                                    secondary = incomingList,
+                                ),
+                            )
+                        }
+                    }
+                }
+                combined.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
+                combined
+            }
             val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
-                historical = historical,
+                historical = mergedHistorical,
                 live = live,
             )
             (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
