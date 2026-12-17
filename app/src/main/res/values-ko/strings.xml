@@ -288,7 +288,6 @@
     <string name="group_members_loading">로드 멤버 roster …</string>
     <string name="group_membership_default_title">그룹 회원</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">그룹 채팅 음소거 또는 일시 중지</string>
     <string name="group_mute_chip_label">음소거</string>
     <string name="group_mute_option_15m">15분 일시 중지</string>
     <string name="group_mute_option_1h">1시간 일시 중지</string>

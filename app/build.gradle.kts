@@ -195,6 +195,50 @@ class GeneratedMaterialsDirArgProvider(
     )
 }
 
+@org.gradle.api.tasks.CacheableTask
+abstract class GenerateAppFunctionsSchemaTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.Classpath
+    abstract val generatorClasspath: org.gradle.api.file.ConfigurableFileCollection
+
+    @get:org.gradle.api.tasks.Input
+    abstract val mainClassName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val assetFileName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val outputAssetsDir: org.gradle.api.file.DirectoryProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun generate() {
+        val outDir = outputAssetsDir.get().asFile
+        outDir.mkdirs()
+        val outFile = outDir.resolve(assetFileName.get())
+        val result =
+            execOperations.javaexec {
+                classpath(generatorClasspath)
+                mainClass.set(mainClassName.get())
+                args(outFile.absolutePath)
+                isIgnoreExitValue = true
+            }
+        if (result.exitValue != 0 || !outFile.isFile || outFile.length() == 0L) {
+            throw org.gradle.api.GradleException(
+                "AppFunctions XML schema generation failed (exit code ${result.exitValue}) for '${outFile.absolutePath}'.",
+            )
+        }
+    }
+}
+
+val appFunctionsGeneratorClasspath =
+    configurations.create("appFunctionsGeneratorClasspath") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+    }
+
 val robolectricSdk =
     if (hasAnyUnitTestSources) {
         configurations.create("robolectricSdk") {
@@ -763,6 +807,22 @@ val releaseVersionName =
         .orElse("2.0.0")
 
 androidComponents {
+    onVariants { variant ->
+        val schemaTaskName =
+            "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}AppFunctionsSchema"
+        val schemaTask =
+            tasks.register<GenerateAppFunctionsSchemaTask>(schemaTaskName) {
+                group = "build"
+                description = "Generates Android 17 platform AppFunctions XML schema asset from McpCatalog.TOOLS."
+                generatorClasspath.from(appFunctionsGeneratorClasspath)
+                mainClassName.set("app.linkpoint.core.mcp.McpAppFunctionsSchemaGeneratorCli")
+                assetFileName.set("app_functions_v2.xml")
+            }
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            schemaTask,
+            GenerateAppFunctionsSchemaTask::outputAssetsDir,
+        )
+    }
     if (compileFilamentMaterials != null) {
         onVariants { variant ->
             val stageTaskName =
@@ -795,6 +855,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":core"))
+    add("appFunctionsGeneratorClasspath", project(":core"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)

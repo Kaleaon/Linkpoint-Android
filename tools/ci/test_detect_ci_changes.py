@@ -104,7 +104,27 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
     def test_opensim_flag_matches_expected_paths_only(self) -> None:
         opensim_paths = [
-            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/TransportRecoveryCoordinator.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/chat/ChatManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/env/EnvironmentManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/image/ImageFetcher.kt",
+            "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/llsd/LlsdCodec.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/model/PrimData.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/parcel/ParcelManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
+            "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/util/ByteBufferExt.kt",
+            "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
+            "core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveTest.kt",
+            "core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt",
+            "core/build.gradle.kts",
+            "core/build.gradle",
             "mockgrid/src/main/kotlin/MockGridMain.kt",
             "tools/opensim/live.py",
             "tools/opensim/report_junit.py",
@@ -123,6 +143,20 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["opensim"], f"Expected opensim=True for {path}")
 
         non_opensim_paths = [
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
+            "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/CrashReport.kt",
+            "core/src/main/kotlin/app/linkpoint/core/cache/DiskCache.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
+            "core/mcp/McpBridge.kt",
+            "core/terrain/TerrainHeightmap.kt",
+            "core/wear/src/main/kotlin/app/linkpoint/wear/WearSync.kt",
+            "core/wear/build.gradle.kts",
+            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "core/src/test/resources/j2k/rev5.j2k",
+            "core/src/benchmarkTest/kotlin/app/linkpoint/core/BenchmarkTest.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
             ".github/workflows/ci.yml",
             ".github/workflows/reusable-verify.yml",
@@ -151,7 +185,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
-                "opensim": True,
+                "opensim": False,
             },
         )
 
@@ -172,7 +206,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
-                "opensim": True,
+                "opensim": False,
             },
         )
 
@@ -201,6 +235,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         flags = detector.classify_changed_files(["core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveTest.kt"])
         self.assertTrue(flags["core"])
         self.assertTrue(flags["spotless"])
+        self.assertTrue(flags["opensim"])
         self.assertFalse(flags["mockgrid"])
         self.assertFalse(flags["app"])
         self.assertFalse(flags["filament_matc"])
@@ -271,6 +306,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
+        self.assertTrue(flags["opensim"])
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
         self.assertFalse(flags["filament_matc"])
@@ -1960,6 +1996,46 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "GITHUB_API_URL": api_url,
             "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
             "PR_NUMBER": "102",
+            "GITHUB_TOKEN": "tok",
+        })
+        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+
+        # Non-protocol core PRs (mcp, terrain, wear, unit tests) -> skip checkout and simulator
+        for pr_num, filename in (
+            ("104", "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt"),
+            ("105", "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt"),
+            ("106", "core/wear/src/main/kotlin/app/linkpoint/wear/WearSync.kt"),
+            ("107", "core/src/test/kotlin/app/linkpoint/core/FooTest.kt"),
+        ):
+            with self.subTest(non_protocol_core_pr=filename):
+                live_pages[f"/repos/Kaleaon/Linkpoint-Android/pulls/{pr_num}/files?per_page=100"] = (
+                    200,
+                    [{"filename": filename}],
+                    None,
+                )
+                out = self._run_preflight_script({
+                    "EVENT_NAME": "pull_request",
+                    "GITHUB_API_URL": api_url,
+                    "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    "PR_NUMBER": pr_num,
+                    "GITHUB_TOKEN": "tok",
+                })
+                self.assertEqual(
+                    out,
+                    {"run_opensim": "false", "needs_fallback_detect": "false", "big_oar": "false"},
+                )
+
+        # Protocol subpackage PR -> run checkout and simulator
+        live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/108/files?per_page=100"] = (
+            200,
+            [{"filename": "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt"}],
+            None,
+        )
+        out = self._run_preflight_script({
+            "EVENT_NAME": "pull_request",
+            "GITHUB_API_URL": api_url,
+            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+            "PR_NUMBER": "108",
             "GITHUB_TOKEN": "tok",
         })
         self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
