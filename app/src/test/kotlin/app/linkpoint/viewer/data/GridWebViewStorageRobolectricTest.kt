@@ -611,10 +611,10 @@ class GridWebViewStorageRobolectricTest {
 
     @Test
     fun webViewCallSitesBindPerGridProfileBeforeLoadUrl() {
-        val sharedMediaSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt")
-        val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
-        val placesSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
-        val moreSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val uiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
+        val sharedMediaSrc = readRepoFile("$uiRootRelPath/SharedMediaSheet.kt")
+        val splashSrc = readRepoFile("$uiRootRelPath/GridSplashPanel.kt")
+        val placesSrc = readRepoFile("$uiRootRelPath/PlacesDrawer.kt")
 
         val smAttachIdx = sharedMediaSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
         val smLoadIdx = sharedMediaSrc.indexOf("loadUrl(url)", startIndex = smAttachIdx.coerceAtLeast(0))
@@ -634,8 +634,37 @@ class GridWebViewStorageRobolectricTest {
         assertTrue(placesSrc.contains("gridCacheKey = GridCacheKey.fromGrid(activeGrid)"))
         assertTrue(placesSrc.contains("webViewStorage = host.webViewStorage"))
 
-        assertTrue(moreSrc.contains("gridCacheKey = GridCacheKey.fromGrid(activeGrid)"))
-        assertTrue(moreSrc.contains("webViewStorage = host.webViewStorage"))
+        val expectedWebViewCallSiteFiles = setOf(
+            "GridSplashPanel.kt",
+            "PlacesDrawer.kt",
+            "SharedMediaSheet.kt",
+        )
+        val uiDir = locateRepoDir(uiRootRelPath)
+        val tripleQuote = "\"\"\""
+        val commentOrStringRegex =
+            Regex("""$tripleQuote[\s\S]*?$tripleQuote|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/""")
+        val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView)\s*\(""")
+        val actualWebViewCallSiteFiles = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { file ->
+                val relPath = "$uiRootRelPath/${file.relativeTo(uiDir).invariantSeparatorsPath}"
+                val strippedSource = commentOrStringRegex.replace(readRepoFile(relPath), "")
+                webViewCallRegex.find(strippedSource) != null
+            }
+            .map { it.relativeTo(uiDir).invariantSeparatorsPath }
+            .toSet()
+
+        assertEquals(
+            "UI files calling WebView( or SlurlWebView( must match the tested per-grid profile binding allowlist",
+            expectedWebViewCallSiteFiles,
+            actualWebViewCallSiteFiles,
+        )
+    }
+
+    private fun locateRepoDir(relPath: String): File {
+        val candidates = listOf(File(relPath), File("..", relPath))
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate directory $relPath from ${File(".").absolutePath}")
     }
 
     private fun readRepoFile(relPath: String): String {

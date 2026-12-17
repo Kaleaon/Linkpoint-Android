@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MatFileParser
+import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -54,6 +55,14 @@ class LitShaderContractTest {
         "prim",
         "prim_mask",
         "prim_blend",
+    )
+
+    private val ssrLitMaterials = setOf(
+        "prim_lit",
+        "prim_lit_mask",
+        "prim_lit_blend",
+        "terrain",
+        "prim_mirror",
     )
 
     private fun materialsDir(): File {
@@ -361,6 +370,91 @@ class LitShaderContractTest {
                 useFlagParam = "uUseTexture",
                 replacementRequiresShaderSrgbDecode = true,
             ),
+        )
+    }
+
+    @Test
+    fun allFiveLitMaterialsDeclareScreenspaceReflectionsInHeader() {
+        val dir = materialsDir()
+        val reflectionsPattern = Regex("""\breflections\s*:\s*screenspace\b""")
+        for (name in ssrLitMaterials) {
+            val matFile = File(dir, "$name.mat")
+            assertTrue("$name.mat missing under $dir", matFile.isFile)
+            val header = extractMaterialHeaderBlock(matFile.readText())
+            assertTrue(
+                "$name.mat: material { ... } header must declare 'reflections : screenspace'",
+                reflectionsPattern.containsMatchIn(header),
+            )
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat: MatFileParser must parse reflections as screenspace",
+                "screenspace",
+                parsed.reflections,
+            )
+        }
+    }
+
+    @Test
+    fun litFilamatBinariesEncodeScreenSpaceReflectionsAndUnlitRemainDefault() {
+        val assetDir = assetsMaterialsDir()
+        val filamatFiles = assetDir.listFiles { file -> file.isFile && file.extension == "filamat" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("Expected compiled .filamat assets under $assetDir", filamatFiles.isNotEmpty())
+
+        val seenLit = mutableSetOf<String>()
+        var unlitCount = 0
+        for (filamat in filamatFiles) {
+            val name = filamat.nameWithoutExtension
+            val chunks = parseFilamatChunks(filamat.readBytes())
+            val refl = chunks["MAT_REFL"]
+            assertNotNull("$name.filamat missing MAT_REFL chunk", refl)
+            assertEquals("$name.filamat MAT_REFL chunk must be 1 byte", 1, refl!!.size)
+            if (name in ssrLitMaterials) {
+                seenLit += name
+                assertEquals(
+                    "$name.filamat must encode MAT_REFL=0x01 (ReflectionMode::SCREEN_SPACE)",
+                    0x01.toByte(),
+                    refl[0],
+                )
+            } else {
+                unlitCount++
+                assertEquals(
+                    "$name.filamat (non-lit) must preserve MAT_REFL=0x00 (ReflectionMode::DEFAULT)",
+                    0x00.toByte(),
+                    refl[0],
+                )
+            }
+        }
+        assertEquals("All five SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
+        assertTrue("Expected non-lit .filamat assets to be verified", unlitCount >= 15)
+    }
+
+    @Test
+    fun mobileMaterialCompilerMapsReflectionModeStrings() {
+        assertEquals(
+            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
+            MobileMaterialCompiler.mapReflectionMode("screenspace"),
+        )
+        assertEquals(
+            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
+            MobileMaterialCompiler.mapReflectionMode("screen_space"),
+        )
+        assertEquals(
+            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
+            MobileMaterialCompiler.mapReflectionMode("  SCREENSPACE  "),
+        )
+        assertEquals(
+            MaterialBuilder.ReflectionMode.DEFAULT,
+            MobileMaterialCompiler.mapReflectionMode("default"),
+        )
+        assertEquals(
+            MaterialBuilder.ReflectionMode.DEFAULT,
+            MobileMaterialCompiler.mapReflectionMode(""),
+        )
+        assertEquals(
+            MaterialBuilder.ReflectionMode.DEFAULT,
+            MobileMaterialCompiler.mapReflectionMode("ibl"),
         )
     }
 }
