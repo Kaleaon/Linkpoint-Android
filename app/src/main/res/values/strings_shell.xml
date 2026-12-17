@@ -5,10 +5,12 @@
     <string name="blacklist_filter_all">All</string>
     <string name="blacklist_filter_permanent">Permanent</string>
     <string name="blacklist_filter_temporary">Temporary</string>
+    <string name="blacklist_play_sound">Play Sound</string>
     <string name="blacklist_restore">Restore</string>
     <string name="blacklist_scope_permanent">Permanent</string>
     <string name="blacklist_scope_temporary">Temporary</string>
     <string name="blacklist_search_label">Search by name, UUID, or region</string>
+    <string name="blacklist_stop_sound">Stop</string>
     <string name="blacklist_summary_counts">%1$s · %2$s</string>
     <plurals name="blacklist_summary_permanent_count">
         <item quantity="one">%1$d permanent</item>
