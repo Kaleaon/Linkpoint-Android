@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 
 /**
  * Unit and source-contract tests for WCAG 2.2 SC 1.4.4 (Resize Text) and SC 1.4.10 (Reflow)
@@ -220,6 +221,29 @@ class ReflowAndOverflowUiTest {
         val partitioned = partitionImSwitcherIndices(totalCount = 9, activeIndex = 7, maxInline = 6)
         assertEquals(listOf(0, 1, 2, 3, 4, 7), partitioned.inline)
         assertEquals(listOf(5, 6, 8), partitioned.overflow)
+    }
+
+    @Test
+    fun imSwitcherStripShowsInThreadOnlyWhenAnotherEntryExists() {
+        assertFalse(imSwitcherStripVisible(totalEntries = 1, inThread = true, chipsLook = true))
+        assertTrue(imSwitcherStripVisible(totalEntries = 2, inThread = true, chipsLook = false))
+        assertTrue(imSwitcherStripVisible(totalEntries = 1, inThread = false, chipsLook = true))
+        assertFalse(imSwitcherStripVisible(totalEntries = 3, inThread = false, chipsLook = false))
+        assertFalse(imSwitcherStripVisible(totalEntries = 0, inThread = false, chipsLook = true))
+    }
+
+    @Test
+    fun imSwitcherActiveIndexUsesConferencesThenThreadsOrdering() {
+        val confA = UUID.randomUUID()
+        val confB = UUID.randomUUID()
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val conferences = listOf(confA, confB)
+        val peers = listOf(peerA, peerB)
+        assertEquals(3, imSwitcherActiveIndex(conferences, peers, null, peerB))
+        assertEquals(1, imSwitcherActiveIndex(conferences, peers, confB, null))
+        assertEquals(null, imSwitcherActiveIndex(conferences, peers, null, null))
+        assertEquals(null, imSwitcherActiveIndex(conferences, peers, UUID.randomUUID(), peerA))
     }
 
     @Test

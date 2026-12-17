@@ -951,8 +951,9 @@ class AndroidSoundBackendLockOrderTest {
             callerThread.start()
             assertTrue(callerStarted.await(5, TimeUnit.SECONDS))
 
-            // Give caller thread a moment to enter future.get(), then interrupt it.
-            Thread.sleep(50L)
+            // Interrupt without sleeping: if the caller has not reached
+            // future.get() yet, the pending interrupt makes get() throw
+            // immediately; either way it must return promptly.
             callerThread.interrupt()
             assertTrue(
                 "Interrupted clearStagedSounds() must return promptly",
@@ -1051,7 +1052,8 @@ class AndroidSoundBackendLockOrderTest {
             callerThread.start()
 
             assertTrue("Clear task must start executing on ioExecutor", inFlightEntered.await(5, TimeUnit.SECONDS))
-            Thread.sleep(50L)
+            // No sleep needed: a pending interrupt makes future.get()
+            // throw as soon as the caller reaches it.
             callerThread.interrupt()
             assertTrue("Interrupted clearStagedSounds() must return promptly", callerFinished.await(5, TimeUnit.SECONDS))
             callerThread.join(5_000L)

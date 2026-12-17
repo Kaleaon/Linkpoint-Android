@@ -122,7 +122,9 @@ class TerrainPbrSliceAndArrayUploadTest {
     fun sliceCachePassesNotIsTopDownToResampleForBottomUpAndTopDownTextureData() {
         val observedFlips = Collections.synchronizedList(mutableListOf<Pair<Boolean, Int>>())
         val doneLatch = CountDownLatch(2)
+        val settledLatch = CountDownLatch(2)
         val cache = TerrainPbrSliceCache(
+            onJobSettled = { settledLatch.countDown() },
             dim = 4,
             maxEntries = 8,
             resample = { srcRgba, srcW, srcH, dstDim, flipVertical ->
@@ -157,16 +159,11 @@ class TerrainPbrSliceAndArrayUploadTest {
             assertNull(cache.requestOrGet(bottomUpId) { bottomUpData })
             assertNull(cache.requestOrGet(topDownId) { topDownData })
             assertTrue("Slice cache coroutines must complete promptly", doneLatch.await(5, TimeUnit.SECONDS))
-
-            // Poll briefly until ready map publishes after resample returns.
-            var bottomUpSlice: ByteArray? = null
-            var topDownSlice: ByteArray? = null
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-            while ((bottomUpSlice == null || topDownSlice == null) && System.nanoTime() < deadline) {
-                if (bottomUpSlice == null) bottomUpSlice = cache.requestOrGet(bottomUpId) { bottomUpData }
-                if (topDownSlice == null) topDownSlice = cache.requestOrGet(topDownId) { topDownData }
-                if (bottomUpSlice == null || topDownSlice == null) Thread.sleep(5)
-            }
+            // onJobSettled fires after the ready map publishes, so this
+            // latch replaces polling for the published slices.
+            assertTrue("Slice cache jobs must settle promptly", settledLatch.await(5, TimeUnit.SECONDS))
+            val bottomUpSlice = cache.requestOrGet(bottomUpId) { bottomUpData }
+            val topDownSlice = cache.requestOrGet(topDownId) { topDownData }
 
             assertNotNull("Bottom-up slice should be cached", bottomUpSlice)
             assertNotNull("Top-down slice should be cached", topDownSlice)

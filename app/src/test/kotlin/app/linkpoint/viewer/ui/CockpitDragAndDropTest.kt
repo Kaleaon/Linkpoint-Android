@@ -301,6 +301,8 @@ class CockpitDragAndDropTest {
             isConnected = true,
             activeImRecipient = null,
             selfId = selfId,
+            rlvaEnabled = false,
+            rlvaAllowsShare = true,
         )
         assertTrue(lmAction is ChatDropAction.InsertLandmarkSlurl)
 
@@ -310,6 +312,8 @@ class CockpitDragAndDropTest {
             isConnected = true,
             activeImRecipient = otherId to "Alice",
             selfId = selfId,
+            rlvaEnabled = false,
+            rlvaAllowsShare = true,
         )
         assertTrue(shareAction is ChatDropAction.ShareItemWithImRecipient)
         val share = shareAction as ChatDropAction.ShareItemWithImRecipient
@@ -323,6 +327,8 @@ class CockpitDragAndDropTest {
             isConnected = true,
             activeImRecipient = null,
             selfId = selfId,
+            rlvaEnabled = false,
+            rlvaAllowsShare = true,
         )
         assertTrue(noImAction is ChatDropAction.Rejected)
 
@@ -332,6 +338,8 @@ class CockpitDragAndDropTest {
             isConnected = true,
             activeImRecipient = otherId to "Alice",
             selfId = selfId,
+            rlvaEnabled = false,
+            rlvaAllowsShare = true,
         )
         assertTrue(nonTransferAction is ChatDropAction.Rejected)
 
@@ -345,6 +353,21 @@ class CockpitDragAndDropTest {
             rlvaAllowsShare = false,
         )
         assertTrue(rlvaBlockedShare is ChatDropAction.Rejected)
+        assertEquals(
+            CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON,
+            (rlvaBlockedShare as ChatDropAction.Rejected).reason,
+        )
+    }
+
+    @Test
+    fun shareConfirmRlvaGateBlocksOnlyWhenEnabledAndRestricted() {
+        // Restriction live at confirm time blocks the send.
+        assertTrue(CockpitDropRouter.isShareBlockedByRlva(rlvaEnabled = true, rlvaAllowsShare = false))
+        // Enabled but unrestricted sends.
+        assertFalse(CockpitDropRouter.isShareBlockedByRlva(rlvaEnabled = true, rlvaAllowsShare = true))
+        // Disabled RLVa never blocks, whatever the store would say.
+        assertFalse(CockpitDropRouter.isShareBlockedByRlva(rlvaEnabled = false, rlvaAllowsShare = false))
+        assertFalse(CockpitDropRouter.isShareBlockedByRlva(rlvaEnabled = false, rlvaAllowsShare = true))
     }
 
     @Test

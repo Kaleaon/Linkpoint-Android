@@ -561,4 +561,3 @@ class BeaconClassifierTest {
         assertEquals(1L, collector.collectionCount)
     }
 }
-
