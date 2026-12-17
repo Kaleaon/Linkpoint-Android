@@ -1036,11 +1036,20 @@ class BuildManifestIntegrityTest {
 
         val gradleMb = toMegabytes(gradleXmxMatch!!)
         val kotlinMb = toMegabytes(kotlinXmxMatch!!)
-        assertTrue("Gradle daemon -Xmx ($gradleMb MB) must be <= 2560 MB for 12 GB containers", gradleMb <= 2560)
-        assertTrue("Kotlin daemon -Xmx ($kotlinMb MB) must be <= 4096 MB for 12 GB containers", kotlinMb <= 4096)
         assertTrue(
-            "Combined Gradle + Kotlin daemon -Xmx (${gradleMb + kotlinMb} MB) must be <= 6656 MB",
-            gradleMb + kotlinMb <= 6656,
+            "main Gradle daemon -Xmx ($gradleMb MB) must be >= 5120 MB so Android Lint does not OOM in CI",
+            gradleMb >= 5120,
+        )
+        assertTrue(
+            "Kotlin daemon -Xmx ($kotlinMb MB) must be 4096 MB for Kotlin 2.5.0 FIR/IR compilation",
+            kotlinMb == 4096,
+        )
+
+        val exportScript = Files.readString(File(root, "tools/ci/export_sync_branches.py").toPath())
+        assertTrue(
+            "tools/ci/export_sync_branches.py must tune import-build org.gradle.jvmargs down to -Xmx2560m",
+            Regex("""IMPORT_BUILD_GRADLE_XMX\s*=\s*"-Xmx2560m"""").find(exportScript) != null &&
+                Regex("""_tune_import_build_gradle_properties\(import_dir\)""").find(exportScript) != null,
         )
     }
 }
