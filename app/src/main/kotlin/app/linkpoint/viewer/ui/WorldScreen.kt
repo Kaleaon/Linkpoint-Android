@@ -123,6 +123,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -6339,9 +6340,11 @@ internal fun BoxScope.WorldMinimapHud(
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.session.nearby.collectAsState()
-    val agentPos by host.session.agentPosition.collectAsState()
-    val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
-    val cameraYawRad by cameraYawFlow.collectAsState()
+    val agentPosState = host.session.agentPosition.collectAsState()
+    val selfPosState = remember(agentPosState) {
+        derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
+    }
+    val cameraYawRadState = cameraYawFlow.collectAsState()
     val region by host.session.region.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
@@ -6385,9 +6388,9 @@ internal fun BoxScope.WorldMinimapHud(
     }
     WorldMinimapOverlay(
         state = miniMapState,
-        selfPos = selfPosVec,
+        selfPosState = selfPosState,
         selfId = host.session.selfId,
-        cameraYawRad = cameraYawRad,
+        cameraYawRadState = cameraYawRadState,
         nearbyAvatars = nearbyAvatars,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
@@ -6410,7 +6413,8 @@ internal fun BoxScope.WorldMinimapHud(
         },
         onLongPressTeleport = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
-                host.session.teleportLocal(x, y, selfPosVec.z)
+                val liveZ = (agentPosState.value ?: Vec3(128f, 128f, 25f)).z
+                host.session.teleportLocal(x, y, liveZ)
             }
         },
         onTeleportToAvatar = { pip ->
