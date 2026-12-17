@@ -8381,6 +8381,8 @@ class WorldRenderer(
         val guardBand = View.GuardBandOptions()
         guardBand.enabled = profile.guardBandEnabled
         view.guardBandOptions = guardBand
+
+        terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
     }
 
     private fun applyAmbientOcclusionOptions(

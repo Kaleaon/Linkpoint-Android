@@ -99,6 +99,8 @@ enum class GraphicsPreset(
     val maxWeatherDrops: Int,
     /** Hardware anisotropic filtering level for Filament repeating samplers (`0f` off, `2f`, `4f`, `8f`). */
     val anisotropyLevel: Float,
+    /** Slope-gated triplanar cliff projection on Filament PBR terrain (High and higher presets). */
+    val terrainTriplanarEnabled: Boolean = false,
     val keepWorldSceneInBackground: Boolean = true,
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
@@ -261,6 +263,7 @@ enum class GraphicsPreset(
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
+        terrainTriplanarEnabled = true,
     ),
     HIGH_ULTRA(
         level = 5,
@@ -291,6 +294,7 @@ enum class GraphicsPreset(
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
+        terrainTriplanarEnabled = true,
     ),
     ULTRA(
         level = 6,
@@ -321,6 +325,7 @@ enum class GraphicsPreset(
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
+        terrainTriplanarEnabled = true,
     ),
     ;
 
@@ -760,6 +765,7 @@ object WorldRenderOptimization {
         val ssaoUpsampling: FilamentQualityLevel = FilamentQualityLevel.LOW,
         val ssaoBentNormals: Boolean = false,
         val ssaoSsctEnabled: Boolean = false,
+        val terrainTriplanarEnabled: Boolean = false,
     )
 
     /**
@@ -873,6 +879,8 @@ object WorldRenderOptimization {
             effectiveSsao == SsaoQuality.HIGH &&
             clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
             deviceTier != DeviceTier.CONSTRAINED
+        val terrainTriplanarEnabled = !throttled &&
+            clampedPresetLevel >= GraphicsPreset.HIGH.level
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
             SsaoQuality.MEDIUM -> 0.35f
@@ -915,6 +923,7 @@ object WorldRenderOptimization {
             ssaoUpsampling = ssaoUpsampling,
             ssaoBentNormals = ssaoBentNormals,
             ssaoSsctEnabled = ssaoSsctEnabled,
+            terrainTriplanarEnabled = terrainTriplanarEnabled,
         )
     }
 

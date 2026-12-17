@@ -397,8 +397,15 @@ class TerrainRenderer(
     private var lastStrideRebuildNanos = 0L
     private var hasBuiltAnyChunk = false
     private var visible = true
+    private var triplanarEnabled = false
 
     val isVisibleInScene: Boolean get() = chunkInScene.any { it }
+
+    fun setTriplanarEnabled(enabled: Boolean) {
+        if (triplanarEnabled == enabled) return
+        triplanarEnabled = enabled
+        instance.setParameter("uUseTriplanar", if (enabled) 1f else 0f)
+    }
 
     fun setVisible(show: Boolean) {
         visible = show
@@ -495,6 +502,7 @@ class TerrainRenderer(
         instance.setParameter("uMrOffset01", 0f, 0f, 0f, 0f)
         instance.setParameter("uMrOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
+        instance.setParameter("uUseTriplanar", 0f)
         materials.registerTerrainInstance(instance)
     }
 
