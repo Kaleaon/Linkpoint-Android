@@ -473,6 +473,16 @@ class LocaleCollationListSortingTest {
                 ).items.map { it.name },
             )
             assertEquals(
+                "NotecardAttachmentPickerLogic.filterEntries mismatch for ${case.tag}",
+                case.expectedAscending,
+                NotecardAttachmentPickerLogic.filterEntries(
+                    state = state,
+                    currentFolderId = rootId,
+                    query = "",
+                    locale = locale,
+                ).items.map { it.name },
+            )
+            assertEquals(
                 "projectInventoryTextures mismatch for ${case.tag}",
                 case.expectedAscending,
                 projectInventoryTextures(mapOf(rootId to textureItems), locale = locale).textures.map { it.name },
