@@ -2126,6 +2126,14 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
+    internal fun isReconnectOrLoginActive(): Boolean {
+        val state = session.state.value
+        return state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginUi.value is LoginUi.Working ||
+            isAutoReconnectActive()
+    }
+
     private fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
@@ -2139,11 +2147,16 @@ class ViewerHost(
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
         )
+        val reconnectActive = state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginInProgress ||
+            autoReconnectActive
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
             agentPaused = agentPaused,
             voiceContinuityActive = voiceContinuityActive,
+            reconnectActive = reconnectActive,
         )
     }
 
