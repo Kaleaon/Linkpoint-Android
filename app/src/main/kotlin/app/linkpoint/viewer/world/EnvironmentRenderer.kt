@@ -5,6 +5,8 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.WaterFog
+import app.linkpoint.core.env.WaterRippleTierConfig
+import app.linkpoint.core.env.WaterTransitionEvaluator
 import app.linkpoint.core.env.resolveCloudBind
 import app.linkpoint.core.env.resolveHaloRainbowBind
 import app.linkpoint.core.env.resolveStarBind
@@ -74,6 +76,7 @@ class EnvironmentRenderer(
 ) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
     private val waterDriver = WaterMaterialDriver(engine, materials, gpuTextures)
+    private val rippleField = WaterRippleGpuField(engine)
     private var lastRegionWaterHeight = 20f
 
     /** True when the camera eye is currently below the region water surface. */
@@ -603,10 +606,43 @@ class EnvironmentRenderer(
                     wantUnderwater = eyeBelow,
                 )
             },
+            onMeniscusChanged = { meniscusFactor ->
+                waterDriver.setMeniscusFactor(meniscusFactor)
+            },
             onFogChanged = { modifiedFogDensity, resolvedWaterHeight ->
                 lighting.fogDensity = modifiedFogDensity
                 lighting.waterHeight = resolvedWaterHeight
             },
+        )
+    }
+
+    /**
+     * Advances the tier-gated interactive 2D ripple/wake heightfield around the local avatar
+     * and binds the resulting slope texture into region water when active.
+     */
+    fun updateWaterRipples(
+        avatarX: Float,
+        avatarY: Float,
+        avatarZ: Float,
+        waterHeight: Float,
+        dtSeconds: Float,
+        config: WaterRippleTierConfig,
+    ) {
+        val _ = rippleField.update(
+            avatarX = avatarX,
+            avatarY = avatarY,
+            avatarZ = avatarZ,
+            waterHeight = waterHeight,
+            dtSeconds = dtSeconds,
+            config = config,
+            onBeforeDestroyTexture = { waterDriver.bindRippleField(null, 0f, 0f, 0f, 0f) },
+        )
+        waterDriver.bindRippleField(
+            texture = rippleField.activeTexture,
+            centerX = rippleField.centerX,
+            centerY = rippleField.centerY,
+            invWorldSize = rippleField.invWorldSize,
+            strength = config.normalStrength,
         )
     }
 
@@ -633,7 +669,13 @@ class EnvironmentRenderer(
         setAtmosphereUniforms(cloudMi, s)
         val c = s.sky
         val w = s.water
-        val eyeBelow = WaterFog.cameraUnderWater(camera[2].toDouble(), waterHeight.toDouble())
+        val transition = WaterTransitionEvaluator.evaluate(
+            cameraZ = camera[2],
+            waterHeight = waterHeight,
+            rawFogDensity = w.fogDensity.toFloat(),
+            fogModifier = w.fogMod,
+        )
+        val eyeBelow = transition.isUnderwater
         val cd = f3(c.cloudColor)
         cloudMi.setParameter("uCloudColor", cd[0], cd[1], cd[2])
         // Scroll fold (design §6, CLOUD_SCROLL resolved): the accumulated delta is
@@ -662,6 +704,7 @@ class EnvironmentRenderer(
 
         val fog = f3(w.fogColor)
         val lc = f3(st.lightDiffuse)
+        val zenithSky = Env.atmosphereColor(sky, st, doubleArrayOf(0.0, 0.0, 1.0))
         lastRegionWaterHeight = waterHeight
         val ns = f3(w.normalScale)
         waterDriver.update(
@@ -694,6 +737,11 @@ class EnvironmentRenderer(
                 refractionBelow = w.scaleBelow.toFloat(),
                 displacers = regionDisplacers,
                 displacerTarget = DisplacerCut.REGION,
+                snellStrength = 1f,
+                meniscusFactor = transition.meniscusIntensity,
+                skyZenithR = zenithSky[0].toFloat().coerceIn(0f, 4f),
+                skyZenithG = zenithSky[1].toFloat().coerceIn(0f, 4f),
+                skyZenithB = zenithSky[2].toFloat().coerceIn(0f, 4f),
             ),
             wantUnderwater = eyeBelow,
         )
@@ -719,8 +767,7 @@ class EnvironmentRenderer(
         // Filament's `getWorldCameraPosition()`, so camera movement needs no
         // per-frame fog uniform broadcasts.
         lighting.fogColor = f3(w.fogColor)
-        val modifiedFogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow)
-        lighting.fogDensity = modifiedFogDensity.toFloat()
+        lighting.fogDensity = transition.effectiveFogDensity
         lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
         lighting.waterHeight = waterHeight
         // The clear colour behind everything, for pixels the dome does not cover: the horizon colour.
@@ -1242,6 +1289,7 @@ class EnvironmentRenderer(
         godRaysVb?.let { engine.destroyVertexBuffer(it) }
         godRaysIb?.let { engine.destroyIndexBuffer(it) }
         engine.destroyMaterialInstance(skyMi)
+        rippleField.destroy { waterDriver.bindRippleField(null, 0f, 0f, 0f, 0f) }
         waterDriver.destroy()
         engine.destroyMaterialInstance(cloudMi)
         engine.destroyMaterialInstance(starsMi)
@@ -1369,6 +1417,7 @@ internal class EnvironmentFrameAnimationState {
         onUpdateStars: (starTime: Float, starAngle: Float) -> Unit,
         onUpdateWater: (waterHeight: Float, eyeUnderwater: Boolean) -> Unit,
         onFogChanged: (modifiedFogDensity: Float, waterHeight: Float) -> Unit,
+        onMeniscusChanged: (meniscusFactor: Float) -> Unit = {},
     ): Boolean {
         if (!hasSample) return false
         advanceCloudScrollInPlace(timeSeconds)
@@ -1382,7 +1431,14 @@ internal class EnvironmentFrameAnimationState {
         if (starInScene) {
             onUpdateStars(timeSeconds, timeSeconds * 0.01f)
         }
-        val eyeBelow = WaterFog.cameraUnderWater(cameraZ.toDouble(), waterHeight.toDouble())
+        val transition = WaterTransitionEvaluator.evaluate(
+            cameraZ = cameraZ,
+            waterHeight = waterHeight,
+            rawFogDensity = waterFogDensity.toFloat(),
+            fogModifier = waterFogMod,
+        )
+        val eyeBelow = transition.isUnderwater
+        onMeniscusChanged(transition.meniscusIntensity)
         onUpdateWater(waterHeight, eyeBelow)
 
         val waterHeightChanged = waterHeight != lastWaterHeight
@@ -1390,8 +1446,12 @@ internal class EnvironmentFrameAnimationState {
         lastWaterHeight = waterHeight
         if (underwaterChanged || waterHeightChanged) {
             lastEyeUnderwater = eyeBelow
-            val modifiedFogDensity = WaterFog.modifiedWaterFogDensity(waterFogDensity, waterFogMod, eyeBelow).toFloat()
-            onFogChanged(modifiedFogDensity, waterHeight)
+            val modifiedDensity = WaterFog.modifiedWaterFogDensity(
+                waterFogDensity,
+                waterFogMod,
+                underwater = eyeBelow,
+            ).toFloat()
+            onFogChanged(modifiedDensity, waterHeight)
             return true
         }
         return false

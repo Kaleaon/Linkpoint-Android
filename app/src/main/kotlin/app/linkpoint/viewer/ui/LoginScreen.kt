@@ -267,6 +267,7 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
+    val pendingHandoff by host.pendingHandoffSession.collectAsState()
     val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
     val pendingInboundTextShare by host.pendingInboundTextShare.collectAsState()
     val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
@@ -389,6 +390,15 @@ fun LoginScreen(host: ViewerHost) {
         start = dest.toStartLocationUri()
         compactPane = CompactLoginPane.SIGN_IN
         host.consumePendingLoginDestination()
+    }
+
+    LaunchedEffect(pendingHandoff?.gridKey, customGrids) {
+        val handoffGridKey = pendingHandoff?.gridKey?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val known = Grid.ALL.any { it.key == handoffGridKey } || customGrids.any { it.key == handoffGridKey }
+        if (known && gridKey != handoffGridKey) {
+            gridKey = handoffGridKey
+            host.selectActiveGrid(handoffGridKey)
+        }
     }
 
     LaunchedEffect(pendingShortcutAction) {
@@ -2431,8 +2441,11 @@ fun LoginScreen(host: ViewerHost) {
                     },
                 )
 
-                if (pendingScannedLocalRegion != null) {
-                    val scanned = pendingScannedLocalRegion!!
+                val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsState()
+                val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion
+                if (activeLocalRegionConfirm != null) {
+                    val scanned = activeLocalRegionConfirm
+                    val fromHost = pendingScannedLocalRegion == null
                     ScannedLocalRegionConfirmDialog(
                         payload = scanned,
                         onConfirm = {
@@ -2441,9 +2454,17 @@ fun LoginScreen(host: ViewerHost) {
                             password = scanned.inviteCode
                             passwordEditedManually = true
                             pendingScannedLocalRegion = null
+                            if (fromHost) {
+                                host.dismissLocalRegionPairing()
+                            }
                             showAddGridDialog = true
                         },
-                        onDismiss = { pendingScannedLocalRegion = null },
+                        onDismiss = {
+                            pendingScannedLocalRegion = null
+                            if (fromHost) {
+                                host.dismissLocalRegionPairing()
+                            }
+                        },
                     )
                 }
 

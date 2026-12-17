@@ -404,6 +404,10 @@ class PrefsPerGridCacheTest {
         prefs.saveAssetBlacklist(customAcct, listOf(AssetBlacklistEntry(agentId, "Blocked", AssetBlacklistType.OBJECT, "Reg", 1L)))
         prefs.saveAvatarOverrides(mapOf(agentId to AvatarRenderOverride.ALWAYS_RENDER), customScope)
         prefs.setAvatarHoverHeight(agentId, 0.3f, customScope)
+        val agniOutfitId = UUID.randomUUID()
+        val customOutfitId = UUID.randomUUID()
+        prefs.savePinnedOutfitIds(agniAcct, setOf(agniOutfitId))
+        prefs.savePinnedOutfitIds(customAcct, setOf(customOutfitId))
 
         // Seed ephemeral session caches on both grids + dead last_mute_crc.
         sp.data["last_mute_crc"] = 42L
@@ -427,6 +431,8 @@ class PrefsPerGridCacheTest {
         prefs.saveNotifications(agentId, sampleNotif, customScope)
         prefs.saveCachedFavoriteLandmarks(Grid.AGNI.key, "Jane Resident", listOf(CachedFavoriteLandmark("A", "Ahern", 1, 2, 3)))
         prefs.saveCachedFavoriteLandmarks(customGrid.key, "Jane Resident", listOf(CachedFavoriteLandmark("C", "CustomReg", 1, 2, 3)))
+        prefs.saveCachedOutfitMetadata(agniAcct, listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look", 5)))
+        prefs.saveCachedOutfitMetadata(customAcct, listOf(CachedOutfitMetadata(customOutfitId, "Custom Look", 3)))
         prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(TeleportHistoryEntry("Ahern", 1L, 1f, 2f, 3f, 100L)))
         prefs.saveRecentTeleportLocations(customGrid.key, listOf(TeleportHistoryEntry("CustomReg", 2L, 1f, 2f, 3f, 200L)))
 
@@ -437,15 +443,17 @@ class PrefsPerGridCacheTest {
         assertNull(prefs.loadCachedMuteList(agentId, customScope))
         assertNull(prefs.loadNotifications(agentId, customScope))
         assertTrue(prefs.loadCachedFavoriteLandmarks(customGrid.key, "Jane Resident").isEmpty())
+        assertTrue(prefs.loadCachedOutfitMetadata(customAcct).isEmpty())
         assertTrue(prefs.loadRecentTeleportLocations(customGrid.key).isEmpty())
 
         // Agni session caches untouched.
         assertNotNull(prefs.loadCachedMuteList(agentId, agniScope))
         assertNotNull(prefs.loadNotifications(agentId, agniScope))
         assertEquals(1, prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Jane Resident").size)
+        assertEquals(listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look", 5)), prefs.loadCachedOutfitMetadata(agniAcct))
         assertEquals(1, prefs.loadRecentTeleportLocations(Grid.AGNI.key).size)
 
-        // Shared prefs, credentials, ToS, AO, blacklist, overrides, hover heights preserved.
+        // Shared prefs, credentials, ToS, AO, blacklist, overrides, hover heights, pinned outfits preserved.
         assertEquals("lcars", prefs.paletteKey)
         assertTrue(prefs.tosAccepted(customGrid.key))
         assertTrue(sp.contains(customPwdKey))
@@ -453,6 +461,8 @@ class PrefsPerGridCacheTest {
         assertEquals(1, prefs.loadAssetBlacklist(customAcct).size)
         assertEquals(mapOf(agentId to AvatarRenderOverride.ALWAYS_RENDER), prefs.loadAvatarOverrides(customScope))
         assertEquals(0.3f, prefs.avatarHoverHeight(agentId, customScope), 0.0001f)
+        assertEquals(setOf(agniOutfitId), prefs.loadPinnedOutfitIds(agniAcct))
+        assertEquals(setOf(customOutfitId), prefs.loadPinnedOutfitIds(customAcct))
 
         // Clear ALL grid session caches.
         sp.data["last_mute_crc"] = 77L
@@ -462,14 +472,17 @@ class PrefsPerGridCacheTest {
         assertNull(prefs.loadCachedMuteList(agentId, agniScope))
         assertNull(prefs.loadNotifications(agentId, agniScope))
         assertTrue(prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Jane Resident").isEmpty())
+        assertTrue(prefs.loadCachedOutfitMetadata(agniAcct).isEmpty())
         assertTrue(prefs.loadRecentTeleportLocations(Grid.AGNI.key).isEmpty())
 
-        // Shared prefs, credentials, ToS, AO, blacklist, overrides, hover heights STILL preserved.
+        // Shared prefs, credentials, ToS, AO, blacklist, overrides, hover heights, pinned outfits STILL preserved.
         assertEquals("lcars", prefs.paletteKey)
         assertTrue(prefs.tosAccepted(Grid.AGNI.key))
         assertTrue(sp.contains(agniPwdKey))
         assertEquals("agni-ao", prefs.loadAoProfile(agniAcct).activeSetId)
         assertEquals(1, prefs.loadAssetBlacklist(customAcct).size)
+        assertEquals(setOf(agniOutfitId), prefs.loadPinnedOutfitIds(agniAcct))
+        assertEquals(setOf(customOutfitId), prefs.loadPinnedOutfitIds(customAcct))
     }
 
     @Test
@@ -705,6 +718,10 @@ class PrefsPerGridCacheTest {
         val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
         val cloneScope = GridCacheKey.fromGrid(agniClone)
         assertTrue("Expected clone canonical scope to start with agni_", cloneScope.startsWith("agni_"))
+        val agniAcct = prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+        val cloneAcct = prefs.canonicalAccountScope(agniClone.key, "Bob Resident")
+        val agniOutfitId = UUID.randomUUID()
+        val cloneOutfitId = UUID.randomUUID()
 
         val notif = PersistedNotifications(emptyList(), false)
         prefs.saveCachedMuteList(agentId, "1 $agentId Agni|0\n", 10L, agniScope)
@@ -713,6 +730,8 @@ class PrefsPerGridCacheTest {
         prefs.saveNotifications(agentId, notif, cloneScope)
         prefs.saveCachedFavoriteLandmarks(Grid.AGNI.key, "Bob Resident", listOf(CachedFavoriteLandmark("A", "Ahern", 1, 2, 3)))
         prefs.saveCachedFavoriteLandmarks(agniClone.key, "Bob Resident", listOf(CachedFavoriteLandmark("C", "CloneReg", 4, 5, 6)))
+        prefs.saveCachedOutfitMetadata(agniAcct, listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look", 2)))
+        prefs.saveCachedOutfitMetadata(cloneAcct, listOf(CachedOutfitMetadata(cloneOutfitId, "Clone Look", 4)))
         prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(TeleportHistoryEntry("Ahern", 1L, 1f, 2f, 3f, 100L)))
         prefs.saveRecentTeleportLocations(agniClone.key, listOf(TeleportHistoryEntry("CloneReg", 2L, 1f, 2f, 3f, 200L)))
 
@@ -722,12 +741,14 @@ class PrefsPerGridCacheTest {
         assertNull(prefs.loadCachedMuteList(agentId, agniScope))
         assertNull(prefs.loadNotifications(agentId, agniScope))
         assertTrue(prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Bob Resident").isEmpty())
+        assertTrue(prefs.loadCachedOutfitMetadata(agniAcct).isEmpty())
         assertTrue(prefs.loadRecentTeleportLocations(Grid.AGNI.key).isEmpty())
 
         // agni_opensim_example_8002-<16hex> session caches completely untouched.
         assertEquals(20L, prefs.loadCachedMuteList(agentId, cloneScope)?.crc)
         assertNotNull(prefs.loadNotifications(agentId, cloneScope))
         assertEquals(1, prefs.loadCachedFavoriteLandmarks(agniClone.key, "Bob Resident").size)
+        assertEquals(listOf(CachedOutfitMetadata(cloneOutfitId, "Clone Look", 4)), prefs.loadCachedOutfitMetadata(cloneAcct))
         assertEquals(1, prefs.loadRecentTeleportLocations(agniClone.key).size)
     }
 
