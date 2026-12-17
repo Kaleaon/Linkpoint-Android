@@ -181,6 +181,12 @@ class LslScriptEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("lsl_undo_button").assertIsEnabled()
 
+        // Indent and outdent controls execute cleanly
+        val _ = composeRule.onNodeWithTag("lsl_indent_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_outdent_button").performClick()
+        composeRule.waitForIdle()
+
         // Opening snippet picker and inserting a snippet updates the script
         val _ = composeRule.onNodeWithTag("lsl_snippet_button").performClick()
         composeRule.waitForIdle()
