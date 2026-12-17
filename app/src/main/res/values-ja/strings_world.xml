@@ -1265,6 +1265,7 @@
     <string name="world_phototools_studio_light_placement_key">キー</string>
     <string name="world_phototools_studio_light_placement_overhead">オーバーヘッド</string>
     <string name="world_phototools_studio_light_summary">クライアントのみのポートレートライト — グリッドには送信されません</string>
+    <string name="world_phototools_studio_light_thermal_cap">熱保護によりスタジオライトは %1$d cd に制限されています。</string>
     <string name="world_phototools_studio_light_title">スタジオライト</string>
     <string name="world_phototools_studio_portrait_backdrop">スタジオポートレートと背景</string>
     <string name="world_phototools_sun_azimuth">サン・アツィムス</string>

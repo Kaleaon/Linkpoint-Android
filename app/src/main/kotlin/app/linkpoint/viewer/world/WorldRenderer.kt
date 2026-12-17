@@ -1282,6 +1282,9 @@ class WorldRenderer(
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private var studioLightEntity: Int? = null
+    private val _studioLightThermalCapActive = MutableStateFlow(false)
+    override val studioLightThermalCapActive: StateFlow<Boolean> =
+        _studioLightThermalCapActive.asStateFlow()
     private val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
         .toneMapper(ToneMapper.Generic())
         .build(engine)
@@ -9766,6 +9769,7 @@ class WorldRenderer(
             up = pose.up,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
         )
+        _studioLightThermalCapActive.value = resolved?.thermallyCapped == true
         if (resolved == null) {
             studioLightEntity?.let { entity ->
                 scene.remove(entity)
@@ -11195,6 +11199,7 @@ class WorldRenderer(
             EntityManager.get().destroy(entity)
         }
         studioLightEntity = null
+        _studioLightThermalCapActive.value = false
         scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)

@@ -34,6 +34,9 @@ private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnaps
 private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
     MutableStateFlow<ViewportHoverTarget?>(null).asStateFlow()
 
+private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
+    MutableStateFlow(false).asStateFlow()
+
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
  */
@@ -233,6 +236,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
         get() = DefaultEmptyHoverTargetState
+
+    /**
+     * True exactly while the renderer is reducing the client-only studio
+     * light's effective intensity below the requested value for thermal
+     * protection. Renderers without a studio light report false.
+     */
+    val studioLightThermalCapActive: StateFlow<Boolean>
+        get() = DefaultStudioLightThermalCapState
 
     val stats: WorldStats
     val supportsViewportVideoRecording: Boolean

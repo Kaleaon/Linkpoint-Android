@@ -1265,6 +1265,7 @@
     <string name="world_phototools_studio_light_placement_key">主光</string>
     <string name="world_phototools_studio_light_placement_overhead">顶光</string>
     <string name="world_phototools_studio_light_summary">仅本地的人像灯光——绝不发送到网格</string>
+    <string name="world_phototools_studio_light_thermal_cap">热保护正在将影棚灯限制为 %1$d cd。</string>
     <string name="world_phototools_studio_light_title">影棚灯</string>
     <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
