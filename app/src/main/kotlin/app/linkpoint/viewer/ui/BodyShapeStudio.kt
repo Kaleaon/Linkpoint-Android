@@ -944,7 +944,7 @@ fun BodyShapeStudioSheet(
     val requestClose = {
         when {
             syncState.isActive -> Unit
-            editorState.hasAnyDirty -> showDiscardConfirm = true
+            editorState.hasDirtyLayerInSlot(WearableType.SHAPE) -> showDiscardConfirm = true
             else -> onClose()
         }
     }
@@ -1019,8 +1019,8 @@ fun BodyShapeStudioSheet(
             dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
             onConfirm = {
                 showDiscardConfirm = false
-                val reverted = host.appearanceDraft.onDiscardAll()
-                applyShapePreviewToScene(host, selfId, reverted.params)
+                val reverted = host.appearanceDraft.onRevert()
+                applyShapePreviewToScene(host, selfId, reverted.previewParams)
                 onClose()
             },
             onDismiss = { showDiscardConfirm = false },

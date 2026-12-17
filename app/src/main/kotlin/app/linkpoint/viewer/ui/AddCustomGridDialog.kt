@@ -95,6 +95,7 @@ internal fun AddCustomGridDialog(
     ThemedDialog(
         title = stringResource(R.string.shell_login_add_custom_grid_2),
         onDismissRequest = { if (!probing) onDismiss() },
+        canDismiss = !probing,
         confirmButton = {
             ThemedButton(
                 enabled = !probing && uriText.isNotBlank(),

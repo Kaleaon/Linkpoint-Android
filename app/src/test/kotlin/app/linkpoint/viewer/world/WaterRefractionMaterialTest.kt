@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -458,6 +459,65 @@ class WaterRefractionMaterialTest {
             "water.mat outputs alpha = 1.0 when refraction is active and preserves analytic opacity/reflectance fallback",
             src.contains("float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);") &&
                 src.contains("float alpha = refractionActive ? 1.0 : clamp(max(opacity, reflectance), 0.0, 1.0);"),
+        )
+    }
+
+    @Test fun panoramaPassUnbindsWaterRefractionBeforeRendering() {
+        val events = mutableListOf<String>()
+        WaterRefractionPassScope.renderPanoramaPass(
+            unbindRefraction = { events += "unbindRefraction" },
+            renderPanoramaView = { events += "renderPanoramaView" },
+        )
+        assertEquals(
+            listOf("unbindRefraction", "renderPanoramaView"),
+            events,
+        )
+    }
+
+    @Test fun monoPassesKeepWaterRefractionUnboundDuringProbeAndMirrorAndBindBeforeMainView() {
+        val events = mutableListOf<String>()
+        WaterRefractionPassScope.renderMonoPasses(
+            runRefraction = true,
+            unbindRefraction = { events += "unbindRefraction" },
+            renderRefractionPass = { events += "renderRefractionPass" },
+            renderLocalProbePass = { events += "renderLocalProbePass" },
+            renderPlanarMirrorPass = { events += "renderPlanarMirrorPass" },
+            bindMonoRefraction = { events += "bindMonoRefraction" },
+            renderMainView = { events += "renderMainView" },
+        )
+        assertEquals(
+            listOf(
+                "unbindRefraction",
+                "renderRefractionPass",
+                "renderLocalProbePass",
+                "renderPlanarMirrorPass",
+                "bindMonoRefraction",
+                "renderMainView",
+            ),
+            events,
+        )
+    }
+
+    @Test fun monoPassesLeaveWaterRefractionUnboundWhenRefractionDisabled() {
+        val events = mutableListOf<String>()
+        WaterRefractionPassScope.renderMonoPasses(
+            runRefraction = false,
+            unbindRefraction = { events += "unbindRefraction" },
+            renderRefractionPass = { events += "renderRefractionPass" },
+            renderLocalProbePass = { events += "renderLocalProbePass" },
+            renderPlanarMirrorPass = { events += "renderPlanarMirrorPass" },
+            bindMonoRefraction = { events += "bindMonoRefraction" },
+            renderMainView = { events += "renderMainView" },
+        )
+        assertEquals(
+            listOf(
+                "unbindRefraction",
+                "renderRefractionPass",
+                "renderLocalProbePass",
+                "renderPlanarMirrorPass",
+                "renderMainView",
+            ),
+            events,
         )
     }
 }
