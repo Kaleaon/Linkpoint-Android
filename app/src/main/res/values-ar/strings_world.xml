@@ -207,6 +207,7 @@
     <string name="teleport_maturity_raise_and_retry">رفع التصنيف وإعادة المحاولة</string>
     <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
     <string name="teleport_maturity_settings">إعدادات النضج</string>
+    <string name="teleport_progress_cd">تقدم النقل الفوري</string>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
     <string name="world_action_buy_linden">شراء L$%1$d</string>

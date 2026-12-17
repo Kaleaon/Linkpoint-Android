@@ -821,6 +821,7 @@ fun TransactionsScreen(
                                 ThemedLinearTrack(
                                     progress = ratio,
                                     fillColor = if (overBy > 0) cs.error else cs.primary,
+                                    contentDescription = stringResource(R.string.transactions_daily_budget_title),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 if (overBy > 0) {

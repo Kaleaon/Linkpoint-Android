@@ -203,6 +203,7 @@
     <string name="teleport_maturity_raise_and_retry">Повысить рейтинг и повторить</string>
     <string name="teleport_maturity_raising">Обновление рейтинга…</string>
     <string name="teleport_maturity_settings">Настройки рейтинга</string>
+    <string name="teleport_progress_cd">Ход телепортации</string>
     <string name="world_action_accordion_collapsed">Свёрнуто</string>
     <string name="world_action_accordion_expanded">Развёрнуто</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>

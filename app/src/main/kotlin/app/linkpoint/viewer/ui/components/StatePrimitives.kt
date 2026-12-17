@@ -217,6 +217,7 @@ fun LinkpointStateBlock(
                     ThemedLinearTrack(
                         progress = clampedProgress,
                         fillColor = accentColor,
+                        contentDescription = stringResource(R.string.state_block_loading_progress_cd),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp),

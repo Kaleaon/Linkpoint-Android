@@ -557,6 +557,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ThemedLinearTrack(
                                     progress = primFraction,
                                     fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                                    contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -1738,6 +1739,7 @@ private fun ParcelObjectsSection(
             ThemedLinearTrack(
                 progress = primFraction,
                 fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )
         }

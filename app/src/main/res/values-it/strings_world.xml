@@ -201,6 +201,7 @@
     <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
     <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
     <string name="teleport_maturity_settings">Impostazioni classificazione</string>
+    <string name="teleport_progress_cd">Avanzamento teletrasporto</string>
     <string name="world_action_accordion_collapsed">Compresso</string>
     <string name="world_action_accordion_expanded">Espanso</string>
     <string name="world_action_buy_linden">Acquista L$%1$d</string>

@@ -201,6 +201,7 @@
     <string name="teleport_maturity_raise_and_retry">Subir clasificación y reintentar</string>
     <string name="teleport_maturity_raising">Actualizando clasificación…</string>
     <string name="teleport_maturity_settings">Ajustes de madurez</string>
+    <string name="teleport_progress_cd">Progreso de teletransporte</string>
     <string name="world_action_accordion_collapsed">Contraído</string>
     <string name="world_action_accordion_expanded">Expandido</string>
     <string name="world_action_buy_linden">Comprar L$%1$d</string>

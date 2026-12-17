@@ -198,6 +198,7 @@
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
     <string name="teleport_maturity_raising">Updating rating…</string>
     <string name="teleport_maturity_settings">Maturity settings</string>
+    <string name="teleport_progress_cd">Teleport progress</string>
     <string name="world_action_accordion_collapsed">Collapsed</string>
     <string name="world_action_accordion_expanded">Expanded</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>

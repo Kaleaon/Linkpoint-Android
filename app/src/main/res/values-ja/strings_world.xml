@@ -197,6 +197,7 @@
     <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
+    <string name="teleport_progress_cd">テレポートの進行状況</string>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
     <string name="world_action_buy_linden">L$%1$dを購入する</string>
