@@ -1351,4 +1351,171 @@ class ServerDmHistoryTest {
         verifyMidSyncCancellation { session -> session.setServerDmSyncEnabled(false) }
         verifyMidSyncCancellation { session -> session.logout() }
     }
+
+    @Test
+    fun `applyServerDmHistoryPage is a no-op when serverDmSyncEnabled is false`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(
+                http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                scope = scope,
+            )
+            session.configureConnectedForServerDmTest(agentId = agentId)
+            session.setServerDmSyncEnabled(false)
+
+            val convId = ServerDmHistoryClient.directConversationId(agentId, peerId)
+            val page = ServerDmHistoryPage(
+                conversationId = convId,
+                residentId = peerId,
+                messages = listOf(
+                    ServerDmMessage(
+                        conversationId = convId,
+                        msgId = msgId1,
+                        fromId = peerId,
+                        fromName = "Aria Vance",
+                        message = "Should not appear when sync is disabled",
+                        dialog = 0,
+                        createdAtIso = "2026-11-24T18:25:00Z",
+                        timestampMs = 1_764_008_700_000L,
+                        key = ServerDmHistoryClient.parseTimeUuid(msgId1)!!,
+                    ),
+                ),
+                nextCursor = msgId1,
+                terminal = false,
+            )
+            session.applyServerDmHistoryPage(agentId, page)
+
+            assertTrue("serverDmHistory must remain empty when sync is disabled", session.serverDmHistory.value.isEmpty())
+            assertTrue("serverDmHasMore must remain empty when sync is disabled", session.serverDmHasMore.value.isEmpty())
+            assertTrue("chat must remain empty when sync is disabled", session.chat.value.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `concurrent applyServerDmHistoryPage and setServerDmSyncEnabled(false) never leaks server DMs`() = runBlocking {
+        val peers = (0 until 4).map { testPeerId(it) }
+        val pages = peers.mapIndexed { idx, peer ->
+            val convId = ServerDmHistoryClient.directConversationId(agentId, peer)
+            val id = String.format("%08x-0000-11f1-8000-000000000001", idx + 1)
+            ServerDmHistoryPage(
+                conversationId = convId,
+                residentId = peer,
+                messages = listOf(
+                    ServerDmMessage(
+                        conversationId = convId,
+                        msgId = id,
+                        fromId = peer,
+                        fromName = "Peer $idx",
+                        message = "Race message $idx",
+                        dialog = 0,
+                        createdAtIso = "2026-11-24T18:25:00Z",
+                        timestampMs = 1_764_008_700_000L + idx * 1_000L,
+                        key = ServerDmHistoryClient.parseTimeUuid(id)!!,
+                    ),
+                ),
+                nextCursor = id,
+                terminal = false,
+            )
+        }
+        val localEntry = ChatEntry(
+            id = -10L,
+            kind = ChatKind.LOCAL,
+            fromId = null,
+            fromName = "Bystander",
+            text = "Local baseline",
+            outgoing = false,
+            timestampMs = 1_764_000_000_000L,
+            isHistorical = true,
+        )
+
+        repeat(25) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = createTestViewerSession(
+                    http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                    scope = scope,
+                )
+                session.configureConnectedForServerDmTest(agentId = agentId)
+                session.hydrateChatHistory(listOf(localEntry))
+
+                val startGate = CompletableDeferred<Unit>()
+                val jobs = pages.map { page ->
+                    launch(Dispatchers.IO) {
+                        startGate.await()
+                        session.applyServerDmHistoryPage(agentId, page)
+                    }
+                } + launch(Dispatchers.IO) {
+                    startGate.await()
+                    session.setServerDmSyncEnabled(false)
+                }
+                val _ = startGate.complete(Unit)
+                jobs.forEach { it.join() }
+
+                assertFalse(session.serverDmSyncEnabled.value)
+                assertTrue("serverDmHistory must be empty after toggle-off race", session.serverDmHistory.value.isEmpty())
+                assertTrue("serverDmHasMore must be empty after toggle-off race", session.serverDmHasMore.value.isEmpty())
+                assertTrue(
+                    "No server DM entries may remain in chat after toggle-off race",
+                    session.chat.value.none { it.serverMessageId != null },
+                )
+                assertEquals(listOf("Local baseline"), session.chat.value.map { it.text })
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `hydrateChatHistory respects serverDmSyncEnabled when preserving existing server DM entries`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(
+                http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                scope = scope,
+            )
+            val imSession = Messages.imSessionId(agentId, peerId)
+            val serverDmEntry = ChatEntry(
+                id = -100L,
+                kind = ChatKind.IM,
+                fromId = peerId,
+                fromName = "Aria Vance",
+                text = "Server DM entry",
+                sessionId = imSession,
+                outgoing = false,
+                timestampMs = 2_000L,
+                peerName = "Aria Vance",
+                isHistorical = true,
+                serverMessageId = msgId1,
+            )
+            val localEntry = ChatEntry(
+                id = -101L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Bystander",
+                text = "Local entry",
+                outgoing = false,
+                timestampMs = 1_000L,
+                isHistorical = true,
+            )
+
+            // When sync is enabled, hydrateChatHistory preserves existing server DM entries.
+            session.setServerDmSyncEnabled(true)
+            session.hydrateChatHistory(listOf(serverDmEntry))
+            session.hydrateChatHistory(listOf(localEntry))
+            assertEquals(listOf("Local entry", "Server DM entry"), session.chat.value.map { it.text })
+            assertEquals(2, session.chatHistoryHydrationInvocations)
+
+            // When sync is disabled, hydrateChatHistory does not preserve stale server DM entries.
+            session.setServerDmSyncEnabled(false)
+            session.hydrateChatHistory(listOf(serverDmEntry))
+            session.hydrateChatHistory(listOf(localEntry))
+            assertEquals(listOf("Local entry"), session.chat.value.map { it.text })
+            assertTrue(session.chat.value.none { it.serverMessageId != null })
+            assertEquals(4, session.chatHistoryHydrationInvocations)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

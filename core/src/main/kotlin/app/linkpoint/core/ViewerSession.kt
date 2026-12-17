@@ -695,9 +695,19 @@ class ViewerSession(
     private val _serverDmLoadingPeers = MutableStateFlow<Set<UUID>>(emptySet())
     val serverDmLoadingPeers: StateFlow<Set<UUID>> = _serverDmLoadingPeers.asStateFlow()
 
+    private val serverDmStateLock = Any()
     private val serverDmJobLock = Any()
     private var serverDmHistoryJob: Job? = null
     private val serverDmPageJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
+
+    private val _chatHistoryHydrationInvocations = AtomicInteger(0)
+    private val _groupChatHistoryHydrationInvocations = AtomicInteger(0)
+
+    /** Number of times [hydrateChatHistory] has been invoked on this session (diagnostic / testing). */
+    val chatHistoryHydrationInvocations: Int get() = _chatHistoryHydrationInvocations.get()
+
+    /** Number of times [hydrateGroupChatHistory] has been invoked on this session (diagnostic / testing). */
+    val groupChatHistoryHydrationInvocations: Int get() = _groupChatHistoryHydrationInvocations.get()
 
     /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
     internal enum class TeleportProtocolStage {
@@ -7602,15 +7612,21 @@ class ViewerSession(
      * independently of local `ChatLogStore` logging.
      */
     fun setServerDmSyncEnabled(enabled: Boolean) {
-        val previous = _serverDmSyncEnabled.value
-        _serverDmSyncEnabled.value = enabled
-        if (!enabled) {
-            serverDmFetched.set(false)
-            cancelAndClearServerDmHistory()
-            _chat.update { current ->
-                current.filterNot { it.isHistorical && it.serverMessageId != null }
+        val shouldLaunch = synchronized(serverDmStateLock) {
+            val previous = _serverDmSyncEnabled.value
+            _serverDmSyncEnabled.value = enabled
+            if (!enabled) {
+                serverDmFetched.set(false)
+                cancelAndClearServerDmHistory()
+                _chat.update { current ->
+                    current.filterNot { it.isHistorical && it.serverMessageId != null }
+                }
+                false
+            } else {
+                !previous && _state.value == ConnectionState.CONNECTED
             }
-        } else if (!previous && _state.value == ConnectionState.CONNECTED) {
+        }
+        if (shouldLaunch) {
             val caps = gridCapabilityProfile.value.capabilities
             if (caps.isNotEmpty()) {
                 launchServerDmHistoryHydration(caps)
@@ -7760,117 +7776,126 @@ class ViewerSession(
     }
 
     private fun applyServerDmHistoryPages(me: UUID, pages: List<ServerDmHistoryPage>) {
-        if (pages.isEmpty()) return
+        if (pages.isEmpty() || !_serverDmSyncEnabled.value) return
 
-        val hasMoreUpdates = LinkedHashMap<UUID, Boolean>(pages.size)
-        val filteredByPeer = LinkedHashMap<UUID, MutableList<ServerDmMessage>>(pages.size)
-        for (page in pages) {
-            val peerId = page.residentId
-            if (page.terminal || page.nextCursor == null) {
-                val _ = serverDmCursors.remove(peerId)
-                val _ = serverDmTerminalPeers.add(peerId)
-                hasMoreUpdates[peerId] = false
-            } else {
-                serverDmCursors[peerId] = page.nextCursor
-                hasMoreUpdates[peerId] = true
-            }
-            val peerRows = filteredByPeer.getOrPut(peerId) { ArrayList(page.messages.size) }
-            for (row in page.messages) {
-                if (row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)) {
-                    val _ = peerRows.add(row)
+        synchronized(serverDmStateLock) {
+            if (!_serverDmSyncEnabled.value) return
+
+            val hasMoreUpdates = LinkedHashMap<UUID, Boolean>(pages.size)
+            val filteredByPeer = LinkedHashMap<UUID, MutableList<ServerDmMessage>>(pages.size)
+            for (page in pages) {
+                val peerId = page.residentId
+                if (page.terminal || page.nextCursor == null) {
+                    val _ = serverDmCursors.remove(peerId)
+                    val _ = serverDmTerminalPeers.add(peerId)
+                    hasMoreUpdates[peerId] = false
+                } else {
+                    serverDmCursors[peerId] = page.nextCursor
+                    hasMoreUpdates[peerId] = true
                 }
-            }
-        }
-        _serverDmHasMore.update { it + hasMoreUpdates }
-
-        var mergedByPeer: Map<UUID, List<ServerDmMessage>> = emptyMap()
-        _serverDmHistory.update { current ->
-            val updated = LinkedHashMap<UUID, List<ServerDmMessage>>(current.size + filteredByPeer.size)
-            updated.putAll(current)
-            val batchMerged = LinkedHashMap<UUID, List<ServerDmMessage>>(filteredByPeer.size)
-            for ((peerId, filteredRows) in filteredByPeer) {
-                val existing = updated[peerId].orEmpty()
-                val byMsgId = LinkedHashMap<String, ServerDmMessage>(existing.size + filteredRows.size)
-                for (m in existing) byMsgId[m.msgId] = m
-                for (m in filteredRows) byMsgId[m.msgId] = m
-                val peerMerged = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
-                updated[peerId] = peerMerged
-                batchMerged[peerId] = peerMerged
-            }
-            mergedByPeer = batchMerged
-            updated
-        }
-
-        // Incrementally merge only the affected peer(s)' incoming page rows into `_chat` so
-        // unrelated IM sessions and local chat never enter pairwise deduplication scans, and
-        // empty/terminal pages do not emit redundant `_chat` updates.
-        val friendsSnapshot = _friends.value
-        val incomingBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(filteredByPeer.size)
-        for ((peerId, filteredRows) in filteredByPeer) {
-            if (filteredRows.isEmpty()) continue
-            val imSession = Messages.imSessionId(me, peerId)
-            if (imSession == Messages.NULL_UUID) continue
-            val peerMerged = mergedByPeer[peerId].orEmpty()
-            val peerName = names[peerId]?.takeIf { it.isNotBlank() }
-                ?: friendsSnapshot.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
-                ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
-            val sessionEntries = incomingBySession.getOrPut(imSession) { ArrayList(filteredRows.size) }
-            for (msg in filteredRows) {
-                val outgoing = msg.fromId == me
-                val _ = sessionEntries.add(
-                    ChatEntry(
-                        id = serverDmDeterministicId(msg.msgId),
-                        kind = ChatKind.IM,
-                        fromId = peerId,
-                        fromName = msg.fromName.ifBlank { peerName ?: "Resident" },
-                        text = msg.message,
-                        chatType = 1,
-                        sessionId = imSession,
-                        outgoing = outgoing,
-                        timestampMs = msg.timestampMs,
-                        peerName = peerName,
-                        isHistorical = true,
-                        serverMessageId = msg.msgId,
-                    ),
-                )
-            }
-        }
-        if (incomingBySession.isNotEmpty()) {
-            _chat.update { current ->
-                val affectedHistoricalBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(incomingBySession.size)
-                val otherHistorical = ArrayList<ChatEntry>(current.size)
-                val live = ArrayList<ChatEntry>()
-                val affectedLiveBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>()
-                for (entry in current) {
-                    val sid = entry.sessionId
-                    if (entry.isHistorical) {
-                        if (entry.kind == ChatKind.IM && sid != null && sid in incomingBySession) {
-                            val _ = affectedHistoricalBySession.getOrPut(sid) { ArrayList() }.add(entry)
-                        } else {
-                            val _ = otherHistorical.add(entry)
-                        }
-                    } else {
-                        val _ = live.add(entry)
-                        if (entry.kind == ChatKind.IM && sid != null && sid in incomingBySession) {
-                            val _ = affectedLiveBySession.getOrPut(sid) { ArrayList() }.add(entry)
-                        }
+                val peerRows = filteredByPeer.getOrPut(peerId) { ArrayList(page.messages.size) }
+                for (row in page.messages) {
+                    if (row.fromId == me || !isMuted(row.fromId, row.fromName, MuteFlags.TEXT_CHAT)) {
+                        val _ = peerRows.add(row)
                     }
                 }
-                val allHistorical = ArrayList<ChatEntry>(current.size + incomingBySession.values.sumOf { it.size })
-                val _ = allHistorical.addAll(otherHistorical)
-                for ((imSession, incomingEntries) in incomingBySession) {
-                    val mergedPeerHistorical = ChatHistoryDeduplicator.mergeImSources(
-                        primary = incomingEntries,
-                        secondary = affectedHistoricalBySession[imSession].orEmpty(),
-                    )
-                    val dedupedPeerHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
-                        historical = mergedPeerHistorical,
-                        live = affectedLiveBySession[imSession].orEmpty(),
-                    )
-                    val _ = allHistorical.addAll(dedupedPeerHistorical)
+            }
+            _serverDmHasMore.update { current ->
+                if (!_serverDmSyncEnabled.value) return@update current
+                current + hasMoreUpdates
+            }
+
+            var mergedByPeer: Map<UUID, List<ServerDmMessage>> = emptyMap()
+            _serverDmHistory.update { current ->
+                if (!_serverDmSyncEnabled.value) return@update current
+                val updated = LinkedHashMap<UUID, List<ServerDmMessage>>(current.size + filteredByPeer.size)
+                updated.putAll(current)
+                val batchMerged = LinkedHashMap<UUID, List<ServerDmMessage>>(filteredByPeer.size)
+                for ((peerId, filteredRows) in filteredByPeer) {
+                    val existing = updated[peerId].orEmpty()
+                    val byMsgId = LinkedHashMap<String, ServerDmMessage>(existing.size + filteredRows.size)
+                    for (m in existing) byMsgId[m.msgId] = m
+                    for (m in filteredRows) byMsgId[m.msgId] = m
+                    val peerMerged = byMsgId.values.sortedWith(compareBy<ServerDmMessage> { it.timestampMs }.thenBy { it.key })
+                    updated[peerId] = peerMerged
+                    batchMerged[peerId] = peerMerged
                 }
-                allHistorical.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
-                (allHistorical + live).takeLast(effectiveMaxChatEntries)
+                mergedByPeer = batchMerged
+                updated
+            }
+
+            // Incrementally merge only the affected peer(s)' incoming page rows into `_chat` so
+            // unrelated IM sessions and local chat never enter pairwise deduplication scans, and
+            // empty/terminal pages do not emit redundant `_chat` updates.
+            val friendsSnapshot = _friends.value
+            val incomingBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(filteredByPeer.size)
+            for ((peerId, filteredRows) in filteredByPeer) {
+                if (filteredRows.isEmpty()) continue
+                val imSession = Messages.imSessionId(me, peerId)
+                if (imSession == Messages.NULL_UUID) continue
+                val peerMerged = mergedByPeer[peerId].orEmpty()
+                val peerName = names[peerId]?.takeIf { it.isNotBlank() }
+                    ?: friendsSnapshot.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
+                    ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
+                val sessionEntries = incomingBySession.getOrPut(imSession) { ArrayList(filteredRows.size) }
+                for (msg in filteredRows) {
+                    val outgoing = msg.fromId == me
+                    val _ = sessionEntries.add(
+                        ChatEntry(
+                            id = serverDmDeterministicId(msg.msgId),
+                            kind = ChatKind.IM,
+                            fromId = peerId,
+                            fromName = msg.fromName.ifBlank { peerName ?: "Resident" },
+                            text = msg.message,
+                            chatType = 1,
+                            sessionId = imSession,
+                            outgoing = outgoing,
+                            timestampMs = msg.timestampMs,
+                            peerName = peerName,
+                            isHistorical = true,
+                            serverMessageId = msg.msgId,
+                        ),
+                    )
+                }
+            }
+            if (incomingBySession.isNotEmpty() && _serverDmSyncEnabled.value) {
+                _chat.update { current ->
+                    if (!_serverDmSyncEnabled.value) return@update current
+                    val affectedHistoricalBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(incomingBySession.size)
+                    val otherHistorical = ArrayList<ChatEntry>(current.size)
+                    val live = ArrayList<ChatEntry>()
+                    val affectedLiveBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>()
+                    for (entry in current) {
+                        val sid = entry.sessionId
+                        if (entry.isHistorical) {
+                            if (entry.kind == ChatKind.IM && sid != null && sid in incomingBySession) {
+                                val _ = affectedHistoricalBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                            } else {
+                                val _ = otherHistorical.add(entry)
+                            }
+                        } else {
+                            val _ = live.add(entry)
+                            if (entry.kind == ChatKind.IM && sid != null && sid in incomingBySession) {
+                                val _ = affectedLiveBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                            }
+                        }
+                    }
+                    val allHistorical = ArrayList<ChatEntry>(current.size + incomingBySession.values.sumOf { it.size })
+                    val _ = allHistorical.addAll(otherHistorical)
+                    for ((imSession, incomingEntries) in incomingBySession) {
+                        val mergedPeerHistorical = ChatHistoryDeduplicator.mergeImSources(
+                            primary = incomingEntries,
+                            secondary = affectedHistoricalBySession[imSession].orEmpty(),
+                        )
+                        val dedupedPeerHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+                            historical = mergedPeerHistorical,
+                            live = affectedLiveBySession[imSession].orEmpty(),
+                        )
+                        val _ = allHistorical.addAll(dedupedPeerHistorical)
+                    }
+                    allHistorical.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
+                    (allHistorical + live).takeLast(effectiveMaxChatEntries)
+                }
             }
         }
     }
@@ -7887,17 +7912,19 @@ class ViewerSession(
     }
 
     private fun cancelAndClearServerDmHistory() {
-        synchronized(serverDmJobLock) {
-            serverDmHistoryJob?.cancel()
-            serverDmHistoryJob = null
+        synchronized(serverDmStateLock) {
+            synchronized(serverDmJobLock) {
+                serverDmHistoryJob?.cancel()
+                serverDmHistoryJob = null
+            }
+            serverDmPageJobs.values.forEach { it.cancel() }
+            serverDmPageJobs.clear()
+            serverDmCursors.clear()
+            serverDmTerminalPeers.clear()
+            _serverDmHistory.value = emptyMap()
+            _serverDmHasMore.value = emptyMap()
+            _serverDmLoadingPeers.value = emptySet()
         }
-        serverDmPageJobs.values.forEach { it.cancel() }
-        serverDmPageJobs.clear()
-        serverDmCursors.clear()
-        serverDmTerminalPeers.clear()
-        _serverDmHistory.value = emptyMap()
-        _serverDmHasMore.value = emptyMap()
-        _serverDmLoadingPeers.value = emptySet()
     }
 
     private fun onInstantMessage(m: Incoming.InstantMessage) = chatHandler.onInstantMessage(m)
@@ -30735,14 +30762,16 @@ class ViewerSession(
      * and deduplicate historical IMs against any live or `ReadOfflineMsgs` entries already present.
      */
     fun hydrateChatHistory(entries: List<ChatEntry>) {
+        val _ = _chatHistoryHydrationInvocations.incrementAndGet()
         val historical = entries.filter { it.isHistorical && it.id < 0L }
         _chat.update { current ->
+            val preserveServerDms = _serverDmSyncEnabled.value
             val live = ArrayList<ChatEntry>()
             val existingServerDms = ArrayList<ChatEntry>()
             for (entry in current) {
                 if (!entry.isHistorical) {
                     live.add(entry)
-                } else if (entry.serverMessageId != null) {
+                } else if (preserveServerDms && entry.serverMessageId != null) {
                     existingServerDms.add(entry)
                 }
             }
@@ -30809,6 +30838,7 @@ class ViewerSession(
      * Repeated calls replace previously hydrated entries idempotently.
      */
     fun hydrateGroupChatHistory(byGroup: Map<UUID, List<GroupChatEntry>>) {
+        val _ = _groupChatHistoryHydrationInvocations.incrementAndGet()
         var evictedByLru = false
         _groupChat.update { current ->
             val next = LinkedHashMap<UUID, List<GroupChatEntry>>()

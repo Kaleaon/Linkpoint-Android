@@ -137,6 +137,26 @@ class ViewerHostServerDmIncrementalMergeTest {
             val _ = runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
         }
 
+        fun sendIm(
+            fromId: UUID,
+            fromName: String,
+            toId: UUID,
+            text: String,
+            sessionIdForIm: UUID,
+        ) {
+            send(
+                Messages.instantMessage(
+                    agentId = fromId,
+                    sessionId = UUID.randomUUID(),
+                    fromName = fromName,
+                    toId = toId,
+                    text = text,
+                    dialog = 0,
+                    sessionIdForIm = sessionIdForIm,
+                ),
+            )
+        }
+
         override fun close() {
             running = false
             socket.close()
@@ -419,7 +439,17 @@ class ViewerHostServerDmIncrementalMergeTest {
             // Brief settle to ensure no trailing re-hydration emissions occur.
             delay(100L)
 
-            // Regression guard: group chat hydration must run ONCE, not once per server DM page.
+            // Regression guard: actual invocation counters prove hydration ran ONCE, not once per server DM page.
+            assertEquals(
+                "hydrateChatHistory must be invoked only once on connect",
+                1,
+                host.session.chatHistoryHydrationInvocations,
+            )
+            assertEquals(
+                "hydrateGroupChatHistory must be invoked only once on connect",
+                1,
+                host.session.groupChatHistoryHydrationInvocations,
+            )
             assertEquals("Group chat must be hydrated only once on connect", 1, groupChatEmissions.get())
             // Regression guard: _chat must not suffer duplicate per-page overwrites (at most 1 local + 20 pages = 21).
             assertTrue(
@@ -461,11 +491,275 @@ class ViewerHostServerDmIncrementalMergeTest {
                 afterToggleOff.map { it.text },
             )
             // Group chat must still be intact and not needlessly re-hydrated on toggle-off.
+            assertEquals(
+                "Toggle-off must invoke hydrateChatHistory exactly once to restore local IMs",
+                2,
+                host.session.chatHistoryHydrationInvocations,
+            )
+            assertEquals(
+                "Toggle-off must not re-invoke hydrateGroupChatHistory once already hydrated",
+                1,
+                host.session.groupChatHistoryHydrationInvocations,
+            )
             assertEquals(1, groupChatEmissions.get())
             assertEquals(listOf("Group log entry"), host.session.groupChat.value[groupId]?.map { it.text })
         } finally {
             groupCollector.cancel()
             chatCollector.cancel()
+            host.session.logout()
+            host.chatLogStore.clear(accountKey, null)
+            host.scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun `launchLocalChatHistoryHydration does not double-deduplicate identical live and earlier historical IMs within 120s`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("server_dm_double_dedup_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp).apply {
+            gridKey = Grid.AGNI.key
+            rememberedName = "Test Resident"
+            chatLogsEnabled = true
+            serverDmHistorySyncEnabled = true
+        }
+
+        val selfId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val peerId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val imSession = Messages.imSessionId(selfId, peerId)
+        val seedUrl = "https://198.51.100.21/caps/seed"
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                seedUrl -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            httpOverride = http,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val sim = LocalUdpSim(agent = selfId)
+        val accountKey = prefs.canonicalAccountScope(Grid.AGNI.key, "Test Resident")
+        host.chatLogStore.clear(accountKey, null)
+
+        val nowMs = System.currentTimeMillis()
+        // Seed an earlier genuine identical IM 30s ago (within the 120s dedup window).
+        host.chatLogStore.append(
+            accountKey,
+            ChatLogRecord(
+                timestampMs = nowMs - 30_000L,
+                channelKey = "im_$imSession",
+                channelLabel = "IM · Aria Vance",
+                senderName = "Aria Vance",
+                message = "ok",
+                outgoing = false,
+            ),
+        )
+
+        try {
+            host.session.connect(loginResult(selfId, sim.socket.localPort, seedUrl), grid = Grid.AGNI)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
+            withTimeout(5_000L) {
+                while (host.session.chatHistoryHydrationInvocations < 1) {
+                    delay(20L)
+                }
+            }
+
+            // Deliver a second identical live IM ("ok") now and wait until it is both in live chat and persisted.
+            sim.sendIm(
+                fromId = peerId,
+                fromName = "Aria Vance",
+                toId = selfId,
+                text = "ok",
+                sessionIdForIm = imSession,
+            )
+            withTimeout(5_000L) {
+                while (
+                    host.session.chat.value.none { !it.isHistorical && it.kind == ChatKind.IM && it.text == "ok" } ||
+                    host.chatLogStore.loadRecentByChannel(accountKey)["im_$imSession"].orEmpty().count { it.message == "ok" } < 2
+                ) {
+                    delay(20L)
+                }
+            }
+
+            // Toggle server DM sync off to trigger launchLocalChatHistoryHydration while the live IM is in session.chat.
+            // With single atomic deduplication, the newer logged "ok" deduplicates against the live "ok" while the
+            // genuine earlier historical "ok" is preserved.
+            host.setServerDmHistorySyncEnabled(false)
+            withTimeout(5_000L) {
+                while (host.session.chatHistoryHydrationInvocations < 2) {
+                    delay(20L)
+                }
+            }
+
+            val okEntries = host.session.chat.value.filter { it.kind == ChatKind.IM && it.text == "ok" }
+            assertEquals("Both the earlier historical 'ok' and the newer live 'ok' must remain", 2, okEntries.size)
+            assertEquals(1, okEntries.count { it.isHistorical })
+            assertEquals(1, okEntries.count { !it.isHistorical })
+        } finally {
+            host.session.logout()
+            host.chatLogStore.clear(accountKey, null)
+            host.scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun `early toggle-off before initial group chat hydration completes still hydrates group chat once`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("server_dm_early_toggle_off_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp).apply {
+            gridKey = Grid.AGNI.key
+            rememberedName = "Test Resident"
+            chatLogsEnabled = true
+            serverDmHistorySyncEnabled = true
+        }
+
+        val selfId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val groupId = UUID.fromString("88888888-7777-6666-5555-444444444444")
+        val seedUrl = "https://198.51.100.22/caps/seed"
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                seedUrl -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            httpOverride = http,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val sim = LocalUdpSim(agent = selfId)
+        val accountKey = prefs.canonicalAccountScope(Grid.AGNI.key, "Test Resident")
+        host.chatLogStore.clear(accountKey, null)
+
+        val baseTs = 1_760_000_000_000L
+        host.chatLogStore.append(
+            accountKey,
+            ChatLogRecord(
+                timestampMs = baseTs - 200_000L,
+                channelKey = ChatLogStore.CHANNEL_LOCAL,
+                channelLabel = "Local Chat",
+                senderName = "Bystander",
+                message = "Local chat line",
+                outgoing = false,
+            ),
+        )
+        host.chatLogStore.append(
+            accountKey,
+            ChatLogRecord(
+                timestampMs = baseTs - 100_000L,
+                channelKey = "group_$groupId",
+                channelLabel = "Group · Builders",
+                senderName = "Peer 1",
+                message = "Early toggle group log entry",
+                outgoing = false,
+            ),
+        )
+
+        try {
+            host.session.connect(loginResult(selfId, sim.socket.localPort, seedUrl), grid = Grid.AGNI)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
+
+            // Immediately toggle off before initial chatHydrationJob completes.
+            host.setServerDmHistorySyncEnabled(false)
+
+            withTimeout(5_000L) {
+                while (
+                    host.session.groupChat.value[groupId].isNullOrEmpty() ||
+                    host.session.chat.value.none { it.isHistorical && it.text == "Local chat line" }
+                ) {
+                    delay(20L)
+                }
+            }
+            delay(100L)
+
+            assertEquals(
+                listOf("Early toggle group log entry"),
+                host.session.groupChat.value[groupId]?.map { it.text },
+            )
+            assertEquals(
+                "Group chat must still be hydrated once even after early toggle-off",
+                1,
+                host.session.groupChatHistoryHydrationInvocations,
+            )
+
+            // A subsequent toggle-off after group chat is already hydrated must not re-hydrate group chat.
+            val invocationsBefore = host.session.chatHistoryHydrationInvocations
+            host.setServerDmHistorySyncEnabled(true)
+            host.setServerDmHistorySyncEnabled(false)
+            withTimeout(5_000L) {
+                while (host.session.chatHistoryHydrationInvocations <= invocationsBefore) {
+                    delay(20L)
+                }
+            }
+            assertEquals(
+                "Group chat must not be re-hydrated once already hydrated for this session",
+                1,
+                host.session.groupChatHistoryHydrationInvocations,
+            )
+
+            // clearChatLogs resets groupChatHydratedForSession so subsequent hydration can populate group chat again.
+            host.clearChatLogs()
+            assertTrue(host.session.groupChat.value.isEmpty())
+            host.chatLogStore.append(
+                accountKey,
+                ChatLogRecord(
+                    timestampMs = baseTs - 50_000L,
+                    channelKey = "group_$groupId",
+                    channelLabel = "Group · Builders",
+                    senderName = "Peer 2",
+                    message = "Post-clear group log entry",
+                    outgoing = false,
+                ),
+            )
+            host.setServerDmHistorySyncEnabled(false)
+            withTimeout(5_000L) {
+                while (host.session.groupChat.value[groupId].isNullOrEmpty()) {
+                    delay(20L)
+                }
+            }
+            assertEquals(
+                listOf("Post-clear group log entry"),
+                host.session.groupChat.value[groupId]?.map { it.text },
+            )
+            assertEquals(2, host.session.groupChatHistoryHydrationInvocations)
+        } finally {
             host.session.logout()
             host.chatLogStore.clear(accountKey, null)
             host.scope.cancel()
