@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
 import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
@@ -9,6 +10,9 @@ import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
 import app.linkpoint.core.scene.BounceLight
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
@@ -590,5 +594,89 @@ class DynamicSHTest {
         assertEquals(0f, sh[0], 1e-6f)
         assertEquals(0f, sh[1], 1e-6f)
         assertEquals(0f, sh[2], 1e-6f)
+    }
+
+    @Test fun envSampleShIrradianceIsLazyAndCached() {
+        val sky = Env.DEFAULT_SKY
+        val state = Env.skyState(sky)
+        val expected = DynamicSH.computeSH(sky, state)
+        val computeCalls = AtomicInteger(0)
+
+        val sample = EnvSample(
+            sky = sky,
+            water = Env.DEFAULT_WATER,
+            state = state,
+            estimated = false,
+            computeSh = { s, st ->
+                computeCalls.incrementAndGet()
+                DynamicSH.computeSH(s, st)
+            },
+        )
+
+        // Constructing EnvSample and reading non-SH properties must not compute SH.
+        assertNotNull(sample.lightDirection)
+        assertNotNull(sample.lightColor)
+        assertNotNull(sample.ambientColor)
+        assertEquals("SH must not be computed before first shIrradiance read", 0, computeCalls.get())
+
+        // First read computes SH once and matches DynamicSH.computeSH(sky, state) identically.
+        val first = sample.shIrradiance
+        assertEquals("SH must be computed exactly once on first read", 1, computeCalls.get())
+        assertTrue("Lazy SH values must match DynamicSH.computeSH", expected.contentEquals(first))
+
+        // Subsequent reads reuse the exact same array reference without recomputing.
+        val second = sample.shIrradiance
+        val third = sample.shIrradiance
+        assertEquals("SH must not be recomputed on repeated reads", 1, computeCalls.get())
+        assertSame("Repeated reads must return the same FloatArray instance", first, second)
+        assertSame("Repeated reads must return the same FloatArray instance", first, third)
+    }
+
+    @Test fun envSampleShIrradianceDefaultMatchesDirectComputeSh() {
+        val sky = Env.DEFAULT_SKY
+        val state = Env.skyState(sky)
+        val expected = DynamicSH.computeSH(sky, state)
+        val sample = EnvSample(sky, Env.DEFAULT_WATER, state, estimated = false)
+
+        val actual = sample.shIrradiance
+        assertEquals(expected.size, actual.size)
+        for (i in expected.indices) {
+            assertEquals("Coefficient $i must be bit-identical", expected[i].toBits(), actual[i].toBits())
+        }
+        assertSame(actual, sample.shIrradiance)
+    }
+
+    @Test fun envSampleShIrradianceIsThreadSafe() {
+        val sky = Env.DEFAULT_SKY
+        val state = Env.skyState(sky)
+        val computeCalls = AtomicInteger(0)
+        val sample = EnvSample(
+            sky = sky,
+            water = Env.DEFAULT_WATER,
+            state = state,
+            estimated = false,
+            computeSh = { s, st ->
+                computeCalls.incrementAndGet()
+                DynamicSH.computeSH(s, st)
+            },
+        )
+
+        val threadCount = 8
+        val startLatch = CountDownLatch(1)
+        val results = arrayOfNulls<FloatArray>(threadCount)
+        val workers = List(threadCount) { idx ->
+            thread(start = true) {
+                startLatch.await()
+                results[idx] = sample.shIrradiance
+            }
+        }
+        startLatch.countDown()
+        workers.forEach { it.join() }
+
+        assertEquals("Concurrent reads must compute SH exactly once", 1, computeCalls.get())
+        val first = results[0]!!
+        for (idx in 1 until threadCount) {
+            assertSame("All threads must observe the same FloatArray reference", first, results[idx])
+        }
     }
 }
