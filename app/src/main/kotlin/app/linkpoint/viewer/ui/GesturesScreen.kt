@@ -49,7 +49,7 @@ fun GesturesScreen(host: ViewerHost) {
 
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
     LaunchedEffect(inv.folders.size) {
-        val gestureFolder = inv.folders.values.firstOrNull { it.typeDefault == 21 }?.id
+        val gestureFolder = inv.personalSystemFolderId(21)
         if (gestureFolder != null && gestureFolder !in inv.loaded) {
             try {
                 host.session.fetchInventoryFolder(gestureFolder)

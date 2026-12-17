@@ -227,6 +227,8 @@
         <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
+    <string name="group_notice_attachment_picker_close_cd">添付ファイルピッカーを閉じる</string>
+    <string name="group_notice_attachment_picker_title">インベントリアイテムを添付</string>
     <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
     <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_body">新着情報</string>

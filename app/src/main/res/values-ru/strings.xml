@@ -233,6 +233,8 @@
         <item quantity="other">Отложено %1$d мин</item>
     </plurals>
     <string name="group_mute_status_until_relog">До перезахода</string>
+    <string name="group_notice_attachment_picker_close_cd">Закрыть выбор вложения</string>
+    <string name="group_notice_attachment_picker_title">Прикрепить предмет из инвентаря</string>
     <string name="group_post_notice_attachment_label">Вложение из инвентаря (необязательно)</string>
     <string name="group_post_notice_attachment_none">Нет</string>
     <string name="group_post_notice_body">Сообщение</string>

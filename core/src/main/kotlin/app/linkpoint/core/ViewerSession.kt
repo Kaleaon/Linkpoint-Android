@@ -1988,10 +1988,6 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
-    private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
-
-    /** Reactive map of resolved group names from `UUIDGroupNameReply` and agent group lists. */
-    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -7220,7 +7216,7 @@ class ViewerSession(
                 } else {
                     val folderType = pending?.destFolderType ?: 6
                     val target = pending?.destFolderId
-                        ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == folderType }?.id
+                        ?: _inventory.value.personalSystemFolderId(folderType)
                         ?: _inventory.value.rootId
                     if (target != null && target != Messages.NULL_UUID) {
                         markInventoryFolderStale(target)
@@ -10726,10 +10722,10 @@ class ViewerSession(
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the `Favorites` system folder (`typeDefault == 23`), if present in inventory. */
-    fun favoritesFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES && !inv.isLibraryFolder(it.id) }?.id
+    fun favoritesFolderId(inv: InventoryState = _inventory.value): UUID? = inv.personalSystemFolderId(FT_FAVORITES)
 
     /** Resolve the `Landmarks` system folder (`typeDefault == 3`), if present in inventory. */
-    fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_LANDMARK && !inv.isLibraryFolder(it.id) }?.id
+    fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.personalSystemFolderId(FT_LANDMARK)
 
     /** Resolve the effective landmark asset UUID for [item], following `AT_LINK` targets when loaded. */
     fun resolveLandmarkAssetId(item: InventoryItem): UUID? = _inventory.value.resolveItem(item).assetId ?: item.assetId
@@ -10870,10 +10866,10 @@ class ViewerSession(
         val inv = _inventory.value
         if (assetType == 8) return inv.rootId ?: UUID(0, 0)
         if (assetType >= 0) {
-            inv.folders.values.firstOrNull { it.typeDefault == assetType && !inv.isLibraryFolder(it.id) }?.id?.let { return it }
+            inv.personalSystemFolderId(assetType)?.let { return it }
         }
         if (assetType == 49) {
-            inv.folders.values.firstOrNull { it.typeDefault == 6 && !inv.isLibraryFolder(it.id) }?.id?.let { return it }
+            inv.personalSystemFolderId(6)?.let { return it }
         }
         return inv.rootId ?: UUID(0, 0)
     }
@@ -11625,7 +11621,7 @@ class ViewerSession(
         val rootId = state.rootId ?: throw IllegalStateException("Inventory root is unavailable.")
         val trashId = state.trashFolderId()
         val outfitsFolderId = if (folder.typeDefault == 47) {
-            state.folders.values.firstOrNull { it.typeDefault == 48 }?.id
+            state.personalSystemFolderId(48)
                 ?.takeIf { trashId == null || !state.isInSubtree(it, trashId) }
         } else {
             null
@@ -13700,7 +13696,7 @@ class ViewerSession(
     fun takeObject(localId: Long) {
         requireConnected()
         val target = resolveWorldObjectTarget(localId, "take") ?: return
-        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
         pendingDeRezFolders[txId] = PendingDeRez(
@@ -13727,7 +13723,7 @@ class ViewerSession(
     fun takeCopyObject(localId: Long) {
         requireConnected()
         val target = resolveWorldObjectTarget(localId, "take a copy of") ?: return
-        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
         pendingDeRezFolders[txId] = PendingDeRez(
@@ -13771,7 +13767,7 @@ class ViewerSession(
     fun trashObject(localId: Long) {
         requireConnected()
         val target = resolveWorldObjectTarget(localId, "trash") ?: return
-        val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
+        val trashFolder = _inventory.value.personalSystemFolderId(14) ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
         pendingDeRezFolders[txId] = PendingDeRez(
@@ -13822,8 +13818,8 @@ class ViewerSession(
     /** Resolve the preferred shopping delivery parent folder (Received Items `typeDefault == 50`, Objects `6`, or root). */
     fun receivedItemsOrObjectsFolderId(): UUID {
         val inv = _inventory.value
-        return inv.folders.values.firstOrNull { it.typeDefault == 50 }?.id
-            ?: inv.folders.values.firstOrNull { it.typeDefault == 6 }?.id
+        return inv.receivedItemsFolderId()
+            ?: inv.personalSystemFolderId(6)
             ?: inv.rootId
             ?: UUID(0, 0)
     }
@@ -13859,7 +13855,7 @@ class ViewerSession(
         val destFolderId = if (saleType == 3 && baseFolder != UUID(0, 0)) {
             runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
         } else {
-            _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: baseFolder
+            _inventory.value.personalSystemFolderId(6) ?: baseFolder
         }
         val notice = if (salePrice > 0) {
             PaymentNotice(
@@ -13917,7 +13913,7 @@ class ViewerSession(
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
-        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: receivedItemsOrObjectsFolderId()
+        val objFolder = _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -13976,10 +13972,10 @@ class ViewerSession(
     // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
 
     /** Standard SL Current Outfit Folder (`FT_CURRENT_OUTFIT = 46`). */
-    fun currentOutfitFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == FT_CURRENT_OUTFIT }?.id
+    fun currentOutfitFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_CURRENT_OUTFIT)
 
     /** Standard SL My Outfits folder (`typeDefault == 48`). */
-    fun myOutfitsFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
+    fun myOutfitsFolderId(): UUID? = _inventory.value.personalSystemFolderId(48)
 
     /**
      * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
@@ -13999,7 +13995,7 @@ class ViewerSession(
     }
 
     /** Standard SL Body Parts folder (`typeDefault == 13`). */
-    fun bodyPartsFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == 13 }?.id
+    fun bodyPartsFolderId(): UUID? = _inventory.value.personalSystemFolderId(13)
 
     private fun isConnectedForOutfitAction(): Boolean = _state.value == ConnectionState.CONNECTED && circuit != null
 
@@ -16679,8 +16675,7 @@ class ViewerSession(
         var effectiveBaseFolderId = folderId
 
         if (isLibrarySourceFolder) {
-            val personalParentId = activeInv.folders.values
-                .firstOrNull { it.typeDefault == 48 && !activeInv.isLibraryFolder(it.id) }?.id
+            val personalParentId = activeInv.personalSystemFolderId(48)
                 ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
             if (personalParentId == null) {
                 val msg = "Personal inventory is not ready yet; try again in a moment."
@@ -17694,7 +17689,7 @@ class ViewerSession(
         val defaultFolder = if (isBodyPart) {
             bodyPartsFolderId()
         } else {
-            inv.folders.values.firstOrNull { it.typeDefault == 5 }?.id
+            inv.personalSystemFolderId(5)
         }
         return defaultFolder
             ?: inv.rootId
@@ -22553,7 +22548,7 @@ class ViewerSession(
             requireNotLibraryFolder(targetFolderId, "Cannot upload assets into the Library.")
         }
         val targetFolder = targetFolderId
-            ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder && !_inventory.value.isLibraryFolder(it.id) }?.id
+            ?: _inventory.value.personalSystemFolderId(typeDefaultFolder)
             ?: _inventory.value.rootId
             ?: Messages.NULL_UUID
         val cleanName = name.take(63)
@@ -24652,11 +24647,21 @@ class ViewerSession(
             diff.descriptionUpdates.isNotEmpty() ||
             staleLinkIdsToDelete.isNotEmpty()
         if (hasMutations) {
-            updateInventoryState { st, index ->
-                st.items[targetFolderId]?.forEach { item ->
-                    if (index[item.id] == targetFolderId) index.remove(item.id)
+            try {
+                fetchInventoryFolders(listOf(targetFolderId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateInventoryState { st, _ ->
+                    st.copy(loaded = st.loaded - targetFolderId)
                 }
-                st.copy(items = st.items - targetFolderId, loaded = st.loaded - targetFolderId)
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: "could not refresh folder contents"
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Updated \"${targetFolder.name}\", but $reason.",
+                        transientRecovery = true,
+                    ),
+                )
             }
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {
@@ -29176,7 +29181,7 @@ class ViewerSession(
 
             is PendingOffer.Friend -> {
                 val inv = _inventory.value
-                val cards = inv.folders.values.firstOrNull { it.typeDefault == 2 }?.id ?: inv.rootId ?: UUID(0, 0)
+                val cards = inv.personalSystemFolderId(2) ?: inv.rootId ?: UUID(0, 0)
                 circuit!!.send(Messages.acceptFriendship(agentId, sessionId, offer.id, cards))
             }
 
@@ -29696,9 +29701,6 @@ class ViewerSession(
     fun requestAvatarNames(ids: Collection<UUID>) {
         ensureNamesRequested(ids.toList())
     }
-
-    /** Return the cached group name for [id], if learned via `UUIDGroupNameReply` or agent group lists. */
-    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
 
     /** Request group names for a batch of group UUIDs via `UUIDGroupNameRequest` without blocking. */
     fun requestGroupNamesForUi(ids: Collection<UUID>) {

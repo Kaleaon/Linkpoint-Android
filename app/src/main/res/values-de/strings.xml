@@ -229,6 +229,8 @@
         <item quantity="other">Pausiert %1$d Min.</item>
     </plurals>
     <string name="group_mute_status_until_relog">Bis zum Relog</string>
+    <string name="group_notice_attachment_picker_close_cd">Anhangsauswahl schließen</string>
+    <string name="group_notice_attachment_picker_title">Inventarobjekt anhängen</string>
     <string name="group_post_notice_attachment_label">Bestandsanlage (fakultativ)</string>
     <string name="group_post_notice_attachment_none">Keine</string>
     <string name="group_post_notice_body">Nachricht</string>

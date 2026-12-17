@@ -231,6 +231,8 @@
         <item quantity="other">Suspendu %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Jusqu\'à la reconnexion</string>
+    <string name="group_notice_attachment_picker_close_cd">Fermer le sélecteur de pièce jointe</string>
+    <string name="group_notice_attachment_picker_title">Joindre un objet d’inventaire</string>
     <string name="group_post_notice_attachment_label">Pièce jointe à l\'inventaire (facultative)</string>
     <string name="group_post_notice_attachment_none">Aucune</string>
     <string name="group_post_notice_body">Message</string>

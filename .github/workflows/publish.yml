@@ -136,6 +136,9 @@ jobs:
         id: android-sdk
         uses: ./.github/actions/setup-android-sdk
 
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
       - name: Compute version for this publish
         id: version
         env:

@@ -231,6 +231,8 @@
         <item quantity="other">Adiado %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Até reconectar</string>
+    <string name="group_notice_attachment_picker_close_cd">Fechar seletor de anexos</string>
+    <string name="group_notice_attachment_picker_title">Anexar item do inventário</string>
     <string name="group_post_notice_attachment_label">Inventário Anexo (Opcional)</string>
     <string name="group_post_notice_attachment_none">Nenhum.</string>
     <string name="group_post_notice_body">Mensagem</string>
