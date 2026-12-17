@@ -61,6 +61,14 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
+CI_HELPERS_RE = re.compile(
+    r"^("
+    r"tools/ci/"
+    r"|tools/opensim/"
+    r"|\.github/"
+    r")"
+)
+
 CORE_RE = re.compile(
     r"^("
     r"core/"
@@ -132,7 +140,9 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
-    r"|core/src/main/"
+    r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings\.kt$"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager)\.kt$"
@@ -190,6 +200,7 @@ IMPORT_BUILD_RE = re.compile(
 
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
+    "ci_helpers": True,
     "spotless": True,
     "core": True,
     "mockgrid": True,
@@ -249,6 +260,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         return {key: False for key in ALL_TRUE_FLAGS}
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
+    ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
     spotless = shared_build or any(SPOTLESS_RE.search(path) for path in non_doc_files)
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
@@ -261,6 +273,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
 
     return {
         "code": True,
+        "ci_helpers": ci_helpers,
         "spotless": spotless,
         "core": core,
         "mockgrid": mockgrid,
