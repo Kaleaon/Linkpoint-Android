@@ -666,6 +666,73 @@ fun AreaSearchPanel(
         },
         accentColor = cs.primary,
         onClose = onClose,
+        headerActions = if (!showInlineInspect) {
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedChip(
+                        selected = activeFilterCount > 0,
+                        onClick = { showFilterSheet = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.FilterList,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text("Filters")
+                                if (activeFilterCount > 0) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = cs.primary,
+                                        modifier = Modifier.testTag("area_search_filter_badge"),
+                                    ) {
+                                        Text(
+                                            text = activeFilterCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_search_filter_button"),
+                    )
+                    ThemedChip(
+                        selected = selectMode,
+                        onClick = {
+                            selectMode = !selectMode
+                            if (!selectMode) {
+                                selectedLocalIds = emptySet()
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Checklist,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text(if (selectMode) "Done" else "Select") },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_search_select_toggle"),
+                    )
+                }
+            }
+        } else {
+            null
+        },
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
@@ -865,137 +932,135 @@ fun AreaSearchPanel(
                     .testTag("area_search_input"),
             )
 
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = activeFilterCount > 0,
-                    onClick = { showFilterSheet = true },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.FilterList,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    label = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text("Filters")
-                            if (activeFilterCount > 0) {
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = cs.primary,
-                                    modifier = Modifier.testTag("area_search_filter_badge"),
-                                ) {
-                                    Text(
-                                        text = activeFilterCount.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_filter_button"),
+            // Resolving object names status while region name replies arrive
+            if (resolvingCount > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
                 )
-                ThemedChip(
-                    selected = selectMode,
-                    onClick = {
-                        selectMode = !selectMode
-                        if (!selectMode) {
-                            selectedLocalIds = emptySet()
-                        }
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Checklist,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    label = { Text(if (selectMode) "Done" else "Select") },
+            }
+
+            if (hydratingCreatorCount > 0) {
+                Text(
+                    text = "Loading creator metadata ($hydratingCreatorCount remaining)…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_select_toggle"),
+                        .linkpointPoliteStatus()
+                        .testTag("area_search_creator_hydrating_status"),
                 )
-                ThemedChip(
-                    selected = includeObjects,
-                    onClick = { includeObjects = !includeObjects },
-                    label = { Text(stringResource(R.string.world_area_search_objects)) },
+            }
+
+            bulkActionStatus?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_objects"),
+                        .linkpointPoliteStatus()
+                        .testTag("area_search_bulk_status"),
                 )
-                ThemedChip(
-                    selected = includeAvatars,
-                    onClick = { includeAvatars = !includeAvatars },
-                    label = { Text(stringResource(R.string.world_area_search_avatars)) },
+            }
+
+            sitStandStatus?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+
+            teleportStatus?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_avatars"),
+                        .linkpointPoliteStatus()
+                        .testTag("area_search_teleport_status"),
                 )
-                ThemedChip(
-                    selected = onlyScripted,
-                    onClick = { onlyScripted = !onlyScripted },
-                    label = { Text(stringResource(R.string.world_area_search_scripted)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_scripted"),
-                )
-                ThemedChip(
-                    selected = onlyHoverText,
-                    onClick = { onlyHoverText = !onlyHoverText },
-                    label = { Text(stringResource(R.string.world_area_search_hover_text)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_hover"),
-                )
-                ThemedChip(
-                    selected = onlyLights,
-                    onClick = { onlyLights = !onlyLights },
-                    label = { Text(stringResource(R.string.world_area_search_lights)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_lights"),
-                )
-                ThemedChip(
-                    selected = freezeOrder,
-                    onClick = { freezeOrder = !freezeOrder },
-                    label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_freeze_order"),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.REGION,
-                    onClick = { selectedRange = AreaSearchRange.REGION },
-                    label = { Text(stringResource(R.string.world_area_search_range_region)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.REGION.testTag),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.RANGE_256M,
-                    onClick = { selectedRange = AreaSearchRange.RANGE_256M },
-                    label = { Text(stringResource(R.string.world_area_search_range_256m)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.RANGE_256M.testTag),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.RANGE_512M,
-                    onClick = { selectedRange = AreaSearchRange.RANGE_512M },
-                    label = { Text(stringResource(R.string.world_area_search_range_512m)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.RANGE_512M.testTag),
-                )
+            }
+
+            if (!selectMode) {
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                ) {
+                    ThemedChip(
+                        selected = includeObjects,
+                        onClick = { includeObjects = !includeObjects },
+                        label = { Text(stringResource(R.string.world_area_search_objects)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_filter_objects"),
+                    )
+                    ThemedChip(
+                        selected = includeAvatars,
+                        onClick = { includeAvatars = !includeAvatars },
+                        label = { Text(stringResource(R.string.world_area_search_avatars)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_filter_avatars"),
+                    )
+                    ThemedChip(
+                        selected = onlyScripted,
+                        onClick = { onlyScripted = !onlyScripted },
+                        label = { Text(stringResource(R.string.world_area_search_scripted)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_filter_scripted"),
+                    )
+                    ThemedChip(
+                        selected = onlyHoverText,
+                        onClick = { onlyHoverText = !onlyHoverText },
+                        label = { Text(stringResource(R.string.world_area_search_hover_text)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_filter_hover"),
+                    )
+                    ThemedChip(
+                        selected = onlyLights,
+                        onClick = { onlyLights = !onlyLights },
+                        label = { Text(stringResource(R.string.world_area_search_lights)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_filter_lights"),
+                    )
+                    ThemedChip(
+                        selected = freezeOrder,
+                        onClick = { freezeOrder = !freezeOrder },
+                        label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_filter_freeze_order"),
+                    )
+                    ThemedChip(
+                        selected = selectedRange == AreaSearchRange.REGION,
+                        onClick = { selectedRange = AreaSearchRange.REGION },
+                        label = { Text(stringResource(R.string.world_area_search_range_region)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(AreaSearchRange.REGION.testTag),
+                    )
+                    ThemedChip(
+                        selected = selectedRange == AreaSearchRange.RANGE_256M,
+                        onClick = { selectedRange = AreaSearchRange.RANGE_256M },
+                        label = { Text(stringResource(R.string.world_area_search_range_256m)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(AreaSearchRange.RANGE_256M.testTag),
+                    )
+                    ThemedChip(
+                        selected = selectedRange == AreaSearchRange.RANGE_512M,
+                        onClick = { selectedRange = AreaSearchRange.RANGE_512M },
+                        label = { Text(stringResource(R.string.world_area_search_range_512m)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(AreaSearchRange.RANGE_512M.testTag),
+                    )
+                }
             }
 
             if (selectMode) {
@@ -1048,58 +1113,6 @@ fun AreaSearchPanel(
                     accent = cs.tertiary,
                     onClick = { host.setActiveBeacon(null) },
                     modifier = Modifier.fillMaxWidth().testTag("area_search_clear_beacon"),
-                )
-            }
-
-            // Resolving object names status while region name replies arrive
-            if (resolvingCount > 0) {
-                Text(
-                    text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-
-            if (hydratingCreatorCount > 0) {
-                Text(
-                    text = "Loading creator metadata ($hydratingCreatorCount remaining)…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("area_search_creator_hydrating_status"),
-                )
-            }
-
-            bulkActionStatus?.let { status ->
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("area_search_bulk_status"),
-                )
-            }
-
-            sitStandStatus?.let { status ->
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-
-            teleportStatus?.let { status ->
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("area_search_teleport_status"),
                 )
             }
 
