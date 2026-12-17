@@ -559,6 +559,9 @@
     <string name="my_environments_subtitle">应用物品栏中保存的 EEP 天空、水体和昼夜循环资产</string>
     <string name="my_environments_title">我的环境</string>
     <string name="my_environments_use_shared">使用共享环境</string>
+    <string name="notecard_action_open">打开</string>
+    <string name="notecard_action_preview">预览</string>
+    <string name="notecard_action_teleport">传送</string>
     <string name="notecard_asset_type_animation">动画</string>
     <string name="notecard_asset_type_body_part">身体部位</string>
     <string name="notecard_asset_type_calling_card">名片</string>
@@ -575,6 +578,12 @@
     <string name="notecard_asset_type_settings">环境设置</string>
     <string name="notecard_asset_type_sound">声音</string>
     <string name="notecard_asset_type_texture">纹理</string>
+    <string name="notecard_attach_picker_attach">附加</string>
+    <string name="notecard_attach_picker_back_cd">返回上级文件夹</string>
+    <string name="notecard_attach_picker_empty">此文件夹中没有物品。</string>
+    <string name="notecard_attach_picker_no_matches">未找到匹配的物品。</string>
+    <string name="notecard_attach_picker_search_label">搜索物品栏</string>
+    <string name="notecard_attach_picker_title">附加物品栏物品</string>
     <string name="notecard_close_cd">关闭记事卡</string>
     <string name="notecard_copied_item">已复制</string>
     <string name="notecard_copy_all">全部复制</string>
@@ -592,12 +601,15 @@
     <string name="notecard_copy_retry">重试</string>
     <string name="notecard_copy_unknown_error">未知错误</string>
     <string name="notecard_copying_item">正在复制…</string>
+    <string name="notecard_editor_attach_item">附加物品</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="other">包含 %1$d 个内嵌物品 — 保存时将保留。</item>
     </plurals>
     <plurals name="notecard_editor_preserved_items_named">
         <item quantity="other">包含 %1$d 个内嵌物品 — 保存时将保留：%2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">移除</string>
+    <string name="notecard_editor_remove_item_cd">移除 %1$s</string>
     <string name="notecard_embedded_items_header">内嵌物品 (%1$d)</string>
     <string name="notecard_embedded_slurls_header">内嵌 SLurl 目的地</string>
     <string name="notecard_empty_body">此记事卡为空。</string>

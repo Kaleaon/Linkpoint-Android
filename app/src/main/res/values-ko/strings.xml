@@ -559,6 +559,9 @@
     <string name="my_environments_subtitle">인벤토리에 저장된 EEP 하늘, 물, 일주기 애셋을 적용합니다</string>
     <string name="my_environments_title">내 환경</string>
     <string name="my_environments_use_shared">공유 환경 사용</string>
+    <string name="notecard_action_open">열기</string>
+    <string name="notecard_action_preview">미리보기</string>
+    <string name="notecard_action_teleport">텔레포트</string>
     <string name="notecard_asset_type_animation">애니메이션</string>
     <string name="notecard_asset_type_body_part">신체 부위</string>
     <string name="notecard_asset_type_calling_card">콜링 카드</string>
@@ -575,6 +578,12 @@
     <string name="notecard_asset_type_settings">설정</string>
     <string name="notecard_asset_type_sound">사운드</string>
     <string name="notecard_asset_type_texture">텍스처</string>
+    <string name="notecard_attach_picker_attach">첨부</string>
+    <string name="notecard_attach_picker_back_cd">상위 폴더로 이동</string>
+    <string name="notecard_attach_picker_empty">이 폴더에 항목이 없습니다.</string>
+    <string name="notecard_attach_picker_no_matches">일치하는 항목을 찾을 수 없습니다.</string>
+    <string name="notecard_attach_picker_search_label">인벤토리 검색</string>
+    <string name="notecard_attach_picker_title">인벤토리 항목 첨부</string>
     <string name="notecard_close_cd">노트카드 닫기</string>
     <string name="notecard_copied_item">복사됨</string>
     <string name="notecard_copy_all">모두 복사</string>
@@ -592,12 +601,15 @@
     <string name="notecard_copy_retry">다시 시도</string>
     <string name="notecard_copy_unknown_error">알 수 없는 오류</string>
     <string name="notecard_copying_item">복사 중…</string>
+    <string name="notecard_editor_attach_item">항목 첨부</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="other">포함된 항목 %1$d개 — 저장 시 유지됩니다.</item>
     </plurals>
     <plurals name="notecard_editor_preserved_items_named">
         <item quantity="other">포함된 항목 %1$d개 — 저장 시 유지됩니다: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">제거</string>
+    <string name="notecard_editor_remove_item_cd">%1$s 제거</string>
     <string name="notecard_embedded_items_header">포함된 항목 (%1$d)</string>
     <string name="notecard_embedded_slurls_header">포함된 SLurl 목적지</string>
     <string name="notecard_empty_body">이 노트카드는 비어 있습니다.</string>

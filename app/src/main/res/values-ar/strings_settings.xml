@@ -630,6 +630,13 @@
     <string name="settings_mcp_hud_kill_switch">قتل الساحرة</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">واسم العملاء المكرر غير مثبت - وهو يؤكد الإجراء والحجج بعناية.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s يريد تشغيل %2$s (%3$s)</string>
+    <string name="settings_mouselook_self_visibility_hide_all">إخفاء الكل</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">إخفاء الرأس فقط</string>
+    <string name="settings_mouselook_self_visibility_show_all">إظهار الكل</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">يخفي جسم الأفاتار وجميع الملحقات أثناء منظور الشخص الأول.</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">يخفي الرأس والعينين وملحقات منطقة الرأس مع إبقاء الجسم والملحقات المحمولة مرئية في منظور الشخص الأول.</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">يعرض جسم الأفاتار بالكامل وجميع الملحقات أثناء منظور الشخص الأول.</string>
+    <string name="settings_mouselook_self_visibility_title">رؤية الذات في منظور الشخص الأول</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
     <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
