@@ -24,6 +24,9 @@
         <item quantity="other">%1$d temporário</item>
     </plurals>
     <string name="blacklist_type_all">Todos os tipos.</string>
+    <string name="custom_grid_nearby_heading">Grids próximos</string>
+    <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
+    <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
     <string name="dest_grid_console_clear">LIVRE</string>
     <string name="dest_grid_console_cleared_notice">Registros de telemetria do console limpos.</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -243,6 +246,7 @@
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Todos os canais</string>
     <string name="offline_hub_chat_clear_search_cd">Limpar pesquisa de chat</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Dispensar mensagem de status</string>
     <string name="offline_hub_chat_empty">Nenhum registro de chat salvo para esta conta.</string>
     <string name="offline_hub_chat_empty_search">Nenhuma linha de chat corresponde ao filtro.</string>
     <string name="offline_hub_chat_export_failed">Falha na exportação: %1$s</string>
@@ -259,6 +263,7 @@
         <item quantity="many">Carregar mais (%1$d restantes)</item>
         <item quantity="other">Carregar mais (%1$d restantes)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Carregando mais…</string>
     <string name="offline_hub_chat_search_label">Pesquisar transcrições</string>
     <string name="offline_hub_chat_search_placeholder">Filtrar por residente, canal ou mensagem</string>
     <string name="offline_hub_chat_share_failed">Falha ao compartilhar: %1$s</string>
@@ -281,9 +286,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Filtrar favoritos e teleportes recentes</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL copiado para a área de transferência.</string>
     <string name="offline_hub_no_account_selected">Nenhum dado de conta salvo encontrado neste dispositivo.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Limpar busca de roupas</string>
     <string name="offline_hub_outfits_empty">Nenhum catálogo de roupas em cache para esta conta.</string>
+    <string name="offline_hub_outfits_empty_pinned">Nenhuma roupa fixada para esta conta.</string>
+    <string name="offline_hub_outfits_empty_search">Nenhuma roupa corresponde à sua busca.</string>
     <string name="offline_hub_outfits_fallback_title">Roupa salva</string>
+    <string name="offline_hub_outfits_filter_all">Todas (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Fixadas (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Fixado</string>
+    <string name="offline_hub_outfits_search_label">Buscar roupas</string>
+    <string name="offline_hub_outfits_search_placeholder">Filtrar por nome da roupa</string>
     <string name="offline_hub_read_only_badge">Dados offline somente leitura</string>
     <string name="offline_hub_tab_chat_logs">Registros de chat</string>
     <string name="offline_hub_tab_landmarks">Marcos</string>
@@ -320,6 +332,7 @@
     <string name="qr_action_close">Fechar painel de QR</string>
     <string name="qr_action_scan">Escanear QR</string>
     <string name="qr_action_show">Mostrar QR</string>
+    <string name="qr_action_write_nfc">Gravar em tag NFC</string>
     <string name="qr_code_content_description">Código QR para %1$s</string>
     <string name="qr_copied_notice">Copiado!</string>
     <string name="qr_copy_client_config">Copiar configuração do cliente</string>
@@ -334,6 +347,14 @@
     <string name="qr_mcp_secrets_warning_body">Qualquer pessoa que escanear este código QR receberá seu token portador MCP (e o token de retransmissão, se ativado) e poderá controlar esta sessão. A captura de tela será bloqueada enquanto segredos estiverem visíveis.</string>
     <string name="qr_mcp_secrets_warning_confirm">Incluir tokens</string>
     <string name="qr_mcp_secrets_warning_title">Incluir tokens secretos no código QR?</string>
+    <string name="qr_nfc_error_disabled">O NFC está desativado. Ative o NFC nas configurações do dispositivo.</string>
+    <string name="qr_nfc_error_failed">Não foi possível gravar na tag NFC: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">Este payload de pareamento não pode ser gravado em uma tag NFC.</string>
+    <string name="qr_nfc_error_not_writable">Esta tag NFC é somente leitura ou não é compatível com NDEF.</string>
+    <string name="qr_nfc_error_too_small">A tag NFC é muito pequena (%1$d bytes necessários, %2$d disponíveis).</string>
+    <string name="qr_nfc_waiting_body">Aproxime uma tag NFC gravável da parte traseira do dispositivo.</string>
+    <string name="qr_nfc_waiting_title">Pronto para gravar tag NFC</string>
+    <string name="qr_nfc_write_success">Gravado na tag NFC.</string>
     <string name="qr_places_share_current_cd">Mostrar código QR do local atual</string>
     <string name="qr_places_share_item_cd">Mostrar código QR para %1$s</string>
     <string name="qr_scan_confirm_apply">Preencher detalhes</string>
@@ -563,6 +584,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass - Acesso à grade</string>
     <string name="shell_login_agree_tos_checkbox">Concordo com os Termos de Serviço da grade em que estou entrando</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">O dispositivo anterior ainda pode estar encerrando a sessão. Aguarde um instante ou saia nele e tente entrar novamente.</string>
+    <string name="shell_login_already_logged_in_retry">Tentar entrar novamente</string>
     <string name="shell_login_avatar_name">Nome Avatar</string>
     <string name="shell_login_back_cd">Voltar</string>
     <string name="shell_login_before_logging_in_read_the">Antes de entrar, leia os Termos de Serviço publicados pela %1$s em seu site.</string>
@@ -599,6 +622,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Grelha</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL DE AUTENTICAÇÃO GRID</string>
     <string name="shell_login_grid_label_optional">Rótulo da grade (opcional)</string>
+    <string name="shell_login_handoff_banner_local">Transferência pronta — ao entrar, será solicitado primeiro que o outro dispositivo nesta rede Wi-Fi saia com segurança.</string>
+    <string name="shell_login_handoff_banner_region">Continuando transferência para %1$s (aba %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Continuando transferência (aba %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar senha</string>
     <string name="shell_login_home">Casa</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>

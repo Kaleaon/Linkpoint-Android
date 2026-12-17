@@ -1,6 +1,9 @@
 package app.linkpoint.viewer
 
 import android.Manifest
+import android.app.HandoffActivityData
+import android.app.HandoffActivityDataRequestInfo
+import android.app.HandoffActivityParams
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -13,6 +16,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
+import android.nfc.NfcAdapter
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -26,6 +30,7 @@ import android.view.Window
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
@@ -33,6 +38,7 @@ import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -111,7 +117,41 @@ class MainActivity :
         observeWindowColorMode()
         observeAppLanguageChanges()
         observeExternalPresentationState()
+        syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
+        observeAndroidHandoffState()
         setContent { Root(host) }
+    }
+
+    private fun observeAndroidHandoffState() {
+        if (Build.VERSION.SDK_INT < 37) return
+        lifecycleScope.launch {
+            host.androidHandoffEnabled.collect { enabled ->
+                syncAndroidHandoffEnabled(enabled)
+            }
+        }
+    }
+
+    private fun syncAndroidHandoffEnabled(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < 37) return
+        val params = HandoffActivityParams.Builder()
+            .setAllowHandoffWithoutPackageInstalled(true)
+            .build()
+        val _ = runCatching { setHandoffEnabled(enabled, params) }
+    }
+
+    @RequiresApi(37)
+    override fun onHandoffActivityDataRequested(
+        requestInfo: HandoffActivityDataRequestInfo,
+    ): HandoffActivityData? {
+        if (Build.VERSION.SDK_INT < 37 || !::host.isInitialized) return null
+        val payload = host.buildHandoffPayload(includeLocalRelease = true) ?: return null
+        val extras = HandoffPayloadCodec.toPersistableBundle(payload)
+        val builder = HandoffActivityData.Builder(componentName)
+            .setExtras(extras)
+        HandoffPayloadCodec.buildWebFallbackUri(payload)?.let { fallbackUri ->
+            val _ = builder.setFallbackUri(fallbackUri)
+        }
+        return builder.build()
     }
 
     private fun observeAppLanguageChanges() {
@@ -439,6 +479,8 @@ class MainActivity :
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        // Intercept analog joystick/gamepad motion globally; uncaptured mouse ACTION_SCROLL flows
+        // through super.dispatchGenericMotionEvent so Compose panels hit-test before WorldSurfaceView.
         if (::host.isInitialized && host.worldInput.onGenericMotionEvent(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
@@ -453,6 +495,11 @@ class MainActivity :
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        HandoffPayloadCodec.parseFromIntent(intent)?.let { handoffPayload ->
+            HandoffPayloadCodec.clearFromIntent(intent)
+            host.handleIncomingHandoff(handoffPayload)
+            return
+        }
         if (app.linkpoint.viewer.update.UpdateNotifications.isInstallReadyIntent(intent)) {
             app.linkpoint.viewer.update.UpdateNotifications.clearFromIntent(intent)
             host.updates.onInstallNotificationTapped()
@@ -608,6 +655,10 @@ class MainActivity :
                     }
                 }
             }
+            return
+        }
+        if (intent.action == NfcAdapter.ACTION_NDEF_DISCOVERED) {
+            val _ = host.handleNdefIntent(intent)
             return
         }
         if (intent.action == Intent.ACTION_VIEW) {

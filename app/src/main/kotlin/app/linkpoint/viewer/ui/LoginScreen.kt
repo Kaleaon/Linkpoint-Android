@@ -267,6 +267,7 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
+    val pendingHandoff by host.pendingHandoffSession.collectAsState()
     val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
     val pendingInboundTextShare by host.pendingInboundTextShare.collectAsState()
     val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
@@ -389,6 +390,15 @@ fun LoginScreen(host: ViewerHost) {
         start = dest.toStartLocationUri()
         compactPane = CompactLoginPane.SIGN_IN
         host.consumePendingLoginDestination()
+    }
+
+    LaunchedEffect(pendingHandoff?.gridKey, customGrids) {
+        val handoffGridKey = pendingHandoff?.gridKey?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val known = Grid.ALL.any { it.key == handoffGridKey } || customGrids.any { it.key == handoffGridKey }
+        if (known && gridKey != handoffGridKey) {
+            gridKey = handoffGridKey
+            host.selectActiveGrid(handoffGridKey)
+        }
     }
 
     LaunchedEffect(pendingShortcutAction) {
@@ -2431,8 +2441,11 @@ fun LoginScreen(host: ViewerHost) {
                     },
                 )
 
-                if (pendingScannedLocalRegion != null) {
-                    val scanned = pendingScannedLocalRegion!!
+                val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsState()
+                val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion
+                if (activeLocalRegionConfirm != null) {
+                    val scanned = activeLocalRegionConfirm
+                    val fromHost = pendingScannedLocalRegion == null
                     ScannedLocalRegionConfirmDialog(
                         payload = scanned,
                         onConfirm = {
@@ -2441,9 +2454,17 @@ fun LoginScreen(host: ViewerHost) {
                             password = scanned.inviteCode
                             passwordEditedManually = true
                             pendingScannedLocalRegion = null
+                            if (fromHost) {
+                                host.dismissLocalRegionPairing()
+                            }
                             showAddGridDialog = true
                         },
-                        onDismiss = { pendingScannedLocalRegion = null },
+                        onDismiss = {
+                            pendingScannedLocalRegion = null
+                            if (fromHost) {
+                                host.dismissLocalRegionPairing()
+                            }
+                        },
                     )
                 }
 
@@ -2662,81 +2683,23 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+                LoginHandoffBanner(host = host)
                 val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
                 val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
                 val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
                 when (val u = ui) {
                     is LoginUi.Failed -> {
-                        val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(u, grid)
-                        val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(u, grid)
-                        Surface(
-                            shape = LocalLinkpointLook.current.cardShape,
-                            color = cs.errorContainer.copy(alpha = 0.35f),
-                            contentColor = cs.onErrorContainer,
-                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointAssertiveAlert()
-                                .testTag("login_error_alert"),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Warning,
-                                        contentDescription = null,
-                                        tint = cs.error,
-                                        modifier = Modifier
-                                            .padding(top = 2.dp)
-                                            .size(20.dp),
-                                    )
-                                    Text(
-                                        text = u.typedReason?.formatLocalized() ?: u.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onErrorContainer,
-                                    )
-                                }
-                                if (showResetInError || showHelpInError) {
-                                    FlowRow(
-                                        modifier = Modifier.padding(start = 26.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        if (showResetInError && passwordUrl != null) {
-                                            ThemedButton(
-                                                onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
-                                                enabled = !working,
-                                                colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("login_reset_password_button"),
-                                                variant = ThemedButtonVariant.TEXT,
-                                            ) {
-                                                Text(stringResource(R.string.shell_login_reset_password))
-                                            }
-                                        }
-                                        if (showHelpInError && helpUrl != null) {
-                                            ThemedButton(
-                                                onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
-                                                enabled = !working,
-                                                colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("login_error_help_button"),
-                                                variant = ThemedButtonVariant.TEXT,
-                                            ) {
-                                                Text(stringResource(R.string.shell_login_need_help_logging_in))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        LoginFailedErrorCard(
+                            failed = u,
+                            grid = grid,
+                            host = host,
+                            passwordUrl = passwordUrl,
+                            helpUrl = helpUrl,
+                            working = working,
+                            canSubmit = canSubmit,
+                            onRetry = submitLogin,
+                            onOpenUri = { url -> val _ = runCatching { uriHandler.openUri(url) } },
+                        )
                     }
 
                     else -> Unit
@@ -3308,6 +3271,163 @@ fun LoginScreen(host: ViewerHost) {
             confirmTestTag = "login_remove_account_confirm",
             dismissTestTag = "login_remove_account_dismiss",
         )
+    }
+}
+
+@Composable
+private fun LoginHandoffBanner(
+    host: ViewerHost,
+) {
+    val handoff by host.pendingHandoffSession.collectAsState()
+    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsState()
+    val active = handoff ?: return
+    val cs = MaterialTheme.colorScheme
+    val handoffText = when {
+        active.hasLocalReleaseToken && localHandoffReleaseEnabled ->
+            stringResource(R.string.shell_login_handoff_banner_local)
+
+        !active.regionName.isNullOrBlank() ->
+            stringResource(R.string.shell_login_handoff_banner_region, active.regionName, active.tab)
+
+        else ->
+            stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
+    }
+    Surface(
+        shape = LocalLinkpointLook.current.cardShape,
+        color = cs.primaryContainer.copy(alpha = 0.35f),
+        contentColor = cs.onPrimaryContainer,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("login_handoff_banner"),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Info,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = handoffText,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LoginFailedErrorCard(
+    failed: LoginUi.Failed,
+    grid: Grid,
+    host: ViewerHost,
+    passwordUrl: String?,
+    helpUrl: String?,
+    working: Boolean,
+    canSubmit: Boolean,
+    onRetry: () -> Unit,
+    onOpenUri: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val pendingHandoff by host.pendingHandoffSession.collectAsState()
+    val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
+    val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
+    val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
+    Surface(
+        shape = LocalLinkpointLook.current.cardShape,
+        color = cs.errorContainer.copy(alpha = 0.35f),
+        contentColor = cs.onErrorContainer,
+        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .linkpointAssertiveAlert()
+            .testTag("login_error_alert"),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = failed.typedReason?.formatLocalized() ?: failed.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onErrorContainer,
+                    )
+                    if (showAlreadyLoggedInRetry && pendingHandoff?.guidedFallbackActive == true) {
+                        Text(
+                            text = stringResource(R.string.shell_login_already_logged_in_handoff_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer,
+                            modifier = Modifier.testTag("login_already_logged_in_handoff_hint"),
+                        )
+                    }
+                }
+            }
+            if (showAlreadyLoggedInRetry || showResetInError || showHelpInError) {
+                FlowRow(
+                    modifier = Modifier.padding(start = 26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (showAlreadyLoggedInRetry) {
+                        ThemedButton(
+                            onClick = { if (canSubmit) onRetry() },
+                            enabled = !working && canSubmit,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_already_logged_in_retry_button"),
+                            variant = ThemedButtonVariant.TONAL,
+                        ) {
+                            Text(stringResource(R.string.shell_login_already_logged_in_retry))
+                        }
+                    }
+                    if (showResetInError && passwordUrl != null) {
+                        ThemedButton(
+                            onClick = { onOpenUri(passwordUrl) },
+                            enabled = !working,
+                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_reset_password_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.shell_login_reset_password))
+                        }
+                    }
+                    if (showHelpInError && helpUrl != null) {
+                        ThemedButton(
+                            onClick = { onOpenUri(helpUrl) },
+                            enabled = !working,
+                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_error_help_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.shell_login_need_help_logging_in))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

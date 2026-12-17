@@ -1793,7 +1793,7 @@ object MeshSkinner {
                     continue
                 }
             }
-            System.arraycopy(tmp, 0, preparedBind, base, 16)
+            tmp.copyInto(preparedBind, destinationOffset = base, startIndex = 0, endIndex = 16)
         }
         return PreparedSkin(jointIndices, preparedBind, pelvisOff)
     }
@@ -2106,7 +2106,7 @@ object MeshSkinner {
     fun flattenPalette(palette: Array<FloatArray>, out: FloatArray = FloatArray(palette.size * 16)): FloatArray {
         val count = minOf(palette.size, out.size / 16)
         for (j in 0 until count) {
-            System.arraycopy(palette[j], 0, out, j * 16, 16)
+            palette[j].copyInto(out, destinationOffset = j * 16, startIndex = 0, endIndex = 16)
         }
         return out
     }
@@ -2125,7 +2125,7 @@ object MeshSkinner {
         for (i in activeJointIndices.indices) {
             val srcIdx = activeJointIndices[i]
             if (srcIdx in fullPalette.indices) {
-                System.arraycopy(fullPalette[srcIdx], 0, dst, i * 16, 16)
+                fullPalette[srcIdx].copyInto(dst, destinationOffset = i * 16, startIndex = 0, endIndex = 16)
             }
         }
         return dst
@@ -2147,7 +2147,7 @@ object MeshSkinner {
         for (i in activeJointIndices.indices) {
             val srcIdx = activeJointIndices[i]
             if (srcIdx in 0 until jointCount) {
-                System.arraycopy(flatPalette, srcIdx * 16, dst, i * 16, 16)
+                flatPalette.copyInto(dst, destinationOffset = i * 16, startIndex = srcIdx * 16, endIndex = srcIdx * 16 + 16)
             }
         }
         return dst

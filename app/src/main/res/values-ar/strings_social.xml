@@ -224,6 +224,19 @@
         <item quantity="other">%1$d إشعار غير مقروء</item>
     </plurals>
     <string name="notif_world_alert_fallback">تنبيه العالم</string>
+    <string name="outfits_attachment_actions_cd">خيارات الملحق</string>
+    <string name="outfits_worn_attachment_attach_to">إرفاق بـ…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">نقل إلى نقطة إرفاق أخرى على الجسم أو HUD</string>
+    <string name="outfits_worn_attachment_edit">تحرير في استوديو البناء</string>
+    <string name="outfits_worn_attachment_edit_desc">فتح في عرض العالم ثلاثي الأبعاد لضبط الموضع والحجم</string>
+    <string name="outfits_worn_attachment_find_original_desc">إظهار العنصر الأصلي في المخزون</string>
+    <string name="outfits_worn_attachment_scene_unavailable">لم يتم تحميل الملحق في المشهد الحالي بعد.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">مرتدى على %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">فصل عن الصورة الرمزية</string>
+    <string name="outfits_worn_attachment_touch">لمس</string>
+    <string name="outfits_worn_attachment_touch_desc">تشغيل نصوص الملحق أو قائمة تغيير الحجم</string>
+    <string name="outfits_worn_attachment_touch_failed">تعذر لمس %1$s.</string>
+    <string name="outfits_worn_attachment_touched">تم لمس %1$s.</string>
     <string name="radar_action_derender">إخفاء مؤقت</string>
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>

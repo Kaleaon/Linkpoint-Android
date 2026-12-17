@@ -20,6 +20,9 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="custom_grid_nearby_heading">近くのグリッド</string>
+    <string name="custom_grid_nearby_item_cd">近くのグリッド %1$s（%2$s）を選択</string>
+    <string name="custom_grid_nearby_scanning">Wi-Fi ネットワークを検索中…</string>
     <string name="dest_grid_console_clear">リクルート</string>
     <string name="dest_grid_console_cleared_notice">クリアされたコンソールテレメトリーログ</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -233,6 +236,7 @@
     <string name="offline_hub_chat_all_channel">すべて (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">すべてのチャンネル</string>
     <string name="offline_hub_chat_clear_search_cd">チャット検索をクリア</string>
+    <string name="offline_hub_chat_dismiss_status_cd">ステータスメッセージを閉じる</string>
     <string name="offline_hub_chat_empty">このアカウントの保存済みチャットログはありません。</string>
     <string name="offline_hub_chat_empty_search">条件に一致するチャット行がありません。</string>
     <string name="offline_hub_chat_export_failed">エクスポート失敗: %1$s</string>
@@ -245,6 +249,7 @@
     <plurals name="offline_hub_chat_load_more">
         <item quantity="other">さらに読み込む（残り %1$d 件）</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">さらに読み込み中…</string>
     <string name="offline_hub_chat_search_label">ログを検索</string>
     <string name="offline_hub_chat_search_placeholder">住民名・チャンネル・メッセージで絞り込み</string>
     <string name="offline_hub_chat_share_failed">共有失敗: %1$s</string>
@@ -265,9 +270,16 @@
     <string name="offline_hub_landmarks_search_placeholder">お気に入りと最近のテレポートを絞り込み</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURLをクリップボードにコピーしました。</string>
     <string name="offline_hub_no_account_selected">この端末に保存済みのアカウントデータが見つかりません。</string>
+    <string name="offline_hub_outfits_clear_search_cd">アウトフィット検索をクリア</string>
     <string name="offline_hub_outfits_empty">このアカウントのキャッシュ済みアウトフィットルックブックはありません。</string>
+    <string name="offline_hub_outfits_empty_pinned">このアカウントにはピン留めされたアウトフィットがありません。</string>
+    <string name="offline_hub_outfits_empty_search">検索条件に一致するアウトフィットがありません。</string>
     <string name="offline_hub_outfits_fallback_title">保存済みアウトフィット</string>
+    <string name="offline_hub_outfits_filter_all">すべて (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">ピン留め (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">ピン留め</string>
+    <string name="offline_hub_outfits_search_label">アウトフィットを検索</string>
+    <string name="offline_hub_outfits_search_placeholder">アウトフィット名で絞り込み</string>
     <string name="offline_hub_read_only_badge">読み取り専用のオフラインデータ</string>
     <string name="offline_hub_tab_chat_logs">チャットログ</string>
     <string name="offline_hub_tab_landmarks">ランドマーク</string>
@@ -304,6 +316,7 @@
     <string name="qr_action_close">QRシートを閉じる</string>
     <string name="qr_action_scan">QRをスキャン</string>
     <string name="qr_action_show">QRを表示</string>
+    <string name="qr_action_write_nfc">NFC タグに書き込む</string>
     <string name="qr_code_content_description">%1$sのQRコード</string>
     <string name="qr_copied_notice">コピーしました！</string>
     <string name="qr_copy_client_config">クライアント設定をコピー</string>
@@ -318,6 +331,14 @@
     <string name="qr_mcp_secrets_warning_body">このQRコードをスキャンした人は誰でもMCPベアラートークン（有効な場合はリレートークンも）を取得し、このセッションを制御できるようになります。シークレット表示中は画面キャプチャがブロックされます。</string>
     <string name="qr_mcp_secrets_warning_confirm">トークンを含める</string>
     <string name="qr_mcp_secrets_warning_title">QRコードにシークレットトークンを含めますか？</string>
+    <string name="qr_nfc_error_disabled">NFC がオフです。端末の設定で NFC を有効にしてください。</string>
+    <string name="qr_nfc_error_failed">NFC タグに書き込めませんでした: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">このペアリングデータは NFC タグに書き込めません。</string>
+    <string name="qr_nfc_error_not_writable">この NFC タグは読み取り専用か、NDEF 非対応です。</string>
+    <string name="qr_nfc_error_too_small">NFC タグの容量が不足しています（必要: %1$d バイト、利用可能: %2$d バイト）。</string>
+    <string name="qr_nfc_waiting_body">書き込み可能な NFC タグを端末の背面に近づけてください。</string>
+    <string name="qr_nfc_waiting_title">NFC タグの書き込み待機中</string>
+    <string name="qr_nfc_write_success">NFC タグに書き込みました。</string>
     <string name="qr_places_share_current_cd">現在地のQRコードを表示</string>
     <string name="qr_places_share_item_cd">%1$sのQRコードを表示</string>
     <string name="qr_scan_confirm_apply">詳細を入力</string>
@@ -541,6 +562,8 @@
     <string name="shell_login_aero_glass_grid_access">エアロガラス・グリッドアクセス</string>
     <string name="shell_login_agree_tos_checkbox">ログインするグリッドの利用規約に同意します</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 または secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">前の端末がまだセッションを終了している可能性があります。少し待つか前の端末でログアウトしてから再試行してください。</string>
+    <string name="shell_login_already_logged_in_retry">サインインを再試行</string>
     <string name="shell_login_avatar_name">アバター名</string>
     <string name="shell_login_back_cd">戻る</string>
     <string name="shell_login_before_logging_in_read_the">ログインする前に、%1$s が公開するサービスの利用規約をウェブサイトでお読みください。</string>
@@ -577,6 +600,9 @@
     <string name="shell_login_grid">グリッド</string>
     <string name="shell_login_grid_authentication_terminal">// グリッド・アッテネレーション・ターミナル</string>
     <string name="shell_login_grid_label_optional">グリッドラベル(オプション)</string>
+    <string name="shell_login_handoff_banner_local">ハンドオフ準備完了 — サインインすると、同じ Wi-Fi 上の別端末へ先に安全なログアウトを要求します。</string>
+    <string name="shell_login_handoff_banner_region">%1$s へのハンドオフを続行します（%2$s タブ）。</string>
+    <string name="shell_login_handoff_banner_tab">ハンドオフを続行します（%1$s タブ）。</string>
     <string name="shell_login_hide_password_cd">パスワードを非表示</string>
     <string name="shell_login_home">ホーム &gt;</string>
     <string name="shell_login_invalid_uri_error">有効な http:// または https:// のログインURIを入力してください</string>

@@ -85,6 +85,12 @@ constructor(
     @get:org.gradle.api.tasks.Input
     abstract val expectedMergeDriverCommand: org.gradle.api.provider.Property<String>
 
+    @get:org.gradle.api.tasks.Input
+    abstract val expectedVerificationMergeDriverName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val expectedVerificationMergeDriverCommand: org.gradle.api.provider.Property<String>
+
     @get:org.gradle.api.tasks.OutputFile
     abstract val markerFile: org.gradle.api.file.RegularFileProperty
 
@@ -162,6 +168,8 @@ constructor(
         if (configValues["core" to "hookspath"] != expectedHooksPath.get()) return false
         if (configValues["merge \"android-strings\"" to "name"] != expectedMergeDriverName.get()) return false
         if (configValues["merge \"android-strings\"" to "driver"] != expectedMergeDriverCommand.get()) return false
+        if (configValues["merge \"gradle-verification-metadata\"" to "name"] != expectedVerificationMergeDriverName.get()) return false
+        if (configValues["merge \"gradle-verification-metadata\"" to "driver"] != expectedVerificationMergeDriverCommand.get()) return false
 
         val isWindows = System.getProperty("os.name").lowercase().contains("win")
         if (!isWindows) {
@@ -172,6 +180,8 @@ constructor(
             if (hookScripts.any { !it.canExecute() }) return false
             val mergeDriverScript = File(rootDir, "tools/ci/merge_strings_xml.py")
             if (mergeDriverScript.isFile && !mergeDriverScript.canExecute()) return false
+            val verificationMergeDriverScript = File(rootDir, "tools/ci/merge_verification_metadata_xml.py")
+            if (verificationMergeDriverScript.isFile && !verificationMergeDriverScript.canExecute()) return false
         }
         return true
     }
@@ -182,14 +192,18 @@ constructor(
         val gradlewFile = File(rootDir, "gradlew")
         val gitHooksDir = File(rootDir, ".githooks")
         val mergeDriverScript = File(rootDir, "tools/ci/merge_strings_xml.py")
+        val verificationMergeDriverScript = File(rootDir, "tools/ci/merge_verification_metadata_xml.py")
 
         if (gradlewFile.exists()) gradlewFile.setExecutable(true)
         gitHooksDir.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true) }
         if (mergeDriverScript.exists()) mergeDriverScript.setExecutable(true)
+        if (verificationMergeDriverScript.exists()) verificationMergeDriverScript.setExecutable(true)
 
         val hooksPath = expectedHooksPath.get()
         val mergeDriverName = expectedMergeDriverName.get()
         val mergeDriverCommand = expectedMergeDriverCommand.get()
+        val verificationMergeDriverName = expectedVerificationMergeDriverName.get()
+        val verificationMergeDriverCommand = expectedVerificationMergeDriverCommand.get()
 
         listOf(
             listOf("git", "config", "core.hooksPath", hooksPath),
@@ -205,6 +219,18 @@ constructor(
                 "merge.android-strings.driver",
                 mergeDriverCommand,
             ),
+            listOf(
+                "git",
+                "config",
+                "merge.gradle-verification-metadata.name",
+                verificationMergeDriverName,
+            ),
+            listOf(
+                "git",
+                "config",
+                "merge.gradle-verification-metadata.driver",
+                verificationMergeDriverCommand,
+            ),
         ).forEach { cmd ->
             execOperations.exec {
                 workingDir = rootDir
@@ -217,7 +243,9 @@ constructor(
         marker.writeText(
             "core.hooksPath=$hooksPath\n" +
                 "merge.android-strings.name=$mergeDriverName\n" +
-                "merge.android-strings.driver=$mergeDriverCommand\n",
+                "merge.android-strings.driver=$mergeDriverCommand\n" +
+                "merge.gradle-verification-metadata.name=$verificationMergeDriverName\n" +
+                "merge.gradle-verification-metadata.driver=$verificationMergeDriverCommand\n",
             Charsets.UTF_8,
         )
     }
@@ -228,17 +256,24 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
         tasks.register<InstallGitHooksTask>("installGitHooks") {
             group = "build setup"
             description =
-                "Configures git core.hooksPath and the android-strings XML merge driver, " +
-                "and ensures gradlew, hook scripts, and the merge driver are executable."
+                "Configures git core.hooksPath and the android-strings and gradle-verification-metadata XML merge drivers, " +
+                "and ensures gradlew, hook scripts, and the merge drivers are executable."
             repoDir.set(layout.projectDirectory)
             hookFiles.from(
                 layout.projectDirectory.dir(".githooks").asFileTree,
                 layout.projectDirectory.file("gradlew"),
                 layout.projectDirectory.file("tools/ci/merge_strings_xml.py"),
+                layout.projectDirectory.file("tools/ci/merge_verification_metadata_xml.py"),
             )
             expectedHooksPath.set(".githooks")
             expectedMergeDriverName.set("Android string XML key-level merge driver")
             expectedMergeDriverCommand.set("python3 tools/ci/merge_strings_xml.py %O %A %B %L")
+            expectedVerificationMergeDriverName.set(
+                "Gradle verification metadata XML component-level merge driver",
+            )
+            expectedVerificationMergeDriverCommand.set(
+                "python3 tools/ci/merge_verification_metadata_xml.py %O %A %B %L",
+            )
             markerFile.set(layout.buildDirectory.file("git-hooks-installed.marker"))
             val gitMarker = layout.projectDirectory.file(".git").asFile
             val ciEnv = providers.environmentVariable("CI")

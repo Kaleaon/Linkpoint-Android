@@ -62,6 +62,8 @@ class SharedHudPassCoordinator(
     private val mediaImplProvider: (UUID, Int) -> MediaImplState? = { _, _ -> null },
     private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+    private val canShowHudProvider: () -> Boolean = { true },
+    private val canTouchHudProvider: (UUID?) -> Boolean = { true },
 ) {
     constructor(
         session: ViewerSession,
@@ -90,7 +92,15 @@ class SharedHudPassCoordinator(
         mediaImplProvider = { fullId, faceIndex -> session.mediaImplFor(fullId, faceIndex) },
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
+        canShowHudProvider = session.rlva::canShowHud,
+        canTouchHudProvider = session.rlva::canTouchHud,
     )
+
+    private fun canTouchHudRoot(hudRootLocalId: Long, fallbackRoot: SimObject? = null): Boolean {
+        if (!canShowHudProvider()) return false
+        val rootUuid = scene.get(hudRootLocalId)?.fullId ?: fallbackRoot?.fullId
+        return canTouchHudProvider(rootUuid)
+    }
 
     @Volatile
     private var a11ySnapshots: Map<Long, HudAccessibilitySnapshot> = emptyMap()
@@ -144,7 +154,7 @@ class SharedHudPassCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): HudPickHit? {
-        if (visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return null
+        if (!canShowHudProvider() || visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return null
         for (id in visibleIds.asReversed()) {
             val hit = pickHud(id, transformFor(id), x, y, viewWidth, viewHeight)
             if (hit != null) return hit
@@ -161,7 +171,7 @@ class SharedHudPassCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): HudPickHit? {
-        if (viewWidth <= 0 || viewHeight <= 0) return null
+        if (!canShowHudProvider() || viewWidth <= 0 || viewHeight <= 0) return null
         val snap = snapshotFor(hudRootId) ?: return null
         val point = AttachmentPoint.of(snap.rootObj.attachmentPoint) ?: return null
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
@@ -220,7 +230,9 @@ class SharedHudPassCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): Boolean {
+        if (!canShowHudProvider()) return false
         val hit = pickAt(visibleIds, transformFor, x, y, viewWidth, viewHeight) ?: return false
+        if (!canTouchHudRoot(hit.hudRootId)) return false
         val liveObj = scene.get(hit.pick.localId)
         if (liveObj != null) {
             if (tryDispatchHudMediaPick(
@@ -284,7 +296,7 @@ class SharedHudPassCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): List<VirtualWorldNode> {
-        if (visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
+        if (!canShowHudProvider() || visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
 
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
         val out = ArrayList<VirtualWorldNode>()
@@ -293,6 +305,7 @@ class SharedHudPassCoordinator(
 
         for ((orderIndex, hudId) in visibleIds.withIndex()) {
             val snap = snapshotFor(hudId) ?: continue
+            if (!canTouchHudRoot(hudId, snap.rootObj)) continue
             val point = AttachmentPoint.of(snap.rootObj.attachmentPoint)
             val transform = transformFor(hudId)
             val fit = HudLayout.fitMatrix(
@@ -424,7 +437,7 @@ class SharedHudPassCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): List<ProjectedWorldLabel> {
-        if (visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
+        if (!canShowHudProvider() || visibleIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
 
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
         val cornerOffsets = floatArrayOf(-0.5f, 0.5f)
@@ -513,7 +526,7 @@ class SharedHudPassCoordinator(
         viewWidth: Int,
         viewHeight: Int,
     ): Boolean {
-        if (visibleIds.isEmpty()) return false
+        if (!canShowHudProvider() || visibleIds.isEmpty()) return false
 
         var ownerSnap: HudAccessibilitySnapshot? = null
         var targetPlacement: HudPrimPlacement? = null
@@ -531,6 +544,7 @@ class SharedHudPassCoordinator(
         val point = AttachmentPoint.of(snap.rootObj.attachmentPoint) ?: return false
         val liveObj = scene.get(localId) ?: placement.obj
         val liveRoot = scene.get(snap.rootObj.localId) ?: snap.rootObj
+        if (!canTouchHudRoot(snap.rootObj.localId, liveRoot)) return false
         val effectiveAction = resolveEffectiveHudClickAction(
             obj = liveObj,
             scene = scene,

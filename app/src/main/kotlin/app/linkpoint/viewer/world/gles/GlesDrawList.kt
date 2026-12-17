@@ -96,6 +96,16 @@ data class GlesDrawItem<T>(
     val baseRotation: Float = 0f,
     /** World-space bounding sphere radius in meters (`POSITIVE_INFINITY` = bounds unknown). */
     val worldBoundingRadius: Float = Float.POSITIVE_INFINITY,
+    /** True when this draw item renders an avatar loading/reveal Fresnel silhouette shell. */
+    val isSilhouette: Boolean = false,
+    /** World-space Z sweep height for feet-up reveal (`-1e6f` while loading). */
+    val silhouetteRevealHeight: Float = -1_000_000f,
+    /** True when Battery Saver, CONSERVE tier, or Simple Silhouette mode requires flat translucent fallback. */
+    val silhouetteLightweight: Boolean = false,
+    /** Subtle breathing pulse phase in radians while loading. */
+    val silhouettePulsePhase: Float = 0f,
+    /** Small outward normal push in meters during reveal sweep to prevent Z-fighting. */
+    val silhouetteNormalOffset: Float = 0f,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -178,6 +188,7 @@ object GlesDrawListPlanner {
 
     /** Resolve the shader program for a draw item while preserving PBR/emissive fullbright faces. */
     fun <T> resolveProgramId(item: GlesDrawItem<T>): GlesShaderProgramId = when {
+        item.isSilhouette -> GlesShaderProgramId.AVATAR_SILHOUETTE
         item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
         item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
         else -> GlesShaderProgramId.PRIM_LIT
@@ -185,6 +196,7 @@ object GlesDrawListPlanner {
 
     /** Resolve the diagnostic shader path label aligned with [resolveProgramId] and [requiresLitFullbright]. */
     fun <T> resolveShaderPathLabel(item: GlesDrawItem<T>): String = when (resolveProgramId(item)) {
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> GlesShaderProgramId.AVATAR_SILHOUETTE.programName
         GlesShaderProgramId.RIGGED_MESH -> GlesShaderProgramId.RIGGED_MESH.programName
         GlesShaderProgramId.PRIM_UNLIT -> GlesShaderProgramId.PRIM_UNLIT.programName
         else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName
@@ -224,20 +236,20 @@ object GlesDrawListPlanner {
         Comparator<GlesDrawItem<*>> { a, b ->
             var cmp = a.isRigged.compareTo(b.isRigged)
             if (cmp != 0) return@Comparator cmp
-            cmp = java.lang.Long.compare(a.skeletonGroupKey, b.skeletonGroupKey)
+            cmp = a.skeletonGroupKey.compareTo(b.skeletonGroupKey)
             if (cmp != 0) return@Comparator cmp
             cmp = (a.alphaCutoff > 0f).compareTo(b.alphaCutoff > 0f)
             if (cmp != 0) return@Comparator cmp
             cmp = a.fullbright.compareTo(b.fullbright)
             if (cmp != 0) return@Comparator cmp
-            cmp = java.lang.Float.compare(a.distSq, b.distSq)
+            cmp = a.distSq.compareTo(b.distSq)
             if (cmp != 0) return@Comparator cmp
-            Integer.compare(a.textureGlId, b.textureGlId)
+            a.textureGlId.compareTo(b.textureGlId)
         }
 
     private val TRANSPARENT_COMPARATOR =
         Comparator<GlesDrawItem<*>> { a, b ->
-            java.lang.Float.compare(b.distSq, a.distSq)
+            b.distSq.compareTo(a.distSq)
         }
 
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
@@ -284,7 +296,7 @@ object GlesDrawListPlanner {
             // Prefer lights closer to the camera and larger in radius.
             val score = distSq / (light.radius * light.radius).coerceAtLeast(1f)
             val count = selected.size
-            if (count == limit && java.lang.Float.compare(score, scores[count - 1]) >= 0) {
+            if (count == limit && score.compareTo(scores[count - 1]) >= 0) {
                 continue
             }
             var pos =
@@ -294,7 +306,7 @@ object GlesDrawListPlanner {
                 } else {
                     count - 1
                 }
-            while (pos > 0 && java.lang.Float.compare(score, scores[pos - 1]) < 0) {
+            while (pos > 0 && score.compareTo(scores[pos - 1]) < 0) {
                 scores[pos] = scores[pos - 1]
                 selected[pos] = selected[pos - 1]
                 pos--

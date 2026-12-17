@@ -61,6 +61,14 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
+CI_HELPERS_RE = re.compile(
+    r"^("
+    r"tools/ci/"
+    r"|tools/opensim/"
+    r"|\.github/"
+    r")"
+)
+
 CORE_RE = re.compile(
     r"^("
     r"core/"
@@ -132,7 +140,9 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
-    r"|core/src/main/"
+    r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings\.kt$"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager)\.kt$"
@@ -150,7 +160,11 @@ APP_INSTRUMENTATION_RE = re.compile(
 
 OPENSIM_RE = re.compile(
     r"^("
-    r"core/"
+    r"core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|chat|env|group|image|inventory|llsd|login|model|net|parcel|scene|sim|util|worlds)/"
+    r"|core/src/liveTest/"
+    r"|core/src/testFixtures/"
+    r"|core/build\.gradle(\.kts)?$"
     r"|mockgrid/"
     r"|tools/opensim/"
     r"|tools/ci/report_junit\.py$"
@@ -173,10 +187,16 @@ IMPORT_BUILD_RE = re.compile(
     r"|gradle\.properties$"
     r"|core/build\.gradle"
     r"|app/build\.gradle"
+    r"|materials/"
+    r"|tools/compile_materials\.sh$"
+    r"|tools/ci/setup_filament_matc\.sh$"
+    r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/import_build_manifest\.py$"
+    r"|tools/ci/check_import_build_budget\.py$"
     r"|tools/ci/export_sync_branches\.py$"
     r"|\.github/workflows/sync-branches\.yml$"
     r"|\.github/actions/setup-android-sdk/"
+    r"|\.github/actions/setup-filament-matc/"
     r"|\.github/workflows/(ci|reusable-verify)\.yml$"
     r"|tools/ci/detect_ci_changes\.py$"
     r")"
@@ -184,6 +204,7 @@ IMPORT_BUILD_RE = re.compile(
 
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
+    "ci_helpers": True,
     "spotless": True,
     "core": True,
     "mockgrid": True,
@@ -197,6 +218,9 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "opensim": True,
 }
 
+PULL_REQUEST_EVENTS: frozenset[str] = frozenset({"pull_request", "pull_request_review"})
+
+
 def detect_sensitive_classification(
     event_name: str,
     repo_root: str = ".",
@@ -204,7 +228,7 @@ def detect_sensitive_classification(
     changed_files: list[str] | None = None,
 ) -> tuple[dict[str, object], str]:
     """Compute sensitive-path classification and reason (fail-closed when diff is unavailable)."""
-    if event_name != "pull_request":
+    if event_name not in PULL_REQUEST_EVENTS:
         return (
             {
                 "sensitive": True,
@@ -243,6 +267,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         return {key: False for key in ALL_TRUE_FLAGS}
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
+    ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
     spotless = shared_build or any(SPOTLESS_RE.search(path) for path in non_doc_files)
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
@@ -255,6 +280,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
 
     return {
         "code": True,
+        "ci_helpers": ci_helpers,
         "spotless": spotless,
         "core": core,
         "mockgrid": mockgrid,
@@ -457,7 +483,7 @@ def detect_flags(
     files_fetcher: Callable[[str, str, str | None], list[str] | None] | None = None,
 ) -> tuple[dict[str, bool], str]:
     """Compute CI flags and a human-readable reason for the current event."""
-    if event_name == "pull_request":
+    if event_name in PULL_REQUEST_EVENTS:
         changed_files, source = resolve_pr_changed_files(
             repo_root=repo_root,
             use_github_api=use_github_api,
@@ -532,11 +558,13 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
-                "No import-build manifest, exporter, Gradle build, or Android SDK tooling changes detected; "
-                "skipping slim import-build compile check."
+                "No import-build manifest, budget, exporter, shader source, material tooling, Gradle build, "
+                "or Android SDK tooling changes detected; skipping slim import-build compile check."
             )
         else:
-            lines.append("Exporting slim import-build tree and running Kotlin compile verification.")
+            lines.append(
+                "Exporting slim import-build tree and running Kotlin and Filament material compilation verification."
+            )
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
@@ -576,9 +604,16 @@ def _format_sensitive_outputs(classification: dict[str, object]) -> dict[str, st
     }
 
 
-def _fetch_pr_reviews(repo: str, pr_number: str, token: str | None) -> list[dict[str, object]]:
+def _fetch_pr_reviews(
+    repo: str,
+    pr_number: str,
+    token: str | None,
+    *,
+    api_url: str = "https://api.github.com",
+) -> list[dict[str, object]]:
     """Fetch pull request reviews from the GitHub REST API."""
-    url = f"https://api.github.com/repos/{repo}/pulls/{pr_number}/reviews?per_page=100"
+    base_url = (api_url or "https://api.github.com").rstrip("/")
+    url = f"{base_url}/repos/{repo}/pulls/{pr_number}/reviews?per_page=100"
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -613,6 +648,7 @@ def evaluate_sensitive_gate(
     reviews_fetcher: Callable[[str, str, str | None], list[dict[str, object]]] | None = None,
     repo_root: str = ".",
     policy_path: str | Path | None = None,
+    api_url: str = "https://api.github.com",
 ) -> tuple[bool, str]:
     """Evaluate the Sensitive Path Gate status check (fail-closed on PRs)."""
     if not sensitive:
@@ -627,7 +663,7 @@ def evaluate_sensitive_gate(
     if event_name in ("push", "workflow_dispatch"):
         return True, f"Sensitive Path Gate passed on non-PR event ({event_name})."
 
-    if event_name != "pull_request":
+    if event_name not in PULL_REQUEST_EVENTS:
         return False, f"Sensitive Path Gate failed closed: unsupported event '{event_name or 'unknown'}'."
 
     repo = repo.strip()
@@ -675,9 +711,11 @@ def evaluate_sensitive_gate(
             f"for sensitive categories ({sensitive_categories or 'unspecified'})."
         )
 
-    fetcher = reviews_fetcher or _fetch_pr_reviews
     try:
-        reviews = fetcher(repo, pr_number, token)
+        if reviews_fetcher is not None:
+            reviews = reviews_fetcher(repo, pr_number, token)
+        else:
+            reviews = _fetch_pr_reviews(repo, pr_number, token, api_url=api_url)
     except Exception as exc:
         return False, (
             f"Sensitive Path Gate failed closed: unable to query PR #{pr_number} reviews "
@@ -820,7 +858,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--api-url",
-        default=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+        default=os.environ.get("GITHUB_API_URL") or "https://api.github.com",
         help="GitHub REST API base URL (default: $GITHUB_API_URL or https://api.github.com).",
     )
     args = parser.parse_args(argv)
@@ -837,13 +875,14 @@ def main(argv: list[str] | None = None) -> int:
             token=os.environ.get("GITHUB_TOKEN") or None,
             repo_root=args.repo_root,
             policy_path=args.policy or None,
+            api_url=args.api_url,
         )
         print(message, file=sys.stdout if passed else sys.stderr)
         return 0 if passed else 1
 
     policy_arg = args.policy or None
     token = os.environ.get("GITHUB_TOKEN") or None
-    if args.event == "pull_request":
+    if args.event in PULL_REQUEST_EVENTS:
         pr_files, pr_source = resolve_pr_changed_files(
             repo_root=args.repo_root,
             use_github_api=args.use_pr_files_api,
