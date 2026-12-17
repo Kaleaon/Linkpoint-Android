@@ -309,6 +309,7 @@
     <string name="parcel_audio_stop">Arrête.</string>
     <string name="parcel_audio_volume_label">Volume de musique de parcelle</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
     <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
@@ -790,6 +791,7 @@
     <string name="shell_update_retry">Réessayer</string>
     <string name="shell_update_skip_version">Sauter cette version</string>
     <string name="shell_update_up_to_date">Vous êtes sur la dernière version — v%1$s</string>
+    <string name="state_block_loading_progress_cd">Progression du chargement</string>
     <string name="system_dialog_experience_allow">Autoriser</string>
     <string name="system_dialog_experience_allow_cd">Autoriser l\'expérience %1$s (Propriétaire : %2$s)</string>
     <string name="system_dialog_experience_block">Bloquer</string>

@@ -426,8 +426,8 @@ internal fun ThemedDialog(
             val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
             val baseModifier = modifier
                 .then(if (!properties.decorFitsSystemWindows) Modifier.safeAreaChromePadding() else Modifier)
-                .fillMaxWidth(widthFraction)
                 .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
+                .fillMaxWidth(widthFraction)
                 .then(
                     when {
                         fillMaxHeight -> Modifier.fillMaxHeight()

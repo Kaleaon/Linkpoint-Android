@@ -293,6 +293,7 @@
     <string name="parcel_audio_stop">停下来</string>
     <string name="parcel_audio_volume_label">Parcel 音乐音量</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
+    <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>
     <string name="privacy_shield_screenshot_banner_body">隐私护盾已关闭。开启后可隐藏余额、区域名称和聊天预览。</string>
@@ -764,6 +765,7 @@
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="state_block_loading_progress_cd">加载进度</string>
     <string name="system_dialog_experience_allow">允许</string>
     <string name="system_dialog_experience_allow_cd">允许体验 %1$s（所有者：%2$s）</string>
     <string name="system_dialog_experience_block">屏蔽</string>

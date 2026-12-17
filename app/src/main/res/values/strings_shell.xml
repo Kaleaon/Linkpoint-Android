@@ -304,6 +304,7 @@
     <string name="parcel_audio_stop">Stop</string>
     <string name="parcel_audio_volume_label">Parcel music volume</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_notification_title">Private notification</string>
@@ -782,6 +783,7 @@
     <string name="shell_update_retry">Retry</string>
     <string name="shell_update_skip_version">Skip this version</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
+    <string name="state_block_loading_progress_cd">Loading progress</string>
     <string name="system_dialog_experience_allow">Allow</string>
     <string name="system_dialog_experience_allow_cd">Allow Experience %1$s (Owner: %2$s)</string>
     <string name="system_dialog_experience_block">Block</string>
