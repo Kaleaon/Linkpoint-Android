@@ -83,20 +83,29 @@ class MlKitChatTranslationEngine internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
     private val governance: TranslationModelGovernance? = null,
+    private val maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
     private val remoteModelBackend: RemoteModelBackend = AndroidMlKitRemoteModelBackend(),
+    private val translatorFactory: (sourceMlKit: String, targetMlKit: String) -> Translator = ::createDefaultTranslator,
 ) : ChatTranslationEngine {
     constructor(
         cache: BoundedTranslationCache = BoundedTranslationCache(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
         governance: TranslationModelGovernance? = null,
+        maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
     ) : this(
         cache = cache,
         ioDispatcher = ioDispatcher,
         confidenceThreshold = confidenceThreshold,
         governance = governance,
+        maxCachedTranslators = maxCachedTranslators,
         remoteModelBackend = AndroidMlKitRemoteModelBackend(),
+        translatorFactory = ::createDefaultTranslator,
     )
+
+    init {
+        require(maxCachedTranslators > 0) { "maxCachedTranslators must be positive" }
+    }
 
     private val lock = Any()
     private val cacheLock = Any()
@@ -109,13 +118,13 @@ class MlKitChatTranslationEngine internal constructor(
         )
     }
     private val translators = object : LinkedHashMap<Pair<String, String>, Translator>(
-        MAX_CACHED_TRANSLATORS,
+        maxCachedTranslators,
         0.75f,
         true,
     ) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, Translator>?): Boolean {
-            if (size > MAX_CACHED_TRANSLATORS) {
-                eldest?.value?.close()
+            if (size > maxCachedTranslators) {
+                val _ = runCatching { eldest?.value?.close() }
                 return true
             }
             return false
@@ -293,7 +302,7 @@ class MlKitChatTranslationEngine internal constructor(
                 while (iterator.hasNext()) {
                     val entry = iterator.next()
                     if (entry.key.first == mlKitCode || entry.key.second == mlKitCode) {
-                        entry.value.close()
+                        val _ = runCatching { entry.value.close() }
                         iterator.remove()
                     }
                 }
@@ -324,15 +333,42 @@ class MlKitChatTranslationEngine internal constructor(
         }
     }
 
+    override fun trimMemory(aggressive: Boolean) {
+        clearCache()
+        if (aggressive) {
+            closeAllTranslatorsLocked()
+            return
+        }
+        synchronized(lock) {
+            val iterator = translators.entries.iterator()
+            while (translators.size > NORMAL_TRIM_RETAINED_TRANSLATORS && iterator.hasNext()) {
+                val entry = iterator.next()
+                val _ = runCatching { entry.value.close() }
+                iterator.remove()
+            }
+        }
+    }
+
+    override fun releaseTranslators() {
+        clearCache()
+        closeAllTranslatorsLocked()
+    }
+
     override fun close() {
+        closeAllTranslatorsLocked()
+        val _ = runCatching { languageIdentifier.close() }
+        clearCache()
+    }
+
+    internal fun cachedTranslatorCount(): Int = synchronized(lock) { translators.size }
+
+    private fun closeAllTranslatorsLocked() {
         synchronized(lock) {
             for (translator in translators.values) {
                 val _ = runCatching { translator.close() }
             }
             translators.clear()
         }
-        val _ = runCatching { languageIdentifier.close() }
-        clearCache()
     }
 
     private fun getOrCreateTranslator(
@@ -340,17 +376,25 @@ class MlKitChatTranslationEngine internal constructor(
         targetMlKit: String,
     ): Translator = synchronized(lock) {
         translators.getOrPut(sourceMlKit to targetMlKit) {
-            val options = TranslatorOptions.Builder()
-                .setSourceLanguage(sourceMlKit)
-                .setTargetLanguage(targetMlKit)
-                .build()
-            Translation.getClient(options)
+            translatorFactory(sourceMlKit, targetMlKit)
         }
     }
 
     companion object {
         private const val DEFAULT_CONFIDENCE_THRESHOLD = 0.5f
-        private const val MAX_CACHED_TRANSLATORS = 6
+        const val DEFAULT_MAX_CACHED_TRANSLATORS = 6
+        private const val NORMAL_TRIM_RETAINED_TRANSLATORS = 1
+
+        private fun createDefaultTranslator(
+            sourceMlKit: String,
+            targetMlKit: String,
+        ): Translator {
+            val options = TranslatorOptions.Builder()
+                .setSourceLanguage(sourceMlKit)
+                .setTargetLanguage(targetMlKit)
+                .build()
+            return Translation.getClient(options)
+        }
     }
 }
 

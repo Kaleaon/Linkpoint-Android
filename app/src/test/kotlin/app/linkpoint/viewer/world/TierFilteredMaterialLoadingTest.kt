@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 class TierFilteredMaterialLoadingTest {
 
     @Test
-    fun `CONSTRAINED coordinateRenderAttempt stages and warms only beacon and weather_precip`() = runBlocking {
+    fun `CONSTRAINED coordinateRenderAttempt stages and warms only enabled optional materials`() = runBlocking {
         val prepared = mutableListOf<String>()
         val attached = mutableListOf<String>()
         val warmed = mutableListOf<String>()
@@ -55,9 +55,9 @@ class TierFilteredMaterialLoadingTest {
         )
 
         assertEquals("filament-constrained", engine)
-        assertEquals(listOf("beacon", "weather_precip"), prepared)
-        assertEquals(listOf("beacon", "weather_precip"), attached)
-        assertEquals(listOf("beacon", "weather_precip"), warmed)
+        assertEquals(listOf("beacon", "weather_precip", "avatar_silhouette"), prepared)
+        assertEquals(listOf("beacon", "weather_precip", "avatar_silhouette"), attached)
+        assertEquals(listOf("beacon", "weather_precip", "avatar_silhouette"), warmed)
         assertFalse(RenderTierPolicy.MATERIAL_AURORA_SKY in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_GOD_RAYS in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in prepared)
@@ -121,7 +121,7 @@ class TierFilteredMaterialLoadingTest {
 
     @Test
     fun `runtime upgrade from CONSTRAINED to STANDARD stages only missing optional materials and prim_mirror off main thread`() = runBlocking {
-        val loaded = linkedSetOf("beacon", "weather_precip")
+        val loaded = linkedSetOf("beacon", "weather_precip", "avatar_silhouette")
         val missing = RenderTierPolicy.forTier(DeviceTier.STANDARD).missingEnabledMaterials(
             candidateNames = Materials.TIER_STAGEABLE_MATERIAL_NAMES,
             loadedNames = loaded,

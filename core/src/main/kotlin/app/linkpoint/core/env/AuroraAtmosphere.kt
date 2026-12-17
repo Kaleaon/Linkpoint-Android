@@ -11,6 +11,23 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.math.tan
 
+/** Visual presentation mode for avatars while their textures and rigged attachments stream in. */
+enum class AvatarLoadingSilhouetteMode(val prefKey: String) {
+    /** Glowing 3D Fresnel rim outline with a smooth feet-up reveal wipe once loaded. */
+    FRESNEL_REVEAL("fresnel_reveal"),
+
+    /** Lightweight flat translucent silhouette without Fresnel math or vertical clip sweep. */
+    SIMPLE_SILHOUETTE("simple_silhouette"),
+
+    /** Disabled — render avatar parts directly as they arrive. */
+    OFF("off"),
+    ;
+
+    companion object {
+        fun fromPrefKey(raw: String?): AvatarLoadingSilhouetteMode = entries.firstOrNull { it.prefKey.equals(raw, ignoreCase = true) } ?: FRESNEL_REVEAL
+    }
+}
+
 /**
  * Shared Aurora-Viewer–inspired atmosphere, post-processing, and streaming configuration
  * consumed identically by both the OpenGL ES and Filament rendering backends.
@@ -30,6 +47,8 @@ data class AuroraRenderSettings(
     val bloomStrength: Float = 0.55f,
     /** Prioritize self & nearby avatars ahead of distant scenery during streaming. */
     val progressiveAvatarStreaming: Boolean = true,
+    /** Stylized loading silhouette & feet-up reveal mode for streaming avatars. */
+    val avatarLoadingSilhouetteMode: AvatarLoadingSilhouetteMode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
 ) {
     fun normalized(): AuroraRenderSettings = copy(
         godRaysIntensity = godRaysIntensity.coerceIn(0f, 1f),

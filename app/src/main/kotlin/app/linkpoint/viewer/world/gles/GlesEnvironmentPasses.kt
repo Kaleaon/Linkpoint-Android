@@ -54,6 +54,7 @@ import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudSlotLayoutState
 import app.linkpoint.viewer.world.HudSyncGate
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -225,19 +226,56 @@ internal class GlesEnvironmentPasses(
     private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
 
     // ---- Terrain ----
-    private var terrainMesh: GlesMeshBuffer? = null
     private var terrainCompTex = 0
     private var terrainCompTexSize = 0
-    private var terrainCompValues: FloatArray? = null
-    private var terrainCompBytes: ByteArray? = null
     private var terrainCompUploadBuffer: ByteBuffer? = null
-    private var terrainPosScratch: FloatArray? = null
-    private var terrainNrmScratch: FloatArray? = null
-    private var terrainUvScratch: FloatArray? = null
-    private var terrainScratchCols = 0
-    private val terrainThrottle = TerrainRebuildThrottle()
-    private var terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
-    private var terrainLastStrideRebuildNanos = 0L
+    private val terrainUploadPool =
+        NativeBufferPool(
+            minSlabBytes = 4 * 1024,
+            maxRetainedSlabBytes = 128 * 1024,
+            maxTotalRetainedBytes = 512L * 1024L,
+        )
+    private val terrainChunkSink =
+        object : GlesTerrainChunkSink<GlesMeshBuffer> {
+            override fun chunkVertexCount(chunk: GlesMeshBuffer): Int = chunk.vertexCount
+
+            override fun chunkIndexCount(chunk: GlesMeshBuffer): Int = chunk.indexCount
+
+            override fun updateChunkVertices(
+                chunk: GlesMeshBuffer,
+                face: MeshFace,
+            ): Boolean = GlesGeometryBuilder.updateStaticVertices(
+                chunk,
+                face,
+                scratchPool = terrainUploadPool,
+            )
+
+            override fun uploadChunk(face: MeshFace): GlesMeshBuffer? = GlesGeometryBuilder.uploadStatic(
+                face,
+                dynamicUsage = true,
+                isEs3 = isEs3,
+                scratchPool = terrainUploadPool,
+            )
+
+            override fun destroyChunk(chunk: GlesMeshBuffer) {
+                chunk.destroy()
+            }
+
+            override fun uploadComposition(
+                size: Int,
+                bytes: ByteArray,
+                rect: TerrainComposition.DirtyRect,
+                fullUpload: Boolean,
+            ) {
+                uploadTerrainComposition(size, bytes, rect, fullUpload)
+            }
+        }
+    private val terrainChunkUpdater =
+        GlesTerrainChunkUpdater(
+            sink = terrainChunkSink,
+            throttle = TerrainRebuildThrottle(),
+            defaultStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+        )
     private val detailGlIds = IntArray(4)
     private val detailApplied = BooleanArray(4)
     private val detailIds = arrayOfNulls<UUID>(4)
@@ -346,7 +384,7 @@ internal class GlesEnvironmentPasses(
     val shadowMapSize: Int get() = shadowSize
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
-    val isTerrainReady: Boolean get() = terrainMesh != null
+    val isTerrainReady: Boolean get() = terrainChunkUpdater.isReady
     val isCloudsActive: Boolean get() = cloudTint[3] > 0.02f
     val isStarsActive: Boolean get() = starIntensity > 0.02f
 
@@ -451,89 +489,16 @@ internal class GlesEnvironmentPasses(
                 onUnbindTexture = { textures.touch(it) },
             )
         }
-        if (h.patchCount == 0) return
-        // Subsample >= 2 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
-        val minStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
-        val effectiveStep = TerrainLodPolicy.sanitizeStep(maxOf(step, minStep))
-        val strideChanged = terrainMesh != null && effectiveStep != terrainAppliedStep
-        val versionRebuild = terrainThrottle.shouldRebuild(h, nowNanos)
-        if (!versionRebuild && !strideChanged) return
-        if (!versionRebuild && strideChanged &&
-            nowNanos - terrainLastStrideRebuildNanos < TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS
-        ) {
-            return
-        }
-
-        val n = Heightmap.SIZE
-        val sampleCount = n * n
-        val heights = h.heights.copyOf()
-        if (versionRebuild) {
-            val valuesScratch =
-                terrainCompValues?.takeIf { it.size == sampleCount }
-                    ?: FloatArray(sampleCount).also { terrainCompValues = it }
-            val bytesScratch =
-                terrainCompBytes?.takeIf { it.size == sampleCount }
-                    ?: ByteArray(sampleCount).also { terrainCompBytes = it }
-            val values =
-                if (info != null) {
-                    TerrainComposition.compose(
-                        heights,
-                        n,
-                        TerrainComposition.Params(
-                            info.startHeights,
-                            info.heightRanges,
-                            gridX * 256.0,
-                            gridY * 256.0,
-                        ),
-                        valuesScratch,
-                    )
-                } else {
-                    valuesScratch.fill(1.5f)
-                    valuesScratch
-                }
-            val bytes = TerrainComposition.toBytes(values, bytesScratch)
-            uploadTerrainComposition(n, bytes)
-        }
-        if (terrainMesh == null || strideChanged) {
-            terrainLastStrideRebuildNanos = nowNanos
-        }
-        terrainAppliedStep = effectiveStep
-
-        val cols = GlesTerrainGrid.gridColsForStep(n, effectiveStep)
-        val vertCount = cols * cols
-        if (terrainScratchCols != cols || terrainPosScratch == null || terrainNrmScratch == null || terrainUvScratch == null) {
-            terrainPosScratch = FloatArray(vertCount * 3)
-            terrainNrmScratch = FloatArray(vertCount * 3)
-            terrainUvScratch = FloatArray(vertCount * 2)
-            terrainScratchCols = cols
-        }
-        val pos = terrainPosScratch ?: return
-        val nrm = terrainNrmScratch ?: return
-        val uv = terrainUvScratch ?: return
-        GlesTerrainGrid.fillVertices(heights, n, effectiveStep, cols, pos, nrm, uv)
-
-        val existingMesh = terrainMesh
-        if (existingMesh != null && existingMesh.vertexCount == vertCount) {
-            val updated =
-                GlesGeometryBuilder.updateStaticVertices(
-                    existingMesh,
-                    MeshFace(0, pos, nrm, uv, GlesTerrainGrid.EMPTY_INDICES),
-                )
-            if (updated) {
-                shadowCacheValid = false
-                return
-            }
-        }
-        val idx = GlesTerrainGrid.buildIndices(cols)
-        val built =
-            GlesGeometryBuilder.uploadStatic(
-                MeshFace(0, pos, nrm, uv, idx),
-                dynamicUsage = true,
-                isEs3 = isEs3,
+        val uploadedChunks =
+            terrainChunkUpdater.update(
+                h = h,
+                info = info,
+                gridX = gridX,
+                gridY = gridY,
+                nowNanos = nowNanos,
+                step = step,
             )
-        if (built != null) {
-            terrainMesh?.destroy()
-            terrainMesh = built
+        if (uploadedChunks > 0) {
             shadowCacheValid = false
         }
     }
@@ -596,8 +561,7 @@ internal class GlesEnvironmentPasses(
         aurora: AuroraAtmosphereFrame,
         linearOutput: Boolean = false,
     ) {
-        val mesh = terrainMesh ?: return
-        if (program == null) return
+        if (!isTerrainReady || program == null) return
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         program.use()
         GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
@@ -668,7 +632,9 @@ internal class GlesEnvironmentPasses(
                 GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
             }
         }
-        GlesGeometryBuilder.drawMesh(program, mesh)
+        terrainChunkUpdater.forEachChunk { chunk ->
+            GlesGeometryBuilder.drawMesh(program, chunk)
+        }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
     }
 
@@ -841,19 +807,18 @@ internal class GlesEnvironmentPasses(
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
 
-        if (renderTerrain) {
-            val tMesh = terrainMesh
-            if (tMesh != null) {
-                depthProgram.use()
-                activeProg = depthProgram
-                GLES20.glDisable(GLES20.GL_CULL_FACE)
-                cullEnabled = false
-                GLES20.glUniformMatrix4fv(depthProgram.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
-                val terrainModelLoc = if (depthProgram.uModelLoc >= 0) depthProgram.uModelLoc else depthProgram.uniform("uModel")
-                if (terrainModelLoc >= 0) {
-                    GLES20.glUniformMatrix4fv(terrainModelLoc, 1, false, terrainIdentity, 0)
-                }
-                GlesGeometryBuilder.drawMesh(depthProgram, tMesh)
+        if (renderTerrain && isTerrainReady) {
+            depthProgram.use()
+            activeProg = depthProgram
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
+            cullEnabled = false
+            GLES20.glUniformMatrix4fv(depthProgram.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
+            val terrainModelLoc = if (depthProgram.uModelLoc >= 0) depthProgram.uModelLoc else depthProgram.uniform("uModel")
+            if (terrainModelLoc >= 0) {
+                GLES20.glUniformMatrix4fv(terrainModelLoc, 1, false, terrainIdentity, 0)
+            }
+            terrainChunkUpdater.forEachChunk { chunk ->
+                GlesGeometryBuilder.drawMesh(depthProgram, chunk)
             }
         }
 
@@ -1429,6 +1394,8 @@ internal class GlesEnvironmentPasses(
     private fun uploadTerrainComposition(
         size: Int,
         bytes: ByteArray,
+        rect: TerrainComposition.DirtyRect,
+        fullUpload: Boolean,
     ) {
         val created = terrainCompTex == 0
         if (created) {
@@ -1438,17 +1405,20 @@ internal class GlesEnvironmentPasses(
             terrainCompTexSize = 0
         }
         if (terrainCompTex == 0) return
+        val needsAllocate = created || terrainCompTexSize != size
+        if (needsAllocate && !fullUpload) return
+        val byteCount = rect.sampleCount
         val buf =
-            terrainCompUploadBuffer?.takeIf { it.capacity() >= bytes.size }
-                ?: ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).also {
+            terrainCompUploadBuffer?.takeIf { it.capacity() >= byteCount }
+                ?: ByteBuffer.allocateDirect(size * size).order(ByteOrder.nativeOrder()).also {
                     terrainCompUploadBuffer = it
                 }
         buf.clear()
-        buf.put(bytes, 0, bytes.size)
+        buf.put(bytes, 0, byteCount)
         buf.flip()
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, terrainCompTex)
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-        if (created || terrainCompTexSize != size) {
+        if (needsAllocate) {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
@@ -1469,10 +1439,10 @@ internal class GlesEnvironmentPasses(
             GLES20.glTexSubImage2D(
                 GLES20.GL_TEXTURE_2D,
                 0,
-                0,
-                0,
-                size,
-                size,
+                rect.x,
+                rect.y,
+                rect.width,
+                rect.height,
                 GLES20.GL_LUMINANCE,
                 GLES20.GL_UNSIGNED_BYTE,
                 buf,
@@ -1732,6 +1702,11 @@ internal class GlesEnvironmentPasses(
 
     /** Drop stale texture UUID and GL handle state after `EGL_CONTEXT_LOST` without issuing GL delete calls. */
     fun handleContextLost() {
+        terrainChunkUpdater.handleContextLost()
+        terrainCompTex = 0
+        terrainCompTexSize = 0
+        terrainCompUploadBuffer = null
+        terrainUploadPool.clear()
         for (i in 0..3) {
             detailGlIds[i] = 0
             detailApplied[i] = false
@@ -1751,23 +1726,14 @@ internal class GlesEnvironmentPasses(
 
     fun destroy() {
         destroyShadowResources()
-        terrainMesh?.destroy()
-        terrainMesh = null
-        terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
-        terrainLastStrideRebuildNanos = 0L
+        terrainChunkUpdater.destroy()
         if (terrainCompTex != 0) {
             GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0)
             terrainCompTex = 0
         }
         terrainCompTexSize = 0
-        terrainCompValues = null
-        terrainCompBytes = null
         terrainCompUploadBuffer = null
-        terrainPosScratch = null
-        terrainNrmScratch = null
-        terrainUvScratch = null
-        terrainScratchCols = 0
-        terrainThrottle.reset()
+        terrainUploadPool.clear()
         for (i in 0..3) {
             detailIds[i]?.let { textures.touch(it) }
             detailGlIds[i] = 0

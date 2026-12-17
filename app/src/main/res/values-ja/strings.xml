@@ -756,6 +756,7 @@
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
     <string name="outfits_item_added">%1$s を追加しました</string>
+    <string name="outfits_item_badge_in_trash">ゴミ箱内</string>
     <string name="outfits_item_detached">%1$s を取り外しました</string>
     <string name="outfits_item_remove_from_outfit">アウトフィットから削除</string>
     <string name="outfits_item_remove_from_outfit_failed">アウトフィットから%1$sを削除できませんでした</string>

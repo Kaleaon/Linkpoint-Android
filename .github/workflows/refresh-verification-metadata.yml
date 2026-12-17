@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       pr_number:
-        description: 'Open Dependabot Gradle pull request number in this repository'
+        description: 'Open same-repository pull request number (Dependabot or feature PR) in this repository'
         required: true
         type: string
 
@@ -38,7 +38,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Validate maintainer authorization and Dependabot Gradle PR
+      - name: Validate maintainer authorization and same-repo PR
         id: validate
         env:
           GH_TOKEN: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}
@@ -94,16 +94,8 @@ jobs:
             echo "Refusing to run: PR #${PR_NUMBER} is not open (state=${PR_STATE})." >&2
             exit 1
           fi
-          if [ "$PR_AUTHOR" != "dependabot[bot]" ]; then
-            echo "Refusing to run: PR #${PR_NUMBER} author is '${PR_AUTHOR}' (expected 'dependabot[bot]')." >&2
-            exit 1
-          fi
           if [ "$HEAD_REPO" != "$REPO" ]; then
             echo "Refusing to run: PR #${PR_NUMBER} head repo '${HEAD_REPO}' is not '${REPO}' (forks are forbidden)." >&2
-            exit 1
-          fi
-          if [[ "$HEAD_REF" != dependabot/gradle/* ]]; then
-            echo "Refusing to run: PR #${PR_NUMBER} branch '${HEAD_REF}' is not a Dependabot Gradle branch." >&2
             exit 1
           fi
 
@@ -113,7 +105,7 @@ jobs:
             echo "head_ref=${HEAD_REF}"
             echo "head_sha=${HEAD_SHA}"
           } >> "$GITHUB_OUTPUT"
-          echo "Validated Dependabot Gradle PR #${PR_NUMBER} (${HEAD_REF} @ ${HEAD_SHA})."
+          echo "Validated same-repo PR #${PR_NUMBER} (author=${PR_AUTHOR}, ${HEAD_REF} @ ${HEAD_SHA})."
 
       - name: Check out trusted default branch to stage diff summarizer
         if: steps.validate.outputs.should_run == 'true'
@@ -131,7 +123,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/summarize_verification_diff.py"
           rm -rf trusted-base
 
-      - name: Check out Dependabot PR commit
+      - name: Check out PR commit
         if: steps.validate.outputs.should_run == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
