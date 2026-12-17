@@ -498,13 +498,13 @@ abstract class StampReleaseManifestTask : DefaultTask() {
         var manifest = mergedManifest.get().asFile.readText(Charsets.UTF_8)
         manifest =
             manifest.replace(
-                Regex("""android:versionCode="[^"]*""""),
-                """android:versionCode="$code"""",
+                Regex("android:versionCode=\"[^\"]*\""),
+                "android:versionCode=\"$code\"",
             )
         manifest =
             manifest.replace(
-                Regex("""android:versionName="[^"]*""""),
-                Regex.escapeReplacement("""android:versionName="$name""""),
+                Regex("android:versionName=\"[^\"]*\""),
+                Regex.escapeReplacement("android:versionName=\"$name\""),
             )
         val outFile = updatedManifest.get().asFile
         outFile.parentFile?.mkdirs()

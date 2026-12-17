@@ -66,6 +66,9 @@ class BubbleChatActivity : ComponentActivity() {
     private var isActivityStarted = false
     private var activeConversationKey: String? = null
     private var registeredHost: ViewerHost? = null
+    private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
+    private var screenRecordingActive = false
+    private var screenCaptureHost: ViewerHost? = null
 
     private val viewerServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -73,6 +76,7 @@ class BubbleChatActivity : ComponentActivity() {
             binder.resolveViewerHost()?.let {
                 hostState.value = it
                 syncOpenBubbleConversation()
+                syncScreenRecordingState()
             }
         }
 
@@ -92,6 +96,16 @@ class BubbleChatActivity : ComponentActivity() {
         deepLinkState.value = parsedDeepLink
         activeConversationKey = BackgroundNotificationManager.conversationKeyFor(parsedDeepLink)
         hostState.value = resolveApplicationHost()
+        screenCaptureProtectionBridge = ScreenCaptureProtectionBridge(
+            activity = this,
+            onScreenCaptured = {
+                hostState.value?.onScreenCaptured()
+            },
+            onScreenRecordingStateChanged = { active ->
+                screenRecordingActive = active
+                syncScreenRecordingState()
+            },
+        )
         observeAppLanguageChanges()
 
         setContent {
@@ -251,17 +265,28 @@ class BubbleChatActivity : ComponentActivity() {
         if (hostState.value == null) {
             hostState.value = resolveApplicationHost()
         }
+        screenCaptureProtectionBridge?.register()
         syncOpenBubbleConversation()
+        syncScreenRecordingState()
     }
 
     override fun onStop() {
         isActivityStarted = false
+        screenCaptureProtectionBridge?.unregister()
+        clearScreenRecordingState()
         unregisterOpenBubbleConversation()
         if (serviceBound) {
             val _ = runCatching { unbindService(viewerServiceConnection) }
             serviceBound = false
         }
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        screenCaptureProtectionBridge?.unregister()
+        screenCaptureProtectionBridge = null
+        clearScreenRecordingState()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -292,6 +317,27 @@ class BubbleChatActivity : ComponentActivity() {
     private fun unregisterOpenBubbleConversation() {
         registeredHost?.backgroundNotifications?.unregisterOpenBubbleConversation(bubbleToken)
         registeredHost = null
+    }
+
+    private fun syncScreenRecordingState() {
+        val host = hostState.value
+        if (screenCaptureHost != null && screenCaptureHost !== host) {
+            screenCaptureHost?.onScreenRecordingStateChanged(bubbleToken, false)
+            screenCaptureHost = null
+        }
+        if (!isActivityStarted) {
+            clearScreenRecordingState()
+            return
+        }
+        if (host == null) return
+        host.onScreenRecordingStateChanged(bubbleToken, screenRecordingActive)
+        screenCaptureHost = if (screenRecordingActive) host else null
+    }
+
+    private fun clearScreenRecordingState() {
+        screenRecordingActive = false
+        screenCaptureHost?.onScreenRecordingStateChanged(bubbleToken, false)
+        screenCaptureHost = null
     }
 
     private fun resolveApplicationHost(): ViewerHost? = (application as? LinkpointApp)?.let { app ->

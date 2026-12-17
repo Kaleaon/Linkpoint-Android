@@ -112,8 +112,12 @@ class UrlConnectionHttp @JvmOverloads constructor(
             try {
                 while (true) {
                     if (!cont.isActive) return@dispatch
+                    val isHttps = (currentUri.scheme ?: currentUrl.protocol).equals("https", ignoreCase = true)
                     val validatedAddresses = currentAddresses
-                        ?: endpointPolicy.resolveAndValidate(currentUri.host ?: currentUrl.host)
+                        ?: endpointPolicy.resolveAndValidate(
+                            currentUri.host ?: currentUrl.host,
+                            allowTrustedGridPrivateProxy = isHttps,
+                        )
                     val hopResult = pinnedSocketRequest(
                         uri = currentUri,
                         u = currentUrl,

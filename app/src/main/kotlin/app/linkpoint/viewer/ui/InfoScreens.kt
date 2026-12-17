@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -207,7 +208,9 @@ fun InventoryScreen(host: ViewerHost) {
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = isOutfitMutationBusy
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1842,6 +1845,7 @@ fun InventoryScreen(host: ViewerHost) {
                     InventoryBulkActionBar(
                         capabilities = bulkCaps,
                         busy = mutationBusy,
+                        outfitMutationBusy = isOutfitMutationBusy,
                         progress = bulkProgress,
                         progressVerb = bulkActionVerb,
                         onMove = {
@@ -1861,12 +1865,14 @@ fun InventoryScreen(host: ViewerHost) {
                         },
                         onDeletePermanently = { confirmBulkPermanentDelete = true },
                         onWearOrAdd = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val wearItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbWearing, bulkPastWorn) { onProgress ->
                                 host.session.wearOrAddItemsBulkAsync(wearItems, onProgress = onProgress)
                             }
                         },
                         onDetach = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val detachItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbDetaching, bulkPastDetached) { onProgress ->
                                 host.session.detachItemsBulkAsync(detachItems, onProgress = onProgress)
@@ -3000,6 +3006,7 @@ fun InventoryScreen(host: ViewerHost) {
 private fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
     onMove: () -> Unit,
@@ -3121,7 +3128,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canWearOrAdd) {
                         ThemedButton(
                             onClick = onWearOrAdd,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3139,7 +3146,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canDetach) {
                         ThemedButton(
                             onClick = onDetach,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3710,7 +3717,8 @@ internal fun InventoryActionBottomSheet(
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitSwapBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -4872,12 +4880,15 @@ fun GroupsScreen(host: ViewerHost) {
             ?: current
             ?: groups.firstOrNull { it.id == activeGroupId }
             ?: groups.firstOrNull()
-        val rolesPickerGroups = remember(groups, activeGroupId) {
+        val rolesLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val rolesDefaultLocale = Locale.getDefault()
+        val rolesPickerGroups = remember(groups, activeGroupId, rolesLocaleTags, rolesDefaultLocale) {
             GroupListSortFilter.filterAndSort(
                 groups = groups,
                 sortMode = GroupListSortMode.ALPHABETICAL,
                 activeGroupId = activeGroupId,
                 pinActiveGroup = true,
+                locale = rolesDefaultLocale,
             )
         }
         LaunchedEffect(roleGroup?.id) {
@@ -5917,6 +5928,8 @@ fun GroupsScreen(host: ViewerHost) {
             liveNotices,
             chatUnread.groupCounts,
             unreadGroupNotices,
+            LocalConfiguration.current.locales.toLanguageTags(),
+            Locale.getDefault(),
         ) {
             GroupListSortFilter.filterAndSort(
                 groups = groups,
@@ -5929,6 +5942,7 @@ fun GroupsScreen(host: ViewerHost) {
                 groupNotices = liveNotices,
                 unreadChatCounts = chatUnread.groupCounts,
                 unreadNoticeCounts = unreadGroupNotices,
+                locale = Locale.getDefault(),
             )
         }
         LazyColumn(

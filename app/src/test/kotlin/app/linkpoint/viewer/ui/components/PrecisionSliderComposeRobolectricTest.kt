@@ -163,6 +163,87 @@ class PrecisionSliderComposeRobolectricTest {
     }
 
     @Test
+    fun numericEntryDialogAcceptsNegativeUnicodeMinusAndArabicIndicDigits() {
+        var current by mutableFloatStateOf(0f)
+        var finishedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedLabeledSlider(
+                    label = "Head Pitch",
+                    value = current,
+                    onValueChange = { current = it },
+                    onValueChangeFinished = { finishedCount++ },
+                    valueRange = -120f..120f,
+                    unit = SliderValueUnit.DEGREES,
+                    precisionStep = 1f,
+                    defaultValue = 0f,
+                    allowDirectInput = true,
+                    testTagPrefix = "test_signed_pitch",
+                )
+            }
+        }
+
+        fun openDialog() {
+            val _ = composeRule.onNodeWithTag("test_signed_pitch_value_pill").performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.waitForIdle()
+        }
+
+        // 1. Standard ASCII negative value
+        openDialog()
+        val input = composeRule.onNodeWithTag("test_signed_pitch_numeric_input")
+        val confirm = composeRule.onNodeWithTag("test_signed_pitch_numeric_confirm")
+        val _ = input.assertIsDisplayed()
+
+        // Non-numeric text (possible with KeyboardType.Text) is rejected with inline error
+        input.performTextClearance()
+        input.performTextInput("abc")
+        val _ = confirm.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0f, current, 0.001f)
+        assertEquals(0, finishedCount)
+        val _ = composeRule.onNodeWithText("Enter a valid number").assertIsDisplayed()
+
+        // Out-of-range negative value is rejected with range error
+        input.performTextClearance()
+        input.performTextInput("-150")
+        val _ = confirm.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0f, current, 0.001f)
+        assertEquals(0, finishedCount)
+        val _ = composeRule.onNodeWithText("Value must be between -120 and 120").assertIsDisplayed()
+
+        // Valid ASCII negative value applies cleanly
+        input.performTextClearance()
+        input.performTextInput("-45")
+        val _ = confirm.performClick()
+        composeRule.waitForIdle()
+        assertEquals(-45f, current, 0.001f)
+        assertEquals(1, finishedCount)
+
+        // 2. Unicode minus sign (U+2212)
+        openDialog()
+        val _ = input.assertIsDisplayed()
+        input.performTextClearance()
+        input.performTextInput("\u221230")
+        val _ = confirm.performClick()
+        composeRule.waitForIdle()
+        assertEquals(-30f, current, 0.001f)
+        assertEquals(2, finishedCount)
+
+        // 3. Arabic-Indic digits with Unicode minus and Arabic decimal separator (U+066B)
+        openDialog()
+        val _ = input.assertIsDisplayed()
+        input.performTextClearance()
+        input.performTextInput("\u2212٤٥٫٥")
+        val _ = confirm.performClick()
+        composeRule.waitForIdle()
+        assertEquals(-45.5f, current, 0.001f)
+        assertEquals(3, finishedCount)
+    }
+
+    @Test
     fun defaultSliderWithoutPrecisionOptionsPreservesCompactLayout() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
