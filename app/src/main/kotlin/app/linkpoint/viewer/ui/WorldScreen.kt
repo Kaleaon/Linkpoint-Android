@@ -6117,8 +6117,8 @@ private fun AlwaysRunToggleButton(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
-                    .background(cs.surfaceContainerHigh, CircleShape)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                    .background(cs.surfaceContainerHigh, look.badgeShape)
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Lock,
