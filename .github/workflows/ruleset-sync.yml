@@ -119,5 +119,5 @@ jobs:
           {
             echo "### Ruleset Sync Applied & Verified"
             echo ""
-            echo "Applied and verified \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, and \`delete_branch_on_merge=true\` on \`${GITHUB_REPOSITORY}\`."
+            echo "Applied and verified \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, and \`delete_branch_on_merge=true\` on \`${GITHUB_REPOSITORY}\`."
           } >> "${GITHUB_STEP_SUMMARY}"
