@@ -888,6 +888,7 @@
     <string name="social_voice_resume_audio_cd">Audio de voz pausado por otra aplicación. Toca para reanudar el audio de voz.</string>
     <string name="social_voice_route_bluetooth">Auriculares Bluetooth</string>
     <string name="social_voice_route_earpiece">Auricular</string>
+    <string name="social_voice_route_hearing_aid">Audífono</string>
     <string name="social_voice_route_speaker">Altavoz</string>
     <string name="social_voice_route_usb_headset">Auriculares USB</string>
     <string name="social_voice_route_wired_headset">Auriculares con cable</string>
