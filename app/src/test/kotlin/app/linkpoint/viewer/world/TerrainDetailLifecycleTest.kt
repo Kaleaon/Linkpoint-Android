@@ -1604,4 +1604,94 @@ class TerrainDetailLifecycleTest {
         assertEquals(shiftedU - baseU, gradU, 1e-5f)
         assertEquals(shiftedV - baseV, gradV, 1e-5f)
     }
+
+    @Test
+    fun reconcileTerrainPbrLayersFallsBackToLegacyDiffuseWhenPbrDisabled() {
+        val white = FakeTex("white")
+        val legacyDiffuse = FakeTex("legacy_diffuse")
+        val pbrBase = FakeTex("pbr_base")
+        val matId = UUID.fromString("ffffffff-0000-0000-0000-000000000001")
+        val baseTexId = UUID.fromString("ffffffff-0000-0000-0000-000000000002")
+        val mat = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            roughnessFactor = 0.25f,
+            metallicFactor = 0.75f,
+            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+        )
+
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val boundDetails = Array(4) { white }
+        val lastRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
+        val lastMetallic = FloatArray(4) { TERRAIN_LEGACY_METALLIC }
+        var requestedCount = 0
+
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(matId, null, null, null),
+        )
+
+        fun tick(pbrEnabled: Boolean) {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                fallbackTexture = white,
+                requestMaterial = { requestedCount++ },
+                peekMaterial = { if (it == matId) mat else null },
+                resolveBaseColorTexture = { id ->
+                    when (id) {
+                        uuidA -> legacyDiffuse to false
+                        baseTexId -> pbrBase to false
+                        else -> null
+                    }
+                },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { null },
+                bindDetailSlot = { slot, tex -> boundDetails[slot] = tex },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = { it.copyInto(lastRoughness) },
+                updateMetallicFactors = { it.copyInto(lastMetallic) },
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+                pbrEnabled = pbrEnabled,
+            )
+        }
+
+        // Disabled from startup -> skips PBR material requests and binds legacy diffuse texture.
+        tick(pbrEnabled = false)
+        assertEquals(0, requestedCount)
+        assertNull(state.activeMaterialIds[0])
+        assertSame(legacyDiffuse, boundDetails[0])
+        assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[0], 1e-6f)
+        assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[0], 1e-6f)
+
+        // Enable PBR -> requests and applies PBR base texture and factors.
+        tick(pbrEnabled = true)
+        assertEquals(1, requestedCount)
+        assertEquals(matId, state.activeMaterialIds[0])
+        assertSame(pbrBase, boundDetails[0])
+        assertEquals(0.25f, lastRoughness[0], 1e-6f)
+        assertEquals(0.75f, lastMetallic[0], 1e-6f)
+
+        // Toggle PBR off at runtime -> cleanly reverts to legacy diffuse and resets factors.
+        tick(pbrEnabled = false)
+        assertEquals(1, requestedCount)
+        assertNull(state.activeMaterialIds[0])
+        assertSame(legacyDiffuse, boundDetails[0])
+        assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[0], 1e-6f)
+        assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[0], 1e-6f)
+    }
 }

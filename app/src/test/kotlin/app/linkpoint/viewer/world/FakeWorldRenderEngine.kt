@@ -66,6 +66,7 @@ open class FakeWorldRenderEngine(
     override val latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
     override var activeBeacon: WorldBeacon? = null
     override var cubemapPoseOverride: CameraPose? = null
+    override suspend fun awaitCubemapFaceReady(timeoutMs: Long): Boolean = cubemapPoseOverride != null
     override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
     override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null

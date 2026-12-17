@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
@@ -545,6 +546,63 @@ class InventoryActionLogicTest {
             InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.Failed("")) {
                 OutfitActionFeedback.Text("ok")
             },
+        )
+    }
+
+    @Test
+    fun resolveBulkFailureDetailsCoversAllOutfitVariantsBlankFallbacksDeduplicationAndErrorsFallback() {
+        val allVariantsResult = BulkInventoryResult(
+            succeeded = 0,
+            failed = 11,
+            errors = listOf("should not be used when outfitFailures is present"),
+            outfitFailures = listOf(
+                OutfitActionResult.NotConnected,
+                OutfitActionResult.NotConnected,
+                OutfitActionResult.BlockedByRlva("Locked by RLVa"),
+                OutfitActionResult.BlockedByRlva("   "),
+                OutfitActionResult.BlockedByRlva(null),
+                OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE),
+                OutfitActionResult.MandatoryBodyPart(null),
+                OutfitActionResult.UnsupportedItem(7, "Notecards cannot be worn."),
+                OutfitActionResult.UnsupportedItem(7, ""),
+                OutfitActionResult.NotWorn("Shirt is not currently worn."),
+                OutfitActionResult.NotWorn(" "),
+                OutfitActionResult.Failed("Network timeout"),
+                OutfitActionResult.Failed(""),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+                OutfitActionFeedback.Text("Locked by RLVa"),
+                OutfitActionFeedback.Resource(R.string.outfits_action_blocked_by_rlva),
+                OutfitActionFeedback.Resource(
+                    R.string.outfits_action_mandatory_body_part,
+                    listOf(WearableType.SHAPE.label),
+                ),
+                OutfitActionFeedback.Resource(R.string.outfits_action_mandatory_body_part_generic),
+                OutfitActionFeedback.Text("Notecards cannot be worn."),
+                OutfitActionFeedback.Resource(R.string.outfits_action_unsupported_item),
+                OutfitActionFeedback.Text("Shirt is not currently worn."),
+                OutfitActionFeedback.Resource(R.string.outfits_action_not_worn),
+                OutfitActionFeedback.Text("Network timeout"),
+                OutfitActionFeedback.Resource(R.string.outfits_action_failed),
+            ),
+            InventoryActionLogic.resolveBulkFailureDetails(allVariantsResult),
+        )
+
+        val nonOutfitBulkResult = BulkInventoryResult(
+            succeeded = 1,
+            failed = 3,
+            errors = listOf("Could not move item", "", "   ", "Could not move item", "Permission denied"),
+        )
+        assertEquals(
+            listOf(
+                OutfitActionFeedback.Text("Could not move item"),
+                OutfitActionFeedback.Text("Permission denied"),
+            ),
+            InventoryActionLogic.resolveBulkFailureDetails(nonOutfitBulkResult),
         )
     }
 

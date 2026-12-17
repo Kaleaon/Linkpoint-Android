@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -289,6 +290,8 @@ internal fun WorldMapSimInfoCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
                                 .clickable(role = Role.Button) { onSelectMapItem(item) }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
