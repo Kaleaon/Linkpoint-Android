@@ -1010,58 +1010,82 @@ class BodyShapeStudioTest {
         )
 
         var showStudio by mutableStateOf(true)
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                if (showStudio) {
-                    BodyShapeStudioContent(host = host)
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showStudio) {
+                        BodyShapeStudioContent(host = host)
+                    }
                 }
             }
+            composeRule.waitForIdle()
+            assertFalse("worldInput.textInputFocused must start false", host.worldInput.textInputFocused)
+
+            // Tap value chip for Height -> inline numeric field appears and focuses.
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+            val valueChip = composeRule.onNodeWithTag(valueChipTag)
+            val _ = valueChip.assertHeightIsAtLeast(48.dp)
+            val _ = valueChip.assertWidthIsAtLeast(48.dp)
+
+            // Disable autoAdvance while the focused inline numeric text field is mounted so its
+            // cursor-blink animation cannot cause Compose waitForIdle() to hang for 60s.
+            composeRule.mainClock.autoAdvance = false
+            val _ = valueChip.performClick()
+            settleComposeFrame()
+
+            val numericField = composeRule.onNodeWithTag("shape_numeric_input_${heightSpec.id}")
+            val _ = numericField.assertIsDisplayed()
+            val _ = numericField.assertHeightIsAtLeast(48.dp)
+            assertTrue(
+                "Focusing inline numeric field must set worldInput.textInputFocused = true",
+                host.worldInput.textInputFocused,
+            )
+
+            // Enter 75 and commit with IME Done -> params updates and focus clears.
+            numericField.performTextReplacement("75")
+            settleComposeFrame()
+            numericField.performImeAction()
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val expectedByte = (0.75f * 255f).roundToInt().toByte()
+            assertEquals(expectedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+            assertFalse(
+                "Dismissing inline numeric field on IME Done must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+
+            // Re-open inline numeric field, then dispose the whole composable -> focus clears on dispose.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag("shape_value_chip_${heightSpec.id}").performClick()
+            settleComposeFrame()
+            assertTrue(host.worldInput.textInputFocused)
+
+            composeRule.runOnUiThread {
+                showStudio = false
+            }
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            assertFalse(
+                "Disposing focused inline numeric field must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
-        composeRule.waitForIdle()
-        assertFalse("worldInput.textInputFocused must start false", host.worldInput.textInputFocused)
-
-        // Tap value chip for Height -> inline numeric field appears and focuses.
-        val valueChipTag = "shape_value_chip_${heightSpec.id}"
-        val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
-        val valueChip = composeRule.onNodeWithTag(valueChipTag)
-        val _ = valueChip.assertHeightIsAtLeast(48.dp)
-        val _ = valueChip.assertWidthIsAtLeast(48.dp)
-        val _ = valueChip.performClick()
-        composeRule.waitForIdle()
-
-        val numericField = composeRule.onNodeWithTag("shape_numeric_input_${heightSpec.id}")
-        val _ = numericField.assertIsDisplayed()
-        val _ = numericField.assertHeightIsAtLeast(48.dp)
-        assertTrue(
-            "Focusing inline numeric field must set worldInput.textInputFocused = true",
-            host.worldInput.textInputFocused,
-        )
-
-        // Enter 75 and commit with IME Done -> params updates and focus clears.
-        numericField.performTextReplacement("75")
-        numericField.performImeAction()
-        composeRule.waitForIdle()
-
-        val expectedByte = (0.75f * 255f).roundToInt().toByte()
-        assertEquals(expectedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
-        assertFalse(
-            "Dismissing inline numeric field on IME Done must clear worldInput.textInputFocused",
-            host.worldInput.textInputFocused,
-        )
-
-        // Re-open inline numeric field, then dispose the whole composable -> focus clears on dispose.
-        val _ = composeRule.onNodeWithTag("shape_value_chip_${heightSpec.id}").performClick()
-        composeRule.waitForIdle()
-        assertTrue(host.worldInput.textInputFocused)
-
-        composeRule.runOnUiThread {
-            showStudio = false
-        }
-        composeRule.waitForIdle()
-        assertFalse(
-            "Disposing focused inline numeric field must clear worldInput.textInputFocused",
-            host.worldInput.textInputFocused,
-        )
     }
 
     @Test

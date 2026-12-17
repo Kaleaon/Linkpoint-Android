@@ -338,7 +338,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
-        if: failure() && needs.preflight.outputs.app == 'true'
+        if: (failure() || cancelled()) && needs.preflight.outputs.app == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: app-test-and-lint-reports-${{ github.run_attempt }}
@@ -413,7 +413,7 @@ jobs:
           --stacktrace
 
       - name: Upload Android Release Lint reports
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: app-lint-release-reports-${{ github.run_attempt }}
