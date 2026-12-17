@@ -486,4 +486,75 @@ class SwapChainLifecycleTest {
         assertEquals(2560, viewportHeight)
         assertEquals(listOf(scA), destroyedSwapChains)
     }
+
+    @Test
+    fun `externalSwapChain creation, synchronous teardown, and bounded pre-post flush`() {
+        val events = mutableListOf<String>()
+        val destroyed = mutableListOf<FakeSwapChain>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { timeoutNs ->
+                events += "flush:$timeoutNs"
+                true
+            },
+            destroySwapChain = {
+                events += "destroy:${it.id}"
+                destroyed += it
+            },
+        )
+
+        val win = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        val ext = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }
+        assertSame(win, coordinator.windowSwapChain)
+        assertSame(ext, coordinator.externalSwapChain)
+
+        val destroyedSync = coordinator.onExternalSurfaceDestroyed()
+        assertTrue("Normal external surface teardown should complete synchronously", destroyedSync)
+        assertNull("externalSwapChain must be cleared immediately", coordinator.externalSwapChain)
+        assertSame("Primary windowSwapChain must remain untouched", win, coordinator.windowSwapChain)
+        assertEquals(listOf(ext), destroyed)
+        val expectedTimeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        assertEquals(
+            listOf("flush:$expectedTimeout", "destroy:ext-1", "flush:$expectedTimeout"),
+            events,
+        )
+    }
+
+    @Test
+    fun `externalSwapChain defers teardown on stalled backend and suppresses headless warmup while active`() {
+        var backendDrained = false
+        val destroyed = mutableListOf<FakeSwapChain>()
+        val scheduledDelays = mutableListOf<Long>()
+
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = { destroyed += it },
+            scheduleDeferredDrain = { scheduledDelays += it },
+        )
+
+        val ext1 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-stalled") }
+        assertNull(
+            "Headless SwapChain must not be created while externalSwapChain is active",
+            coordinator.ensureHeadlessSwapChain { FakeSwapChain("headless-should-not-exist") },
+        )
+
+        assertFalse("Stalled backend must defer externalSwapChain destruction", coordinator.onExternalSurfaceDestroyed())
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(1, coordinator.pendingDestroyCount)
+        assertEquals(listOf(SwapChainLifecycleCoordinator.DEFAULT_RETRY_DELAY_MS), scheduledDelays)
+        assertTrue(destroyed.isEmpty())
+
+        // Reconnect external display before backend finishes draining ext1, then destroyAll().
+        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-live") }
+        assertSame(ext2, coordinator.externalSwapChain)
+        assertEquals(1, coordinator.pendingDestroyCount)
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertEquals(listOf(ext1), destroyed)
+        assertSame(ext2, coordinator.externalSwapChain)
+
+        coordinator.destroyAll()
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(listOf(ext1, ext2), destroyed)
+    }
 }

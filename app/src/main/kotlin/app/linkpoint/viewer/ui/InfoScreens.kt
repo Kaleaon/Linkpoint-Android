@@ -207,7 +207,9 @@ fun InventoryScreen(host: ViewerHost) {
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = isOutfitMutationBusy
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1842,6 +1844,7 @@ fun InventoryScreen(host: ViewerHost) {
                     InventoryBulkActionBar(
                         capabilities = bulkCaps,
                         busy = mutationBusy,
+                        outfitMutationBusy = isOutfitMutationBusy,
                         progress = bulkProgress,
                         progressVerb = bulkActionVerb,
                         onMove = {
@@ -1861,12 +1864,14 @@ fun InventoryScreen(host: ViewerHost) {
                         },
                         onDeletePermanently = { confirmBulkPermanentDelete = true },
                         onWearOrAdd = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val wearItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbWearing, bulkPastWorn) { onProgress ->
                                 host.session.wearOrAddItemsBulkAsync(wearItems, onProgress = onProgress)
                             }
                         },
                         onDetach = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val detachItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbDetaching, bulkPastDetached) { onProgress ->
                                 host.session.detachItemsBulkAsync(detachItems, onProgress = onProgress)
@@ -3000,6 +3005,7 @@ fun InventoryScreen(host: ViewerHost) {
 private fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
     onMove: () -> Unit,
@@ -3121,7 +3127,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canWearOrAdd) {
                         ThemedButton(
                             onClick = onWearOrAdd,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3139,7 +3145,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canDetach) {
                         ThemedButton(
                             onClick = onDetach,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3710,7 +3716,8 @@ internal fun InventoryActionBottomSheet(
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitSwapBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -7140,11 +7147,17 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
-            var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
-            var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
-            var showExactAlarmSettingsAction by remember(notice.id) { mutableStateOf(false) }
-            val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
+            val activeGridScope by host.activeGridCacheKey.collectAsState()
+            val reminders by remember(ctx, activeGridScope) {
+                EventReminderStore.observe(ctx, gridScope = activeGridScope)
+            }.collectAsState()
+            var noticeReminderDraft by remember(notice.id, activeGridScope) { mutableStateOf<CalendarEventDraft?>(null) }
+            var noticeReminderFeedback by remember(notice.id, activeGridScope) { mutableStateOf<String?>(null) }
+            var showExactAlarmSettingsAction by remember(notice.id, activeGridScope) { mutableStateOf(false) }
+            val expectedNoticeReminderId = EventCalendarIntents.groupNoticeReminderId(notice.id, activeGridScope)
+            val existingNoticeReminder = reminders.firstOrNull {
+                it.id == expectedNoticeReminderId || it.id == "notice_${notice.id}"
+            }
             val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
             val reminderApproximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
             val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
@@ -7207,7 +7220,11 @@ internal fun GroupNoticeCard(
                 if (isEventLike) {
                     ThemedButton(
                         onClick = {
-                            val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                            val draft = EventCalendarIntents.fromGroupNotice(
+                                notice = notice,
+                                defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
+                            )
                             exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
@@ -7226,6 +7243,7 @@ internal fun GroupNoticeCard(
                             noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
                                 notice = notice,
                                 defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
                             )
                         },
                         modifier = Modifier

@@ -921,6 +921,88 @@ class SharedAvatarPoseCoordinator(
         out: FloatArray? = null,
     ): FloatArray = MeshSkinner.paletteInto(skin, pose, out)
 
+    /** Reusable scratch output for [attachmentWorldTransformInto] to avoid per-call allocations. */
+    class AttachmentWorldTransformScratch {
+        var px: Float = 0f
+        var py: Float = 0f
+        var pz: Float = 0f
+        var qx: Float = 0f
+        var qy: Float = 0f
+        var qz: Float = 0f
+        var qw: Float = 1f
+        var sx: Float = 1f
+        var sy: Float = 1f
+        var sz: Float = 1f
+        internal val boneScratch = FloatArray(7)
+    }
+
+    /**
+     * Reusable per-frame cache storing each owner avatar's [SimObject], interpolated world
+     * transform, and active [AvatarState.poseRevision] so avatars with many worn attachments
+     * only interpolate their owner transform once per frame.
+     */
+    class OwnerTransformCache {
+        class Entry {
+            var frameStamp: Long = -1L
+            var valid: Boolean = false
+            var avatar: SimObject? = null
+            var worldPos: Vec3 = Vec3.ZERO
+            var worldRot: Quat = Quat.IDENTITY
+            var poseRevision: Long = -1L
+        }
+
+        private val entries = HashMap<Long, Entry>()
+        private var frameStamp: Long = 0L
+
+        fun beginFrame() {
+            frameStamp++
+            if (entries.size > MAX_CACHED_OWNERS) {
+                entries.clear()
+            }
+        }
+
+        fun clear() {
+            entries.clear()
+            frameStamp = 0L
+        }
+
+        fun resolve(
+            ownerLocalId: Long,
+            scene: SceneStore,
+            coordinator: SharedAvatarPoseCoordinator,
+            nowNanos: Long,
+        ): Entry? {
+            val existing = entries[ownerLocalId]
+            if (existing != null && existing.frameStamp == frameStamp) {
+                return if (existing.valid) existing else null
+            }
+            val entry = existing ?: Entry().also { entries[ownerLocalId] = it }
+            entry.frameStamp = frameStamp
+            val owner = scene.get(ownerLocalId)?.takeIf { it.isAvatar }
+            if (owner == null) {
+                entry.valid = false
+                entry.avatar = null
+                return null
+            }
+            val wt = scene.interpolatedWorldTransform(owner, nowNanos)
+            if (wt == null) {
+                entry.valid = false
+                entry.avatar = null
+                return null
+            }
+            entry.valid = true
+            entry.avatar = owner
+            entry.worldPos = wt.first
+            entry.worldRot = wt.second
+            entry.poseRevision = coordinator.stateFor(ownerLocalId)?.poseRevision ?: -1L
+            return entry
+        }
+
+        private companion object {
+            const val MAX_CACHED_OWNERS = 256
+        }
+    }
+
     fun attachmentWorldTransform(
         avatar: SimObject,
         avatarWorldPos: Vec3,
@@ -949,6 +1031,139 @@ class SharedAvatarPoseCoordinator(
             Vec3(abs(member.scale.x), abs(member.scale.y), abs(member.scale.z))
         }
         return Triple(worldPos, worldRot, scale)
+    }
+
+    /**
+     * Allocation-free variant of [attachmentWorldTransform] writing the result into [out].
+     * Returns `false` without mutating [out]'s output fields if [member]'s linkset parent chain
+     * does not reach [attachRoot] within 8 hops.
+     */
+    fun attachmentWorldTransformInto(
+        avatar: SimObject,
+        avatarWorldPos: Vec3,
+        avatarWorldRot: Quat,
+        attachRoot: SimObject,
+        member: SimObject,
+        scene: SceneStore,
+        isRigged: Boolean,
+        out: AttachmentWorldTransformScratch,
+        isAnimesh: Boolean = false,
+    ): Boolean {
+        if (isRigged && !isAnimesh) {
+            out.px = avatarWorldPos.x
+            out.py = avatarWorldPos.y
+            out.pz = avatarWorldPos.z
+            out.qx = avatarWorldRot.x
+            out.qy = avatarWorldRot.y
+            out.qz = avatarWorldRot.z
+            out.qw = avatarWorldRot.w
+            out.sx = 1f
+            out.sy = 1f
+            out.sz = 1f
+            return true
+        }
+        val pose = states[avatar.localId]?.pose ?: AvatarRig.computePose(avatar.scale.z)
+        val bone = out.boneScratch
+        pose.attachmentTransformInto(attachRoot.attachmentPoint, bone)
+        val bonePx = bone[0]
+        val bonePy = bone[1]
+        val bonePz = bone[2]
+        val boneQx = bone[3]
+        val boneQy = bone[4]
+        val boneQz = bone[5]
+        val boneQw = bone[6]
+
+        var relPx: Float
+        var relPy: Float
+        var relPz: Float
+        var relQx: Float
+        var relQy: Float
+        var relQz: Float
+        var relQw: Float
+        if (isAnimesh || member.localId == attachRoot.localId) {
+            relPx = attachRoot.position.x
+            relPy = attachRoot.position.y
+            relPz = attachRoot.position.z
+            relQx = attachRoot.rotation.x
+            relQy = attachRoot.rotation.y
+            relQz = attachRoot.rotation.z
+            relQw = attachRoot.rotation.w
+        } else {
+            relPx = member.position.x
+            relPy = member.position.y
+            relPz = member.position.z
+            relQx = member.rotation.x
+            relQy = member.rotation.y
+            relQz = member.rotation.z
+            relQw = member.rotation.w
+            var cur = member
+            var depth = 0
+            while (cur.localId != attachRoot.localId) {
+                val p = scene.get(cur.parentId) ?: return false
+                val pqx = p.rotation.x
+                val pqy = p.rotation.y
+                val pqz = p.rotation.z
+                val pqw = p.rotation.w
+                val tx = 2f * (pqy * relPz - pqz * relPy)
+                val ty = 2f * (pqz * relPx - pqx * relPz)
+                val tz = 2f * (pqx * relPy - pqy * relPx)
+                val nextPx = p.position.x + relPx + pqw * tx + (pqy * tz - pqz * ty)
+                val nextPy = p.position.y + relPy + pqw * ty + (pqz * tx - pqx * tz)
+                val nextPz = p.position.z + relPz + pqw * tz + (pqx * ty - pqy * tx)
+                val nextQx = pqw * relQx + pqx * relQw + pqy * relQz - pqz * relQy
+                val nextQy = pqw * relQy - pqx * relQz + pqy * relQw + pqz * relQx
+                val nextQz = pqw * relQz + pqx * relQy - pqy * relQx + pqz * relQw
+                val nextQw = pqw * relQw - pqx * relQx - pqy * relQy - pqz * relQz
+                relPx = nextPx
+                relPy = nextPy
+                relPz = nextPz
+                relQx = nextQx
+                relQy = nextQy
+                relQz = nextQz
+                relQw = nextQw
+                cur = p
+                if (++depth > 8) return false
+            }
+        }
+
+        val btx = 2f * (boneQy * relPz - boneQz * relPy)
+        val bty = 2f * (boneQz * relPx - boneQx * relPz)
+        val btz = 2f * (boneQx * relPy - boneQy * relPx)
+        val localPx = bonePx + relPx + boneQw * btx + (boneQy * btz - boneQz * bty)
+        val localPy = bonePy + relPy + boneQw * bty + (boneQz * btx - boneQx * btz)
+        val localPz = bonePz + relPz + boneQw * btz + (boneQx * bty - boneQy * btx)
+
+        val localQx = boneQw * relQx + boneQx * relQw + boneQy * relQz - boneQz * relQy
+        val localQy = boneQw * relQy - boneQx * relQz + boneQy * relQw + boneQz * relQx
+        val localQz = boneQw * relQz + boneQx * relQy - boneQy * relQx + boneQz * relQw
+        val localQw = boneQw * relQw - boneQx * relQx - boneQy * relQy - boneQz * relQz
+
+        val aqx = avatarWorldRot.x
+        val aqy = avatarWorldRot.y
+        val aqz = avatarWorldRot.z
+        val aqw = avatarWorldRot.w
+        val atx = 2f * (aqy * localPz - aqz * localPy)
+        val aty = 2f * (aqz * localPx - aqx * localPz)
+        val atz = 2f * (aqx * localPy - aqy * localPx)
+        out.px = avatarWorldPos.x + localPx + aqw * atx + (aqy * atz - aqz * aty)
+        out.py = avatarWorldPos.y + localPy + aqw * aty + (aqz * atx - aqx * atz)
+        out.pz = avatarWorldPos.z + localPz + aqw * atz + (aqx * aty - aqy * atx)
+
+        out.qx = aqw * localQx + aqx * localQw + aqy * localQz - aqz * localQy
+        out.qy = aqw * localQy - aqx * localQz + aqy * localQw + aqz * localQx
+        out.qz = aqw * localQz + aqx * localQy - aqy * localQx + aqz * localQw
+        out.qw = aqw * localQw - aqx * localQx - aqy * localQy - aqz * localQz
+
+        if (isAnimesh) {
+            out.sx = 1f
+            out.sy = 1f
+            out.sz = 1f
+        } else {
+            out.sx = abs(member.scale.x)
+            out.sy = abs(member.scale.y)
+            out.sz = abs(member.scale.z)
+        }
+        return true
     }
 
     private fun resolveSeatedMotion(avatar: SimObject, raw: AvatarMotionPose): AvatarMotionPose {
@@ -1010,21 +1225,100 @@ class SharedAvatarPoseCoordinator(
         else -> 1L
     }
 
-    private companion object {
-        val UNIT_SCALE = Vec3(1f, 1f, 1f)
-        val EMPTY_BYTES = ByteArray(0)
-        val DEFAULT_TRIANGLE_LOOKUP: (SimObject) -> Int = AvatarComplexity::defaultTriangleEstimate
-        const val UNVERSIONED = -1L
-        const val NO_READY_FILTER_VERSION = -2L
-        const val NO_PBR_VERSION = -3L
-        const val NO_MESH_TRIANGLE_VERSION = -4L
-        const val SELF_ACTIVE_SKIN_INTERVAL_NS = 16_000_000L
-        const val SELF_BATTERY_SAVER_SKIN_INTERVAL_NS = 33_000_000L
-        const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
-        const val IDLE_SKIN_INTERVAL_NS = 100_000_000L
-        const val JELLYDOLL_SKIN_INTERVAL_NS = 250_000_000L
-        const val MID_CADENCE_DISTANCE_SQ = 16f * 16f
-        const val FAR_CADENCE_DISTANCE_SQ = 32f * 32f
-        const val DEFAULT_MAX_SKIN_DISTANCE_METERS = 96f
+    companion object {
+        /** Invalid sentinel for cached attachment transform signatures on drawn objects. */
+        const val INVALID_ATTACHMENT_TRANSFORM_SIGNATURE: Long = Long.MIN_VALUE
+
+        private const val FNV_OFFSET_BASIS = -3750763034362895579L
+        private const val FNV_PRIME = 1099511628211L
+
+        private fun mixInt(h: Long, v: Int): Long = (h xor (v.toLong() and 0xffffffffL)) * FNV_PRIME
+
+        private fun mixLong(h: Long, v: Long): Long = (h xor v) * FNV_PRIME
+
+        private fun mixFloat(h: Long, v: Float): Long = mixInt(h, if (v == 0f) 0 else v.toBits())
+
+        private fun mixVec3(h: Long, v: Vec3): Long = mixFloat(mixFloat(mixFloat(h, v.x), v.y), v.z)
+
+        private fun mixQuat(h: Long, q: Quat): Long = mixFloat(mixFloat(mixFloat(mixFloat(h, q.x), q.y), q.z), q.w)
+
+        /**
+         * Compute a 64-bit input signature for [attachmentWorldTransformInto] covering the owner
+         * avatar's interpolated world transform, [ownerPoseRevision], [attachRoot.attachmentPoint],
+         * attachment local transform, and (for linkset child prims) all ancestor transforms up to
+         * [attachRoot]. Returns [INVALID_ATTACHMENT_TRANSFORM_SIGNATURE] when a child prim's parent
+         * chain is broken or exceeds 8 hops.
+         */
+        fun attachmentTransformSignature(
+            avatar: SimObject,
+            avatarWorldPos: Vec3,
+            avatarWorldRot: Quat,
+            ownerPoseRevision: Long,
+            attachRoot: SimObject,
+            member: SimObject,
+            scene: SceneStore,
+            isRigged: Boolean,
+            isAnimesh: Boolean = false,
+        ): Long {
+            var h = FNV_OFFSET_BASIS
+            h = mixInt(h, (if (isRigged) 1 else 0) or (if (isAnimesh) 2 else 0))
+            h = mixVec3(h, avatarWorldPos)
+            h = mixQuat(h, avatarWorldRot)
+            if (isRigged && !isAnimesh) {
+                h = h xor (h ushr 33)
+                return if (h == INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                    INVALID_ATTACHMENT_TRANSFORM_SIGNATURE + 1L
+                } else {
+                    h
+                }
+            }
+            h = mixLong(h, ownerPoseRevision)
+            if (ownerPoseRevision < 0L) {
+                h = mixFloat(h, avatar.scale.z)
+            }
+            h = mixLong(h, attachRoot.localId)
+            h = mixInt(h, attachRoot.attachmentPoint)
+            if (isAnimesh || member.localId == attachRoot.localId) {
+                h = mixVec3(h, attachRoot.position)
+                h = mixQuat(h, attachRoot.rotation)
+            } else {
+                var cur = member
+                var depth = 0
+                while (true) {
+                    h = mixLong(h, cur.localId)
+                    h = mixVec3(h, cur.position)
+                    h = mixQuat(h, cur.rotation)
+                    if (cur.localId == attachRoot.localId) break
+                    val p = scene.get(cur.parentId) ?: return INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
+                    cur = p
+                    if (++depth > 8) return INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
+                }
+            }
+            if (!isAnimesh) {
+                h = mixVec3(h, member.scale)
+            }
+            h = h xor (h ushr 33)
+            return if (h == INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                INVALID_ATTACHMENT_TRANSFORM_SIGNATURE + 1L
+            } else {
+                h
+            }
+        }
+
+        private val UNIT_SCALE = Vec3(1f, 1f, 1f)
+        private val EMPTY_BYTES = ByteArray(0)
+        private val DEFAULT_TRIANGLE_LOOKUP: (SimObject) -> Int = AvatarComplexity::defaultTriangleEstimate
+        private const val UNVERSIONED = -1L
+        private const val NO_READY_FILTER_VERSION = -2L
+        private const val NO_PBR_VERSION = -3L
+        private const val NO_MESH_TRIANGLE_VERSION = -4L
+        private const val SELF_ACTIVE_SKIN_INTERVAL_NS = 16_000_000L
+        private const val SELF_BATTERY_SAVER_SKIN_INTERVAL_NS = 33_000_000L
+        private const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
+        private const val IDLE_SKIN_INTERVAL_NS = 100_000_000L
+        private const val JELLYDOLL_SKIN_INTERVAL_NS = 250_000_000L
+        private const val MID_CADENCE_DISTANCE_SQ = 16f * 16f
+        private const val FAR_CADENCE_DISTANCE_SQ = 32f * 32f
+        private const val DEFAULT_MAX_SKIN_DISTANCE_METERS = 96f
     }
 }
