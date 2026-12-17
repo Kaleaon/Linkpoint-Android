@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 
@@ -282,7 +283,7 @@ internal fun NonWorldDetailSidePane(
 
         NavDestination.TRANSACTIONS -> Triple(
             stringResource(R.string.dest_transactions_title),
-            "L$ ${balance ?: "—"}",
+            balance?.let { LocaleFormatters.formatLinden(it) } ?: "L$ —",
             region?.name ?: "—",
         )
 

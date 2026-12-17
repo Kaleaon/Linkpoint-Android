@@ -344,9 +344,23 @@ internal object TransactionsLogic {
             locale = locale,
         )
         val signedAmount = when (notice.direction) {
-            PaymentDirection.OUTGOING -> "-L$ ${notice.amount}"
-            PaymentDirection.INCOMING -> "+L$ ${notice.amount}"
-            PaymentDirection.SYSTEM -> if (notice.amount > 0) "L$ ${notice.amount}" else "L$ —"
+            PaymentDirection.OUTGOING -> LocaleFormatters.formatLinden(
+                notice.amount,
+                template = "-L$ %s",
+                locale = locale,
+            )
+
+            PaymentDirection.INCOMING -> LocaleFormatters.formatLinden(
+                notice.amount,
+                template = "+L$ %s",
+                locale = locale,
+            )
+
+            PaymentDirection.SYSTEM -> if (notice.amount > 0) {
+                LocaleFormatters.formatLinden(notice.amount, locale = locale)
+            } else {
+                "L$ —"
+            }
         }
         return buildString {
             appendLine("Transaction ID: ${notice.id}")
@@ -354,7 +368,9 @@ internal object TransactionsLogic {
             appendLine("Amount: $signedAmount")
             appendLine("Status: ${notice.status.name}")
             appendLine("Timestamp: $timeText")
-            notice.balanceAfter?.let { appendLine("Balance After: L$ $it") }
+            notice.balanceAfter?.let {
+                appendLine("Balance After: ${LocaleFormatters.formatLinden(it, locale = locale)}")
+            }
             val detail = notice.description.ifBlank { notice.simulatorMessage }
             if (detail.isNotBlank()) {
                 appendLine("Details: $detail")

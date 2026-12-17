@@ -105,6 +105,7 @@ import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -125,9 +126,8 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -1912,14 +1912,20 @@ internal fun resolveNotificationToneTitle(
     }.getOrNull() ?: defaultLabel
 }
 
-private val SOUND_EXPLORER_TIME_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
-
-internal fun formatSoundExplorerTime(timestampMs: Long): String = if (timestampMs <= 0L) {
+internal fun formatSoundExplorerTime(
+    timestampMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String = if (timestampMs <= 0L) {
     "—"
 } else {
-    runCatching { SOUND_EXPLORER_TIME_FORMATTER.format(Instant.ofEpochMilli(timestampMs)) }
-        .getOrDefault("—")
+    runCatching {
+        LocaleFormatters.formatLocalizedTime(
+            timestampMs = timestampMs,
+            zoneId = zoneId,
+            locale = locale,
+        )
+    }.getOrDefault("—")
 }
 
 @OptIn(ExperimentalLayoutApi::class)

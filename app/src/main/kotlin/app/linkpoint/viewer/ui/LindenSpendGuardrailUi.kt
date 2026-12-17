@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -50,13 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-private val guardrailDuplicateTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
 
 /**
  * Shared spend-guardrail warning / hard-block banner used by [LindenPaymentModal] and
@@ -142,10 +137,9 @@ internal fun SpendGuardrailBanner(
                 )
             }
             evaluation.recentDuplicate?.let { dup ->
-                val priorTime = remember(dup.timestampMs) {
-                    Instant.ofEpochMilli(dup.timestampMs)
-                        .atZone(ZoneId.systemDefault())
-                        .format(guardrailDuplicateTimeFmt)
+                val currentLocale = Locale.getDefault()
+                val priorTime = remember(dup.timestampMs, currentLocale) {
+                    LocaleFormatters.formatLocalizedTime(dup.timestampMs, locale = currentLocale)
                 }
                 Text(
                     text = stringResource(
