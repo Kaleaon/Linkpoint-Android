@@ -823,6 +823,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">Nose</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Torso</string>
     <string name="settings_outfits_appearance_shape_disconnected">Disconnected from grid. Reconnect to save and sync your shape.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">Could not save body shape.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>
     <string name="settings_outfits_appearance_shape_search_empty">No shape sliders match \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
