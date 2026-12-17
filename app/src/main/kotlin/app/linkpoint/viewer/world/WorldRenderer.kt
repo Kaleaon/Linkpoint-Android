@@ -358,6 +358,111 @@ internal object StaticInstancingPolicy {
 }
 
 /**
+ * Pure-Kotlin batch state needed to stage per-member static-instance transforms and flush
+ * dirty batches once per frame.
+ */
+internal interface StaticInstanceDirtyBatch {
+    val memberCount: Int
+    val transforms: FloatArray
+    val memberBoundRadii: FloatArray
+    val localHalfExtents: Vec3
+    var transformsDirty: Boolean
+    var boundsDirty: Boolean
+}
+
+/**
+ * Stages per-member static-instance transform updates in CPU memory and coalesces GPU
+ * transform uploads and union-bounds recomputations to at most one flush per dirty batch
+ * per frame (O(K + N) instead of O(K * N)).
+ */
+internal class StaticInstanceDirtyBatchCoordinator<B : StaticInstanceDirtyBatch> {
+    internal val dirtyBatches = ArrayList<B>()
+    private val scratchTx = FloatArray(16)
+    internal val scratchUnionBounds = FloatArray(6)
+
+    val dirtyBatchCount: Int
+        get() = dirtyBatches.size
+
+    fun markDirty(batch: B) {
+        if (!batch.transformsDirty && !batch.boundsDirty) {
+            val _ = dirtyBatches.add(batch)
+        }
+        batch.transformsDirty = true
+        batch.boundsDirty = true
+    }
+
+    fun stageMemberTransform(
+        batch: B,
+        memberIndex: Int,
+        posX: Float,
+        posY: Float,
+        posZ: Float,
+        rotX: Float,
+        rotY: Float,
+        rotZ: Float,
+        rotW: Float,
+        scaleX: Float,
+        scaleY: Float,
+        scaleZ: Float,
+    ): Boolean {
+        val _ = Geometry.transform(posX, posY, posZ, rotX, rotY, rotZ, rotW, scaleX, scaleY, scaleZ, out = scratchTx)
+        val base = memberIndex * 16
+        var changed = false
+        for (k in 0 until 16) {
+            if (batch.transforms[base + k] != scratchTx[k]) {
+                changed = true
+                break
+            }
+        }
+        if (!changed) return false
+        val newR = StaticInstancingPolicy.computeBoundRadius(scaleX, scaleY, scaleZ, batch.localHalfExtents)
+        System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
+        batch.memberBoundRadii[memberIndex] = newR
+        markDirty(batch)
+        return true
+    }
+
+    inline fun flushDirtyBatches(
+        onUploadTransforms: (batch: B) -> Unit,
+        onUpdateBounds: (batch: B, bounds: FloatArray) -> Unit,
+    ): Int {
+        val count = dirtyBatches.size
+        if (count == 0) return 0
+        var flushed = 0
+        for (i in 0 until count) {
+            val batch = dirtyBatches[i]
+            val hadDirty = batch.transformsDirty || batch.boundsDirty
+            if (batch.transformsDirty) {
+                onUploadTransforms(batch)
+                batch.transformsDirty = false
+            }
+            if (batch.boundsDirty) {
+                val bounds = StaticInstancingPolicy.computeUnionBounds(
+                    batch.transforms,
+                    batch.memberBoundRadii,
+                    batch.memberCount,
+                    scratchUnionBounds,
+                )
+                onUpdateBounds(batch, bounds)
+                batch.boundsDirty = false
+            }
+            if (hadDirty) flushed++
+        }
+        dirtyBatches.clear()
+        return flushed
+    }
+
+    fun clearDirtyBatches() {
+        for (i in dirtyBatches.indices) {
+            val batch = dirtyBatches[i]
+            batch.transformsDirty = false
+            batch.boundsDirty = false
+        }
+        dirtyBatches.clear()
+    }
+}
+
+/**
  * Pure-Kotlin non-destructive replacement and static-instancing LOD fallback policy shared by
  * Filament ([WorldRenderer]) and OpenGL ES ([app.linkpoint.viewer.world.gles.GlesWorldRenderer]).
  */
@@ -3479,6 +3584,7 @@ class WorldRenderer(
                 schedulePredictiveTexturePreloadAsync(now)
             }
         }
+        staticInstancePool.flushDirtyBatches()
         updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
         stepDynamicEffects()
         syncBeacon(now)
@@ -6730,14 +6836,18 @@ class WorldRenderer(
         val faces: List<GpuFace>,
         val materialInstances: List<MaterialInstance>,
         val memberIds: LongArray,
-        val transforms: FloatArray,
-        val memberBoundRadii: FloatArray,
+        override val transforms: FloatArray,
+        override val memberBoundRadii: FloatArray,
         val meshLod: String?,
         val referencedTextures: Set<UUID>,
         var hasPreviewMip: Boolean,
-        val localHalfExtents: Vec3,
-        var boundsDirty: Boolean = false,
-    )
+        override val localHalfExtents: Vec3,
+        override var transformsDirty: Boolean = false,
+        override var boundsDirty: Boolean = false,
+    ) : StaticInstanceDirtyBatch {
+        override val memberCount: Int
+            get() = memberIds.size
+    }
 
     private inner class StaticInstancePool {
         private val batches = HashMap<BatchSlotKey, StaticInstanceBatch>()
@@ -6747,7 +6857,14 @@ class WorldRenderer(
         private val activeKeys = HashSet<BatchSlotKey>()
         private val chunkCounters = HashMap<StaticInstanceBatchKey, Int>()
         private var scratchTransforms = FloatArray(StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH * 16)
-        private val scratchUnionBounds = FloatArray(6)
+        private val dirtyBatchCoordinator = StaticInstanceDirtyBatchCoordinator<StaticInstanceBatch>()
+        private val scratchUnionBox = Box()
+
+        private fun updateScratchUnionBox(bounds: FloatArray): Box {
+            scratchUnionBox.setCenter(bounds[0], bounds[1], bounds[2])
+            scratchUnionBox.setHalfExtent(bounds[3], bounds[4], bounds[5])
+            return scratchUnionBox
+        }
 
         var totalInstanceCount: Int = 0
             private set
@@ -6833,10 +6950,11 @@ class WorldRenderer(
                         if (item.hasPreviewMip) batchHasPreview = true
                     }
                     val transformsChanged = StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)
-                    if (transformsChanged) {
+                    if (transformsChanged || existing.transformsDirty) {
                         System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
                         existing.blendInstanceBuffer?.setLocalTransforms(existing.transforms, 0, count)
+                        existing.transformsDirty = false
                         existing.boundsDirty = true
                         if (batchIntersectsProjector) {
                             projectorShadowSceneMotionDirty = true
@@ -6847,16 +6965,9 @@ class WorldRenderer(
                             existing.transforms,
                             existing.memberBoundRadii,
                             count,
-                            scratchUnionBounds,
+                            dirtyBatchCoordinator.scratchUnionBounds,
                         )
-                        val unionBox = Box(
-                            bounds[0],
-                            bounds[1],
-                            bounds[2],
-                            bounds[3],
-                            bounds[4],
-                            bounds[5],
-                        )
+                        val unionBox = updateScratchUnionBox(bounds)
                         WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(existing.entity, existing.blendEntity) { ent ->
                             val ri = rm.getInstance(ent)
                             if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
@@ -6892,16 +7003,9 @@ class WorldRenderer(
                         transforms,
                         memberBoundRadii,
                         count,
-                        scratchUnionBounds,
+                        dirtyBatchCoordinator.scratchUnionBounds,
                     )
-                    val unionBox = Box(
-                        bounds[0],
-                        bounds[1],
-                        bounds[2],
-                        bounds[3],
-                        bounds[4],
-                        bounds[5],
-                    )
+                    val unionBox = updateScratchUnionBox(bounds)
                     if (batchHasPreview) anyPreview = true
                     buildBatch(
                         key = key,
@@ -6936,6 +7040,7 @@ class WorldRenderer(
                     it.remove()
                 }
             }
+            dirtyBatchCoordinator.clearDirtyBatches()
             totalInstanceCount = instanceCount
             hasPreviewMips = anyPreview
         }
@@ -6946,21 +7051,29 @@ class WorldRenderer(
             val sx = abs(o.scale.x)
             val sy = abs(o.scale.y)
             val sz = abs(o.scale.z)
-            Geometry.transform(pos.x, pos.y, pos.z, rot.x, rot.y, rot.z, rot.w, sx, sy, sz, out = scratchTx)
             val base = idx * 16
-            var changed = false
-            for (k in 0 until 16) {
-                if (batch.transforms[base + k] != scratchTx[k]) {
-                    changed = true
-                    break
-                }
-            }
-            if (!changed) return false
             val prevX = batch.transforms[base + 12]
             val prevY = batch.transforms[base + 13]
             val prevZ = batch.transforms[base + 14]
             val prevR = batch.memberBoundRadii[idx]
-            val newR = StaticInstancingPolicy.computeBoundRadius(sx, sy, sz, batch.localHalfExtents)
+            if (!dirtyBatchCoordinator.stageMemberTransform(
+                    batch = batch,
+                    memberIndex = idx,
+                    posX = pos.x,
+                    posY = pos.y,
+                    posZ = pos.z,
+                    rotX = rot.x,
+                    rotY = rot.y,
+                    rotZ = rot.z,
+                    rotW = rot.w,
+                    scaleX = sx,
+                    scaleY = sy,
+                    scaleZ = sz,
+                )
+            ) {
+                return false
+            }
+            val newR = batch.memberBoundRadii[idx]
             val projFrustum = activeProjectorFrustum
             if (projFrustum != null &&
                 (
@@ -6970,31 +7083,23 @@ class WorldRenderer(
             ) {
                 projectorShadowSceneMotionDirty = true
             }
-            System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
-            batch.memberBoundRadii[idx] = newR
-            batch.instanceBuffer.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
-            batch.blendInstanceBuffer?.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
-            batch.boundsDirty = true
-            val bounds = StaticInstancingPolicy.computeUnionBounds(
-                batch.transforms,
-                batch.memberBoundRadii,
-                batch.memberIds.size,
-                scratchUnionBounds,
-            )
-            val unionBox = Box(
-                bounds[0],
-                bounds[1],
-                bounds[2],
-                bounds[3],
-                bounds[4],
-                bounds[5],
-            )
-            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(batch.entity, batch.blendEntity) { ent ->
-                val ri = rm.getInstance(ent)
-                if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
-            }
-            batch.boundsDirty = false
             return true
+        }
+
+        fun flushDirtyBatches() {
+            val _ = dirtyBatchCoordinator.flushDirtyBatches(
+                onUploadTransforms = { batch ->
+                    batch.instanceBuffer.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
+                    batch.blendInstanceBuffer?.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
+                },
+                onUpdateBounds = { batch, bounds ->
+                    val unionBox = updateScratchUnionBox(bounds)
+                    WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(batch.entity, batch.blendEntity) { ent ->
+                        val ri = rm.getInstance(ent)
+                        if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
+                    }
+                },
+            )
         }
 
         fun hasTexture(textureId: UUID): Boolean = batches.values.any { textureId in it.referencedTextures }
@@ -7036,6 +7141,7 @@ class WorldRenderer(
         }
 
         fun destroyAll() {
+            dirtyBatchCoordinator.clearDirtyBatches()
             for (batch in batches.values) {
                 destroyBatch(batch)
             }

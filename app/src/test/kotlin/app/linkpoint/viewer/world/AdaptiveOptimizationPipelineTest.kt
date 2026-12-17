@@ -1867,4 +1867,162 @@ class AdaptiveOptimizationPipelineTest {
             ),
         )
     }
+
+    private class FakeStaticInstanceDirtyBatch(
+        override val memberCount: Int,
+        override val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+    ) : StaticInstanceDirtyBatch {
+        override val transforms: FloatArray = FloatArray(memberCount * 16)
+        override val memberBoundRadii: FloatArray = FloatArray(memberCount)
+        override var transformsDirty: Boolean = false
+        override var boundsDirty: Boolean = false
+
+        init {
+            val tmp = FloatArray(16)
+            for (idx in 0 until memberCount) {
+                val _ = Geometry.transform(
+                    idx.toFloat() * 2f,
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    1f,
+                    1f,
+                    1f,
+                    1f,
+                    out = tmp,
+                )
+                System.arraycopy(tmp, 0, transforms, idx * 16, 16)
+                memberBoundRadii[idx] = StaticInstancingPolicy.computeBoundRadius(1f, 1f, 1f, localHalfExtents)
+            }
+        }
+    }
+
+    @Test
+    fun `deferred static instance coordinator coalesces multi-member moves into one flush per batch`() {
+        val coordinator = StaticInstanceDirtyBatchCoordinator<FakeStaticInstanceDirtyBatch>()
+        val batchA = FakeStaticInstanceDirtyBatch(memberCount = 64)
+        val batchB = FakeStaticInstanceDirtyBatch(memberCount = 16)
+
+        // Stage 64 moved members in batchA without flushing; no GPU uploads or bounds scans occur yet.
+        for (idx in 0 until 64) {
+            assertTrue(
+                coordinator.stageMemberTransform(
+                    batch = batchA,
+                    memberIndex = idx,
+                    posX = idx.toFloat() * 2f + 10f,
+                    posY = 5f,
+                    posZ = -3f,
+                    rotX = 0f,
+                    rotY = 0f,
+                    rotZ = 0f,
+                    rotW = 1f,
+                    scaleX = 1.5f,
+                    scaleY = 1.5f,
+                    scaleZ = 1.5f,
+                ),
+            )
+        }
+        assertEquals(1, coordinator.dirtyBatchCount)
+        assertTrue(batchA.transformsDirty)
+        assertTrue(batchA.boundsDirty)
+        assertFalse(batchB.transformsDirty)
+        assertFalse(batchB.boundsDirty)
+
+        val uploadedBatches = ArrayList<FakeStaticInstanceDirtyBatch>()
+        val boundsUpdatedBatches = ArrayList<FakeStaticInstanceDirtyBatch>()
+        var lastFlushedBounds: FloatArray? = null
+
+        val flushedCount = coordinator.flushDirtyBatches(
+            onUploadTransforms = { b -> val _ = uploadedBatches.add(b) },
+            onUpdateBounds = { b, bounds ->
+                val _ = boundsUpdatedBatches.add(b)
+                lastFlushedBounds = bounds.copyOf()
+            },
+        )
+
+        assertEquals(1, flushedCount)
+        assertEquals(1, uploadedBatches.size)
+        assertEquals(batchA, uploadedBatches[0])
+        assertEquals(1, boundsUpdatedBatches.size)
+        assertEquals(batchA, boundsUpdatedBatches[0])
+        assertEquals(0, coordinator.dirtyBatchCount)
+        assertFalse(batchA.transformsDirty)
+        assertFalse(batchA.boundsDirty)
+
+        // Verify flushed union bounds exactly match a direct computeUnionBounds scan.
+        val expectedBounds = StaticInstancingPolicy.computeUnionBounds(
+            batchA.transforms,
+            batchA.memberBoundRadii,
+            batchA.memberCount,
+        )
+        val actualBounds = requireNotNull(lastFlushedBounds)
+        for (i in 0 until 6) {
+            assertEquals(expectedBounds[i], actualBounds[i], 1e-4f)
+        }
+
+        // Subsequent flush with no new moves is a complete no-op.
+        val secondFlush = coordinator.flushDirtyBatches(
+            onUploadTransforms = { _ -> error("No upload expected when no batch is dirty") },
+            onUpdateBounds = { _, _ -> error("No bounds update expected when no batch is dirty") },
+        )
+        assertEquals(0, secondFlush)
+    }
+
+    @Test
+    fun `deferred static instance coordinator skips unchanged transforms and clears dirty set on reset`() {
+        val coordinator = StaticInstanceDirtyBatchCoordinator<FakeStaticInstanceDirtyBatch>()
+        val batch = FakeStaticInstanceDirtyBatch(memberCount = 8)
+
+        // Staging an identical transform returns false and leaves the batch clean.
+        assertFalse(
+            coordinator.stageMemberTransform(
+                batch = batch,
+                memberIndex = 0,
+                posX = 0f,
+                posY = 0f,
+                posZ = 0f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                scaleX = 1f,
+                scaleY = 1f,
+                scaleZ = 1f,
+            ),
+        )
+        assertEquals(0, coordinator.dirtyBatchCount)
+        assertFalse(batch.transformsDirty)
+        assertFalse(batch.boundsDirty)
+
+        // Stage a real move, then simulate syncBatches/destroyAll clearing the dirty set.
+        assertTrue(
+            coordinator.stageMemberTransform(
+                batch = batch,
+                memberIndex = 3,
+                posX = 42f,
+                posY = -7f,
+                posZ = 19f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                scaleX = 2f,
+                scaleY = 2f,
+                scaleZ = 2f,
+            ),
+        )
+        assertEquals(1, coordinator.dirtyBatchCount)
+        coordinator.clearDirtyBatches()
+
+        assertEquals(0, coordinator.dirtyBatchCount)
+        assertFalse(batch.transformsDirty)
+        assertFalse(batch.boundsDirty)
+        val flushedAfterClear = coordinator.flushDirtyBatches(
+            onUploadTransforms = { _ -> error("Cleared batch must not be uploaded") },
+            onUpdateBounds = { _, _ -> error("Cleared batch must not have bounds updated") },
+        )
+        assertEquals(0, flushedAfterClear)
+    }
 }
