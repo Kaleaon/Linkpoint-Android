@@ -315,6 +315,7 @@
     <string name="group_post_notice_no_items">Open Inventory first to load attachable items.</string>
     <string name="group_post_notice_pick_attachment">Choose Item</string>
     <string name="group_post_notice_send">Send Notice</string>
+    <string name="group_post_notice_send_failed">Failed to send group notice.</string>
     <string name="group_post_notice_subject">Subject</string>
     <string name="group_post_notice_title">Post Group Notice</string>
     <string name="group_pref_mute_chat">Mute group chat</string>
@@ -404,6 +405,8 @@
     <string name="inbound_share_from_app_label">Shared from %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Dismiss queued action</string>
     <string name="inbound_share_login_ready_direct_chat">Shared message ready for chat after sign-in.</string>
+    <string name="inbound_share_login_ready_friend_im">Will open IM with %1$s right after sign-in.</string>
+    <string name="inbound_share_login_ready_friend_profile">Will open profile for %1$s right after sign-in.</string>
     <string name="inbound_share_login_ready_home">Will teleport Home right after sign-in.</string>
     <string name="inbound_share_login_ready_image">Shared photo ready to upload after sign-in: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -411,6 +414,7 @@
         <item quantity="other">%1$d shared photos ready to upload after sign-in.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Will teleport to %1$s right after sign-in.</string>
+    <string name="inbound_share_login_ready_outfit">Will equip outfit %1$s right after sign-in.</string>
     <string name="inbound_share_login_ready_text">Shared note ready to upload after sign-in.</string>
     <string name="inbound_share_login_ready_text_choose">Shared text ready to route after sign-in.</string>
     <string name="inbound_share_login_ready_texture_mode">Texture upload studio will open after sign-in.</string>

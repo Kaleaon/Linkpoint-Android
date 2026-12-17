@@ -319,6 +319,7 @@ class VoiceAudioFocusController internal constructor(
 
     /** Refreshes the list of available routes in [routingState] without altering active audio focus. */
     fun refreshAvailableRoutes() {
+        if (telecomManaged) return
         val devices = if (sdkInt >= Build.VERSION_CODES.S) {
             runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList())
         } else {
@@ -332,6 +333,7 @@ class VoiceAudioFocusController internal constructor(
         defaultHandheldSpeaker = speakerDefault
         val current = _routingState.value
         _routingState.value = current.copy(defaultHandheldSpeaker = speakerDefault)
+        if (telecomManaged) return
         if (acquired.get() && userPreferredDeviceType == null) {
             val active = activeCommunicationDeviceType
             if (active == null ||
@@ -728,7 +730,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     internal fun refreshCommunicationRouting() {
-        if (!acquired.get() || isFocusMuted || sdkInt < Build.VERSION_CODES.S) return
+        if (telecomManaged || !acquired.get() || isFocusMuted || sdkInt < Build.VERSION_CODES.S) return
         val devices = queryCommunicationDescriptors()
         val types = devices.map { it.type }
         val availableTypeSet = types.toSet()
@@ -766,7 +768,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     internal fun refreshLegacyRouting() {
-        if (!acquired.get() || isFocusMuted || sdkInt >= Build.VERSION_CODES.S) return
+        if (telecomManaged || !acquired.get() || isFocusMuted || sdkInt >= Build.VERSION_CODES.S) return
         val devices = queryOutputDescriptors()
         val outputs = devices.map { it.type }
         val hasBtSco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO in outputs && bridge.isBluetoothScoAvailableOffCall()

@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarGroupEntry
@@ -1168,6 +1169,12 @@ object Messages {
         return ParsedGroupNotice(fromAgentId, subject, body, false, null, null)
     }
 
+    /**
+     * Encode an **inbound** simulator display bucket for `IM_GROUP_NOTICE`
+     * (`[U8 hasInv][U8 assetType][UUID groupId][itemName\0]`).
+     *
+     * Use [encodeOutboundGroupNoticeBucket] for client-to-simulator group notice sends.
+     */
     fun encodeGroupNoticeBucket(groupId: UUID, hasAttachment: Boolean = false, assetType: Int = 0, itemName: String = ""): ByteArray {
         val w = WireWriter().u8(if (hasAttachment) 1 else 0).u8(assetType and 0xFF).uuid(groupId)
         if (hasAttachment && itemName.isNotEmpty()) {
@@ -1176,6 +1183,25 @@ object Messages {
             w.u8(0)
         }
         return w.toByteArray()
+    }
+
+    /**
+     * Encode the **outbound** `IM_GROUP_NOTICE` (`dialog = 32`) binary bucket sent to the simulator.
+     *
+     * Serializes `item_id` and `owner_id` as UTF-8 LLSD XML when an attachment is provided, or
+     * returns an empty [ByteArray] when [itemId] is null.
+     */
+    fun encodeOutboundGroupNoticeBucket(itemId: UUID? = null, ownerId: UUID? = null): ByteArray {
+        if (itemId == null) return ByteArray(0)
+        val resolvedOwnerId = requireNotNull(ownerId) { "ownerId is required when attaching an inventory item" }
+        val xml =
+            Llsd.toXml(
+                linkedMapOf(
+                    "item_id" to itemId,
+                    "owner_id" to resolvedOwnerId,
+                ),
+            )
+        return xml.toByteArray(Charsets.UTF_8)
     }
 
     private val INVITE_COLON_GROUP = Regex("""invited you to join (?:(?:a|the)\s+)?group:\s*\r?\n\s*([^\r\n]+)""", RegexOption.IGNORE_CASE)
@@ -5581,6 +5607,8 @@ object Messages {
                 success = r.bool(),
             )
 
+            // ScriptRunningReply (Low 245): fixed SL UDP wire layout (ObjectID, ItemID, Running, Mono).
+            // SLua scripts report Mono=false on the wire; ViewerSession preserves SLUA target state.
             Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
                 objectId = r.uuid(),
                 itemId = r.uuid(),

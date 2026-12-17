@@ -195,14 +195,17 @@ class WaterPrimRenderer(
      * texture identity moves; a prim created after a bind starts in the bound state — see [create].
      */
     fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
-        val effectiveDepth = resolveEffectiveRefractionDepthTexture(texture, depthTexture)
-        val colorBind = resolveEnvironmentMapBind(texture, appliedRefractionMap)
-        val depthBind = resolveEnvironmentMapBind(effectiveDepth, appliedRefractionDepthMap)
-        if (colorBind.changed || depthBind.changed) {
-            for (pw in prims.values) pw.water.bindRefractionMap(texture, effectiveDepth)
+        val bind = resolveRefractionTextureBind(
+            requestedColor = texture,
+            appliedColor = appliedRefractionMap,
+            requestedDepth = depthTexture,
+            appliedDepth = appliedRefractionDepthMap,
+        )
+        if (bind.colorChanged || bind.depthChanged) {
+            for (pw in prims.values) pw.water.bindRefractionMap(bind.colorTexture, bind.depthTexture)
         }
-        appliedRefractionMap = texture
-        appliedRefractionDepthMap = effectiveDepth
+        appliedRefractionMap = bind.colorTexture
+        appliedRefractionDepthMap = bind.depthTexture
     }
 
     /**
@@ -306,8 +309,9 @@ class WaterPrimRenderer(
 
     /**
      * Lightweight per-frame uniform tick for active Killer Frost water prims:
-     * updates `uCameraPos` and scaled `uTime` every frame without running full
-     * mesh reconciliation in [sync]. Allocates nothing on the heap.
+     * updates scaled `uTime`, refraction side state, and underwater material swaps
+     * every frame without running full mesh reconciliation in [sync]. Allocates
+     * nothing on the heap.
      */
     fun updateFrame(camera: FloatArray, timeSeconds: Float) {
         val count = activePrims.size

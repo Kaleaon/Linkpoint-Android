@@ -574,13 +574,17 @@
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Доступ к гриду</string>
     <string name="shell_login_agree_tos_checkbox">Я принимаю Условия использования грида, в который вхожу</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 или secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">Предыдущее устройство, возможно, ещё завершает сессию. Подождите немного или выйдите на нём, затем повторите вход.</string>
+    <string name="shell_login_already_logged_in_retry">Повторить вход</string>
     <string name="shell_login_avatar_name">Имя аватара</string>
     <string name="shell_login_back_cd">Назад</string>
     <string name="shell_login_before_logging_in_read_the">Перед входом ознакомьтесь с Условиями использования, опубликованными %1$s на официальном сайте.</string>
     <string name="shell_login_biometric_cancelled">Биометрическая разблокировка отменена. Введите пароль вручную или попробуйте снова.</string>
     <string name="shell_login_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
+    <string name="shell_login_biometric_not_found">Сохранённый пароль для этого аккаунта не найден. Введите пароль вручную.</string>
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_title">Разблокировка сохранённого аккаунта</string>
+    <string name="shell_login_biometric_unavailable">Биометрическая разблокировка недоступна. Введите пароль вручную.</string>
     <string name="shell_login_blocker_accept_grid_tos">Примите Условия использования %1$s для входа.</string>
     <string name="shell_login_blocker_accept_tos">Примите Условия использования грида для входа.</string>
     <string name="shell_login_blocker_enter_mfa_code">Введите код из приложения-аутентификатора для подтверждения входа.</string>
@@ -608,6 +612,9 @@
     <string name="shell_login_grid">Грид</string>
     <string name="shell_login_grid_authentication_terminal">// ТЕРМИНАЛ АВТОРИЗАЦИИ ГРИДА</string>
     <string name="shell_login_grid_label_optional">Название грида (необязательно)</string>
+    <string name="shell_login_handoff_banner_local">Передача готова — при входе другое устройство в этой сети Wi-Fi сначала получит запрос на корректный выход.</string>
+    <string name="shell_login_handoff_banner_region">Продолжение передачи в %1$s (вкладка %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_home">Дом</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>

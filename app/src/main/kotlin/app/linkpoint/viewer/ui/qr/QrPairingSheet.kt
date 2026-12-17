@@ -64,8 +64,8 @@ import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /** ISO/IEC 18004 high-contrast QR quiet zone and dark module colors, invariant across Ktheme palettes. */
-private val QrQuietZoneBackground = Color(0xFFFFFFFF)
-private val QrModuleForeground = Color(0xFF000000)
+private val QrQuietZoneBackground = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR quiet zone requires pure white
+private val QrModuleForeground = Color(0xFF000000) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR modules require pure black
 
 /** A single monospace key-value row shown in [QrPairingSheet]'s summary card. */
 data class QrSummaryRow(
