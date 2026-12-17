@@ -781,6 +781,12 @@ class AssetCacheManager(
     @Volatile
     internal var deleteTreeAction: (File) -> Boolean = { it.deleteRecursively() }
 
+    fun setDeleteTreeActionForTesting(action: (File) -> Boolean): (File) -> Boolean {
+        val previous = deleteTreeAction
+        deleteTreeAction = action
+        return previous
+    }
+
     // Initialize each bucket with its real computed budget so cold launch never trims existing files to 1 byte.
     val sounds = DiskByteCache(
         initialDir = File(rootDir, CacheBucket.SOUNDS.dirName),
@@ -955,6 +961,7 @@ class AssetCacheManager(
         isExternal: Boolean,
         clearOldLocation: Boolean = true,
         onTargetPrepared: () -> Unit = {},
+        onBeforeDeleteOldRoot: (nextGridRoot: File) -> Unit = {},
     ): CacheLocationChangeResult {
         synchronized(mutationLock) {
             val (samePath, activeKeySnapshot) = synchronized(lock) {
@@ -991,6 +998,8 @@ class AssetCacheManager(
             for ((bucket, cache) in allDiskCaches()) {
                 cache.switchDirectory(File(nextGridRoot, bucket.dirName), clearPreviousDir = false)
             }
+
+            onBeforeDeleteOldRoot(nextGridRoot)
 
             // Phase 3: Best-effort cleanup of old root after cutover.
             val cleanupWarnings = mutableListOf<String>()
