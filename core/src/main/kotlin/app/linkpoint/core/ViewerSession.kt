@@ -415,6 +415,7 @@ class ViewerSession(
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
     private val groupRosterFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
     private val settleDelay: suspend (Long) -> Unit = { delay(it) },
+    private val backgroundPauseDelay: suspend (Long) -> Unit = { delay(it) },
     private val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     private val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
     private val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
@@ -31869,28 +31870,24 @@ class ViewerSession(
     /** Alias of [setForeground] for foreground visibility trackers. */
     fun setAppForeground(inForeground: Boolean) = setForeground(inForeground)
 
-    private fun launchBackgroundPauseTimer(): Job {
-        val deadline = monotonicClock() + backgroundPauseDelayMs
-        return scope.launch {
-            while (currentCoroutineContext().isActive && monotonicClock() < deadline) {
-                val remaining = deadline - monotonicClock()
-                delay(minOf(remaining, 100L).coerceAtLeast(10L))
+    private fun launchBackgroundPauseTimer(): Job = scope.launch {
+        if (backgroundPauseDelayMs > 0L) {
+            backgroundPauseDelay(backgroundPauseDelayMs)
+        }
+        val shouldSendPause = synchronized(pauseLock) {
+            if (!isActive || _inForeground.value || _agentPaused.value || _state.value != ConnectionState.CONNECTED) {
+                false
+            } else {
+                updateAgentPaused(true)
+                pauseTimerJob = null
+                true
             }
-            val shouldSendPause = synchronized(pauseLock) {
-                if (_inForeground.value || _agentPaused.value || _state.value != ConnectionState.CONNECTED) {
-                    false
-                } else {
-                    updateAgentPaused(true)
-                    pauseTimerJob = null
-                    true
-                }
-            }
-            if (shouldSendPause) {
-                val serial = pauseSerial.incrementAndGet()
-                circuit?.send(Messages.agentPause(agentId, sessionId, serial))
-                sendActiveThrottleToAllCircuits()
-                sendAgentUpdate(includeChildrenWhenPaused = true)
-            }
+        }
+        if (shouldSendPause) {
+            val serial = pauseSerial.incrementAndGet()
+            circuit?.send(Messages.agentPause(agentId, sessionId, serial))
+            sendActiveThrottleToAllCircuits()
+            sendAgentUpdate(includeChildrenWhenPaused = true)
         }
     }
 
