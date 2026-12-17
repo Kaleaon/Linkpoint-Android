@@ -444,6 +444,7 @@ class ViewerSession(
     maxRetainedGroupChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedGroupChatSessions,
     maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedConferenceChatSessions,
     maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
+    maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
 ) {
     @Volatile
@@ -452,6 +453,9 @@ class ViewerSession(
 
     @Volatile
     private var tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
+
+    @Volatile
+    private var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
 
     @Volatile
     private var inventoryMaxLoadedItems: Int = inventoryMaxLoadedItems
@@ -608,6 +612,14 @@ class ViewerSession(
         _mapBlocks.value = mapBlocksBacking.toMap()
         mapItemsBacking.updateMaxEntries(defaults.mapItemsCacheCap)
         _mapItems.value = mapItemsBacking.toMap()
+
+        synchronized(mediaFrameQueueLock) {
+            effectiveMaxMediaFrameQueueBytes = defaults.mediaFrameQueueMaxBytes.coerceAtLeast(1L)
+            while (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes > effectiveMaxMediaFrameQueueBytes) {
+                val dropped = mediaFrameQueue.removeFirst()
+                mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+            }
+        }
     }
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = (
         circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
@@ -2525,7 +2537,7 @@ class ViewerSession(
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         waterPrimTracker.clear()
         _waterPrims.value = emptyMap()
         _meanCollisions.value = emptyList()
@@ -3085,8 +3097,23 @@ class ViewerSession(
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
     private val mediaImpls = ConcurrentHashMap<Pair<UUID, Int>, MediaImplState>()
 
-    /** Decoded media frames waiting for the render thread to upload (bounded, drop-oldest like soundEvents). */
-    private val mediaFrameQueue = ConcurrentLinkedQueue<MediaFrameEvent>()
+    /** Decoded media frames waiting for the render thread to upload (bounded by count and RGBA byte budget, drop-oldest). */
+    private val mediaFrameQueueLock = Any()
+    private val mediaFrameQueue = ArrayDeque<MediaFrameEvent>()
+    private var mediaFrameQueueBytes: Long = 0L
+
+    internal val mediaFrameQueueBytesUsed: Long
+        get() = synchronized(mediaFrameQueueLock) { mediaFrameQueueBytes }
+
+    internal val mediaFrameQueueByteBudget: Long
+        get() = effectiveMaxMediaFrameQueueBytes
+
+    private fun clearMediaFrameQueue() {
+        synchronized(mediaFrameQueueLock) {
+            mediaFrameQueue.clear()
+            mediaFrameQueueBytes = 0L
+        }
+    }
 
     /** The playback impl for one media face, or null when that face has no media. */
     fun mediaImplFor(objectId: UUID, faceIndex: Int): MediaImplState? = mediaImpls[objectId to faceIndex]
@@ -3099,13 +3126,16 @@ class ViewerSession(
      * decoder calls this on any thread; the world drains the queue once per
      * frame and uploads the dirty rect into the media texture. Returns false
      * (frame dropped) when there is no impl for the face, the frame is
-     * invalid, or the impl is not loading or playing.
+     * invalid, the frame alone exceeds the tier RGBA byte budget, or the impl
+     * is not loading or playing.
      */
     fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean {
         if (!frame.isValid) return false
+        val frameBytes = frame.rgba.size.toLong()
+        if (frameBytes > effectiveMaxMediaFrameQueueBytes) return false
         val key = objectId to faceIndex
         var accepted = false
-        mediaImpls.computeIfPresent(key) { _, impl ->
+        val _ = mediaImpls.computeIfPresent(key) { _, impl ->
             if (impl.state == ObjectMediaPlayback.MediaPlaybackState.LOADING ||
                 impl.state == ObjectMediaPlayback.MediaPlaybackState.PLAYING
             ) {
@@ -3116,16 +3146,30 @@ class ViewerSession(
             }
         }
         if (!accepted) return false
-        while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED) mediaFrameQueue.poll()
-        mediaFrameQueue.offer(MediaFrameEvent(objectId, faceIndex, frame))
+        synchronized(mediaFrameQueueLock) {
+            val currentBudget = effectiveMaxMediaFrameQueueBytes
+            if (frameBytes > currentBudget) return false
+            while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
+                (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes + frameBytes > currentBudget)
+            ) {
+                val dropped = mediaFrameQueue.removeFirst()
+                mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+            }
+            mediaFrameQueue.addLast(MediaFrameEvent(objectId, faceIndex, frame))
+            mediaFrameQueueBytes += frameBytes
+        }
         return true
     }
 
     /** Drain the queued media frames (render thread, once per frame). */
-    fun drainMediaFrames(): List<MediaFrameEvent> {
-        val out = ArrayList<MediaFrameEvent>()
-        while (true) out.add(mediaFrameQueue.poll() ?: break)
-        return out
+    fun drainMediaFrames(): List<MediaFrameEvent> = synchronized(mediaFrameQueueLock) {
+        if (mediaFrameQueue.isEmpty()) return emptyList()
+        val out = ArrayList<MediaFrameEvent>(mediaFrameQueue.size)
+        while (mediaFrameQueue.isNotEmpty()) {
+            val _ = out.add(mediaFrameQueue.removeFirst())
+        }
+        mediaFrameQueueBytes = 0L
+        out
     }
 
     /** The world reports a media texture (re)created, so the impl stops asking for one. */
@@ -3240,7 +3284,7 @@ class ViewerSession(
      * entry went empty lose their impl. Impls for objects that left the
      * region are pruned.
      */
-    private fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
+    internal fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
         val obj = scene.findByFullId(fullId) ?: return
         val autoPlay = parcelMediaAutoPlayEnabled()
         val tentative = tentativeAutoPlay()
@@ -3252,7 +3296,7 @@ class ViewerSession(
                 return@forEachIndexed
             }
             val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
-            mediaImpls.compute(key) { _, previous ->
+            val _ = mediaImpls.compute(key) { _, previous ->
                 val base = previous ?: ObjectMediaPlayback.newImpl(
                     objectId = fullId,
                     faceIndex = faceIndex,
@@ -3464,7 +3508,7 @@ class ViewerSession(
         _mediaPlayback.value = MediaPlayback()
         _mapServerUrl.value = result.mapServerUrl
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
         serverDmFetched.set(false)
@@ -4280,7 +4324,7 @@ class ViewerSession(
         }
         _cameraConstraintPlane.value = null
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         startedGroupSessions.clear()
         resetInventoryRepository()
 
