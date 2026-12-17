@@ -400,7 +400,7 @@ class UiLocalizationCoverageTest {
             }
         }
 
-        val maxAllowed = 479
+        val maxAllowed = 335
         assertTrue(
             "Hardcoded English literals in wrapper composables, contentDescription, and showSnackbar " +
                 "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown). " +

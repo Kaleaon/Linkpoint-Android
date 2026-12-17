@@ -257,6 +257,7 @@ fun LinkpointInlineStatusBanner(
                     .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
                 layout = LinkpointLoadingLayout.Inline,
                 label = feedback.label ?: stringResource(R.string.loading_state_default),
+                boundedAnimation = true,
             )
         }
 

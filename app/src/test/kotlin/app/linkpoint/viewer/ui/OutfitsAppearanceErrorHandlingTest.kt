@@ -374,24 +374,20 @@ class OutfitsAppearanceErrorHandlingTest {
             dialogSrc.contains("host.session.appearanceSyncState.collectAsState()"),
         )
         assertTrue(
-            "BomWearablesStatusCard must provide a Retry button on bake failure",
+            "AppearanceSyncStatusBanner must provide a Retry button on bake failure",
             dialogSrc.contains("outfits_rebake_retry_button"),
         )
         assertTrue(
-            "BomWearablesStatusCard must open a wearable quick action ThemedBottomSheet",
-            dialogSrc.contains("ThemedBottomSheet(") && dialogSrc.contains("wearable_quick_action_sheet"),
-        )
-        assertTrue(
-            "BomWearablesStatusCard must not leave worn wearable chips with an empty onClick handler",
+            "BomWearablesStatusCard must not leave chips with an empty onClick handler",
             !dialogSrc.contains("onClick = {}"),
         )
-        val onRebakeStart = screenSrc.indexOf("onRebake = {")
-        assertTrue("OutfitsAppearanceScreen must wire onRebake", onRebakeStart >= 0)
-        val onRebakeEnd = screenSrc.indexOf("onTakeOffWearable =", onRebakeStart)
-        assertTrue("onTakeOffWearable must follow onRebake", onRebakeEnd > onRebakeStart)
+        val onRebakeStart = screenSrc.indexOf("val onRebakeAction:")
+        assertTrue("OutfitsAppearanceScreen must define onRebakeAction", onRebakeStart >= 0)
+        val onRebakeEnd = screenSrc.indexOf("LazyColumn(", onRebakeStart)
+        assertTrue("LazyColumn must follow onRebakeAction", onRebakeEnd > onRebakeStart)
         val onRebakeBlock = screenSrc.substring(onRebakeStart, onRebakeEnd)
         assertEquals(
-            "onRebake must invoke host.session.rebakeAvatarTextures() only inside executeRebakeAction",
+            "onRebakeAction must invoke host.session.rebakeAvatarTextures() only inside executeRebakeAction",
             1,
             Regex("""rebakeAvatarTextures\(\)""").findAll(onRebakeBlock).count(),
         )

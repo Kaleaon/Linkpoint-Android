@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -39,7 +40,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.log2
@@ -396,8 +397,15 @@ class TerrainRenderer(
     private var lastStrideRebuildNanos = 0L
     private var hasBuiltAnyChunk = false
     private var visible = true
+    private var triplanarEnabled = false
 
     val isVisibleInScene: Boolean get() = chunkInScene.any { it }
+
+    fun setTriplanarEnabled(enabled: Boolean) {
+        if (triplanarEnabled == enabled) return
+        triplanarEnabled = enabled
+        instance.setParameter("uUseTriplanar", if (enabled) 1f else 0f)
+    }
 
     fun setVisible(show: Boolean) {
         visible = show
@@ -494,6 +502,7 @@ class TerrainRenderer(
         instance.setParameter("uMrOffset01", 0f, 0f, 0f, 0f)
         instance.setParameter("uMrOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
+        instance.setParameter("uUseTriplanar", 0f)
         materials.registerTerrainInstance(instance)
     }
 
@@ -703,6 +712,19 @@ class TerrainRenderer(
         if (safeTextureNativeObject(activeMr) != 0L) {
             instance.setParameter("uMrArray", activeMr, materials.sampler)
         }
+    }
+
+    /** Reset cached PBR slices, resolved materials, and bound detail/PBR uniforms for a live texture/material flush. */
+    fun resetPbrCaches() {
+        sliceCache.reset()
+        pbrState.clearAll { textures.touch(it) }
+        if (safeMaterialNativeObject(instance) == 0L) return
+        for (i in 0..3) {
+            instance.setParameter("uDetail$i", materials.white, materials.sampler)
+        }
+        instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
+        instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
+        instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
     }
 
     /** Rebind or unbind any terrain detail sampler referencing [oldTexture] before Filament destroys it. */
@@ -1268,10 +1290,11 @@ internal class TerrainPbrSliceCache(
     private var maxEntries: Int = maxEntries
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val stateLock = Any()
+    private val generation = AtomicLong(0L)
     private val ready = ConcurrentHashMap<UUID, ByteArray>()
-    private val inFlight = ConcurrentHashMap<UUID, Int>()
+    private val inFlight = ConcurrentHashMap<UUID, Long>()
     private val retryAfter = ConcurrentHashMap<UUID, FailureBackoff>()
-    private val generation = AtomicInteger(0)
 
     val currentDim: Int get() = dim
     val currentMaxEntries: Int get() = maxEntries
@@ -1288,41 +1311,55 @@ internal class TerrainPbrSliceCache(
         ready[id]?.let { return it }
         val backoff = retryAfter[id]
         if (backoff != null && (clockNanos() - backoff.retryAtNanos) < 0L) return null
-        val startGen = generation.get()
+        val requestGen = generation.get()
         val targetDim = dim
-        if (inFlight.putIfAbsent(id, startGen) != null) return null
+        if (inFlight.putIfAbsent(id, requestGen) != null) return null
+        if (generation.get() != requestGen) {
+            val _ = inFlight.remove(id, requestGen)
+            return null
+        }
         val _ = scope.launch {
             try {
                 val data = fetch(id)
-                if (generation.get() != startGen) return@launch
+                if (generation.get() != requestGen) return@launch
                 val level0 = data?.levels?.firstOrNull()
                 if (data != null && level0 != null && !data.pixelFormat.isCompressed) {
                     val resampled = resample(level0, data.width, data.height, targetDim, !data.isTopDown)
-                    if (generation.get() != startGen) return@launch
-                    val cap = maxEntries.coerceAtLeast(1)
-                    while (ready.size >= cap) {
-                        val oldest = ready.keys.firstOrNull { it != id } ?: break
-                        val _ = ready.remove(oldest)
+                    synchronized(stateLock) {
+                        if (generation.get() != requestGen) return@synchronized
+                        val cap = maxEntries.coerceAtLeast(1)
+                        while (ready.size >= cap) {
+                            val oldest = ready.keys.firstOrNull { it != id } ?: break
+                            val _ = ready.remove(oldest)
+                        }
+                        ready[id] = resampled
+                        val _ = retryAfter.remove(id)
                     }
-                    ready[id] = resampled
-                    val _ = retryAfter.remove(id)
                 } else {
-                    if (generation.get() == startGen) {
-                        recordFailure(id)
+                    synchronized(stateLock) {
+                        if (generation.get() == requestGen) {
+                            recordFailure(id)
+                        }
                     }
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Throwable) {
-                if (generation.get() == startGen) {
-                    recordFailure(id)
+                synchronized(stateLock) {
+                    if (generation.get() == requestGen) {
+                        recordFailure(id)
+                    }
                 }
             } finally {
-                val _ = inFlight.remove(id, startGen)
+                val _ = inFlight.remove(id, requestGen)
                 onJobSettled(id)
             }
         }
         return null
+    }
+
+    internal suspend fun awaitIdle() {
+        scope.coroutineContext.job.children.toList().forEach { it.join() }
     }
 
     /**
@@ -1330,11 +1367,17 @@ internal class TerrainPbrSliceCache(
      * in-flight child downloads while keeping the parent [CoroutineScope] active for future requests.
      */
     fun trim() {
-        val _ = generation.incrementAndGet()
+        synchronized(stateLock) {
+            val _ = generation.incrementAndGet()
+            ready.clear()
+            inFlight.clear()
+            retryAfter.clear()
+        }
         scope.coroutineContext.cancelChildren()
-        ready.clear()
-        inFlight.clear()
-        retryAfter.clear()
+    }
+
+    fun reset() {
+        trim()
     }
 
     /**
@@ -1350,9 +1393,11 @@ internal class TerrainPbrSliceCache(
         if (dimChanged) {
             trim()
         } else {
-            while (ready.size > cap) {
-                val oldest = ready.keys.firstOrNull() ?: break
-                val _ = ready.remove(oldest)
+            synchronized(stateLock) {
+                while (ready.size > cap) {
+                    val oldest = ready.keys.firstOrNull() ?: break
+                    val _ = ready.remove(oldest)
+                }
             }
         }
         return dimChanged
@@ -1381,11 +1426,13 @@ internal class TerrainPbrSliceCache(
 
     /** Permanently cancel the coroutine scope and drop all cached and in-flight state. */
     fun clear() {
-        val _ = generation.incrementAndGet()
+        synchronized(stateLock) {
+            val _ = generation.incrementAndGet()
+            ready.clear()
+            inFlight.clear()
+            retryAfter.clear()
+        }
         scope.cancel()
-        ready.clear()
-        inFlight.clear()
-        retryAfter.clear()
     }
 
     companion object {

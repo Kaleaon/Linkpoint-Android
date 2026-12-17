@@ -625,15 +625,10 @@ class InventoryAsyncQueryAndFilterTest {
 
         var creatorLookupCount = 0
         val backing = mapOf(creatorId to "Sora Creator")
-        val countingKnownNames = object : java.util.AbstractMap<UUID, String>() {
-            override val entries: MutableSet<MutableMap.MutableEntry<UUID, String>>
-                get() = backing.entries.mapTo(LinkedHashSet()) { java.util.AbstractMap.SimpleImmutableEntry(it) }
-
-            override fun isEmpty(): Boolean = backing.isEmpty()
-
-            override fun get(key: UUID?): String? {
+        val countingKnownNames = object : Map<UUID, String> by backing {
+            override fun get(key: UUID): String? {
                 if (key == creatorId) creatorLookupCount++
-                return key?.let { backing[it] }
+                return backing[key]
             }
         }
 
