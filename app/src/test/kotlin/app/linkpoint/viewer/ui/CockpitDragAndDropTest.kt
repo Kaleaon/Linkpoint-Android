@@ -615,6 +615,62 @@ class CockpitDragAndDropTest {
     }
 
     @Test
+    fun resolveOccludedWorldDropTargetDiscardsPickedObjectWhenTerrainIsCloser() {
+        val eye = Vec3(100f, 100f, 30f)
+        val primId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val undergroundPrimHit = testPickHit(localId = 91L, fullId = primId, isAvatar = false)
+            .copy(distance = 15f, worldPoint = Vec3(100f, 100f, 15f))
+        val closerTerrain = Vec3(100f, 100f, 22f)
+
+        // Terrain at distance 8m occludes prim at distance 15m -> picked is discarded.
+        val (occludedHit, occludedTerrain) = CockpitDropRouter.resolveOccludedWorldDropTarget(
+            picked = undergroundPrimHit,
+            terrainPoint = closerTerrain,
+            eyePosition = eye,
+        )
+        assertNull(occludedHit)
+        assertEquals(closerTerrain, occludedTerrain)
+
+        // Routing the occluded result rezzes at the terrain point without targeting the buried prim.
+        val item = testItem(name = "Lantern", assetType = InventoryActionLogic.ASSET_OBJECT)
+        val inv = testInventory(item)
+        val rezAction = CockpitDropRouter.resolveWorldDropAction(
+            payload = InventoryDragPayload.fromItem(item, inv),
+            inv = inv,
+            isConnected = true,
+            hit = occludedHit,
+            hitTargetName = null,
+            hitInspectInfo = null,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+            terrainPoint = occludedTerrain,
+        ) as WorldDropAction.RezObject
+        assertEquals(closerTerrain, rezAction.targetPosition)
+        assertNull(rezAction.rayTargetId)
+
+        // Prim closer than terrain (5m vs 8m) -> picked object is preserved.
+        val aboveGroundPrimHit = undergroundPrimHit.copy(distance = 5f, worldPoint = Vec3(100f, 100f, 25f))
+        val (visibleHit, visibleTerrain) = CockpitDropRouter.resolveOccludedWorldDropTarget(
+            picked = aboveGroundPrimHit,
+            terrainPoint = closerTerrain,
+            eyePosition = eye,
+        )
+        assertEquals(aboveGroundPrimHit, visibleHit)
+        assertEquals(closerTerrain, visibleTerrain)
+
+        // Equal distance tie favors the picked object (matching SharedViewportPickCoordinator).
+        val flushPrimHit = undergroundPrimHit.copy(distance = 8f, worldPoint = closerTerrain)
+        val (tieHit, tieTerrain) = CockpitDropRouter.resolveOccludedWorldDropTarget(
+            picked = flushPrimHit,
+            terrainPoint = closerTerrain,
+            eyePosition = eye,
+        )
+        assertEquals(flushPrimHit, tieHit)
+        assertEquals(closerTerrain, tieTerrain)
+    }
+
+    @Test
     fun awaitObjectPropertiesForDropReturnsCachedValueImmediatelyWithoutRequesting() = runTest {
         val targetId = UUID.randomUUID()
         val cachedProps = ObjectPropertiesInfo(
