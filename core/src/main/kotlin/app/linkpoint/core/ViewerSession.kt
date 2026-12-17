@@ -150,6 +150,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sqrt
 import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
@@ -374,7 +377,7 @@ data class ViewerTime(
     companion object {
         /** Sun phase (radians) as a clock hour, from the viewer's debug formula (llviewermessage.cpp:3751): 0 rad = 06:00, pi/2 = 12:00, pi = 18:00, 3pi/2 = 00:00. */
         fun sunPhaseToHours(phase: Float): Double {
-            val twoPi = 2.0 * Math.PI
+            val twoPi = 2.0 * PI
             return (((phase / twoPi + 0.25) % 1.0 + 1.0) % 1.0) * 24.0
         }
     }
@@ -8101,7 +8104,7 @@ class ViewerSession(
             val id = c.ids.getOrNull(i) ?: continue
             if (id == agentId) continue
             val z = loc[2] * 4
-            val dist = me?.let { Math.sqrt(Math.pow((loc[0] - it[0]).toDouble(), 2.0) + Math.pow((loc[1] - it[1]).toDouble(), 2.0) + Math.pow((z - it[2] * 4).toDouble(), 2.0)) }
+            val dist = me?.let { sqrt((loc[0] - it[0]).toDouble().pow(2.0) + (loc[1] - it[1]).toDouble().pow(2.0) + (z - it[2] * 4).toDouble().pow(2.0)) }
             out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
             if (!names.containsKey(id)) missing += id
         }
