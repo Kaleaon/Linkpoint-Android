@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +54,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -105,16 +107,24 @@ internal fun InventoryAssetPickerSheet(
 
     val activeFolderId = currentFolderId ?: activeRootId
     val isBlankQuery = searchQuery.isBlank()
-    val browseVisible = remember(inv, activeFolderId, assetType, isBlankQuery) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val browseVisible = remember(inv, activeFolderId, assetType, isBlankQuery, activeLocaleTags, defaultLocale) {
         if (!isBlankQuery || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
-            BuildStudioTextureLogic.filterPickerEntries(inv, activeFolderId, assetType, "")
+            BuildStudioTextureLogic.filterPickerEntries(
+                state = inv,
+                currentFolderId = activeFolderId,
+                assetType = assetType,
+                query = "",
+                locale = defaultLocale,
+            )
         }
     }
     var asyncVisible by remember(assetType) { mutableStateOf<InventoryVisibleEntries?>(null) }
     var lastAsyncQuery by remember(assetType) { mutableStateOf(searchQuery) }
-    LaunchedEffect(inv, activeFolderId, assetType, searchQuery) {
+    LaunchedEffect(inv, activeFolderId, assetType, searchQuery, activeLocaleTags, defaultLocale) {
         if (searchQuery.isBlank() || activeFolderId == null) {
             asyncVisible = null
             lastAsyncQuery = searchQuery
@@ -136,6 +146,7 @@ internal fun InventoryAssetPickerSheet(
             assetType = assetType,
             query = searchQuery,
             dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
         )
     }
     val visible = if (isBlankQuery) {

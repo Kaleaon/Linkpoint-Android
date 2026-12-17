@@ -45,6 +45,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.Locale
 import java.util.UUID
 
 /** Pure filtering, sorting, and viewport pin projection logic for World Map Landmarks. */
@@ -61,6 +63,7 @@ internal object WorldMapLandmarksLogic {
         favorites: List<InventoryItem>,
         allLandmarks: List<InventoryItem>,
         inv: InventoryState,
+        locale: Locale = Locale.getDefault(),
     ): List<ResolvedLandmark> {
         val favIds = favorites.map { it.id }.toHashSet()
         val combined = LinkedHashMap<UUID, ResolvedLandmark>()
@@ -90,7 +93,8 @@ internal object WorldMapLandmarksLogic {
         }
         return combined.values.sortedWith(
             compareByDescending<ResolvedLandmark> { it.isFavorite }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+                .thenBy(LocaleFormatters.stringComparator(locale = locale)) { it.name }
+                .thenBy { it.itemId },
         )
     }
 

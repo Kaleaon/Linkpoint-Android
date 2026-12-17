@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,21 +69,22 @@ internal object NotecardAttachmentPickerLogic {
         state: InventoryState,
         currentFolderId: UUID,
         query: String,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return if (trimmed.isEmpty()) {
             InventoryVisibleEntries(
                 isGlobalSearch = false,
-                folders = state.children(currentFolderId),
+                folders = InventoryActionLogic.directChildren(state, currentFolderId, locale),
                 items = state.items[currentFolderId].orEmpty()
-                    .sortedBy { it.name.lowercase(Locale.ROOT) },
+                    .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale)),
             )
         } else {
             val needle = trimmed.lowercase(Locale.ROOT)
             val matchingFolders = state.folders.values
                 .asSequence()
                 .filter { it.id != state.rootId && it.name.lowercase(Locale.ROOT).contains(needle) }
-                .sortedBy { it.name.lowercase(Locale.ROOT) }
+                .sortedWith(InventoryActionLogic.folderNameComparator(locale = locale))
                 .toList()
             val matchingItems = state.items.values
                 .asSequence()
@@ -91,7 +93,7 @@ internal object NotecardAttachmentPickerLogic {
                     item.name.lowercase(Locale.ROOT).contains(needle) ||
                         item.description.lowercase(Locale.ROOT).contains(needle)
                 }
-                .sortedBy { it.name.lowercase(Locale.ROOT) }
+                .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale))
                 .toList()
             InventoryVisibleEntries(
                 isGlobalSearch = true,
@@ -179,11 +181,13 @@ internal fun NotecardAttachmentPickerSheetContent(
     }
 
     val activeFolderId = currentFolderId ?: rootId
-    val visible = remember(inv, activeFolderId, searchQuery) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val visible = remember(inv, activeFolderId, searchQuery, activeLocaleTags, defaultLocale) {
         if (activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
-            NotecardAttachmentPickerLogic.filterEntries(inv, activeFolderId, searchQuery)
+            NotecardAttachmentPickerLogic.filterEntries(inv, activeFolderId, searchQuery, locale = defaultLocale)
         }
     }
     val currentFolder = activeFolderId?.let { inv.folders[it] }

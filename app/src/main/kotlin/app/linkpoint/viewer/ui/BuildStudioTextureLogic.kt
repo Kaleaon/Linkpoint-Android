@@ -15,9 +15,11 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -361,6 +363,7 @@ internal object BuildStudioTextureLogic {
         currentFolderId: UUID,
         assetType: Int,
         query: String,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         val trashId = state.trashFolderId()
@@ -407,12 +410,13 @@ internal object BuildStudioTextureLogic {
         ) {
             if (items.size <= 1) return
             if (resolvedNames.isEmpty()) {
-                items.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+                items.sortWith(InventoryActionLogic.itemNameComparator(locale = locale))
             } else {
+                val nameComparator = LocaleFormatters.stringComparator(locale = locale)
                 items.sortWith { a, b ->
                     val nameA = resolvedNames[a.id] ?: a.name
                     val nameB = resolvedNames[b.id] ?: b.name
-                    InventoryActionLogic.compareCaseInsensitive(nameA, nameB)
+                    nameComparator.compare(nameA, nameB)
                 }
             }
         }
@@ -431,7 +435,7 @@ internal object BuildStudioTextureLogic {
             sortPickerItems(matchedItems, resolvedNames)
             InventoryVisibleEntries(
                 isGlobalSearch = false,
-                folders = state.children(currentFolderId).filterNot { folder ->
+                folders = InventoryActionLogic.directChildren(state, currentFolderId, locale).filterNot { folder ->
                     folder.id == trashId || state.isFolderInTrash(folder.id)
                 },
                 items = matchedItems,
@@ -467,12 +471,14 @@ internal object BuildStudioTextureLogic {
         assetType: Int,
         query: String,
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries = withContext(dispatcher) {
         filterPickerEntries(
             state = state,
             currentFolderId = currentFolderId,
             assetType = assetType,
             query = query,
+            locale = locale,
         )
     }
 
