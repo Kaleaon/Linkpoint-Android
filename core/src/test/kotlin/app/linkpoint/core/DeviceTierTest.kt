@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -432,5 +433,55 @@ class DeviceTierTest {
         }
         assertTrue(highEnd.videoMaxDurationMs >= standard.videoMaxDurationMs)
         assertTrue(highEnd.videoMaxTempFileBytes >= standard.videoMaxTempFileBytes)
+    }
+
+    @Test
+    fun `RenderTierPolicy caps PBR terrain arrays and slice cache on CONSTRAINED and preserves STANDARD and HIGH_END`() {
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val highEnd = RenderTierPolicy.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(256, constrained.terrainPbrArrayDimension)
+        assertEquals(4, constrained.maxTerrainPbrSliceCacheEntries)
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+            constrained.terrainPbrArrayDimension,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+            constrained.maxTerrainPbrSliceCacheEntries,
+        )
+
+        for (policy in listOf(standard, highEnd)) {
+            assertEquals(512, policy.terrainPbrArrayDimension)
+            assertEquals(8, policy.maxTerrainPbrSliceCacheEntries)
+            assertEquals(
+                RenderTierPolicy.STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
+                policy.terrainPbrArrayDimension,
+            )
+            assertEquals(
+                RenderTierPolicy.STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+                policy.maxTerrainPbrSliceCacheEntries,
+            )
+        }
+    }
+
+    @Test
+    fun `DeviceTierDefaults defines tier-aware group roster and initial name lookup caps`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(2, constrained.groupRosterCacheGroupsCap)
+        assertEquals(4, standard.groupRosterCacheGroupsCap)
+        assertEquals(8, highEnd.groupRosterCacheGroupsCap)
+
+        assertEquals(1_000, constrained.groupRosterMaxMembersPerGroup)
+        assertEquals(2_500, standard.groupRosterMaxMembersPerGroup)
+        assertEquals(5_000, highEnd.groupRosterMaxMembersPerGroup)
+
+        assertEquals(50, constrained.groupRosterInitialNameLookupCap)
+        assertEquals(50, standard.groupRosterInitialNameLookupCap)
+        assertEquals(50, highEnd.groupRosterInitialNameLookupCap)
     }
 }

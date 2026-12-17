@@ -330,9 +330,7 @@ class PresenceGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PresenceGlanceWidget()
 }
 
-private fun resolveWidgetViewerHost(context: Context): ViewerHost? = (context.applicationContext as? LinkpointApp)?.let { app ->
-    runCatching { app.host }.getOrNull()
-}
+private fun resolveWidgetViewerHost(context: Context): ViewerHost? = (context.applicationContext as? LinkpointApp)?.hostOrNull
 
 /**
  * Pure, JVM-testable coordinator for [ToggleVoiceMuteWidgetAction].

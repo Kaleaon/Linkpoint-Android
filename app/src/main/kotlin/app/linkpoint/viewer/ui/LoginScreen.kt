@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -118,9 +117,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -131,6 +132,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -472,8 +474,26 @@ fun LoginScreen(host: ViewerHost) {
         }
     }
 
+    val performUiAudio = rememberUiAudioPerformer()
+    var lastAuditedStartupOverlay by rememberSaveable { mutableStateOf(startupOverlay) }
+    var skipNextStartupOverlayOpenCue by remember { mutableStateOf(false) }
+    LaunchedEffect(startupOverlay) {
+        if (startupOverlay != lastAuditedStartupOverlay) {
+            lastAuditedStartupOverlay = startupOverlay
+            if (startupOverlay != StartupOverlay.NONE) {
+                if (skipNextStartupOverlayOpenCue) {
+                    skipNextStartupOverlayOpenCue = false
+                } else {
+                    performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                }
+            } else {
+                skipNextStartupOverlayOpenCue = false
+            }
+        }
+    }
+
     val navigateStartupOverlayBack: () -> Unit = {
-        startupOverlay = when (startupOverlay) {
+        val nextOverlay = when (startupOverlay) {
             StartupOverlay.DIAGNOSTICS -> {
                 when {
                     openedDiagnosticsDirectly -> {
@@ -505,6 +525,13 @@ fun LoginScreen(host: ViewerHost) {
 
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
+        if (nextOverlay != startupOverlay) {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            if (nextOverlay != StartupOverlay.NONE) {
+                skipNextStartupOverlayOpenCue = true
+            }
+            startupOverlay = nextOverlay
+        }
     }
 
     if (startupOverlay != StartupOverlay.NONE) {
@@ -535,6 +562,7 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     ThemedIconButton(
                         onClick = navigateStartupOverlayBack,
+                        playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("startup_settings_back"),
@@ -689,7 +717,7 @@ fun LoginScreen(host: ViewerHost) {
                             Modifier
                                 .width(56.dp)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 4.dp))
+                                .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium / 3))
                                 .background(cs.primary),
                         )
                         Box(Modifier.weight(1f).fillMaxHeight().background(cs.secondary))
@@ -697,7 +725,7 @@ fun LoginScreen(host: ViewerHost) {
                             Modifier
                                 .width(30.dp)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
+                                .clip(look.navIndicatorShape)
                                 .background(cs.tertiary),
                         )
                     }
@@ -727,7 +755,7 @@ fun LoginScreen(host: ViewerHost) {
                         Box(
                             Modifier
                                 .size(8.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(look.badgeShape)
                                 .background(cs.primary),
                         )
                         Text(
@@ -784,7 +812,7 @@ fun LoginScreen(host: ViewerHost) {
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(if (idx == 3) 6.dp else 4.dp)
-                                        .clip(RoundedCornerShape(1.dp))
+                                        .clip(RoundedCornerShape(layout.cornerSmall / 2))
                                         .background(
                                             if (idx == 0 || idx == 3 || idx == 6) {
                                                 cs.primary
@@ -805,7 +833,7 @@ fun LoginScreen(host: ViewerHost) {
 
                 LoginHeaderStyle.LIQUID_GLASS_PILL -> {
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = look.badgeShape,
                         color = cs.primaryContainer.copy(alpha = 0.52f),
                         border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.18f)),
                         modifier = Modifier.testTag("login_header_liquid_glass"),
@@ -821,7 +849,7 @@ fun LoginScreen(host: ViewerHost) {
 
                 LoginHeaderStyle.M3_EXPRESSIVE_PILL -> {
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = look.badgeShape,
                         color = cs.primaryContainer,
                         modifier = Modifier.testTag("login_header_m3_expressive"),
                     ) {
@@ -915,7 +943,7 @@ fun LoginScreen(host: ViewerHost) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(look.badgeShape)
                                 .background(cs.primary),
                         )
                         Text(
@@ -1023,6 +1051,116 @@ fun LoginScreen(host: ViewerHost) {
                             fontWeight = FontWeight.Bold,
                             color = look.headerForeground,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                LoginHeaderStyle.DOCK_PILL -> {
+                    Surface(
+                        shape = look.badgeShape,
+                        color = look.headerBackground,
+                        border = BorderStroke(1.dp, look.headerDividerColor),
+                        modifier = Modifier.testTag("login_header_polished"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(cs.primary),
+                            )
+                            Text(
+                                text = "${layout.name} · ${stringResource(R.string.shell_login_tab_sign_in)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = look.headerForeground,
+                            )
+                        }
+                    }
+                }
+
+                LoginHeaderStyle.COMPACT_STRIP -> {
+                    Surface(
+                        shape = look.cardShape,
+                        color = look.headerBackground,
+                        border = BorderStroke(1.dp, look.headerDividerColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_compact"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = layout.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = look.headerForeground,
+                            )
+                            Text(
+                                text = stringResource(R.string.shell_login_tab_sign_in),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                            )
+                        }
+                    }
+                }
+
+                LoginHeaderStyle.ART_DECO_RULE -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_artdeco"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        HorizontalDivider(thickness = 1.dp, color = cs.primary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = layout.name.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary,
+                            )
+                            Text(
+                                text = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = look.headerDividerColor)
+                    }
+                }
+
+                LoginHeaderStyle.METRO_PIVOT -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_metro"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(cs.primary),
+                        )
+                        Text(
+                            text = stringResource(R.string.shell_login_tab_sign_in),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
                         )
                     }
                 }
@@ -1331,13 +1469,9 @@ fun LoginScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (account in savedAccounts) {
                             val selected = LoginSavedAccountRemovalLogic.matchesAccount(
@@ -1777,6 +1911,7 @@ fun LoginScreen(host: ViewerHost) {
                     ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                         val isLastSelected = startSelectionKind == StartSelectionKind.LAST
                         ThemedDropdownMenuItem(
+                            selected = isLastSelected,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.History,
@@ -1815,6 +1950,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                         val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
                         ThemedDropdownMenuItem(
+                            selected = isHomeSelected,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Home,
@@ -1867,6 +2003,7 @@ fun LoginScreen(host: ViewerHost) {
                                     fav.startUri.equals(normalizedCurrentStartUri, ignoreCase = true) &&
                                     (selectedFavoriteName == null || selectedFavoriteName == fav.title)
                                 ThemedDropdownMenuItem(
+                                    selected = isSelected,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Star,
@@ -1934,6 +2071,7 @@ fun LoginScreen(host: ViewerHost) {
                                     normalizedCurrentStartUri != null &&
                                     recent.startUri.equals(normalizedCurrentStartUri, ignoreCase = true)
                                 ThemedDropdownMenuItem(
+                                    selected = isSelected,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Schedule,
@@ -1987,6 +2125,7 @@ fun LoginScreen(host: ViewerHost) {
                         }
                         HorizontalDivider(color = cs.outlineVariant)
                         ThemedDropdownMenuItem(
+                            selected = customStartMode,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Explore,

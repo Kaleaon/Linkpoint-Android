@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.drainAndUploadGlesMediaFrames
+import app.linkpoint.viewer.world.gles.fillRgbaClearBuffer
 import app.linkpoint.viewer.world.gles.mediaSubRectFitsTexture
 import app.linkpoint.viewer.world.gles.resolveGlesFaceBaseTexture
 import app.linkpoint.viewer.world.gles.resolveGlesFaceSlotTexture
@@ -34,6 +36,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -530,6 +533,79 @@ class GlesMediaFramePipelineTest {
             assertEquals("Ordinary face texture miss must still mark pending texture", 1, pendingCalls)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun glesMediaTextureClampsToDeviceTierAndEvictsViaOnBeforeDestroyTexture() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            val nextGlId = AtomicInteger(100)
+            val createdSizes = ArrayList<Pair<Int, Int>>()
+            val deletedGlIds = ArrayList<Int>()
+            val beforeDestroyEvents = ArrayList<Triple<UUID, Int, Int?>>()
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                maxTextureSize = 2048,
+                deleteOverride = { deletedGlIds += it },
+                createMediaTextureIdOverride = { w, h, _ ->
+                    createdSizes += w to h
+                    nextGlId.incrementAndGet()
+                },
+                uploadMediaSubRectOverride = { _, _ -> },
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            textures.onBeforeDestroyTexture = { id, oldGlId, replacementGlId ->
+                beforeDestroyEvents += Triple(id, oldGlId, replacementGlId)
+            }
+            // Budget holds exactly 1 constrained 256x256 RGBA8 media texture (262,144 bytes).
+            val oneConstrainedMediaBytes = 256L * 256L * 4L
+            textures.budgetBytes = oneConstrainedMediaBytes
+
+            val media1 = UUID.randomUUID()
+            val media2 = UUID.randomUUID()
+
+            // Frame requests 1024x1024, but CONSTRAINED tier clamps allocation to 256x256.
+            textures.beginFrame()
+            assertTrue(textures.updateMediaFrame(media1, mediaFrame(1024, 1024), 0xFF112233.toInt(), clearFirst = true))
+            assertEquals(listOf(256 to 256), createdSizes)
+            assertEquals(oneConstrainedMediaBytes, textures.mediaTextureBytesUsed)
+
+            // Advance 2 frames so media1 is eligible for LRU eviction when media2 arrives.
+            textures.beginFrame()
+            textures.beginFrame()
+            assertTrue(textures.updateMediaFrame(media2, mediaFrame(512, 512), 0xFF112233.toInt(), clearFirst = true))
+            assertEquals(listOf(256 to 256, 256 to 256), createdSizes)
+            assertEquals(oneConstrainedMediaBytes, textures.textureBytesUsed + textures.mediaTextureBytesUsed)
+            assertNull("media1 must be evicted to stay within tier VRAM budget", textures.peekResident(media1))
+            assertNotNull("media2 must remain resident", textures.peekResident(media2))
+            assertEquals(1, beforeDestroyEvents.size)
+            assertEquals(media1, beforeDestroyEvents[0].first)
+            assertEquals(101, beforeDestroyEvents[0].second)
+            assertNull(beforeDestroyEvents[0].third)
+            assertEquals(listOf(101), deletedGlIds)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun fillRgbaClearBufferWritesArgbPixelsDirectlyIntoDirectByteBuffer() {
+        val buf = ByteBuffer.allocateDirect(2 * 2 * 4)
+        fillRgbaClearBuffer(buf, width = 2, height = 2, backgroundColorArgb = 0xAA112233.toInt())
+        assertEquals(0, buf.position())
+        assertEquals(16, buf.limit())
+        for (pixel in 0 until 4) {
+            assertEquals(0x11.toByte(), buf.get())
+            assertEquals(0x22.toByte(), buf.get())
+            assertEquals(0x33.toByte(), buf.get())
+            assertEquals(0xAA.toByte(), buf.get())
         }
     }
 

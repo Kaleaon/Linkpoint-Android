@@ -14,10 +14,9 @@ import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.EventReminderReceiver
-import java.time.Instant
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.util.Locale
 
 /**
  * Builds and posts local event teleport reminder notifications on
@@ -28,6 +27,9 @@ object EventReminderNotification {
     private const val NOTIFICATION_ID_MASK = 0x3FFF
     private const val TELEPORT_REQUEST_CODE_BASE = 650_000
     private const val SNOOZE_REQUEST_CODE_BASE = 700_000
+
+    /** Intent extra carrying the reminder's canonical grid scope so cross-grid teleports require confirmation. */
+    const val EXTRA_REMINDER_GRID_SCOPE = "event_reminder_grid_scope"
 
     fun notificationIdFor(reminder: ScheduledEventReminder): Int = notificationIdFor(reminder.id, reminder.numericId)
 
@@ -93,6 +95,9 @@ object EventReminderNotification {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP,
             )
+            if (reminder.gridScope.isNotBlank()) {
+                putExtra(EXTRA_REMINDER_GRID_SCOPE, reminder.gridScope)
+            }
         }
         return PendingIntent.getActivity(
             context,
@@ -128,9 +133,13 @@ object EventReminderNotification {
     ): Notification {
         val channelId = ensureChannel(context)
         val localized = LocalizedContextProvider.wrap(context)
-        val startTimeFormatted = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-            .withZone(zoneId)
-            .format(Instant.ofEpochMilli(reminder.startTimeUtcMs))
+        val locales = localized.resources.configuration.locales
+        val locale = if (!locales.isEmpty) locales[0] else Locale.getDefault()
+        val startTimeFormatted = LocaleFormatters.formatLocalizedShortTime(
+            timestampMs = reminder.startTimeUtcMs,
+            zoneId = zoneId,
+            locale = locale,
+        )
         val regionLabel = reminder.regionName.ifBlank {
             localized.getString(R.string.event_reminder_unknown_region)
         }
