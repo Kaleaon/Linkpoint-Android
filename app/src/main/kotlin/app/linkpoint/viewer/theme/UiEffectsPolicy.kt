@@ -49,7 +49,7 @@ object UiEffectsPolicy {
     /** Evaluates the device hardware tier once from Android's [ActivityManager]. */
     fun detectHardwareTier(context: Context): DeviceHardwareTier {
         val am = runCatching {
-            context.applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            context.applicationContext.getSystemService(ActivityManager::class.java)
         }.getOrNull() ?: return DeviceHardwareTier.STANDARD
         val isLowRam = runCatching { am.isLowRamDevice }.getOrDefault(false)
         val memClass = runCatching { am.memoryClass }.getOrDefault(0)

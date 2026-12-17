@@ -719,7 +719,7 @@ class Prefs(
         ): Boolean = !isLowRamDevice && (totalMemBytes <= 0L || totalMemBytes >= KEEP_WORLD_IN_BACKGROUND_MIN_RAM_BYTES)
 
         fun resolveDefaultKeepWorldSceneInBackground(context: Context): Boolean {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
+            val am = context.getSystemService(ActivityManager::class.java) ?: return true
             val memInfo = ActivityManager.MemoryInfo()
             am.getMemoryInfo(memInfo)
             return resolveDefaultKeepWorldSceneInBackground(

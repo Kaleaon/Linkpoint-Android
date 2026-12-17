@@ -44,12 +44,12 @@ class AndroidConnectivityObserver internal constructor(
         networkMonitor: BasicNetworkMonitor,
     ) : this(
         connectivityAccess = runCatching {
-            (context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.let(::SystemConnectivityAccess)
+            context?.getSystemService(ConnectivityManager::class.java)?.let(::SystemConnectivityAccess)
         }.getOrNull(),
         networkMonitor = networkMonitor,
         registrar = null,
         dozeStateAccess = runCatching {
-            (context?.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.let(::SystemDozeStateAccess)
+            context?.getSystemService(PowerManager::class.java)?.let(::SystemDozeStateAccess)
         }.getOrNull(),
         dozeReceiverRegistrar = context?.applicationContext?.let(::SystemDozeReceiverRegistrar),
     )
