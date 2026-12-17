@@ -1041,6 +1041,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">Звуки интерфейса</string>
     <string name="world_quick_prefs_audio_world">Мир</string>
     <string name="world_quick_prefs_avatar_nameplates">Имена над аватарами</string>
+    <string name="world_quick_prefs_ban_lines_collision">При столкновении</string>
+    <string name="world_quick_prefs_ban_lines_hide">Скрыть</string>
+    <string name="world_quick_prefs_ban_lines_proximity">При приближении</string>
+    <string name="world_quick_prefs_ban_lines_title">Линии запрета</string>
     <string name="world_quick_prefs_camera_motion_section">Движение камеры</string>
     <string name="world_quick_prefs_gyro_look_summary">Наклоняйте телефон, чтобы осматриваться в ручном режиме</string>
     <string name="world_quick_prefs_gyro_look_title">Обзор гироскопом</string>
@@ -1049,10 +1053,13 @@
     <string name="world_quick_prefs_hover_text">Парящий текст</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Горизонталь джойстика</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
+    <string name="world_quick_prefs_land_owners">Владельцы земли</string>
+    <string name="world_quick_prefs_parcel_section">Земля и участки</string>
     <string name="world_quick_prefs_privacy_section">Приватность</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Автоматически активно во время записи экрана</string>
     <string name="world_quick_prefs_privacy_shield_summary">Скрывает баланс L$, название региона, таблички имён, всплывающий текст и предпросмотр уведомлений</string>
     <string name="world_quick_prefs_privacy_shield_title">Щит приватности</string>
+    <string name="world_quick_prefs_property_lines">Границы участков</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_subtitle">Сценарии · Статус · Освещение · Графика</string>
     <string name="world_quick_prefs_thumbstick_section">Расположение стика</string>

@@ -1026,6 +1026,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">Sinos da interface</string>
     <string name="world_quick_prefs_audio_world">Mundo</string>
     <string name="world_quick_prefs_avatar_nameplates">Placas de nome de avatares</string>
+    <string name="world_quick_prefs_ban_lines_collision">Na colisão</string>
+    <string name="world_quick_prefs_ban_lines_hide">Ocultar</string>
+    <string name="world_quick_prefs_ban_lines_proximity">Por proximidade</string>
+    <string name="world_quick_prefs_ban_lines_title">Linhas de restrição</string>
     <string name="world_quick_prefs_camera_motion_section">Movimento da câmera</string>
     <string name="world_quick_prefs_gyro_look_summary">Incline o telefone para olhar ao redor no modo portátil</string>
     <string name="world_quick_prefs_gyro_look_title">Visão por giroscópio</string>
@@ -1034,10 +1038,13 @@
     <string name="world_quick_prefs_hover_text">Texto flutuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
+    <string name="world_quick_prefs_land_owners">Proprietários de terreno</string>
+    <string name="world_quick_prefs_parcel_section">Terrenos e parcelas</string>
     <string name="world_quick_prefs_privacy_section">Privacidade</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Ativo automaticamente durante a gravação de tela</string>
     <string name="world_quick_prefs_privacy_shield_summary">Oculta saldo L$, nome da região, etiquetas, texto flutuante e prévias de alertas</string>
     <string name="world_quick_prefs_privacy_shield_title">Escudo de privacidade</string>
+    <string name="world_quick_prefs_property_lines">Linhas de propriedade</string>
     <string name="world_quick_prefs_reset_0_00m">Reinicie 0,00m.</string>
     <string name="world_quick_prefs_subtitle">Rotinas · Presença · Iluminação · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Polegar Posicionamento</string>

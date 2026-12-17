@@ -1026,6 +1026,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">Suoni UI</string>
     <string name="world_quick_prefs_audio_world">Mondo</string>
     <string name="world_quick_prefs_avatar_nameplates">Targhette nome avatar</string>
+    <string name="world_quick_prefs_ban_lines_collision">Alla collisione</string>
+    <string name="world_quick_prefs_ban_lines_hide">Nascondi</string>
+    <string name="world_quick_prefs_ban_lines_proximity">In prossimità</string>
+    <string name="world_quick_prefs_ban_lines_title">Linee di divieto</string>
     <string name="world_quick_prefs_camera_motion_section">Movimento telecamera</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclina il telefono per guardarti intorno in modalità portatile</string>
     <string name="world_quick_prefs_gyro_look_title">Sguardo con giroscopio</string>
@@ -1034,10 +1038,13 @@
     <string name="world_quick_prefs_hover_text">Testo fluttuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Orizzontale joystick</string>
     <string name="world_quick_prefs_labels_section">Etichette e targhette nome</string>
+    <string name="world_quick_prefs_land_owners">Proprietari terrieri</string>
+    <string name="world_quick_prefs_parcel_section">Terreni e parcelle</string>
     <string name="world_quick_prefs_privacy_section">Riservatezza</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Attivo automaticamente durante la registrazione dello schermo</string>
     <string name="world_quick_prefs_privacy_shield_summary">Maschera saldo L$, nome regione, targhette, testo sospeso e anteprime degli avvisi</string>
     <string name="world_quick_prefs_privacy_shield_title">Scudo privacy</string>
+    <string name="world_quick_prefs_property_lines">Confini proprietà</string>
     <string name="world_quick_prefs_reset_0_00m">Reimposta 0,00 m</string>
     <string name="world_quick_prefs_subtitle">Routine · Presenza · Illuminazione · Grafica</string>
     <string name="world_quick_prefs_thumbstick_section">Posizione levetta</string>

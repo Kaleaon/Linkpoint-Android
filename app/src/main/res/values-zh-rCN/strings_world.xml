@@ -996,6 +996,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">界面提示音</string>
     <string name="world_quick_prefs_audio_world">世界</string>
     <string name="world_quick_prefs_avatar_nameplates">化身名牌</string>
+    <string name="world_quick_prefs_ban_lines_collision">碰撞时</string>
+    <string name="world_quick_prefs_ban_lines_hide">隐藏</string>
+    <string name="world_quick_prefs_ban_lines_proximity">接近时</string>
+    <string name="world_quick_prefs_ban_lines_title">禁入线</string>
     <string name="world_quick_prefs_camera_motion_section">相机运动</string>
     <string name="world_quick_prefs_gyro_look_summary">在手持模式下倾斜手机环顾四周</string>
     <string name="world_quick_prefs_gyro_look_title">陀螺仪视角</string>
@@ -1004,10 +1008,13 @@
     <string name="world_quick_prefs_hover_text">悬浮文本</string>
     <string name="world_quick_prefs_joystick_horizontal_section">横向游戏棒</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
+    <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_parcel_section">土地与地块</string>
     <string name="world_quick_prefs_privacy_section">隐私</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
     <string name="world_quick_prefs_privacy_shield_summary">隐藏 L$ 余额、区域名称、名牌、悬浮文本和通知预览</string>
     <string name="world_quick_prefs_privacy_shield_title">隐私护盾</string>
+    <string name="world_quick_prefs_property_lines">地块边界线</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
     <string name="world_quick_prefs_thumbstick_section">缩略图插座</string>

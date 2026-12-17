@@ -1011,6 +1011,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">UI-Klänge</string>
     <string name="world_quick_prefs_audio_world">Welt</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar-Namensschilder</string>
+    <string name="world_quick_prefs_ban_lines_collision">Bei Kollision</string>
+    <string name="world_quick_prefs_ban_lines_hide">Ausblenden</string>
+    <string name="world_quick_prefs_ban_lines_proximity">In der Nähe</string>
+    <string name="world_quick_prefs_ban_lines_title">Bannlinien</string>
     <string name="world_quick_prefs_camera_motion_section">Kamerabewegung</string>
     <string name="world_quick_prefs_gyro_look_summary">Telefon im Handheld-Modus neigen, um sich umzusehen</string>
     <string name="world_quick_prefs_gyro_look_title">Gyroskop-Umschauen</string>
@@ -1019,10 +1023,13 @@
     <string name="world_quick_prefs_hover_text">Schwebetext</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Beschriftungen &amp; Namensschilder</string>
+    <string name="world_quick_prefs_land_owners">Landeigentümer</string>
+    <string name="world_quick_prefs_parcel_section">Land &amp; Parzellen</string>
     <string name="world_quick_prefs_privacy_section">Datenschutz</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Während der Bildschirmaufnahme automatisch aktiv</string>
     <string name="world_quick_prefs_privacy_shield_summary">L$-Guthaben, Regionsnamen, Namensschilder, Schwebetext und Benachrichtigungsvorschauen ausblenden</string>
     <string name="world_quick_prefs_privacy_shield_title">Datenschutzschild</string>
+    <string name="world_quick_prefs_property_lines">Grundstücksgrenzen</string>
     <string name="world_quick_prefs_reset_0_00m">Zurücksetzen 0,00 m</string>
     <string name="world_quick_prefs_subtitle">Routinen · Präsenz · Beleuchtung · Grafik</string>
     <string name="world_quick_prefs_thumbstick_section">Daumenstielplatzierung</string>

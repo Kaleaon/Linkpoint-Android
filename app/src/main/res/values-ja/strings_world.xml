@@ -996,6 +996,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">UIチャイム</string>
     <string name="world_quick_prefs_audio_world">ワールド</string>
     <string name="world_quick_prefs_avatar_nameplates">アバターネームプレート</string>
+    <string name="world_quick_prefs_ban_lines_collision">接触時</string>
+    <string name="world_quick_prefs_ban_lines_hide">非表示</string>
+    <string name="world_quick_prefs_ban_lines_proximity">接近時</string>
+    <string name="world_quick_prefs_ban_lines_title">立入禁止ライン</string>
     <string name="world_quick_prefs_camera_motion_section">カメラモーション</string>
     <string name="world_quick_prefs_gyro_look_summary">ハンドヘルドモードで端末を傾けて周囲を見渡す</string>
     <string name="world_quick_prefs_gyro_look_title">ジャイロ視点操作</string>
@@ -1004,10 +1008,13 @@
     <string name="world_quick_prefs_hover_text">ホバーテキスト</string>
     <string name="world_quick_prefs_joystick_horizontal_section">ジョイスティック 横</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
+    <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_parcel_section">土地と区画</string>
     <string name="world_quick_prefs_privacy_section">プライバシー</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">画面録画中は自動的に有効になります</string>
     <string name="world_quick_prefs_privacy_shield_summary">L$残高・地域名・ネームプレート・ホバーテキスト・通知プレビューを隠します</string>
     <string name="world_quick_prefs_privacy_shield_title">プライバシーシールド</string>
+    <string name="world_quick_prefs_property_lines">区画境界線</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_quick_prefs_subtitle">ルーチン · プレゼンス · ライティング · グラフィック</string>
     <string name="world_quick_prefs_thumbstick_section">指棒配置</string>

@@ -5,8 +5,8 @@
 resulting tree stays within the 999-file import-build limit.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
-`core/src/testFixtures/`, and `test-vectors/`, plus a deterministic `SYNC_MANIFEST.json`
-recording the exact source `main` commit SHA.
+`core/src/testFixtures/`, `test-vectors/`, `tools/opensim/`, and `tools/j2k/`, plus a
+deterministic `SYNC_MANIFEST.json` recording the exact source `main` commit SHA.
 """
 
 from __future__ import annotations
@@ -23,32 +23,24 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+_CI_DIR = str(Path(__file__).resolve().parent)
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+
+from import_build_manifest import (  # noqa: E402
+    IMPORT_BUILD_EXACT_FILES,
+    IMPORT_BUILD_PREFIXES,
+    enumerate_import_build_files,
+    is_import_build_path,
+    normalize_rel_path as _normalize_rel_path,
+)
+
 IMPORT_BUILD_BRANCH = "import-build"
 TESTS_ONLY_BRANCH = "tests-only"
 SYNC_MANIFEST_FILENAME = "SYNC_MANIFEST.json"
 DEFAULT_MAX_IMPORT_FILES = 999
 
-IMPORT_BUILD_DIR_PREFIXES: tuple[str, ...] = (
-    "app/src/main/",
-    "app/src/debug/",
-    "core/src/main/",
-    "gradle/",
-)
-
-IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
-    {
-        "settings.gradle.kts",
-        "build.gradle.kts",
-        "gradle.properties",
-        "gradlew",
-        "gradlew.bat",
-        "app/build.gradle.kts",
-        "core/build.gradle.kts",
-        "LICENSE",
-        ".gitignore",
-        ".gitattributes",
-    }
-)
+IMPORT_BUILD_DIR_PREFIXES: tuple[str, ...] = IMPORT_BUILD_PREFIXES
 
 TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/test/",
@@ -60,6 +52,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/benchmarkTest/",
     "mockgrid/",
     "test-vectors/",
+    "tools/opensim/",
+    "tools/j2k/",
 )
 
 DEFAULT_AUTHOR_NAME = "github-actions[bot]"
@@ -102,18 +96,6 @@ def _run_git(
         text=True,
         check=False,
     )
-
-
-def _normalize_rel_path(path: str) -> str:
-    norm = path.replace("\\", "/")
-    while norm.startswith("./"):
-        norm = norm[2:]
-    return norm.lstrip("/")
-
-
-def is_import_build_path(rel_path: str) -> bool:
-    norm = _normalize_rel_path(rel_path)
-    return norm in IMPORT_BUILD_EXACT_FILES or norm.startswith(IMPORT_BUILD_DIR_PREFIXES)
 
 
 def is_tests_only_path(rel_path: str) -> bool:
@@ -220,9 +202,11 @@ def export_sync_trees(
         raise ExportError("--output-dir must be distinct from --source-dir.")
 
     sha = resolve_source_sha(resolved_source, explicit_sha=source_sha)
+    try:
+        import_files = enumerate_import_build_files(resolved_source)
+    except RuntimeError as exc:
+        raise ExportError(str(exc)) from exc
     all_files = list_source_files(resolved_source)
-
-    import_files = sorted(f for f in all_files if is_import_build_path(f))
     tests_files = sorted(f for f in all_files if is_tests_only_path(f))
 
     if len(import_files) > max_import_files:
