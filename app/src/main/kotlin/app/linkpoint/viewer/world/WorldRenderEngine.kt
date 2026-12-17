@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
@@ -33,6 +34,9 @@ private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnaps
 
 private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
     MutableStateFlow<ViewportHoverTarget?>(null).asStateFlow()
+
+private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptErrorBadge>> =
+    MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList()).asStateFlow()
 
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
@@ -231,6 +235,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = BanLineMode.HIDE
         set(_) {}
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
+    val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>>
+        get() = DefaultEmptyScriptErrorBadgesState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
         get() = DefaultEmptyHoverTargetState
 

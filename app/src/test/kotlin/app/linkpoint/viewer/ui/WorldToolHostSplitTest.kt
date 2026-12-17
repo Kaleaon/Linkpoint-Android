@@ -41,6 +41,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.POSER,
             ActiveWorldTool.PLACES,
             ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.SCRIPT_DEBUG,
         )
         val modalTools = setOf(
             ActiveWorldTool.TOOLS_MENU,
