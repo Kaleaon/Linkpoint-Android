@@ -1265,6 +1265,10 @@
     <string name="world_phototools_shadows">Shadows</string>
     <string name="world_phototools_sky_aurora">Sky Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Studio Light Color Temperature</string>
+    <string name="world_phototools_studio_light_intensity">Studio Light Intensity</string>
+    <string name="world_phototools_studio_light_summary">Client-only portrait light — never sent to the grid</string>
+    <string name="world_phototools_studio_light_title">Studio Light</string>
     <string name="world_phototools_studio_portrait_backdrop">Studio Portrait &amp; Backdrop</string>
     <string name="world_phototools_sun_azimuth">Sun Azimuth</string>
     <string name="world_phototools_sun_elevation">Sun Elevation</string>

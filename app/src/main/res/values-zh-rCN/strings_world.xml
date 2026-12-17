@@ -1231,6 +1231,10 @@
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">影棚灯色温</string>
+    <string name="world_phototools_studio_light_intensity">影棚灯强度</string>
+    <string name="world_phototools_studio_light_summary">仅本地的人像灯光——绝不发送到网格</string>
+    <string name="world_phototools_studio_light_title">影棚灯</string>
     <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
     <string name="world_phototools_sun_elevation">太阳升华</string>
