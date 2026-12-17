@@ -1068,7 +1068,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
-    fun updateCurrentOutfitInPlaceCompletesOnUdpOnlyGridWithUnconfirmedLinkIds(): Unit = runBlocking {
+    fun updateCurrentOutfitInPlaceFailsAndPreservesStaleLinksOnUdpOnlyGridWhenRefreshCannotVerify(): Unit = runBlocking {
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1085,6 +1085,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
 
                 val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.udpLinkReplyTimeoutMs = 150L
                 session.udpFolderFetchTimeoutMs = 150L
                 session.connect(testLogin(sim).copy(seedCapability = ""))
                 session.applyFetchedInventoryBatchForTest(
@@ -1097,20 +1098,22 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val res = session.updateCurrentOutfitInPlace(activeOutfitId)
 
-                assertTrue("Expected Success on UDP-only grid, got $res", res is OutfitActionResult.Success)
-                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
-                assertFalse("Target outfit folder must be marked unloaded when UDP refresh times out", activeOutfitId in session.inventory.value.loaded)
+                assertTrue("Expected Failed on UDP-only grid when folder refresh cannot verify unconfirmed link, got $res", res is OutfitActionResult.Failed)
+                assertFalse("Target outfit folder must be marked unloaded when UDP refresh fails", activeOutfitId in session.inventory.value.loaded)
                 assertEquals(
                     "Existing cached items must be preserved when refresh fails",
                     listOf(existingShapeLink.id, existingOldShirtLink.id),
                     session.inventory.value.items[activeOutfitId]?.map { it.id },
                 )
-                sim.awaitCondition(what = "UDP LinkInventoryItem and RemoveInventoryItem") { f ->
-                    f.packets.any { it.first == Msg.LinkInventoryItem } &&
-                        f.packets.any { it.first == Msg.RemoveInventoryItem }
+                sim.awaitCondition(what = "UDP LinkInventoryItem") { f ->
+                    f.packets.any { it.first == Msg.LinkInventoryItem }
                 }
                 assertEquals(1, sim.packets.count { it.first == Msg.LinkInventoryItem })
-                assertEquals(1, sim.packets.count { it.first == Msg.RemoveInventoryItem })
+                assertEquals(
+                    "Stale links must not be removed when unconfirmed UDP replacement link could not be verified",
+                    0,
+                    sim.packets.count { it.first == Msg.RemoveInventoryItem },
+                )
                 assertTrue("No HTTP AIS calls should occur on UDP-only grid", calls.isEmpty())
             } finally {
                 scope.cancel()

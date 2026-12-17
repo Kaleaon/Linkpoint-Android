@@ -2367,12 +2367,17 @@ class ViewerSession(
     private val roleRosterFlushLock = Any()
     private val roleRosterPublishLock = Any()
     private var roleRosterFlushJob: Job? = null
+    private sealed interface UdpLinkReply {
+        data class Approved(val itemId: UUID?) : UdpLinkReply
+        data object Rejected : UdpLinkReply
+    }
+
     private data class PendingLinkRequest(
         val callbackId: Long,
         val transactionId: UUID,
         val folderId: UUID,
         val targetId: UUID,
-        val deferred: CompletableDeferred<UUID?>,
+        val deferred: CompletableDeferred<UdpLinkReply>,
     )
     private val pendingLinkRequests = java.util.concurrent.ConcurrentHashMap<Long, PendingLinkRequest>()
     private val inventoryLinkCallbackId = java.util.concurrent.atomic.AtomicInteger(1)
@@ -10673,7 +10678,7 @@ class ViewerSession(
             val activeCircuit = requireActiveCircuit()
             val callbackId = nextInventoryLinkCallbackId()
             val transactionId = UUID.randomUUID()
-            val deferred = CompletableDeferred<UUID?>()
+            val deferred = CompletableDeferred<UdpLinkReply>()
             val request = PendingLinkRequest(
                 callbackId = callbackId,
                 transactionId = transactionId,
@@ -10699,9 +10704,18 @@ class ViewerSession(
                         transactionId = transactionId,
                     ),
                 )
-                withTimeoutOrNull(udpLinkReplyTimeoutMs) { deferred.await() }
-                    ?.takeIf { it != Messages.NULL_UUID && it != targetId }
-                    ?.toString()
+                when (val reply = withTimeoutOrNull(udpLinkReplyTimeoutMs) { deferred.await() }) {
+                    is UdpLinkReply.Approved ->
+                        reply.itemId
+                            ?.takeIf { it != Messages.NULL_UUID && it != targetId }
+                            ?.toString()
+
+                    UdpLinkReply.Rejected -> throw java.io.IOException(
+                        "Simulator rejected inventory link for $targetId",
+                    )
+
+                    null -> null
+                }
             } finally {
                 pendingLinkRequests.remove(callbackId, request)
             }
@@ -10722,7 +10736,7 @@ class ViewerSession(
             if (!m.simApproved && m.transactionId != Messages.NULL_UUID) {
                 for (req in pendingLinkRequests.values.toList()) {
                     if (req.transactionId == m.transactionId && pendingLinkRequests.remove(req.callbackId, req)) {
-                        req.deferred.complete(null)
+                        req.deferred.complete(UdpLinkReply.Rejected)
                     }
                 }
             }
@@ -10744,12 +10758,14 @@ class ViewerSession(
                 null
             }
             if (matched != null && pendingLinkRequests.remove(matched.callbackId, matched)) {
-                val resolvedId = if (m.simApproved && item.id != Messages.NULL_UUID && item.id != matched.targetId) {
-                    item.id
+                val reply = if (!m.simApproved) {
+                    UdpLinkReply.Rejected
                 } else {
-                    null
+                    UdpLinkReply.Approved(
+                        item.id.takeIf { it != Messages.NULL_UUID && it != matched.targetId },
+                    )
                 }
-                matched.deferred.complete(resolvedId)
+                matched.deferred.complete(reply)
             }
         }
     }
@@ -15708,6 +15724,9 @@ class ViewerSession(
             )
         }
         val repo = inventoryRepository()
+        val beforeIds = _inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+        val confirmedIds = HashSet<UUID>()
+        val unconfirmedUdpLinks = ArrayList<AisLinkRequest>()
         var confirmedCount = 0
         var unconfirmedCount = 0
         var failedCount = 0
@@ -15755,7 +15774,11 @@ class ViewerSession(
             for (index in 0 until createdCount) {
                 val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
                 if (rawId.isEmpty()) {
-                    chunkNull++
+                    if (batchResult.usedAis) {
+                        chunkNull++
+                    } else {
+                        unconfirmedUdpLinks += chunk[index]
+                    }
                     continue
                 }
                 val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
@@ -15764,6 +15787,7 @@ class ViewerSession(
                     parsed != folderId &&
                     !rawId.equals(chunk[index].targetId, ignoreCase = true)
                 if (isValid) {
+                    confirmedIds += parsed
                     chunkConfirmed++
                 } else if (batchResult.usedAis) {
                     chunkInvalid++
@@ -15771,17 +15795,13 @@ class ViewerSession(
                         firstError = IllegalStateException("Inventory service returned invalid outfit link UUID: '$rawId'")
                     }
                 } else {
-                    chunkNull++
+                    unconfirmedUdpLinks += chunk[index]
                 }
             }
 
             if (createdCount > 0) {
                 if (!batchResult.usedAis) {
                     confirmedCount += chunkConfirmed
-                    if (chunkNull > 0) {
-                        unconfirmedCount += chunkNull
-                        needsFolderRefresh = true
-                    }
                     failedCount += chunkInvalid
                 } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
                     // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
@@ -15816,6 +15836,67 @@ class ViewerSession(
                     failedCount += remainingCount
                     needsFolderRefresh = true
                     if (firstError == null) firstError = cause
+                }
+            }
+        }
+
+        if (unconfirmedUdpLinks.isNotEmpty()) {
+            var refreshError: Throwable? = null
+            val refreshed = try {
+                fetchInventoryFolder(folderId, force = true)
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                refreshError = t
+                false
+            }
+            if (!refreshed) {
+                failedCount += unconfirmedUdpLinks.size
+                needsFolderRefresh = true
+                if (firstError == null) {
+                    firstError = java.io.IOException(
+                        "Failed to verify ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s) via folder refresh.",
+                        refreshError,
+                    )
+                }
+            } else {
+                val refreshedItems = _inventory.value.items[folderId].orEmpty()
+                val matchedIds = HashSet<UUID>()
+                var missingCount = 0
+                for (req in unconfirmedUdpLinks) {
+                    val targetUuid = runCatching { UUID.fromString(req.targetId) }.getOrNull()
+                    val candidates = if (targetUuid != null) {
+                        refreshedItems.filter { candidate ->
+                            candidate.id != Messages.NULL_UUID &&
+                                candidate.id != targetUuid &&
+                                candidate.id != folderId &&
+                                candidate.id !in beforeIds &&
+                                candidate.id !in confirmedIds &&
+                                candidate.id !in matchedIds &&
+                                candidate.assetType == req.assetType &&
+                                candidate.assetId == targetUuid
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val matched = candidates.firstOrNull { it.name.equals(req.name, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (matched != null) {
+                        matchedIds += matched.id
+                        confirmedCount++
+                    } else {
+                        missingCount++
+                    }
+                }
+                if (missingCount > 0) {
+                    failedCount += missingCount
+                    needsFolderRefresh = true
+                    if (firstError == null) {
+                        firstError = java.io.IOException(
+                            "Server did not confirm $missingCount of ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s).",
+                        )
+                    }
                 }
             }
         }
@@ -31958,7 +32039,11 @@ class ViewerSession(
         ejectGroupWaits.clear()
         groupAdmin.clear()
         groupLandAccounting.clear()
-        pendingLinkRequests.values.forEach { it.deferred.complete(null) }
+        pendingLinkRequests.values.forEach {
+            it.deferred.completeExceptionally(
+                java.io.IOException("Session disconnected while awaiting inventory link reply"),
+            )
+        }
         pendingLinkRequests.clear()
         activeSearchQueryId = null
         clearMuteXfers()
