@@ -30,6 +30,7 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AnimFetcher
@@ -50,6 +51,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -234,11 +236,14 @@ class GlesWorldRenderer(
     private val drawShadowState = GlesDrawShadowState()
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
+    private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     private val resolveTerrainMaterialBaseColor: (UUID) -> UUID? = { matId ->
         val _ = materialFetcher?.request(matId)
         materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
     }
     private var hudPass: GlesHudPass? = null
+    private var hudStreamPollAllowed: Boolean = false
+    private var hudMediaFrameCreatedThisFrame: Boolean = false
     private var postBloomPass: GlesPostBloomPass? = null
     private val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
     private val lighting = Lighting()
@@ -577,6 +582,12 @@ class GlesWorldRenderer(
         set(value) {
             projectedLabels.allowAvatarNameplateLabels = value
         }
+
+    @Volatile override var showPropertyLines: Boolean = false
+
+    @Volatile override var showLandOwners: Boolean = false
+
+    @Volatile override var banLineMode: BanLineMode = BanLineMode.HIDE
 
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         private set
@@ -1215,6 +1226,7 @@ class GlesWorldRenderer(
             textureDestroyEpoch++
             val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
+            hudPass?.markTexturesDirty()
             retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId, replacementFlipY)
             if (isBuildingDrawItems &&
                 rebindOrClearDrawItemsTexture(
@@ -1279,10 +1291,14 @@ class GlesWorldRenderer(
         sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         waterPrimRenderer.resetAfterContextLoss()
         waterPrimSyncCache.markDirty()
+        parcelOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
+        hudPass?.handleContextLost()
         hudPass = null
+        hudStreamPollAllowed = false
+        hudMediaFrameCreatedThisFrame = false
         postBloomPass = null
         envPasses = null
         textures = null
@@ -1491,7 +1507,10 @@ class GlesWorldRenderer(
         drainPendingBudget()
         drainPendingGpuCacheFlush()
         textures?.let {
-            val _ = drainAndUploadGlesMediaFrames(session, it, retainedDrawCache)
+            if (drainAndUploadGlesMediaFrames(session, it, retainedDrawCache)) {
+                hudMediaFrameCreatedThisFrame = true
+                hudPass?.markTexturesDirty()
+            }
         }
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
@@ -1633,6 +1652,7 @@ class GlesWorldRenderer(
 
         val structuralVer = session.scene.structuralVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+        hudPass?.recordMotionDirty(motionBatch)
         waterPrimSyncCache.noteMotionDirty(motionBatch.localIds, motionBatch.overflowed)
         if (motionBatch.overflowed) {
             forceSync = true
@@ -1648,7 +1668,9 @@ class GlesWorldRenderer(
             forceSync = true
             retainedDrawCache.invalidate()
         }
-        if (forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L) {
+        val shouldRunSceneSync = forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L
+        hudStreamPollAllowed = shouldRunSceneSync
+        if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
             forceSync = false
@@ -3182,6 +3204,9 @@ class GlesWorldRenderer(
 
         sharedPool.pumpAsyncStreams(textureFetcher)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+        if (preUploaded.isNotEmpty()) {
+            hudPass?.markTexturesDirty()
+        }
         val matVersion = materialFetcher?.completionVersion ?: 0L
         val legacyMatVersion = legacyMaterialFetcher?.completionVersion ?: 0L
         if (shouldInvalidateDrawCacheForTextures(
@@ -3268,6 +3293,34 @@ class GlesWorldRenderer(
         }
 
         val cubemap = cubemapPoseOverride
+        val frameEffectsBudget = resolveEffectsBudget()
+        val frameBeaconCuller = if (cubemap != null) null else frustumCuller
+        val frameBeaconPose = cubemap ?: lastCameraPose
+        val frameCategoryBeacons =
+            if (effectiveFilter.hasActiveCategoryBeacons) {
+                val effectiveBeaconRangeMeters =
+                    minOf(effectiveFilter.beaconRangeMeters, effectiveDrawDistanceMeters()).coerceAtLeast(0f)
+                categoryBeaconCollector.collect(
+                    scene = session.scene,
+                    cameraPosX = frameBeaconPose.eye.x,
+                    cameraPosY = frameBeaconPose.eye.y,
+                    cameraPosZ = frameBeaconPose.eye.z,
+                    cameraLookAtX = frameBeaconPose.center.x,
+                    cameraLookAtY = frameBeaconPose.center.y,
+                    cameraLookAtZ = frameBeaconPose.center.z,
+                    enabledCategoryMask = effectiveFilter.enabledBeaconCategoryMask,
+                    maxRangeMeters = effectiveBeaconRangeMeters,
+                    maxBeacons = frameEffectsBudget.maxCategoryBeacons,
+                    refreshIntervalNs = frameEffectsBudget.categoryBeaconRefreshIntervalNs,
+                    nowNanos = lastFrameNanos,
+                    frustumCuller = frameBeaconCuller,
+                    columnHeightMeters = CATEGORY_BEACON_HEIGHT_METERS,
+                    columnHalfWidthMeters = effectiveFilter.beaconWidthMeters,
+                )
+            } else {
+                categoryBeaconCollector.clear()
+                emptyList()
+            }
         if (cubemap != null) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
@@ -3294,6 +3347,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = true,
+                categoryBeacons = frameCategoryBeacons,
             )
         } else if (stereoPreviewEnabled && viewportWidth >= 2) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -3326,6 +3380,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = true,
+                categoryBeacons = frameCategoryBeacons,
             )
             renderWorldViewport(
                 halfW,
@@ -3344,6 +3399,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = true,
+                categoryBeacons = frameCategoryBeacons,
             )
         } else {
             if (lastStereoEyes != null) {
@@ -3448,6 +3504,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = !usePostComposite,
+                categoryBeacons = frameCategoryBeacons,
             )
             if (usePostComposite) {
                 post.finishAndComposite(
@@ -3466,10 +3523,22 @@ class GlesWorldRenderer(
                 )
             }
             if (!pictureInPictureMode &&
-                hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor, elapsedSeconds) == true
+                hudPass?.syncAndDraw(
+                    program = lib[GlesShaderProgramId.HUD],
+                    visibleHudIds = visibleHudIds,
+                    transformFor = ::hudTransformFor,
+                    elapsedSeconds = elapsedSeconds,
+                    structuralVersion = session.scene.structuralVersion,
+                    hudStateRevision = multiHudState.stateRevision,
+                    materialCompletionVersion = matVersion,
+                    mediaFrameCreated = hudMediaFrameCreatedThisFrame,
+                    allowStreamPoll = hudStreamPollAllowed,
+                ) == true
             ) {
                 attachedSurface?.invalidateVirtualNodes()
             }
+            hudMediaFrameCreatedThisFrame = false
+            hudStreamPollAllowed = false
         }
         if (lib.hasPendingDeferredPrograms) {
             lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
@@ -3497,6 +3566,7 @@ class GlesWorldRenderer(
         effectiveFilter: RenderDebugFilter,
         studioOverride: Boolean,
         directToneMap: Boolean,
+        categoryBeacons: List<CategoryBeacon>,
     ) {
         GLES20.glViewport(vx, vy, vw, vh)
         viewCamPos[0] = pose.eye.x
@@ -3644,34 +3714,26 @@ class GlesWorldRenderer(
             GLES20.glDisable(GLES20.GL_BLEND)
         }
 
+        // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
+        val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
+        val effectiveLandOwners = showLandOwners || effectiveFilter.showLandOwners
+        val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else effectiveFilter.banLineMode
+        parcelOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PARTICLE],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            overlay = session.parcelOverlayState,
+            heightmap = session.heightmap,
+            showPropertyLines = effectivePropertyLines,
+            showLandOwners = effectiveLandOwners,
+            banLineMode = effectiveBanMode,
+            avatarPos = session.agentPosition.value,
+            linearOutput = linearSceneOutput,
+        )
+
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
         val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
-        val effectiveBeaconRangeMeters =
-            minOf(effectiveFilter.beaconRangeMeters, effectiveDrawDistanceMeters()).coerceAtLeast(0f)
-        val categoryBeacons =
-            if (effectiveFilter.hasActiveCategoryBeacons) {
-                categoryBeaconCollector.collect(
-                    scene = session.scene,
-                    cameraPosX = viewCamPos[0],
-                    cameraPosY = viewCamPos[1],
-                    cameraPosZ = viewCamPos[2],
-                    cameraLookAtX = pose.center.x,
-                    cameraLookAtY = pose.center.y,
-                    cameraLookAtZ = pose.center.z,
-                    enabledCategoryMask = effectiveFilter.enabledBeaconCategoryMask,
-                    maxRangeMeters = effectiveBeaconRangeMeters,
-                    maxBeacons = effectsBudget.maxCategoryBeacons,
-                    refreshIntervalNs = effectsBudget.categoryBeaconRefreshIntervalNs,
-                    nowNanos = lastFrameNanos,
-                    frustumCuller = activeBeaconCuller,
-                    columnHeightMeters = CATEGORY_BEACON_HEIGHT_METERS,
-                    columnHalfWidthMeters = effectiveFilter.beaconWidthMeters,
-                )
-            } else {
-                categoryBeaconCollector.clear()
-                emptyList()
-            }
         if (particleBatches.isNotEmpty() || activeBeacon != null || categoryBeacons.isNotEmpty()) {
             val rx = viewMat[0]
             val ry = viewMat[4]
@@ -5088,6 +5150,7 @@ class GlesWorldRenderer(
             sculptCache.destroyAll { it.destroy() }
             waterPrimRenderer.destroy()
             waterPrimSyncCache.clear()
+            parcelOverlayRenderer.destroy()
             hudPass?.destroy()
             hudPass = null
             postBloomPass?.destroy()

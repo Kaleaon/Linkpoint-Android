@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -82,6 +83,8 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.login.SlurlParser
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -293,6 +296,7 @@ internal object TransactionsLogic {
     fun computeTopRecipients(
         notices: List<PaymentNotice>,
         limit: Int = 5,
+        locale: Locale = Locale.getDefault(),
     ): List<TopRecipientTotal> {
         if (limit <= 0) return emptyList()
         val totals = LinkedHashMap<String, Pair<Int, Int>>()
@@ -308,6 +312,7 @@ internal object TransactionsLogic {
             val prev = totals[key]
             totals[key] = if (prev == null) amt to 1 else (prev.first + amt) to (prev.second + 1)
         }
+        val nameComparator = LocaleFormatters.stringComparator(locale = locale)
         return totals.entries
             .map { (key, agg) ->
                 TopRecipientTotal(
@@ -316,7 +321,13 @@ internal object TransactionsLogic {
                     count = agg.second,
                 )
             }
-            .sortedWith(compareByDescending<TopRecipientTotal> { it.totalOutflow }.thenBy { it.name.lowercase(Locale.ROOT) })
+            .sortedWith(
+                compareByDescending<TopRecipientTotal> { it.totalOutflow }
+                    .thenComparator { a, b ->
+                        val nameCmp = nameComparator.compare(a.name, b.name)
+                        if (nameCmp != 0) nameCmp else a.name.compareTo(b.name)
+                    },
+            )
             .take(limit)
     }
 
@@ -419,7 +430,11 @@ fun TransactionsScreen(
     }
     val todayOutflow = remember(notices) { TransactionsLogic.computeTodayOutflow(notices) }
     val sevenDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 7L) }
-    val topRecipients = remember(filtered) { TransactionsLogic.computeTopRecipients(filtered, limit = 3) }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val topRecipients = remember(filtered, activeLocaleTags, defaultLocale) {
+        TransactionsLogic.computeTopRecipients(filtered, limit = 3, locale = defaultLocale)
+    }
 
     val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
@@ -1087,6 +1102,12 @@ fun TransactionsScreen(
 }
 
 /**
+ * Projects playable inventory landmarks for [TeleportScreen] using [InventoryState.extractAllLandmarks]
+ * (backed by the incremental `InventoryLandmarkIndex` without initializing `itemById`).
+ */
+internal fun projectTeleportLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks().filter { it.assetId != null }
+
+/**
  * Unified resident-facing Teleport screen combining SLURL/coordinate input, recent teleport
  * history (`host.recentTeleportLocations`), teleport back/forward, and inventory landmarks.
  */
@@ -1114,13 +1135,8 @@ fun TeleportScreen(
         }
     }
 
-    val landmarks = remember(inv.items) {
-        inv.items.values
-            .asSequence()
-            .flatten()
-            .filter { it.assetType == InventoryActionLogic.ASSET_LANDMARK && it.assetId != null }
-            .sortedBy { it.name.lowercase() }
-            .toList()
+    val landmarks = remember(inv) {
+        projectTeleportLandmarks(inv)
     }
 
     Box(

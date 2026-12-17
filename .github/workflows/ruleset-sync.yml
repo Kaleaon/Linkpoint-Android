@@ -50,7 +50,7 @@ jobs:
           {
             echo "### Ruleset Sync Dry-Run Passed"
             echo ""
-            echo "Validated declarative rulesets in \`.github/rulesets/\` for \`${GITHUB_REPOSITORY}\` without modifying live GitHub settings."
+            echo "Dry-run only (no live GitHub settings were modified): validated \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, and \`delete_branch_on_merge=true\` for \`${GITHUB_REPOSITORY}\`."
           } >> "${GITHUB_STEP_SUMMARY}"
 
   apply-rulesets:
@@ -119,5 +119,5 @@ jobs:
           {
             echo "### Ruleset Sync Applied & Verified"
             echo ""
-            echo "Applied and verified \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, and \`delete_branch_on_merge=true\` on \`${GITHUB_REPOSITORY}\`."
+            echo "Live apply succeeded: applied and verified \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, and \`delete_branch_on_merge=true\` on \`${GITHUB_REPOSITORY}\` (\`main\`, shared branches, \`import-build\`, and \`tests-only\`)."
           } >> "${GITHUB_STEP_SUMMARY}"

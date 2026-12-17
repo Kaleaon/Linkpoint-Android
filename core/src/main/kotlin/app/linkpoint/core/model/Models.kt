@@ -181,6 +181,60 @@ data class NearbyAvatar(
     val distance: Double?,
 )
 
+/** Standard Second Life region and estate flag bitmasks (`llregionflags.h`). */
+object RegionFlags {
+    const val ALLOW_DAMAGE: Long = 1L shl 0
+    const val ALLOW_LANDMARK: Long = 1L shl 1
+    const val ALLOW_SET_HOME: Long = 1L shl 2
+    const val RESET_HOME_ON_TELEPORT: Long = 1L shl 3
+    const val SUN_FIXED: Long = 1L shl 4
+    const val ALLOW_ACCESS_OVERRIDE: Long = 1L shl 5
+    const val BLOCK_TERRAFORM: Long = 1L shl 6
+    const val BLOCK_LAND_RESELL: Long = 1L shl 7
+    const val SANDBOX: Long = 1L shl 8
+    const val DISABLE_COLLISIONS: Long = 1L shl 12
+    const val DISABLE_SCRIPTS: Long = 1L shl 13
+    const val DISABLE_PHYSICS: Long = 1L shl 14
+    const val EXTERNALLY_VISIBLE: Long = 1L shl 15
+    const val MAINLAND_VISIBLE: Long = 1L shl 16
+    const val PUBLIC_ALLOWED: Long = 1L shl 17
+    const val BLOCK_DWELL: Long = 1L shl 18
+    const val NO_FLY: Long = 1L shl 19
+    const val ALLOW_DIRECT_TELEPORT: Long = 1L shl 20
+    const val ESTATE_SKIP_SCRIPTS: Long = 1L shl 21
+    const val RESTRICT_PUSHOBJECT: Long = 1L shl 22
+    const val DENY_ANONYMOUS: Long = 1L shl 23
+    const val ALLOW_PARCEL_CHANGES: Long = 1L shl 26
+    const val BLOCK_FLYOVER: Long = 1L shl 27
+    const val ALLOW_VOICE: Long = 1L shl 28
+    const val BLOCK_PARCEL_SEARCH: Long = 1L shl 29
+    const val DENY_AGEUNVERIFIED: Long = 1L shl 30
+    const val ALLOW_ENVIRONMENT_OVERRIDE: Long = 1L shl 31
+}
+
+/** Bitmask flags for outgoing `EstateOwnerMessage("estateaccessdelta", ...)` commands (`llregionflags.h`). */
+object EstateAccessDeltaFlags {
+    const val APPLY_TO_ALL_ESTATES: Int = 1
+    const val APPLY_TO_MANAGED_ESTATES: Int = 2
+    const val ALLOWED_AGENT_ADD: Int = 4
+    const val ALLOWED_AGENT_REMOVE: Int = 8
+    const val ALLOWED_GROUP_ADD: Int = 16
+    const val ALLOWED_GROUP_REMOVE: Int = 32
+    const val BANNED_AGENT_ADD: Int = 64
+    const val BANNED_AGENT_REMOVE: Int = 128
+    const val MANAGER_ADD: Int = 256
+    const val MANAGER_REMOVE: Int = 512
+    const val NO_REPLY: Int = 1024
+}
+
+/** Bitmask flags carried in incoming `EstateOwnerMessage("setaccess", ...)` replies. */
+object EstateAccessListFlags {
+    const val ALLOWED_AGENTS: Int = 1
+    const val ALLOWED_GROUPS: Int = 2
+    const val BANNED_AGENTS: Int = 4
+    const val MANAGERS: Int = 8
+}
+
 data class RegionInfo(
     val name: String?,
     val access: Int?,
@@ -194,10 +248,131 @@ data class RegionInfo(
     val isEstateManager: Boolean = false,
     /** Region UUID from `RegionHandshake.RegionInfo2.RegionID`, when provided. */
     val regionId: UUID? = null,
+    /** 32-bit region flags from `RegionHandshake` or `RegionInfo`. */
+    val regionFlags: Long = 0L,
+    /** 64-bit extended region flags from `RegionHandshake.RegionInfo4` or `RegionInfo.RegionInfo3`. */
+    val regionFlagsExtended: Long = 0L,
+    /** Estate ID from `RegionInfo` (Low 142). */
+    val estateId: Long = 0L,
+    /** Maximum concurrent agents allowed in the region (`MaxAgents` / `MaxAgents32`). */
+    val maxAgents: Int = 0,
+    /** Region prim/object bonus multiplier (`ObjectBonusFactor`). */
+    val objectBonusFactor: Float = 1f,
+    /** Parent estate ID from `RegionInfo` (Low 142). */
+    val parentEstateId: Long = 0L,
+    /** Simulator billable factor from `RegionInfo`. */
+    val billableFactor: Float = 1f,
+    /** Terrain raise/lower limits in metres from `RegionInfo`. */
+    val terrainRaiseLimit: Float = 4f,
+    val terrainLowerLimit: Float = -4f,
+    /** Price per square metre from `RegionInfo`. */
+    val pricePerMeter: Int = 0,
+    /** Whether the region uses estate sun settings. */
+    val useEstateSun: Boolean = true,
+    /** Fixed sun hour when `useEstateSun` is false. */
+    val sunHour: Float = 0f,
+    /** Simulator product SKU and human-readable product name from `RegionInfo2`. */
+    val productSku: String = "",
+    val productName: String = "",
+    /** Hard simulator limits from `RegionInfo2`. */
+    val hardMaxAgents: Int = 0,
+    val hardMaxObjects: Int = 0,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
     val gridY: Int get() = ((handle and 0xFFFFFFFFL) / 256).toInt()
+
+    /** Effective region flags combining 64-bit extended flags with 32-bit base flags. */
+    val effectiveRegionFlags: Long
+        get() = if (regionFlagsExtended != 0L) regionFlagsExtended else regionFlags
+
+    val blockTerraform: Boolean get() = (effectiveRegionFlags and RegionFlags.BLOCK_TERRAFORM) != 0L
+    val blockFly: Boolean get() = (effectiveRegionFlags and RegionFlags.NO_FLY) != 0L
+    val allowDamage: Boolean get() = (effectiveRegionFlags and RegionFlags.ALLOW_DAMAGE) != 0L
+    val restrictPushObject: Boolean get() = (effectiveRegionFlags and RegionFlags.RESTRICT_PUSHOBJECT) != 0L
+    val allowLandResell: Boolean get() = (effectiveRegionFlags and RegionFlags.BLOCK_LAND_RESELL) == 0L
+    val allowParcelChanges: Boolean get() = (effectiveRegionFlags and RegionFlags.ALLOW_PARCEL_CHANGES) != 0L
+    val blockFlyOver: Boolean get() = (effectiveRegionFlags and RegionFlags.BLOCK_FLYOVER) != 0L
+    val disableScripts: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_SCRIPTS) != 0L
+    val disableCollisions: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_COLLISIONS) != 0L
+    val disablePhysics: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_PHYSICS) != 0L
+}
+
+/** Reactive estate access lists populated from incoming `EstateOwnerMessage` replies. */
+data class EstateAccessState(
+    val estateId: Long = 0L,
+    val allowedAgents: List<UUID> = emptyList(),
+    val allowedGroups: List<UUID> = emptyList(),
+    val bannedAgents: List<UUID> = emptyList(),
+    val managers: List<UUID> = emptyList(),
+    val loaded: Boolean = false,
+)
+
+/** Reactive estate-level settings populated from incoming `estateupdateinfo` replies. */
+data class EstateSettingsState(
+    val estateId: Long = 0L,
+    val parentEstateId: Long = 0L,
+    val estateName: String = "",
+    val estateOwnerId: UUID? = null,
+    val estateFlags: Long = 0L,
+    val sunHour: Float = 0f,
+    val covenantId: UUID? = null,
+    val covenantTimestamp: Long = 0L,
+    val abuseEmail: String = "",
+    val loaded: Boolean = false,
+) {
+    val publicAccess: Boolean get() = (estateFlags and RegionFlags.EXTERNALLY_VISIBLE) != 0L
+    val allowDirectTeleport: Boolean get() = (estateFlags and RegionFlags.ALLOW_DIRECT_TELEPORT) != 0L
+    val denyAnonymous: Boolean get() = (estateFlags and RegionFlags.DENY_ANONYMOUS) != 0L
+    val denyAgeUnverified: Boolean get() = (estateFlags and RegionFlags.DENY_AGEUNVERIFIED) != 0L
+    val allowVoiceChat: Boolean get() = (estateFlags and RegionFlags.ALLOW_VOICE) != 0L
+    val blockFlyOver: Boolean get() = (estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L
+    val sunFixed: Boolean get() = (estateFlags and RegionFlags.SUN_FIXED) != 0L
+    val allowAccessOverride: Boolean get() = (estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L
+}
+
+/** Typed decoded payload for incoming `EstateOwnerMessage` (Low 260) replies. */
+sealed class EstateOwnerReply {
+    data class EstateUpdateInfo(
+        val estateName: String,
+        val estateOwnerId: UUID?,
+        val estateId: Long,
+        val estateFlags: Long,
+        val sunHour: Float = 0f,
+        val parentEstateId: Long = 0L,
+        val covenantId: UUID? = null,
+        val covenantTimestamp: Long = 0L,
+        val abuseEmail: String = "",
+    ) : EstateOwnerReply()
+
+    data class SetAccess(
+        val estateId: Long,
+        val flags: Int,
+        val allowedAgents: List<UUID>? = null,
+        val allowedGroups: List<UUID>? = null,
+        val bannedAgents: List<UUID>? = null,
+        val managers: List<UUID>? = null,
+    ) : EstateOwnerReply()
+
+    data class SetManagers(
+        val estateId: Long?,
+        val managers: List<UUID>,
+    ) : EstateOwnerReply()
+
+    data class SetAllowedGroups(
+        val estateId: Long?,
+        val allowedGroups: List<UUID>,
+    ) : EstateOwnerReply()
+
+    data class SetBanned(
+        val estateId: Long?,
+        val bannedAgents: List<UUID>,
+    ) : EstateOwnerReply()
+
+    data class Unknown(
+        val method: String,
+        val params: List<String>,
+    ) : EstateOwnerReply()
 }
 
 /** Terrain texturing parameters from the region handshake. */

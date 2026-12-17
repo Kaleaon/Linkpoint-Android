@@ -467,6 +467,45 @@ internal fun filterMergedWornAttachments(
 }
 
 /**
+ * Returns `true` when at least one worn attachment in [wornAttachments] or [wornAttachmentIds] is
+ * not on a known HUD attachment point (`AttachmentPoints.isHud`). Attachments with an unknown
+ * point (`0` or `null`, such as pending default-point attaches) count as detachable so users can
+ * still clear pending body attachments.
+ */
+internal fun hasDetachableBodyAttachments(
+    wornAttachments: List<MergedWornAttachment>,
+    wornAttachmentIds: Set<UUID> = emptySet(),
+    resolveTrackedPointId: ((UUID) -> Int?)? = null,
+): Boolean {
+    val representedIds = HashSet<UUID>(wornAttachments.size * 2)
+    for (entry in wornAttachments) {
+        entry.detachItemId?.let { val _ = representedIds.add(it) }
+        entry.inventoryItem?.let { item ->
+            val _ = representedIds.add(item.id)
+            item.assetId?.let { val _ = representedIds.add(it) }
+        }
+        val pt =
+            entry.attachmentPoint.takeIf { it > 0 }
+                ?: entry.detachItemId?.let { resolveTrackedPointId?.invoke(it)?.takeIf { p -> p > 0 } }
+                ?: entry.inventoryItem?.id?.let { id ->
+                    if (id != entry.detachItemId) resolveTrackedPointId?.invoke(id)?.takeIf { p -> p > 0 } else null
+                }
+                ?: 0
+        if (pt <= 0 || !AttachmentPoints.isHud(pt)) {
+            return true
+        }
+    }
+    for (attachmentId in wornAttachmentIds) {
+        if (attachmentId in representedIds) continue
+        val pt = resolveTrackedPointId?.invoke(attachmentId)?.takeIf { it > 0 } ?: 0
+        if (pt <= 0 || !AttachmentPoints.isHud(pt)) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
  * Structured status banner message for outfit actions, carrying semantic error classification so
  * failures render in `cs.error` with assertive alerts while confirmations render in `cs.primary`
  * with polite live-region announcements.
@@ -874,7 +913,14 @@ private fun OutfitsAndWornTab(
         remember(wornWearablesList) {
             wornWearablesList.any { !it.isMandatoryBodyPart }
         }
-    val hasDetachableAttachments = wornAttachments.isNotEmpty() || wornAttachmentIds.isNotEmpty()
+    val hasDetachableAttachments =
+        remember(wornAttachments, wornAttachmentIds, structuralRevision) {
+            hasDetachableBodyAttachments(
+                wornAttachments = wornAttachments,
+                wornAttachmentIds = wornAttachmentIds,
+                resolveTrackedPointId = host.session::resolveAttachmentPointId,
+            )
+        }
     val isSearchActive = searchQuery.isNotBlank()
 
     LazyColumn(
