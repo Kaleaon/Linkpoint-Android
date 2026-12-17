@@ -326,10 +326,12 @@ class FilamentRendererSafetyTest {
         )
         assertTrue(
             "refreshTextures must re-resolve resident textures via peekResident without falling back to evicted handles",
-            normalized.contains("val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }") &&
-                normalized.contains("val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }") &&
-                normalized.contains("val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }") &&
-                normalized.contains("val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }") &&
+            // Media slots re-resolve via getResidentMedia, plain slots via
+            // peekResident; neither falls back to the pre-fetch handle.
+            normalized.contains("val liveTex = if (effectiveId == null) { null } else if (isBaseMedia) { gpuTextures.getResidentMedia(effectiveId, baseColorSpace) } else { gpuTextures.peekResident(effectiveId, baseColorSpace) }") &&
+                normalized.contains("val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) else null") &&
+                normalized.contains("val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR) else null") &&
+                normalized.contains("val liveEmissiveTex = if (emissiveId == null) { null } else if (isEmissiveMedia) { gpuTextures.getResidentMedia(emissiveId, TextureColorSpace.SRGB) } else { gpuTextures.peekResident(emissiveId, TextureColorSpace.SRGB) }") &&
                 liveCallPattern.containsMatchIn(worldSrc),
         )
     }

@@ -208,13 +208,18 @@ class ProjectorShadowPassTest {
     @Test
     fun worldRendererKeepsProjectorEntitySuppressedAndDestroysMaterialsBeforeShadowPass() {
         val src = worldFile("WorldRenderer.kt")
+        // syncLights builds the shadow-candidate scratch list excluding
+        // the bound projector, then selects winners from that list.
+        val projectorLocalIdIdx = src.indexOf("val projectorLocalId = projector?.localId")
+        val shadowExcludeIdx = src.indexOf("if (spec.localId != projectorLocalId) {")
+        val shadowSelectIdx = src.indexOf("selectSpotShadowLights(shadowCandidateSpecs,")
         assertTrue(
             "syncLights excludes bound projector from selectSpotShadowLights",
-            src.contains("selectSpotShadowLights(specs.filter { it.localId != projector?.localId }"),
+            projectorLocalIdIdx in 1 until shadowExcludeIdx && shadowExcludeIdx < shadowSelectIdx,
         )
         assertTrue(
             "syncLights keeps bound projector Filament light entity suppressed",
-            src.contains("if (spec.localId == projector?.localId) continue"),
+            src.contains("if (spec.localId == projectorLocalId) continue"),
         )
         assertTrue(
             "syncLights gates projector shadow pass via ProjectorShadowPass.shouldRenderShadowMap",
