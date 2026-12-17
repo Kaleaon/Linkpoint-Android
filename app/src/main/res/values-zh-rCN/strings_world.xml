@@ -949,6 +949,8 @@
     <string name="world_hud_quick_chip">快捷</string>
     <string name="world_hud_reattach_unavailable">无法重新佩戴（不在物品栏中）</string>
     <string name="world_hud_recenter_xr_chip">重置 XR 中心</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa 限制已启用：已穿戴的 HUD 已被隐藏（@showhud=n）。</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa 限制已启用：HUD 交互已被锁定（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">缩小 HUD 比例</string>
     <string name="world_hud_scale_increase_cd">放大 HUD 比例</string>
     <string name="world_hud_scale_reset_cd">重置 HUD 比例与位置</string>

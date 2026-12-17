@@ -256,6 +256,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun toggleHudVisibility(id: Long)
     fun showAllHuds()
     fun hideAllHuds()
+    fun onRlvaRestrictionsChanged() = Unit
     fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = MultiHudState.HudVisibilitySnapshot(emptyList(), null)
     fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = Unit
     fun startEditingHud(id: Long)

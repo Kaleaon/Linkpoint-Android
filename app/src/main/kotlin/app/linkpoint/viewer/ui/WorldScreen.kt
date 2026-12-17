@@ -1292,6 +1292,10 @@ fun WorldScreen(
                 activeTool = ActiveWorldTool.NONE
             }
         }
+        if (rlvaEnabled && !host.session.rlva.canShowHud() && hudEditLayoutMode) {
+            hudEditLayoutMode = false
+        }
+        renderer.onRlvaRestrictionsChanged()
     }
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
@@ -8007,6 +8011,19 @@ private fun WorldWornHudSheet(
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHud()
+    }
+    val rlvaTouchHudRestricted = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canTouchHud(null)
+    }
+    val rlvaRestrictionNotice = when {
+        !rlvaCanShowHuds -> stringResource(R.string.world_hud_rlva_hidden_notice)
+        rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
+        else -> null
+    }
     val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
     val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
         wornHuds.associate { option ->
@@ -8052,14 +8069,19 @@ private fun WorldWornHudSheet(
                 },
                 statusMessage = hudPanelStatusMessage,
                 statusIsError = hudPanelStatusIsError,
+                canShowHuds = rlvaCanShowHuds,
+                canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
+                rlvaRestrictionNotice = rlvaRestrictionNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
                 onShowAll = {
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.showAllHuds()
                     onSyncHudState()
                 },
                 onHideAll = {
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.hideAllHuds()
                     onHideAllHuds()
@@ -8069,11 +8091,15 @@ private fun WorldWornHudSheet(
                     onOpenScaleAndPadding()
                 },
                 onToggleHudVisibility = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.toggleHudVisibility(option.localId)
                     onSyncHudState()
                 },
                 onOpenHudMedia = { option ->
+                    if (!rlvaCanShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
+                        return@WornHudPanel
+                    }
                     val hudMediaMatch = hudMediaByLocalId[option.localId]
                         ?: SharedMediaLogic.findFirstLinksetMediaFace(
                             scene = host.session.scene,
@@ -8093,6 +8119,7 @@ private fun WorldWornHudSheet(
                     }
                 },
                 onAdjustHud = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.startEditingHud(option.localId)
                     onStartEditingHud()
