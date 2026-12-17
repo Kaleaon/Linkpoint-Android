@@ -755,7 +755,7 @@ internal fun hudSurfaceColors(
     )
     val refBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
-        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black
+        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
         else -> style.containerColor.copy(alpha = 1f)
@@ -1246,8 +1246,8 @@ internal fun hudChipColors(
     }
     return when (navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
-            val fg = ColorContrast.ensureMinContrast(accent, Color.Black, ColorContrast.WCAG_AA_TEXT)
-            fg to Color.Black
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.background
         }
 
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
@@ -1346,7 +1346,7 @@ fun ThemedHudChip(
     val bg = when {
         isActive -> baseBg
         pack.navChrome == NavChrome.LIQUID_GLASS -> Color.Transparent
-        resolvedLook.look.card == CardStyle.CAP -> Color.Black.copy(alpha = 0.85f)
+        resolvedLook.look.card == CardStyle.CAP -> cs.background.copy(alpha = 0.85f)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
     val chipBorderColor = hudChipBorderColor(

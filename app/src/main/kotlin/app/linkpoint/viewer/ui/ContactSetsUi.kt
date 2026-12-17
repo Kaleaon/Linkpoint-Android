@@ -91,6 +91,37 @@ import java.util.Locale
 import java.util.UUID
 
 /**
+ * Pure-JVM contrast-safe color resolver for a [ContactSet] ARGB swatch on [surface].
+ *
+ * Sanitizes [colorArgb] via [ContactSets.sanitizeColorArgb] and adjusts lightness via
+ * [ColorContrast.ensureMinContrast] so the hue stays recognizable while meeting [minRatio]
+ * (defaults to WCAG AA 4.5:1 for text labels; pass [ColorContrast.WCAG_AA_CHROME] for
+ * non-text graphical markers such as radar diamonds).
+ */
+internal fun contrastSafeContactColor(
+    colorArgb: Long,
+    surface: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = ColorContrast.ensureMinContrast(
+    fg = Color(ContactSets.sanitizeColorArgb(colorArgb)),
+    bg = surface,
+    minRatio = minRatio,
+)
+
+/**
+ * Composable memoized wrapper around [contrastSafeContactColor] for Contact Set sender labels
+ * and markers across light, dark, and custom Linkpoint palettes.
+ */
+@Composable
+internal fun rememberContrastSafeContactColor(
+    colorArgb: Long,
+    surface: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = remember(colorArgb, surface, minRatio) {
+    contrastSafeContactColor(colorArgb = colorArgb, surface = surface, minRatio = minRatio)
+}
+
+/**
  * Compact color-coded badge pill for a [ContactSet].
  * Uses high-contrast `onSurface` text with a solid swatch dot and tinted border so legibility
  * is preserved across light and dark themes.
