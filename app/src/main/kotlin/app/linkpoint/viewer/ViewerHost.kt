@@ -54,6 +54,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.inventory.BrokenLinkScope
 import app.linkpoint.core.isWeakOrSoftwareGpuRenderer
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
@@ -256,6 +257,8 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
+import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
@@ -6129,6 +6132,7 @@ class ViewerHost(
         pendingChatCommandPrompt.value = null
         pendingEepEditorSettingsItem.value = null
         pendingOpenEepEditor.value = false
+        pendingOpenLinkManager.value = null
         lastCapturedSnapshot.value = null
         groupInspectorJob?.cancel()
         groupInspectorState.value = null
@@ -8202,6 +8206,23 @@ class ViewerHost(
 
     val pendingEepEditorSettingsItem = MutableStateFlow<InventoryItem?>(null)
     val pendingOpenEepEditor = MutableStateFlow(false)
+    val pendingOpenLinkManager = MutableStateFlow<LinkManagerLaunchRequest?>(null)
+
+    fun openLinkManagerBrokenLinks(scope: BrokenLinkScope = BrokenLinkScope.MY_OUTFITS) {
+        pendingOpenLinkManager.value = LinkManagerLaunchRequest(
+            initialTab = LinkManagerTab.BROKEN_LINKS,
+            source = null,
+            initialBrokenScope = scope,
+        )
+    }
+
+    fun consumePendingOpenLinkManager(): LinkManagerLaunchRequest? {
+        val current = pendingOpenLinkManager.value
+        if (current != null) {
+            pendingOpenLinkManager.value = null
+        }
+        return current
+    }
 
     fun openEepEditorWithSettingsItem(item: InventoryItem) = auroraWeatherController.openEepEditorWithSettingsItem(item)
 

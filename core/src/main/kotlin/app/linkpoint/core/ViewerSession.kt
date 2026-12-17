@@ -26,7 +26,10 @@ import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryFetchException
+import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.LinkBulkOperationResult
+import app.linkpoint.core.inventory.LinkBulkProgress
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -11782,6 +11785,77 @@ class ViewerSession(
         moveInventoryItemInternal(itemId, trash, allowTrash = true)
     }
 
+    /**
+     * Bulk-replace [links] across their parent folders with links pointing to [replacementTarget],
+     * skipping Current Outfit Folder and Library, preserving BoM wearable layer order descriptions,
+     * and creating replacement links before deleting old links in each folder.
+     */
+    suspend fun replaceInventoryLinksAsync(
+        links: List<InventoryItem>,
+        replacementTarget: InventoryItem,
+        onProgress: (LinkBulkProgress) -> Unit = {},
+    ): LinkBulkOperationResult {
+        requireConnected()
+        require(!replacementTarget.isLink) { "Replacement target cannot be another link." }
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = inventoryRepository(),
+            onApplyCategoryVersions = { versions ->
+                val parsed = parseCategoryVersionUuids(versions)
+                if (parsed.isNotEmpty()) {
+                    applyCategoryVersions(parsed)
+                }
+            },
+        )
+        val result = coordinator.replaceLinks(
+            state = _inventory.value,
+            links = links,
+            replacementTarget = replacementTarget,
+            onProgress = onProgress,
+        )
+        refreshMutatedLinkFolders(result.affectedFolderIds)
+        return result
+    }
+
+    /**
+     * Bulk-delete [links] across their parent folders via AISv3 with UDP fallback, skipping
+     * Current Outfit Folder and Library.
+     */
+    suspend fun deleteInventoryLinksAsync(
+        links: List<InventoryItem>,
+        onProgress: (LinkBulkProgress) -> Unit = {},
+    ): LinkBulkOperationResult {
+        requireConnected()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = inventoryRepository(),
+            onApplyCategoryVersions = { versions ->
+                val parsed = parseCategoryVersionUuids(versions)
+                if (parsed.isNotEmpty()) {
+                    applyCategoryVersions(parsed)
+                }
+            },
+        )
+        val result = coordinator.deleteLinks(
+            state = _inventory.value,
+            links = links,
+            onProgress = onProgress,
+        )
+        refreshMutatedLinkFolders(result.affectedFolderIds)
+        return result
+    }
+
+    private suspend fun refreshMutatedLinkFolders(folderIds: Set<UUID>) {
+        if (folderIds.isEmpty()) return
+        try {
+            fetchInventoryFolders(folderIds)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            updateInventoryState { st, _ ->
+                st.copy(loaded = st.loaded - folderIds)
+            }
+        }
+    }
+
     suspend fun createInventoryLinkAsync(
         itemId: UUID,
         targetFolderId: UUID,
@@ -17168,9 +17242,10 @@ class ViewerSession(
         val totalValidated = appliedWearableItems.size + validatedAttachmentItems.size + validatedGestureItems.size
         if (totalValidated == 0) {
             if (totalUnresolved > 0) {
-                _notices.tryEmit(
+                val _ = _notices.tryEmit(
                     ViewerNotice.Error(
-                        "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                        text = "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                        reasonCode = ViewerNotice.REASON_BROKEN_OUTFIT_LINKS,
                     ),
                 )
                 if (unresolvedWearables > 0) {
@@ -17194,9 +17269,10 @@ class ViewerSession(
         }
 
         if (totalUnresolved > 0) {
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
-                    "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                    text = "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                    reasonCode = ViewerNotice.REASON_BROKEN_OUTFIT_LINKS,
                 ),
             )
         }
@@ -21104,9 +21180,10 @@ class ViewerSession(
         }
         val totalUnresolved = unresolvedWearables + unresolvedAttachments
         if (totalUnresolved > 0) {
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
-                    "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                    text = "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                    reasonCode = ViewerNotice.REASON_BROKEN_OUTFIT_LINKS,
                 ),
             )
             if (unresolvedWearables > 0 && appliedWearables.isEmpty()) {

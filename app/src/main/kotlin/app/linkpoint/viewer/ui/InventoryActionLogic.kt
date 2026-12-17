@@ -231,6 +231,9 @@ data class InventoryActionCapabilities(
     val canViewProperties: Boolean = false,
     val canUseItemActions: Boolean = false,
     val canFindOriginal: Boolean = false,
+    val canFindAllLinks: Boolean = false,
+    val canReplaceLinks: Boolean = false,
+    val canCleanupBrokenLinks: Boolean = false,
 )
 
 /**
@@ -1615,6 +1618,9 @@ object InventoryActionLogic {
                     hasUnloadedShareSubtree = canShareFolder && hasUnloadedDescendant,
                     canViewProperties = false,
                     canUseItemActions = false,
+                    canFindAllLinks = !isTrashRoot && !isLostAndFoundRoot && !inTrash && !inCurrentOutfit && folder.id != state.rootId,
+                    canReplaceLinks = false,
+                    canCleanupBrokenLinks = !isTrashRoot && !isLostAndFoundRoot && !inTrash && !inCurrentOutfit,
                 )
             }
 
@@ -1638,6 +1644,9 @@ object InventoryActionLogic {
                         canViewProperties = true,
                         canUseItemActions = true,
                         canFindOriginal = item.isLink,
+                        canFindAllLinks = true,
+                        canReplaceLinks = true,
+                        canCleanupBrokenLinks = false,
                     )
                 }
                 val inTrash = state.isItemInTrash(item)
@@ -1661,6 +1670,9 @@ object InventoryActionLogic {
                     canViewProperties = true,
                     canUseItemActions = !inTrash && !resolvedInTrash,
                     canFindOriginal = item.isLink,
+                    canFindAllLinks = true,
+                    canReplaceLinks = true,
+                    canCleanupBrokenLinks = false,
                 )
             }
         }

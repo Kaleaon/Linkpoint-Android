@@ -65,7 +65,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -502,13 +504,23 @@ private fun Main(
 
                 is ViewerNotice.Error -> {
                     if (session.teleportSession.value == null) {
-                        snack.showSnackbar(
-                            localizedTeleportFailureNotice(
-                                context = context,
-                                reasonCode = n.reasonCode,
-                                fallbackText = n.typedReason.formatLocalized(context),
-                            ),
+                        val message = localizedTeleportFailureNotice(
+                            context = context,
+                            reasonCode = n.reasonCode,
+                            fallbackText = n.typedReason.formatLocalized(context),
                         )
+                        if (n.reasonCode == ViewerNotice.REASON_BROKEN_OUTFIT_LINKS) {
+                            val snackResult = snack.showSnackbar(
+                                message = message,
+                                actionLabel = context.getString(R.string.link_manager_action_clean_up),
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (snackResult == SnackbarResult.ActionPerformed) {
+                                host.openLinkManagerBrokenLinks()
+                            }
+                        } else {
+                            val _ = snack.showSnackbar(message)
+                        }
                     }
                 }
             }
@@ -548,6 +560,7 @@ private fun Main(
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsState()
     val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
+    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsState()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
@@ -576,6 +589,11 @@ private fun Main(
     LaunchedEffect(pendingOpenEepEditor) {
         if (pendingOpenEepEditor) {
             destination = NavDestination.WORLD
+        }
+    }
+    LaunchedEffect(pendingOpenLinkManager) {
+        if (pendingOpenLinkManager != null) {
+            destination = NavDestination.INVENTORY
         }
     }
 

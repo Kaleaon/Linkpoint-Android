@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
@@ -76,6 +77,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
@@ -310,6 +312,16 @@ fun InventoryScreen(
     var uploadTargetFolderId by remember { mutableStateOf<UUID?>(null) }
     var folderActionsMenuExpanded by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var linkManagerRequest by remember { mutableStateOf<LinkManagerLaunchRequest?>(null) }
+    val pendingLinkManager by host.pendingOpenLinkManager.collectAsState()
+    LaunchedEffect(pendingLinkManager) {
+        if (pendingLinkManager != null) {
+            val consumed = host.consumePendingOpenLinkManager()
+            if (consumed != null) {
+                linkManagerRequest = consumed
+            }
+        }
+    }
     // Multi-select & bulk action state
     var selectionState by remember { mutableStateOf(InventorySelectionState()) }
     var bulkProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -1285,6 +1297,18 @@ fun InventoryScreen(
                                             )
                                             HorizontalDivider()
                                             ThemedDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                                                leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                                                onClick = {
+                                                    folderActionsMenuExpanded = false
+                                                    linkManagerRequest = LinkManagerLaunchRequest(
+                                                        initialTab = LinkManagerTab.BROKEN_LINKS,
+                                                        source = null,
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("inventory_menu_broken_links"),
+                                            )
+                                            ThemedDropdownMenuItem(
                                                 text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
                                                 leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                                                 enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
@@ -2187,6 +2211,31 @@ fun InventoryScreen(
                     ),
                 )
             },
+            onFindAllLinks = { t ->
+                activeSheetTarget = null
+                val src = when (t) {
+                    is InventoryTarget.Item -> linkManagerSourceForItem(inv, t.item)
+                    is InventoryTarget.Folder -> linkManagerSourceForFolder(inv, t.folder.id)
+                }
+                linkManagerRequest = LinkManagerLaunchRequest(
+                    initialTab = LinkManagerTab.FIND_LINKS,
+                    source = src,
+                )
+            },
+            onReplaceLinks = { item ->
+                activeSheetTarget = null
+                linkManagerRequest = LinkManagerLaunchRequest(
+                    initialTab = LinkManagerTab.REPLACE,
+                    source = linkManagerSourceForItem(inv, item),
+                )
+            },
+            onCleanupBrokenLinks = {
+                activeSheetTarget = null
+                linkManagerRequest = LinkManagerLaunchRequest(
+                    initialTab = LinkManagerTab.BROKEN_LINKS,
+                    source = null,
+                )
+            },
             onProperties = { item ->
                 activeSheetTarget = null
                 propertiesFeedback = AsyncActionFeedback.Idle
@@ -2266,6 +2315,25 @@ fun InventoryScreen(
                     outfitNotice = "Restored shared region/parcel environment."
                 }
             },
+        )
+    }
+
+    linkManagerRequest?.let { req ->
+        InventoryLinkManagerSheet(
+            host = host,
+            request = req,
+            onJumpToLink = { linkItem ->
+                val isLibrary = inv.isLibraryItem(linkItem) || inv.isLibraryFolder(linkItem.parentId)
+                applyFindOriginalResolution(
+                    FindOriginalResolution.Resolved(
+                        targetId = linkItem.id,
+                        isFolder = false,
+                        isLibrary = isLibrary,
+                        navigationPath = inv.navigationPathTo(linkItem.parentId),
+                    ),
+                )
+            },
+            onDismiss = { linkManagerRequest = null },
         )
     }
 
@@ -4048,6 +4116,9 @@ internal fun InventoryActionBottomSheet(
     onCopy: (InventoryItem) -> Unit,
     onShare: (InventoryTarget) -> Unit,
     onFindOriginal: (InventoryItem) -> Unit = {},
+    onFindAllLinks: (InventoryTarget) -> Unit = {},
+    onReplaceLinks: (InventoryItem) -> Unit = {},
+    onCleanupBrokenLinks: () -> Unit = {},
     onProperties: (InventoryItem) -> Unit,
     onCreateLink: (InventoryItem) -> Unit,
     onRestoreFromTrash: (InventoryTarget) -> Unit,
@@ -4954,6 +5025,42 @@ internal fun InventoryActionBottomSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .clickable(role = Role.Button) { onFindOriginal(target.item) }
                             .testTag("inventory_sheet_find_original"),
+                    )
+                }
+
+                if (caps.canFindAllLinks) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_action_find_all_links)) },
+                        supportingContent = { Text(stringResource(R.string.inventory_action_find_all_links_subtitle)) },
+                        leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onFindAllLinks(target) }
+                            .testTag("inventory_sheet_find_all_links"),
+                    )
+                }
+
+                if (caps.canReplaceLinks && target is InventoryTarget.Item) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_action_replace_links)) },
+                        supportingContent = { Text(stringResource(R.string.inventory_action_replace_links_subtitle)) },
+                        leadingContent = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onReplaceLinks(target.item) }
+                            .testTag("inventory_sheet_replace_links"),
+                    )
+                }
+
+                if (caps.canCleanupBrokenLinks) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                        supportingContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links_subtitle)) },
+                        leadingContent = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onCleanupBrokenLinks() }
+                            .testTag("inventory_sheet_cleanup_broken_links"),
                     )
                 }
 
