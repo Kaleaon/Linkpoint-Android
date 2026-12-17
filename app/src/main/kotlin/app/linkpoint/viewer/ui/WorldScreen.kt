@@ -290,6 +290,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.scaleCapturedPointerDelta
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
@@ -357,6 +358,12 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
+
+internal fun isDockedViewportPanelOpen(
+    activeTool: ActiveWorldTool,
+    camControlsExpanded: Boolean,
+): Boolean = activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT ||
+    camControlsExpanded
 
 @Composable
 internal fun WorldZenToggleButton(
@@ -1374,12 +1381,16 @@ fun WorldScreen(
     }
     val windowHasFocus by host.worldInput.windowHasFocus.collectAsState()
     val pointerCaptured by host.worldInput.pointerCaptured.collectAsState()
+    val textInputFocused by host.worldInput.textInputFocusedState.collectAsState()
+    val dockedPanelOpen = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     LaunchedEffect(
         surfaceViewRef,
         camMode,
         isActive,
         windowHasFocus,
         anyOverlayOpen,
+        dockedPanelOpen,
+        textInputFocused,
         imeVisible,
         isInPip,
     ) {
@@ -1388,8 +1399,9 @@ fun WorldScreen(
             worldActive = isActive,
             windowHasFocus = windowHasFocus,
             overlayOpen = anyOverlayOpen,
-            textInputFocused = host.worldInput.textInputFocused || imeVisible,
+            textInputFocused = textInputFocused || imeVisible,
             isInPip = isInPip,
+            dockedPanelOpen = dockedPanelOpen,
         )
         surfaceViewRef?.syncPointerCapture(shouldCapture)
     }
@@ -2929,9 +2941,15 @@ fun WorldScreen(
                             }
                             sv.onCapturedPointerDelta = { dx, dy ->
                                 val cfg = host.worldInput.config.value
-                                val sens = cfg.lookSensitivity
-                                val signedDy = if (cfg.invertLookY) -dy else dy
-                                renderer.cameraRig.handleTouchDrag(dx * sens, signedDy * sens)
+                                scaleCapturedPointerDelta(
+                                    dx = dx,
+                                    dy = dy,
+                                    sensitivity = cfg.lookSensitivity,
+                                    invertLookX = cfg.invertLookX,
+                                    invertLookY = cfg.invertLookY,
+                                ) { scaledDx, scaledDy ->
+                                    renderer.cameraRig.handleTouchDrag(scaledDx, scaledDy)
+                                }
                             }
                             sv.onCapturedPointerPrimaryAction = { pressed ->
                                 if (pressed) {
