@@ -1749,11 +1749,13 @@ class GlesWorldRenderer(
     /**
      * Fast-path O(k) transform patch for objects that received texture-free `ObjectChange.Motion`
      * updates without bumping [SceneStore.structuralVersion]. Updates `d.tx` in place (shared with
-     * cached [GlesDrawItem.modelMatrix]) and invalidates [retainedDrawCache] only when a moved
-     * object has transparent faces (depth-sort order) or changes mesh LOD.
+     * cached [GlesDrawItem.modelMatrix]), requests an in-place transparent re-sort when a moved
+     * object has transparent faces, and triggers a full [retainedDrawCache] invalidation only when
+     * mesh LOD changes.
      */
     private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null): Boolean {
         var invalidateDrawCache = false
+        var resortTransparentDrawCache = false
         var anyDrawnMoved = false
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
         for (i in movedIds.indices) {
@@ -1771,7 +1773,7 @@ class GlesWorldRenderer(
             updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot)
             anyDrawnMoved = true
             if (d.hasTransparentFace) {
-                invalidateDrawCache = true
+                resortTransparentDrawCache = true
             }
             if (!o.isAvatar && o.pcode == PCode.PRIM && d.meshLod != null) {
                 val dx = wt.first.x - camPos[0]
@@ -1787,7 +1789,11 @@ class GlesWorldRenderer(
                 }
             }
         }
-        if (invalidateDrawCache) retainedDrawCache.invalidate()
+        if (invalidateDrawCache) {
+            retainedDrawCache.invalidate()
+        } else if (resortTransparentDrawCache) {
+            retainedDrawCache.invalidateTransparentSort()
+        }
         return anyDrawnMoved
     }
 
