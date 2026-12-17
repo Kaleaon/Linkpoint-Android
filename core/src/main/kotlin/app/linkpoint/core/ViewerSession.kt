@@ -1976,10 +1976,6 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
-    private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
-
-    /** Reactive map of resolved group names from `UUIDGroupNameReply` and agent group lists. */
-    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -29652,9 +29648,6 @@ class ViewerSession(
     fun requestAvatarNames(ids: Collection<UUID>) {
         ensureNamesRequested(ids.toList())
     }
-
-    /** Return the cached group name for [id], if learned via `UUIDGroupNameReply` or agent group lists. */
-    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
 
     /** Request group names for a batch of group UUIDs via `UUIDGroupNameRequest` without blocking. */
     fun requestGroupNamesForUi(ids: Collection<UUID>) {
