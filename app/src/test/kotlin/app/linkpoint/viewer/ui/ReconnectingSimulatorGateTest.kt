@@ -246,7 +246,7 @@ class ReconnectingSimulatorGateTest {
         val runningToggleBlock = lslEditor.substringAfter("selected = running,").substringBefore("leadingIcon =")
         assertTrue(
             "Running chip must be disabled when !isConnected",
-            runningToggleBlock.contains("enabled = isConnected,"),
+            runningToggleBlock.contains("enabled = isConnected && canControlScript,"),
         )
         assertTrue(
             "Running state must only mutate after runConnectedSessionAction succeeds",
