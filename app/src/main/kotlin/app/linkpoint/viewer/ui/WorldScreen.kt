@@ -290,6 +290,8 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
+import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -2793,24 +2795,24 @@ fun WorldScreen(
         val metadata = currentSnapshotMetadata()
         scope.launch {
             try {
-                // Allow the static scrim to compose before flipping the 6 cubemap camera directions (WCAG 2.3.1).
-                delay(32)
                 val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
                 val faceSize = tierDefaults.panoramaFaceSizePx
                 val outWidth = tierDefaults.panoramaOutputWidth
                 val outHeight = tierDefaults.panoramaOutputHeight
                 val origin = renderer.currentEyePosition()
-                val poses = renderer.cameraRig.cubemapPoses(origin)
-                val captured = ArrayList<Bitmap>(6)
-                for (pose in poses) {
-                    renderer.cubemapPoseOverride = pose
-                    delay(80) // allow Filament to draw 2+ clean frames at this face pose
-                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
-                        ?: break
-                    captured += bmp
-                }
-                renderer.cubemapPoseOverride = null
-                if (captured.size == 6) {
+                val captured = captureCubemapFaces(
+                    renderer = renderer,
+                    origin = origin,
+                    perFaceTimeoutMs = CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
+                    scrimDelayMs = CubemapCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS,
+                    captureFace = {
+                        SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
+                    },
+                    recycleFace = { bmp ->
+                        if (!bmp.isRecycled) bmp.recycle()
+                    },
+                )
+                if (captured != null && captured.size == 6) {
                     captureStatus = "Stitching 360° equirectangular JPEG…"
                     val stitched = SnapshotCapture.stitch360PanoramaBitmap(
                         faces = captured.toTypedArray(),
@@ -2839,7 +2841,6 @@ fun WorldScreen(
                         captureStatus = "360° stitch failed"
                     }
                 } else {
-                    captured.forEach { it.recycle() }
                     performHaptic(HapticEffect.REJECT)
                     captureStatus = "360° capture interrupted"
                 }

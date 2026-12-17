@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
@@ -1192,14 +1193,22 @@ class WorldRenderer(
     /** Active 3D Area Search beacon rendered as a translucent glowing sky column. */
     @Volatile override var activeBeacon: WorldBeacon? = null
 
+    private val cubemapCapture = CubemapCaptureCoordinator()
+    private var activeFrameCubemapToken: CubemapCaptureCoordinator.FrameToken = CubemapCaptureCoordinator.FrameToken.NONE
+
     /** Optional 360-degree cubemap face pose override while capturing a panorama. */
     @Volatile override var cubemapPoseOverride: CameraPose? = null
         set(value) {
             if (field != value) {
                 field = value
-                framePacing.resetPresentedTimestamp()
+                if (cubemapCapture.onPoseOverrideChanged(value)) {
+                    forceSync = true
+                    framePacing.resetPresentedTimestamp()
+                }
             }
         }
+
+    override suspend fun awaitCubemapFaceReady(timeoutMs: Long): Boolean = cubemapCapture.awaitFaceReady(timeoutMs)
 
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
@@ -2506,6 +2515,7 @@ class WorldRenderer(
     }
 
     override fun stop() {
+        cubemapCapture.onLifecycleStoppedOrDestroyed()
         val recorder = videoRecorder
         val currentVideoState = recorder?.state?.value?.state
         if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
@@ -2670,6 +2680,9 @@ class WorldRenderer(
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
+            val frameCubemapToken = cubemapCapture.beginFrame()
+            activeFrameCubemapToken = frameCubemapToken
+            var cubemapRenderedThisFrame = false
             try {
                 update(dt, frameTimeNanos)
                 // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
@@ -2715,7 +2728,7 @@ class WorldRenderer(
                     projectorShadowAvatarMoved = false
                 }
                 val cubemap = cubemapPoseOverride
-                if (cubemap != null) {
+                if (cubemap != null && activeFrameCubemapToken.pose == cubemap) {
                     // 360-degree panorama cubemap capture pass: 90° square projection.
                     val side = minOf(viewportWidth, viewportHeight).coerceAtLeast(1)
                     val x0 = (viewportWidth - side) / 2
@@ -2736,6 +2749,7 @@ class WorldRenderer(
                             )
                         },
                     )
+                    cubemapRenderedThisFrame = true
                     lastAppliedFov = -1.0 // force restore after cubemap capture finishes
                 } else if (stereoPreviewEnabled && viewportWidth >= 2) {
                     // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
@@ -3135,6 +3149,9 @@ class WorldRenderer(
             } finally {
                 renderer.endFrame()
             }
+            if (cubemapRenderedThisFrame) {
+                cubemapCapture.markFrameRendered(frameCubemapToken)
+            }
             if (!externalDisplayOnlyMode &&
                 extSc != null &&
                 isExternalSurfaceReady() &&
@@ -3429,7 +3446,14 @@ class WorldRenderer(
         )
         val effectiveDrawDist = effectiveDrawDistanceMeters()
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
-        frustumCuller = if (stereoPreviewEnabled && viewportWidth >= 2) {
+        val activeCubemapPose = activeFrameCubemapToken.pose
+        frustumCuller = if (activeCubemapPose != null) {
+            CubemapCaptureCoordinator.buildCubemapFrustumCuller(
+                cubemapPose = activeCubemapPose,
+                near = CAMERA_NEAR,
+                far = effectiveDrawDist + 32f,
+            )
+        } else if (stereoPreviewEnabled && viewportWidth >= 2) {
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
             val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
@@ -3504,7 +3528,10 @@ class WorldRenderer(
             nowMs = now / 1_000_000L,
             lastSyncMs = lastSync / 1_000_000L,
             sceneVersionChanged = structuralChanged,
-            forceSync = forceSync || materialChanged || (anyPendingStreams && now - lastSync > syncIntervalNs),
+            forceSync = forceSync ||
+                cubemapCapture.needsSceneSync(activeFrameCubemapToken) ||
+                materialChanged ||
+                (anyPendingStreams && now - lastSync > syncIntervalNs),
             gpuOverloaded = framePacing.isGpuOverloaded || currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
             batterySaver = effectiveBatterySaver,
         )
@@ -3831,13 +3858,24 @@ class WorldRenderer(
         updateWornHuds()
         syncWaterPrims(now / 1_000_000L)
 
-        val camVec = Vec3(camPos[0], camPos[1], camPos[2])
-        val cullingPose = if (stereoPreviewEnabled && viewportWidth >= 2) {
+        val activeCubemapPose = activeFrameCubemapToken.pose
+        val cullingPose = activeCubemapPose ?: if (stereoPreviewEnabled && viewportWidth >= 2) {
             lastStereoEyes?.first ?: lastCameraPose
         } else {
             lastCameraPose
         }
         val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(cullingPose)
+        val cullingParams = CubemapCaptureCoordinator.resolveCullingParams(
+            cubemapOverride = activeCubemapPose,
+            monoPose = lastCameraPose,
+            monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
+            stereoEyes = lastStereoEyes,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            fovDegrees = fovDegrees,
+        )
+        val camVec = cullingParams.camPos
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
@@ -3875,27 +3913,33 @@ class WorldRenderer(
             thermalTier = appliedThermalTier,
             batterySaverEnabled = batterySaverEnabled,
         )
-        val vpHeight = viewportHeight
-        val currentFov = fovDegrees
+        val vpHeight = cullingParams.viewportHeightPx
+        val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
-        val culling = bgPrepWorker.consumeIfFresh(
-            sceneVersion = sceneVersion,
-            camPos = camVec,
-            drawDistanceMeters = drawDist,
-            isMouselook = isMouselook,
-            filter = filter,
-            selfLocalId = selfLocalId,
-            blacklistVersion = blVer,
-            camForward = camForward,
-            minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
-            exemptLocalIds = exemptIds,
-        ) ?: SharedSceneCuller.collectCandidates(
+        val culling = (
+            if (cullingParams.bypassBackgroundPrepCache) {
+                null
+            } else {
+                bgPrepWorker.consumeIfFresh(
+                    sceneVersion = sceneVersion,
+                    camPos = camVec,
+                    drawDistanceMeters = drawDist,
+                    isMouselook = isMouselook,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = blVer,
+                    camForward = camForward,
+                    minScreenSizePx = minScreenSizePx,
+                    viewportHeightPx = vpHeight,
+                    fovYDegrees = currentFov,
+                    exemptLocalIds = exemptIds,
+                )
+            }
+            ) ?: SharedSceneCuller.collectCandidates(
             scene = session.scene,
-            camX = camPos[0],
-            camY = camPos[1],
-            camZ = camPos[2],
+            camX = camVec.x,
+            camY = camVec.y,
+            camZ = camVec.z,
             drawDistanceMeters = drawDist,
             culler = culler,
             filter = filter,
@@ -3912,35 +3956,38 @@ class WorldRenderer(
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
         )
+        cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
         lastVisibleCandidateIds.clear()
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
         }
-        val jellySnapshot = HashSet<Long>()
-        for (av in session.scene.avatars()) {
-            if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
+        if (!cullingParams.bypassBackgroundPrepCache) {
+            val jellySnapshot = HashSet<Long>()
+            for (av in session.scene.avatars()) {
+                if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
+            }
+            bgPrepWorker.schedule(
+                scene = session.scene,
+                camPos = camVec,
+                drawDistanceMeters = drawDist,
+                culler = culler,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                isMouselook = isMouselook,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = jellySnapshot,
+                derenderedIds = derenderedIds,
+                selfAvatarId = me,
+                blacklistVersion = blVer,
+                camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
+                priorVisibleLocalIds = lastVisibleCandidateIds,
+            )
         }
-        bgPrepWorker.schedule(
-            scene = session.scene,
-            camPos = camVec,
-            drawDistanceMeters = drawDist,
-            culler = culler,
-            filter = filter,
-            selfLocalId = selfLocalId,
-            isMouselook = isMouselook,
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolledSnapshot = jellySnapshot,
-            derenderedIds = derenderedIds,
-            selfAvatarId = me,
-            blacklistVersion = blVer,
-            camForward = camForward,
-            minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
-            exemptLocalIds = exemptIds,
-            priorVisibleLocalIds = lastVisibleCandidateIds,
-        )
         val avatars = culling.avatarsCount
         val attachments = culling.attachmentsCount
         val culled = culling.culledCount
@@ -3950,7 +3997,7 @@ class WorldRenderer(
         var created = 0
         var drawnCount = 0
         val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier)
-        val eyeForAlpha = lastCameraPose.eye
+        val eyeForAlpha = cullingParams.camPos
         val pendingStaticInstances = ArrayList<Pair<StaticInstanceBatchKey, PendingStaticInstance>>()
         for (c in candidates) {
             if (drawnCount >= maxObjects) break
@@ -4747,7 +4794,7 @@ class WorldRenderer(
                 dt = dt,
                 nowNanos = now,
                 ownAvatarId = session.selfId,
-                cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+                cameraPos = activeFrameCubemapToken.pose?.eye ?: Vec3(camPos[0], camPos[1], camPos[2]),
                 readyAttachmentIds = drawn.keys,
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = materialFetcher.completionVersion,
@@ -9090,12 +9137,14 @@ class WorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
+        val activeCubemap = activeFrameCubemapToken.pose
+        val particleEye = activeCubemap?.eye ?: Vec3(camPos[0], camPos[1], camPos[2])
         val groups = particleStepCoordinator.step(
             dt = dt,
             scene = session.scene,
-            camX = camPos[0],
-            camY = camPos[1],
-            camZ = camPos[2],
+            camX = particleEye.x,
+            camY = particleEye.y,
+            camZ = particleEye.z,
             drawDistanceMeters = drawDistanceMeters,
             filter = renderDebugFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
@@ -9121,8 +9170,12 @@ class WorldRenderer(
         ).groups
         val l = FloatArray(3)
         val u = FloatArray(3)
-        camera.getLeftVector(l)
-        camera.getUpVector(u)
+        if (activeCubemap != null) {
+            CubemapCaptureCoordinator.computeBillboardBasis(activeCubemap, l, u)
+        } else {
+            camera.getLeftVector(l)
+            camera.getUpVector(u)
+        }
         var total = 0
         // One batch per (texture, additive) pair; evict inactive empty batches if capacity is reached.
         for (key in groups.keys) {
@@ -9151,7 +9204,7 @@ class WorldRenderer(
             val sprites = groups[key].orEmpty()
             val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(key.first)
             if (isInvisibleTex) {
-                pair.first.update(emptyList(), -l[0], -l[1], -l[2], u[0], u[1], u[2], camPos[0], camPos[1], camPos[2])
+                pair.first.update(emptyList(), -l[0], -l[1], -l[2], u[0], u[1], u[2], particleEye.x, particleEye.y, particleEye.z)
                 continue
             }
             val needsTexture = key.first != FaceAppearance.NULL_ID && key.first != FaceAppearance.BLANK_ID
@@ -9173,7 +9226,7 @@ class WorldRenderer(
                 textureResident = key in particleTextureApplied,
             )
             val drawnSprites = if (readyToDraw) sprites else emptyList()
-            total += pair.first.update(drawnSprites, -l[0], -l[1], -l[2], u[0], u[1], u[2], camPos[0], camPos[1], camPos[2])
+            total += pair.first.update(drawnSprites, -l[0], -l[1], -l[2], u[0], u[1], u[2], particleEye.x, particleEye.y, particleEye.z)
         }
         stats = stats.copy(particles = total)
     }
@@ -9875,6 +9928,7 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        cubemapCapture.onLifecycleStoppedOrDestroyed()
         clearFirstFrameCallback()
         firstFrameGate.markDestroyed()
         trimDispatcher.cancel()
