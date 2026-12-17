@@ -50,9 +50,10 @@ import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -107,6 +108,7 @@ fun SellLandModal(
     val cs = MaterialTheme.colorScheme
 
     val sessionState by session.state.collectAsState()
+    val balance by session.balance.collectAsState()
     val groups by session.groups.collectAsState()
     val gridSearch by session.gridSearch.collectAsState()
     val nearbyAvatars by session.nearby.collectAsState()
@@ -134,6 +136,18 @@ fun SellLandModal(
     DisposableEffect(host.worldInput) {
         onDispose {
             host.worldInput.textInputFocused = false
+        }
+    }
+
+    LaunchedEffect(isConnected) {
+        if (isConnected && balance == null) {
+            try {
+                session.refreshBalance()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Balance remains unknown until next refresh
+            }
         }
     }
 
@@ -219,18 +233,23 @@ fun SellLandModal(
     val parcelTitle = parcel.name.ifBlank { "Parcel" }
     val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
     val formattedCurrentPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
+    val formattedSaleAmount = parsedPrice?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
+    val formattedBalance = balance?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
+    val projectedBalanceOnSale = if (balance != null && parsedPrice != null) balance!! + parsedPrice else null
+    val formattedProjectedBalanceOnSale = projectedBalanceOnSale?.let {
+        "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}"
+    } ?: "L$ —"
     val summaryStrip = if (isCurrentlyForSale) {
         stringResource(R.string.settings_sell_land_summary_for_sale, parcelTitle, formattedArea, formattedCurrentPrice)
     } else {
         stringResource(R.string.settings_sell_land_summary_not_for_sale, parcelTitle, formattedArea)
     }
 
-    ThemedDialog(
+    ThemedCommerceConfirmationDialog(
         title = stringResource(
             if (isCurrentlyForSale) R.string.settings_sell_land_edit_title else R.string.settings_sell_land_title,
         ),
         onDismissRequest = onDismiss,
-        accentColor = cs.primary,
         modifier = modifier.testTag("sell_land_modal"),
     ) {
         Column(
@@ -494,6 +513,19 @@ fun SellLandModal(
                     Text(stringResource(R.string.settings_sell_land_cancel_sale))
                 }
             }
+
+            // Itemized Sale Price, Current Balance, and Projected Balance on Sale ledger card
+            CommerceLedgerBreakdownCard(
+                amountLabel = stringResource(R.string.commerce_buy_land_sale_price),
+                amountValue = formattedSaleAmount,
+                amountTestTag = "sell_land_ledger_amount",
+                currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                currentBalanceValue = formattedBalance,
+                currentBalanceTestTag = "sell_land_current_balance",
+                projectedBalanceLabel = stringResource(R.string.commerce_ledger_projected_balance_on_sale),
+                projectedBalanceValue = formattedProjectedBalanceOnSale,
+                projectedBalanceTestTag = "sell_land_projected_balance",
+            )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
 

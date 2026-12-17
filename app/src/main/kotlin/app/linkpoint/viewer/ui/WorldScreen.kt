@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -18,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -111,6 +114,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -133,6 +137,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -148,7 +155,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -191,12 +200,14 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.WaypointTarget
@@ -222,6 +233,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -280,6 +292,7 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -869,6 +882,8 @@ fun WorldScreen(
         renderer.selectedLocalIds = ids
     }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
+    val dragAndStylusState = remember { WorldDragAndStylusState() }
+    val worldSnackbarHost = LocalSnackbarHostState.current
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     var previousActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     var placesDestinationsExpanded by remember { mutableStateOf(false) }
@@ -1638,6 +1653,21 @@ fun WorldScreen(
                 openPick(hit)
             }
         }
+        renderer.onStylusContextMenu = { hit ->
+            val targetId = hit.fullId ?: hit.obj.fullId
+            if (!hit.isAvatar) {
+                host.session.requestObjectProperties(hit.obj.localId, targetId)
+            } else if (targetId != null) {
+                host.session.requestAgentName(targetId)
+            }
+            LinkpointHaptics.perform(
+                view = surfaceViewRef ?: hostWindowView,
+                effect = HapticEffect.VIEWPORT_PICK,
+                enabled = host.hapticFeedbackEnabled.value,
+            )
+            quickTouchBanner = null
+            openPick(hit)
+        }
         renderer.onWorldDoubleTap = { targetPos ->
             val action = host.doubleTapLandAction.value
             if (action != DoubleTapLandAction.NONE && host.session.state.value == ConnectionState.CONNECTED) {
@@ -2127,11 +2157,13 @@ fun WorldScreen(
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
+            renderer.onStylusContextMenu = null
             renderer.onWorldDoubleTap = null
             renderer.doubleTapLandEnabled = false
             renderer.onWorldSecondaryPick = null
             renderer.onHudMediaPick = null
             renderer.onHudClickAction = null
+            dragAndStylusState.clearAllJobs()
             renderer.destroy()
             if (engineHolder[0] === renderer) {
                 engineHolder[0] = null
@@ -2817,7 +2849,38 @@ fun WorldScreen(
     val hidePrimarySurfaceForExternal = theaterCockpitActive && externalPresentationState.externalSurfaceReady
     val showPrimarySurface = isActive && !hidePrimarySurfaceForExternal
 
-    Box(Modifier.fillMaxSize()) {
+    LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
+        if (!isActive || isInPip || anyOverlayOpen) {
+            dragAndStylusState.clearStylusHover()
+        }
+    }
+
+    val worldDropTarget = remember(renderer, host, worldSnackbarHost, ctx) {
+        dragAndStylusState.createDropTarget(
+            context = ctx,
+            renderer = renderer,
+            host = host,
+            scope = scope,
+            onFeedback = { message, isError ->
+                performHaptic(if (isError) HapticEffect.REJECT else HapticEffect.CONFIRM)
+                if (worldSnackbarHost != null) {
+                    scope.launch {
+                        val _ = worldSnackbarHost.showSnackbar(message)
+                    }
+                }
+            },
+        )
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { dragAndStylusState.viewportOriginInRoot = it.positionInRoot() }
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                target = worldDropTarget,
+            ),
+    ) {
         key(renderEngineBackend, filamentGraphicsApi) {
             if (selection.second.requestedBackend == renderEngineBackend &&
                 selection.second.requestedFilamentApi == filamentGraphicsApi
@@ -2836,6 +2899,22 @@ fun WorldScreen(
                             }
                             sv.onViewportTouchDown = {
                                 requestViewportFocus(clearComposeFocus = true)
+                            }
+                            sv.onStylusHover = { action, x, y ->
+                                dragAndStylusState.onStylusHover(
+                                    action = action,
+                                    x = x,
+                                    y = y,
+                                    enabled = latestIsActive && !latestIsInPip && !currentAnyOverlayOpen,
+                                    renderer = renderer,
+                                    host = host,
+                                    scope = scope,
+                                )
+                            }
+                            sv.onStylusHoverPrimaryButton = { x, y ->
+                                if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
+                                    val _ = renderer.requestStylusContextPick(x, y)
+                                }
                             }
                             sv.onCapturedPointerDelta = { dx, dy ->
                                 val cfg = host.worldInput.config.value
@@ -2902,6 +2981,8 @@ fun WorldScreen(
                         }
                     },
                     onRelease = { sv ->
+                        sv.onStylusHover = null
+                        sv.onStylusHoverPrimaryButton = null
                         sv.syncPointerCapture(false)
                         if (surfaceViewRef === sv) {
                             surfaceViewRef = null
@@ -2928,6 +3009,20 @@ fun WorldScreen(
                 hoveredTargetFlow = renderer.hoveredWorldTarget,
                 visible = !zenMode && !capturing360 && !anyOverlayOpen && !pointerCaptured,
             )
+
+            StylusHoverReticleOverlay(
+                hoverState = dragAndStylusState.stylusHoverState,
+                visible = !zenMode && !capturing360 && !anyOverlayOpen,
+            )
+
+            dragAndStylusState.activeWorldDropPreview?.let { preview ->
+                CockpitDropZoneOverlay(
+                    accepted = preview !is WorldDropAction.Rejected,
+                    label = preview.label,
+                    icon = preview.overlayIcon(),
+                    testTag = "world_drag_drop_overlay",
+                )
+            }
 
             // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
             if (rlvaEnabled && rlvaVisionSphere.active) {
@@ -5450,15 +5545,21 @@ fun WorldScreen(
                     if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                         val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
-                        ThemedBottomSheet(
+                        val modalToolPaneTitle = when (activeTool) {
+                            ActiveWorldTool.TOOLS_MENU -> stringResource(R.string.world_tools_sheet_title)
+                            ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
+                            ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
+                            ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
+                            ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                            else -> stringResource(R.string.world_tools_sheet_title)
+                        }
+                        WorldModalToolSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
+                            isToolsMenu = isToolsMenu,
+                            paneTitleText = modalToolPaneTitle,
                             sheetState = toolSheetState,
-                            title = if (isToolsMenu) stringResource(R.string.world_tools_sheet_title) else null,
                             accentColor = cs.primary,
-                            onClose = if (isToolsMenu) ({ activeTool = ActiveWorldTool.NONE }) else null,
-                            closeTestTag = if (isToolsMenu) "world_tools_close_button" else null,
-                            closeContentDescription = if (isToolsMenu) stringResource(R.string.world_tools_close_cd) else null,
-                            scrollableBody = isToolsMenu,
+                            closeTestTag = "world_tools_close_button",
                             playTransitionSound = false,
                             headerFocusRequester = activeDrawerFocusRequester,
                             modifier = Modifier
@@ -7172,6 +7273,308 @@ private data class SharedMediaTarget(
     val isHud: Boolean = false,
 )
 
+private class WorldDragAndStylusState {
+    var stylusHoverState by mutableStateOf<StylusHoverState?>(null)
+    var activeWorldDropPreview by mutableStateOf<WorldDropAction?>(null)
+    var viewportOriginInRoot: Offset = Offset.Zero
+    private var stylusHoverPickJob: Job? = null
+    private var worldDropPickJob: Job? = null
+
+    fun clearStylusHover() {
+        stylusHoverPickJob?.cancel()
+        stylusHoverPickJob = null
+        stylusHoverState = null
+    }
+
+    fun clearAllJobs() {
+        stylusHoverPickJob?.cancel()
+        stylusHoverPickJob = null
+        worldDropPickJob?.cancel()
+        worldDropPickJob = null
+    }
+
+    fun onStylusHover(
+        action: Int,
+        x: Float,
+        y: Float,
+        enabled: Boolean,
+        renderer: WorldRenderEngine,
+        host: ViewerHost,
+        scope: CoroutineScope,
+    ) {
+        if (action == MotionEvent.ACTION_HOVER_EXIT || !enabled) {
+            clearStylusHover()
+            return
+        }
+        val prev = stylusHoverState
+        stylusHoverState = StylusHoverState(
+            xPx = x,
+            yPx = y,
+            targetLabel = prev?.targetLabel,
+            isHudTarget = prev?.isHudTarget == true,
+        )
+        stylusHoverPickJob?.cancel()
+        stylusHoverPickJob = scope.launch {
+            val resolved = withContext(Dispatchers.Default) {
+                val hudLabel = renderer.pickHudLabelAtScreen(x, y)
+                if (hudLabel != null) {
+                    hudLabel to true
+                } else {
+                    val hit = renderer.pickAtScreen(x, y)
+                    if (hit != null) {
+                        if (!hit.isAvatar) {
+                            val targetId = hit.fullId ?: hit.obj.fullId
+                            if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            }
+                        }
+                        resolveWorldPickTargetName(host, hit) to false
+                    } else {
+                        null
+                    }
+                }
+            }
+            if (stylusHoverState != null) {
+                stylusHoverState = StylusHoverState(
+                    xPx = x,
+                    yPx = y,
+                    targetLabel = resolved?.first,
+                    isHudTarget = resolved?.second == true,
+                )
+            }
+        }
+    }
+
+    fun createDropTarget(
+        context: Context,
+        renderer: WorldRenderEngine,
+        host: ViewerHost,
+        scope: CoroutineScope,
+        onFeedback: (message: String, isError: Boolean) -> Unit,
+    ): DragAndDropTarget = object : DragAndDropTarget {
+        private fun updatePreview(event: DragAndDropEvent) {
+            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
+            val androidEvent = event.toAndroidDragEvent()
+            val (localX, localY) = CockpitDropRouter.toViewportLocalCoordinates(
+                rootX = androidEvent.x,
+                rootY = androidEvent.y,
+                viewportOriginX = viewportOriginInRoot.x,
+                viewportOriginY = viewportOriginInRoot.y,
+            )
+            val inv = host.session.inventory.value
+            val item = inv.findItem(payload.itemId)
+            val effType = item?.let { inv.effectiveAssetType(it) } ?: payload.assetType
+            val needsRayPick = effType == InventoryActionLogic.ASSET_TEXTURE ||
+                effType == InventoryActionLogic.ASSET_OBJECT ||
+                effType == InventoryActionLogic.ASSET_MESH
+            if (!needsRayPick) {
+                worldDropPickJob?.cancel()
+                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit = null)
+                return
+            }
+            worldDropPickJob?.cancel()
+            worldDropPickJob = scope.launch {
+                val hit = withContext(Dispatchers.Default) {
+                    renderer.pickAtScreen(localX, localY)
+                }
+                if (effType == InventoryActionLogic.ASSET_TEXTURE && hit != null && !hit.isAvatar) {
+                    val targetId = hit.fullId ?: hit.obj.fullId
+                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                        host.session.requestObjectProperties(hit.obj.localId, targetId)
+                    }
+                }
+                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit)
+            }
+        }
+
+        override fun onEntered(event: DragAndDropEvent) {
+            updatePreview(event)
+        }
+
+        override fun onMoved(event: DragAndDropEvent) {
+            updatePreview(event)
+        }
+
+        override fun onExited(event: DragAndDropEvent) {
+            worldDropPickJob?.cancel()
+            worldDropPickJob = null
+            activeWorldDropPreview = null
+        }
+
+        override fun onEnded(event: DragAndDropEvent) {
+            worldDropPickJob?.cancel()
+            worldDropPickJob = null
+            activeWorldDropPreview = null
+        }
+
+        override fun onDrop(event: DragAndDropEvent): Boolean {
+            worldDropPickJob?.cancel()
+            worldDropPickJob = null
+            activeWorldDropPreview = null
+            val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
+            val androidEvent = event.toAndroidDragEvent()
+            val (dropX, dropY) = CockpitDropRouter.toViewportLocalCoordinates(
+                rootX = androidEvent.x,
+                rootY = androidEvent.y,
+                viewportOriginX = viewportOriginInRoot.x,
+                viewportOriginY = viewportOriginInRoot.y,
+            )
+            scope.launch {
+                val hit = withContext(Dispatchers.Default) {
+                    renderer.pickAtScreen(dropX, dropY)
+                }
+                if (hit != null && !hit.isAvatar) {
+                    val targetId = hit.fullId ?: hit.obj.fullId
+                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                        host.session.requestObjectProperties(hit.obj.localId, targetId)
+                    }
+                }
+                when (val action = evaluateWorldDrop(host, payload, hit)) {
+                    is WorldDropAction.RezObject -> {
+                        val result = host.session.rezInventoryItemResult(action.item)
+                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
+                        }
+                        onFeedback(msg, !result.isSuccess)
+                    }
+
+                    is WorldDropAction.WearItem -> {
+                        val result = host.session.wearItemResult(action.item, replace = false)
+                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() } ?: "Wearing ${action.item.name}."
+                        }
+                        onFeedback(msg, !result.isSuccess)
+                    }
+
+                    is WorldDropAction.ApplyTexture -> {
+                        val liveObj = host.session.scene.get(action.targetLocalId)
+                        if (liveObj == null) {
+                            onFeedback("Target object is no longer in range.", true)
+                        } else {
+                            val te = liveObj.textures ?: TextureEntry(
+                                FaceAppearance(
+                                    textureId = FaceAppearance.BLANK_ID,
+                                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                                    repeatU = 1f,
+                                    repeatV = 1f,
+                                    glow = 0f,
+                                ),
+                                emptyMap(),
+                            )
+                            val baseFace = if (action.faceIndex >= 0) {
+                                te.face(action.faceIndex)
+                            } else {
+                                te.default
+                            }
+                            val updatedFace = baseFace.copy(textureId = action.textureAssetId)
+                            val updatedTe = if (action.faceIndex >= 0) {
+                                te.withFace(action.faceIndex, updatedFace)
+                            } else {
+                                te.copyWithDefault(updatedFace, clearExplicit = true)
+                            }
+                            host.session.updateObjectTextureEntry(liveObj.localId, updatedTe)
+                            onFeedback(action.label, false)
+                        }
+                    }
+
+                    is WorldDropAction.Rejected -> {
+                        onFeedback(action.reason, true)
+                    }
+                }
+            }
+            return true
+        }
+    }
+}
+
+private fun resolveWorldPickTargetName(host: ViewerHost, hit: PickHit): String {
+    val targetId = hit.fullId ?: hit.obj.fullId
+    if (hit.isAvatar) {
+        return targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+            ?: "Avatar"
+    }
+    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+    return props?.name?.takeIf { it.isNotBlank() }
+        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+        ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        ?: "Object #${hit.obj.localId}"
+}
+
+private fun evaluateWorldDrop(
+    host: ViewerHost,
+    payload: InventoryDragPayload,
+    hit: PickHit?,
+): WorldDropAction {
+    val rlvaOn = host.rlvaEnabled.value
+    val rlvaEngine = host.session.rlva
+    val targetId = hit?.fullId ?: hit?.obj?.fullId
+    val inspectInfo = if (hit != null && !hit.isAvatar) {
+        host.session.objectPropertiesFor(hit.obj.localId, targetId)
+    } else {
+        null
+    }
+    return CockpitDropRouter.resolveWorldDropAction(
+        payload = payload,
+        inv = host.session.inventory.value,
+        isConnected = host.session.state.value == ConnectionState.CONNECTED,
+        hit = hit,
+        hitTargetName = hit?.let { resolveWorldPickTargetName(host, it) },
+        hitInspectInfo = inspectInfo,
+        selfId = host.session.selfId,
+        activeGroupId = host.session.activeGroupId.value,
+        rlvaEnabled = rlvaOn,
+        rlvaAllowsRez = !rlvaEngine.isRestricted("rez"),
+        rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
+        rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
+        rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorldModalToolSheet(
+    onDismissRequest: () -> Unit,
+    isToolsMenu: Boolean,
+    paneTitleText: String,
+    sheetState: SheetState,
+    accentColor: Color,
+    closeTestTag: String,
+    playTransitionSound: Boolean,
+    headerFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (isToolsMenu) {
+        ThemedBottomSheet(
+            onDismissRequest = onDismissRequest,
+            title = stringResource(R.string.world_tools_sheet_title),
+            sheetState = sheetState,
+            accentColor = accentColor,
+            onClose = onDismissRequest,
+            closeTestTag = closeTestTag,
+            closeContentDescription = stringResource(R.string.world_tools_close_cd),
+            scrollableBody = true,
+            playTransitionSound = playTransitionSound,
+            headerFocusRequester = headerFocusRequester,
+            modifier = modifier,
+            content = content,
+        )
+    } else {
+        ThemedBottomSheet(
+            onDismissRequest = onDismissRequest,
+            paneTitleText = paneTitleText,
+            sheetState = sheetState,
+            accentColor = accentColor,
+            playTransitionSound = playTransitionSound,
+            delegateHeaderFocus = true,
+            headerFocusRequester = headerFocusRequester,
+            modifier = modifier,
+            content = content,
+        )
+    }
+}
+
 @Composable
 private fun WorldToolsMenuSheetContent(
     avatarPoseEnabled: Boolean,
@@ -7602,8 +8005,10 @@ private fun WorldWornHudSheet(
     }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.world_hud_panel_title),
         sheetState = hudSheetState,
         playTransitionSound = false,
+        delegateHeaderFocus = true,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
     ) {
         Box(

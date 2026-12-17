@@ -10706,6 +10706,15 @@ class ViewerSession(
         }
     }
 
+    private fun requireNotTrashFolder(folderId: UUID, message: String) {
+        val state = _inventory.value
+        val trashId = state.trashFolderId()
+        if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+    }
+
     private fun requireNotLibraryItem(item: InventoryItem, message: String) {
         if (_inventory.value.isLibraryItem(item)) {
             _notices.tryEmit(ViewerNotice.Error(message))
@@ -12536,6 +12545,137 @@ class ViewerSession(
             NotecardParser.fromInventoryItem(candidate, extCharIndex = index)
         }
         return NotecardParser.serializeEmbeddedItems(embedded)
+    }
+
+    /**
+     * Create a new LSL script in [folderId] via `CreateInventoryItem` (`assetType = 10`, `invType = 10`,
+     * `wearableType = 0`), awaiting the server push with a folder-refresh polling fallback.
+     */
+    suspend fun createScriptAsync(
+        folderId: UUID,
+        name: String = "New Script",
+        description: String = "",
+    ): InventoryItem {
+        requireConnected()
+        requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.")
+        requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.")
+        val cleanName = name.trim().ifBlank { "New Script" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
+        val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = txId,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
+        recordLocalInventoryTransaction(txId)
+        recordLocalInventoryIds(txId)
+        circuit!!.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                transactionId = txId,
+                callbackId = callbackId,
+                assetType = 10,
+                invType = 10,
+                wearableType = 0,
+                name = cleanName,
+                description = cleanDesc,
+            ),
+        )
+        var created: InventoryItem? = null
+        try {
+            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+            if (created == null) {
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    try {
+                        fetchInventoryFolder(folderId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Retry on the next polling attempt.
+                    }
+                    val candidates = _inventory.value.items[folderId].orEmpty()
+                        .filter { it.assetType == 10 && it.id !in beforeIds }
+                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (created != null) break
+                }
+            }
+        } finally {
+            pendingCreations.remove(pending)
+        }
+        val finalItem = created
+            ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
+            )
+        recordLocalInventoryIds(finalItem.id)
+        return finalItem
+    }
+
+    /**
+     * Create a new wearable item of [wearableType] in [folderId] (or the default Clothing / Body Parts folder
+     * when [folderId] is omitted) populated with a default v22 [LLWearable] asset. Does not auto-wear the item.
+     */
+    suspend fun createWearableAsync(
+        wearableType: WearableType,
+        folderId: UUID? = null,
+        name: String = "New ${wearableType.label}",
+        description: String = "",
+    ): InventoryItem {
+        requireConnected()
+        val targetFolder = resolveWearableTargetFolderId(
+            isBodyPart = wearableType.isBodyPart,
+            targetFolderId = folderId,
+        )
+        requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.")
+        requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.")
+        val cleanName = name.trim().ifBlank { "New ${wearableType.label}" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val wearable = LLWearable.createDefault(
+            wearableType = wearableType,
+            name = cleanName,
+            description = cleanDesc,
+            creatorId = agentId,
+            ownerId = agentId,
+        )
+        val (savedItem, _, _) = persistWearableCopyViaUdp(
+            wearableType = wearableType,
+            wearableTypeCode = wearableType.code,
+            isBodyPart = wearableType.isBodyPart,
+            wearable = wearable,
+            name = cleanName,
+            description = cleanDesc,
+            targetFolderId = targetFolder,
+        )
+        return savedItem
     }
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
@@ -23311,9 +23451,12 @@ class ViewerSession(
         if (mask == 0L) return
         circuit!!.send(Messages.objectPermissions(agentId, sessionId, listOf(localId), field, set, mask, override))
         scene.get(localId)?.fullId?.let { oid ->
-            _objectProperties.update { map ->
-                val cur = map[oid] ?: return@update map
-                val updated = when (field) {
+            val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
+                when (field) {
+                    ObjectPermissionsLogic.FIELD_OWNER -> cur.copy(
+                        ownerMask = if (set) (cur.ownerMask or mask) else (cur.ownerMask and mask.inv()),
+                    )
+
                     ObjectPermissionsLogic.FIELD_GROUP -> cur.copy(
                         groupMask = if (set) (cur.groupMask or mask) else (cur.groupMask and mask.inv()),
                     )
@@ -23328,9 +23471,84 @@ class ViewerSession(
 
                     else -> cur
                 }
-                map + (oid to updated)
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
             }
         }
+    }
+
+    /**
+     * Update an object's default click action (`ObjectClickAction`, Low 95) and optimistically
+     * update [SceneStore].
+     */
+    fun updateObjectClickAction(localId: Long, clickAction: Int) {
+        requireConnected()
+        val normalized = clickAction and 0xFF
+        circuit!!.send(Messages.objectClickAction(agentId, sessionId, listOf(localId), normalized))
+        scene.updateObjectLocal(localId) { it.copy(clickAction = normalized) }
+    }
+
+    /**
+     * Assign or clear an object's group (`ObjectGroup`, Low 101), optimistically update cached
+     * properties, and request refreshed `ObjectProperties` from the simulator.
+     */
+    fun setObjectGroup(localId: Long, groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.objectGroup(agentId, sessionId, groupId, listOf(localId)))
+        val fullId = scene.get(localId)?.fullId
+        val assignedGroup = groupId.takeIf { it != Messages.NULL_UUID }
+        if (fullId != null) {
+            val updated = objectPropertiesBacking.computeIfPresent(fullId) { _, cur ->
+                cur.copy(
+                    groupId = assignedGroup,
+                    groupMask = if (assignedGroup == null) 0L else cur.groupMask,
+                )
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
+            }
+        }
+        requestObjectProperties(localId, fullId)
+    }
+
+    /**
+     * Deed an object to [groupId] (`ObjectOwner`, Low 100 with `OwnerID = NULL_UUID` and
+     * `GroupID = groupId`), optimistically update ownership state, and request refreshed
+     * `ObjectProperties` from the simulator.
+     */
+    fun deedObjectToGroup(localId: Long, groupId: UUID) {
+        requireConnected()
+        require(groupId != Messages.NULL_UUID) { "Cannot deed object to a null group" }
+        circuit!!.send(
+            Messages.objectOwner(
+                agentId = agentId,
+                sessionId = sessionId,
+                ownerId = Messages.NULL_UUID,
+                groupId = groupId,
+                localIds = listOf(localId),
+                override = false,
+            ),
+        )
+        val fullId = scene.get(localId)?.fullId
+        if (fullId != null) {
+            val updated = objectPropertiesBacking.computeIfPresent(fullId) { _, cur ->
+                cur.copy(ownerId = null, groupId = groupId)
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
+            }
+            objectOwnersBacking[fullId] = groupId
+            objectOwnersDirty.set(false)
+            _objectOwners.value = objectOwnersBacking.toMap()
+            groupOwnedObjectsBacking.add(fullId)
+            groupOwnedObjectsDirty.set(false)
+            _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+        }
+        requestObjectProperties(localId, fullId)
     }
 
     /**
@@ -29917,18 +30135,23 @@ class ViewerSession(
                 if (existing == null) {
                     item
                 } else {
+                    val hasAuthoritativeMasks = item.baseMask != 0L || item.ownerMask != 0L
                     item.copy(
                         name = item.name.ifBlank { existing.name },
                         description = item.description.ifBlank { existing.description },
-                        ownerId = item.ownerId ?: existing.ownerId,
+                        ownerId = when {
+                            item.ownerId != null -> item.ownerId
+                            item.groupId != null -> null
+                            else -> existing.ownerId
+                        },
                         creatorId = item.creatorId ?: existing.creatorId,
-                        groupId = item.groupId ?: existing.groupId,
+                        groupId = if (item.groupId != null || hasAuthoritativeMasks) item.groupId else existing.groupId,
                         lastOwnerId = item.lastOwnerId ?: existing.lastOwnerId,
-                        baseMask = if (item.baseMask != 0L) item.baseMask else existing.baseMask,
-                        ownerMask = if (item.ownerMask != 0L) item.ownerMask else existing.ownerMask,
-                        groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
-                        everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
-                        nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
+                        baseMask = if (hasAuthoritativeMasks) item.baseMask else existing.baseMask,
+                        ownerMask = if (hasAuthoritativeMasks) item.ownerMask else existing.ownerMask,
+                        groupMask = if (hasAuthoritativeMasks) item.groupMask else existing.groupMask,
+                        everyoneMask = if (hasAuthoritativeMasks) item.everyoneMask else existing.everyoneMask,
+                        nextOwnerMask = if (hasAuthoritativeMasks) item.nextOwnerMask else existing.nextOwnerMask,
                         saleType = item.saleType,
                         salePrice = item.salePrice,
                         touchName = item.touchName,

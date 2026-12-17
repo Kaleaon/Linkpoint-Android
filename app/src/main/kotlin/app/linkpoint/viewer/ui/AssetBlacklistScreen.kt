@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -89,6 +90,7 @@ internal fun AssetBlacklistScreen(
 ) {
     val snapshot by host.assetBlacklist.collectAsState()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
     var scopeFilter by rememberSaveable { mutableStateOf(BlacklistScopeFilter.ALL) }
     var typeFilter by rememberSaveable { mutableStateOf<AssetBlacklistType?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -295,6 +297,7 @@ internal fun AssetBlacklistScreen(
                                         } else {
                                             ThemedButtonVariant.OUTLINED
                                         },
+                                        playInteractionSound = false,
                                     ) {
                                         Icon(
                                             imageVector =

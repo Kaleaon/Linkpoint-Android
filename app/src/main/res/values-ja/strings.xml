@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">デフォルトリセット</string>
     <string name="camera_snap_set_angle">設定角度</string>
     <string name="capture_status_dismiss_cd">キャプチャ状態を閉じる</string>
+    <string name="chat_group_switcher_more_cd">その他のグループ (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">その他の会話 (%1$d)</string>
     <string name="chat_keyword_alert_badge">キーワード通知</string>
     <string name="chat_keyword_alert_state_a11y">キーワード通知に一致</string>
     <string name="chat_link_clipboard_link_label">リンク集</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">メッセージのコピー</string>
     <string name="chat_link_copy_specific_link">コピーリンク: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">コピーオプションを開く</string>
+    <string name="chat_logs_channels_more_cd">その他のログチャンネル (%1$d)</string>
     <string name="diagnostics_copy_system_info">システム情報をコピー</string>
     <string name="diagnostics_copy_telemetry">テレメトリスナップショットをコピー</string>
     <string name="diagnostics_live_telemetry_title">シミュレーターリアルタイムテレメトリ</string>
@@ -540,6 +543,8 @@
     <string name="login_disconnect_chat_empty_groups">このセッションのグループチャットはありません。</string>
     <string name="login_disconnect_chat_empty_im">このセッションのIMメッセージはありません。</string>
     <string name="login_disconnect_chat_empty_local">このセッションのローカルチャットはありません。</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">その他のグループスレッド (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">その他のIMスレッド (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">セッションが切断されました · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">直前のセッションのチャットを閉じる</string>
     <string name="login_disconnect_chat_sheet_title">直前のセッションのチャット</string>

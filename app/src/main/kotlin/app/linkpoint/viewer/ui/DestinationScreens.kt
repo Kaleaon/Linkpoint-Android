@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -35,12 +33,9 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
@@ -81,10 +76,7 @@ import androidx.core.net.toUri
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheSummary
-import app.linkpoint.core.login.SlurlParser
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -118,7 +110,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1098,313 +1089,6 @@ fun TransactionsScreen(
                 }
             },
         )
-    }
-}
-
-/**
- * Projects playable inventory landmarks for [TeleportScreen] using [InventoryState.extractAllLandmarks]
- * (backed by the incremental `InventoryLandmarkIndex` without initializing `itemById`).
- */
-internal fun projectTeleportLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks().filter { it.assetId != null }
-
-/**
- * Unified resident-facing Teleport screen combining SLURL/coordinate input, recent teleport
- * history (`host.recentTeleportLocations`), teleport back/forward, and inventory landmarks.
- */
-@Composable
-fun TeleportScreen(
-    host: ViewerHost,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
-    val isConnected = sessionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val recentLocations by host.recentTeleportLocations.collectAsState()
-    val teleportHistory by host.session.teleportHistory.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TELEPORT] ?: "landmark"
-    val scope = rememberCoroutineScope()
-    var slurlInput by remember { mutableStateOf("") }
-    var statusText by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(isConnected) {
-        if (isConnected && statusText == disconnectedMsg) {
-            statusText = null
-        }
-    }
-
-    val landmarks = remember(inv) {
-        projectTeleportLandmarks(inv)
-    }
-
-    ResponsiveScreenContainer(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(12.dp)
-            .testTag("teleport_screen"),
-        maxWidth = 760.dp,
-    ) {
-        ThemedToolPanel(
-            title = stringResource(R.string.dest_teleport_title),
-            subtitle = stringResource(R.string.dest_teleport_subtitle),
-            accentColor = cs.primary,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (!isConnected) {
-                SimulatorReconnectingBanner(testTag = "teleport_reconnecting_banner")
-            }
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "slurl_input") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedTextField(
-                            value = slurlInput,
-                            onValueChange = {
-                                slurlInput = it
-                                statusText = null
-                            },
-                            label = { Text(stringResource(R.string.dest_teleport_slurl_label)) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("teleport_slurl_input"),
-                        )
-                        ThemedButton(
-                            enabled = isConnected && slurlInput.isNotBlank(),
-                            onClick = {
-                                val raw = slurlInput.trim()
-                                val parsed = SlurlParser.parseUrl(raw)
-                                if (parsed != null) {
-                                    scope.launch {
-                                        if (runConnectedSessionAction(
-                                                host.session,
-                                                disconnectedMsg,
-                                                { statusText = it },
-                                            ) {
-                                                host.session.teleport(
-                                                    parsed.region,
-                                                    parsed.x.toFloat(),
-                                                    parsed.y.toFloat(),
-                                                    parsed.z.toFloat(),
-                                                )
-                                            }
-                                        ) {
-                                            statusText = parsed.toDisplayLabel()
-                                        }
-                                    }
-                                } else {
-                                    val parts = raw.split('/').map { it.trim() }.filter { it.isNotEmpty() }
-                                    val region = parts.firstOrNull().orEmpty()
-                                    if (region.isNotEmpty()) {
-                                        val x = parts.getOrNull(1)?.toFloatOrNull() ?: 128f
-                                        val y = parts.getOrNull(2)?.toFloatOrNull() ?: 128f
-                                        val z = parts.getOrNull(3)?.toFloatOrNull() ?: 25f
-                                        scope.launch {
-                                            if (runConnectedSessionAction(
-                                                    host.session,
-                                                    disconnectedMsg,
-                                                    { statusText = it },
-                                                ) {
-                                                    host.session.teleport(region, x, y, z)
-                                                }
-                                            ) {
-                                                statusText = "$region (${x.roundToInt()}, ${y.roundToInt()}, ${z.roundToInt()})"
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("teleport_go_button"),
-                        ) {
-                            Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.dest_teleport_go))
-                        }
-                    }
-                    statusText?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .linkpointPoliteStatus(),
-                        )
-                    }
-                }
-
-                if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
-                    item(key = "tp_back_forward") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedButton(
-                                onClick = {
-                                    val _ = runConnectedSessionAction(
-                                        host.session,
-                                        disconnectedMsg,
-                                        { statusText = it },
-                                    ) {
-                                        host.session.teleportBack()
-                                    }
-                                },
-                                enabled = isConnected && teleportHistory.canGoBack,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.shell_root_tp_back))
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    val _ = runConnectedSessionAction(
-                                        host.session,
-                                        disconnectedMsg,
-                                        { statusText = it },
-                                    ) {
-                                        host.session.teleportForward()
-                                    }
-                                },
-                                enabled = isConnected && teleportHistory.canGoForward,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.shell_root_tp_forward))
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-
-                if (activeSubView == "history") {
-                    item(key = "recent_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().testTag("teleport_history_section"),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedSectionTitle(stringResource(R.string.dest_teleport_recent_heading, recentLocations.size))
-                            if (recentLocations.isNotEmpty()) {
-                                ThemedButton(
-                                    onClick = { host.clearRecentTeleportLocations() },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("teleport_clear_recent_button"),
-                                    variant = ThemedButtonVariant.TEXT,
-                                ) {
-                                    Text(stringResource(R.string.dest_teleport_clear_history))
-                                }
-                            }
-                        }
-                    }
-
-                    if (recentLocations.isEmpty()) {
-                        item(key = "recent_empty") {
-                            Text(
-                                text = stringResource(R.string.dest_teleport_recent_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(recentLocations, key = { "recent_${it.regionName}_${it.x}_${it.y}_${it.z}_${it.timestampMs}" }) { entry ->
-                            SafeListItem(
-                                leadingContent = {
-                                    Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
-                                },
-                                headlineContent = {
-                                    Text(entry.regionName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        "${entry.x.roundToInt()}, ${entry.y.roundToInt()}, ${entry.z.roundToInt()}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(enabled = isConnected, role = Role.Button) {
-                                        host.teleportToHistoryLocation(entry)
-                                        statusText = entry.regionName
-                                    }
-                                    .testTag("teleport_recent_item"),
-                            )
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                        }
-                    }
-                } else {
-                    item(key = "landmarks_header") {
-                        ThemedSectionTitle(
-                            title = stringResource(R.string.dest_teleport_landmarks_heading, landmarks.size),
-                            modifier = Modifier.testTag("teleport_landmarks_section"),
-                        )
-                    }
-
-                    if (landmarks.isEmpty()) {
-                        item(key = "landmarks_empty") {
-                            Text(
-                                text = stringResource(R.string.dest_teleport_landmarks_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(landmarks, key = { "lm_${it.id}" }) { lm ->
-                            SafeListItem(
-                                leadingContent = {
-                                    Icon(Icons.Filled.Place, contentDescription = null, tint = cs.secondary)
-                                },
-                                headlineContent = {
-                                    Text(lm.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    if (lm.description.isNotBlank()) {
-                                        Text(lm.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(enabled = isConnected, role = Role.Button) {
-                                        lm.assetId?.let { assetId ->
-                                            if (runConnectedSessionAction(
-                                                    host.session,
-                                                    disconnectedMsg,
-                                                    { statusText = it },
-                                                ) {
-                                                    host.session.teleportToLandmark(assetId, lm.name)
-                                                }
-                                            ) {
-                                                statusText = lm.name
-                                            }
-                                        }
-                                    }
-                                    .testTag("teleport_landmark_item"),
-                            )
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
