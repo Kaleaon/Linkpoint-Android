@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
 import android.opengl.GLES30
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
@@ -12,6 +13,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.NativeTextureCompressor
@@ -22,6 +24,7 @@ import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import java.nio.ByteBuffer
 import java.util.UUID
 
 /** Uploaded OpenGL ES 2D texture handle and metadata. */
@@ -139,6 +142,30 @@ internal fun mediaSubRectFitsTexture(
     frame.rgba.size.toLong() >= frame.dirtyWidth.toLong() * frame.dirtyHeight.toLong() * 4L
 
 /**
+ * Fill [buf] directly with [width] x [height] RGBA8 pixels of [backgroundColorArgb] and flip it
+ * for `glTexImage2D`, avoiding any intermediate JVM heap `ByteArray` allocation.
+ */
+internal fun fillRgbaClearBuffer(
+    buf: ByteBuffer,
+    width: Int,
+    height: Int,
+    backgroundColorArgb: Int,
+) {
+    val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
+    val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
+    val b = (backgroundColorArgb and 0xFF).toByte()
+    val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
+    val pixelCount = width * height
+    for (i in 0 until pixelCount) {
+        val _ = buf.put(r)
+        val _ = buf.put(g)
+        val _ = buf.put(b)
+        val _ = buf.put(a)
+    }
+    val _ = buf.flip()
+}
+
+/**
  * VRAM-bounded LRU OpenGL ES texture cache mirroring [app.linkpoint.viewer.world.GpuTextures].
  *
  * Supports hardware block-compressed ASTC 4x4 and ETC2 mip chains (shared with Filament via
@@ -158,6 +185,7 @@ internal class GlesTextureCache(
     private val clockNs: () -> Long = System::nanoTime,
     private val createMediaTextureIdOverride: ((width: Int, height: Int, backgroundColorArgb: Int) -> Int)? = null,
     private val uploadMediaSubRectOverride: ((GlesTexture, MediaFrame) -> Unit)? = null,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -165,6 +193,19 @@ internal class GlesTextureCache(
         } else {
             DEFAULT_MAX_TEXTURE_SIZE
         }
+
+    /** Active tier media texture dimension cap (px), updated via [updateDeviceTier]. */
+    @Volatile
+    var maxMediaTextureDimension: Int = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
+        private set
+
+    val effectiveMediaMaxDimension: Int
+        get() = minOf(maxMediaTextureDimension.coerceAtLeast(1), maxTextureSize)
+
+    /** Update the active [DeviceTier] media texture ceiling on the GL render thread. */
+    fun updateDeviceTier(tier: DeviceTier) {
+        maxMediaTextureDimension = RenderTierPolicy.forTier(tier).maxMediaTextureDimension
+    }
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
     private val topDownGlIds = HashSet<Int>()
@@ -230,6 +271,13 @@ internal class GlesTextureCache(
             return uploaded
         }
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
+
+        override fun estimateMediaBytes(texture: GlesTexture, requestedWidth: Int, requestedHeight: Int): Long = texture.width.toLong() * texture.height.toLong() * 4L
+
+        override fun mediaTextureExceedsCap(texture: GlesTexture): Boolean {
+            val cap = effectiveMediaMaxDimension
+            return texture.width > cap || texture.height > cap
+        }
 
         override fun uploadMediaSubRect(texture: GlesTexture, frame: MediaFrame) {
             if (texture.glId == 0 || !mediaSubRectFitsTexture(texture.width, texture.height, frame)) {
@@ -474,7 +522,8 @@ internal class GlesTextureCache(
 
     /**
      * Return a resident media texture for [id] in [colorSpace] without triggering asset fetches or
-     * priority queueing when no media frame has arrived yet. Refreshes media last-used timestamp on hit.
+     * priority queueing when no media frame has arrived yet. Refreshes media last-used timestamp
+     * and LRU recency on hit.
      */
     fun getResidentMedia(
         id: UUID,
@@ -495,8 +544,9 @@ internal class GlesTextureCache(
         height: Int,
         backgroundColorArgb: Int,
     ): GlesTexture {
-        val safeW = width.coerceIn(1, maxTextureSize)
-        val safeH = height.coerceIn(1, maxTextureSize)
+        val cap = effectiveMediaMaxDimension
+        val safeW = width.coerceIn(1, cap)
+        val safeH = height.coerceIn(1, cap)
         val override = createMediaTextureIdOverride
         val texId = if (override != null) {
             override(safeW, safeH, backgroundColorArgb)
@@ -505,21 +555,9 @@ internal class GlesTextureCache(
             GLES20.glGenTextures(1, ids, 0)
             val generated = ids[0]
             if (generated != 0) {
-                val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
-                val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
-                val b = (backgroundColorArgb and 0xFF).toByte()
-                val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
-                val pixels = ByteArray(safeW * safeH * 4)
-                var i = 0
-                while (i < pixels.size) {
-                    pixels[i] = r
-                    pixels[i + 1] = g
-                    pixels[i + 2] = b
-                    pixels[i + 3] = a
-                    i += 4
-                }
-                uploadPool.withScratch(pixels.size) { buf ->
-                    buf.put(pixels).flip()
+                val totalBytes = safeW * safeH * 4
+                uploadPool.withScratch(totalBytes) { buf ->
+                    fillRgbaClearBuffer(buf, safeW, safeH, backgroundColorArgb)
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, generated)
                     try {

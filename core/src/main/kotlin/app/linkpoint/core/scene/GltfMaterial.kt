@@ -608,7 +608,18 @@ fun resolveBaseColorTexture(base: GltfMaterial?, override: MaterialOverride?): U
  * media texture. [faceTextureId] is null when the face has no texture
  * (null/blank id); the result is null when neither supplies one.
  */
-fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?, mediaTextureId: java.util.UUID? = null): java.util.UUID? = mediaTextureId ?: pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId
+fun effectiveBaseColorTexture(
+    pbr: ResolvedPbr?,
+    faceTextureId: java.util.UUID?,
+    mediaTextureId: java.util.UUID? = null,
+): java.util.UUID? {
+    if (mediaTextureId != null) return mediaTextureId
+    pbr?.textures?.get(TextureSlot.BASE_COLOR)?.let { return it }
+    if (pbr?.alphaMode == AlphaMode.OPAQUE && AvatarTextureSlots.isInvisibleTexture(faceTextureId)) {
+        return null
+    }
+    return faceTextureId
+}
 
 /**
  * The texture id a face samples for one of the other three PBR channels (design §6,

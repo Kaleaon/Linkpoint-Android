@@ -5,6 +5,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.classifyDeviceTier
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
@@ -694,7 +695,8 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `shouldHideTransparentFace hides invisible and zero-alpha faces while preserving BoM and PBR opaque rules`() {
-        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) always hide in world view.
+        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) hide non-opaque faces in world view,
+        // while explicit glTF PBR AlphaMode.OPAQUE takes precedence and never hides.
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
@@ -705,6 +707,24 @@ class WorldRenderOptimizationTest {
             ),
         )
         assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+            ),
+        )
+        assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
                 isInvisibleTexture = true,
@@ -908,10 +928,15 @@ class WorldRenderOptimizationTest {
                                         expectedNeedsUnlit || expectedNeedsBlendOrUnlit,
                                         reqWhenNoBlendOrUnlit,
                                     )
-                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK && !fullbright) {
+                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK) {
+                                        val expectedMaskShader = if (fullbright) {
+                                            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK
+                                        } else {
+                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
+                                        }
                                         assertEquals(
-                                            "Non-fullbright MASK (including glowing) should route to MASKED_LIT for $ctx",
-                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+                                            "MASK shader routing mismatch for $ctx",
+                                            expectedMaskShader,
                                             filamentShader,
                                         )
                                     }
@@ -1035,6 +1060,83 @@ class WorldRenderOptimizationTest {
                 ownerJellyDolled = true,
                 distSq = 10_000f,
                 maxDistanceMeters = 32f,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldEmitParticles allows held body attachments and blocks head-region attachments in HIDE_HEAD_ONLY mouselook`() {
+        val hideHeadFilter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+
+        // Held Right Hand (6) weapon/tool attachment continues emitting particles in Mouselook.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 100L,
+                filter = hideHeadFilter,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 6,
+            ),
+        )
+        // Torso Chest (1) attachment continues emitting particles in Mouselook.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 101L,
+                filter = hideHeadFilter,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 1,
+            ),
+        )
+        // Head-region Skull (2) and Mouth (11) attachments are suppressed in HIDE_HEAD_ONLY Mouselook.
+        for (headSlot in listOf(2, 11, 17, 47, 52)) {
+            assertFalse(
+                "Expected head-region slot $headSlot particles to be suppressed in HIDE_HEAD_ONLY Mouselook",
+                WorldRenderOptimization.shouldEmitParticles(
+                    localId = 102L,
+                    filter = hideHeadFilter,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    ownerJellyDolled = false,
+                    distSq = 1f,
+                    maxDistanceMeters = 64f,
+                    attachmentPoint = headSlot,
+                ),
+            )
+        }
+        // isolatedLocalId still overrides HIDE_HEAD_ONLY for a head-region emitter.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 102L,
+                filter = hideHeadFilter.copy(isolatedLocalId = 102L),
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 2,
             ),
         )
     }
@@ -1715,9 +1817,8 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
         )
         assertTrue(
-            "WorldRenderer must sync planarMirrorPass exposure, invalidate cached mirror targets when exposure changes, and keep localProbeCapturePass at fixed baseline exposure",
-            "planarMirrorPass.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)" in rendererSrc &&
-                "planarMirrorTargetValid = false" in rendererSrc &&
+            "WorldRenderer must keep planarMirrorPass and localProbeCapturePass at fixed baseline exposure",
+            "planarMirrorPass.setExposure(" !in rendererSrc &&
                 "localProbeCapturePass.setExposure(" !in rendererSrc,
         )
 
@@ -1729,13 +1830,12 @@ class WorldRenderOptimizationTest {
 
         val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
         assertTrue(
-            "PlanarMirrorPass must initialize camera.setExposure with FilamentRenderPolicy 1.0 baseline constants, expose setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
+            "PlanarMirrorPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
             "camera.setExposure(" in planarMirrorSrc &&
                 "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
-                "fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float)" in planarMirrorSrc &&
-                "fun setExposure(plan: FilamentCameraExposurePlan)" in planarMirrorSrc &&
+                "fun setExposure(" !in planarMirrorSrc &&
                 "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in planarMirrorSrc &&
                 "PlanarMirrorMath.buildObliqueProjectionMatrix(" in planarMirrorSrc &&
                 "camera.setCustomProjection(" in planarMirrorSrc &&

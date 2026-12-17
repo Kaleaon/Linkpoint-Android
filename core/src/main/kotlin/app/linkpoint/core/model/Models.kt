@@ -67,8 +67,10 @@ data class ChatEntry(
     val timestampMs: Long,
     /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
     val peerName: String? = null,
-    /** True when hydrated from persisted local chat logs rather than received live in this session. */
+    /** True when hydrated from persisted local chat logs or server history rather than received live in this session. */
     val isHistorical: Boolean = false,
+    /** Server-assigned UUIDv1 message identifier when known (e.g. Second Life 26.5 direct message history). */
+    val serverMessageId: String? = null,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -2107,6 +2109,9 @@ object ParcelUpdateFlags {
 
     /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
     const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
+
+    /** Access and pass fields only: parcel flags, pass price (L$), and pass duration (hours). */
+    const val ACCESS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
 
     /** Entry pass selling fields only: `USE_PASS_LIST` parcel flag, pass price, and pass duration in hours. */
     const val PASS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
