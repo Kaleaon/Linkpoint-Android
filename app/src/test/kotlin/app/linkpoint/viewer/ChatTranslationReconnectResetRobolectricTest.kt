@@ -168,7 +168,7 @@ class ChatTranslationReconnectResetRobolectricTest {
             val mfaResult = awaitReconnectAttempt(
                 userWantsConnected = MutableStateFlow(true),
                 connectionState = MutableStateFlow(ConnectionState.DISCONNECTED),
-                loginUiState = MutableStateFlow(LoginUi.NeedsMfa("MFA required")),
+                loginUiState = MutableStateFlow<LoginUi>(LoginUi.NeedsMfa("MFA required")),
                 onNeedsMfa = { controller.resetSessionState() },
                 onPermanentFailure = {},
                 onTimeoutCleanup = {},
@@ -184,7 +184,9 @@ class ChatTranslationReconnectResetRobolectricTest {
             val permResult = awaitReconnectAttempt(
                 userWantsConnected = MutableStateFlow(true),
                 connectionState = MutableStateFlow(ConnectionState.DISCONNECTED),
-                loginUiState = MutableStateFlow(LoginUi.Failed(message = "Bad credentials", code = "bad_credentials")),
+                loginUiState = MutableStateFlow<LoginUi>(
+                    LoginUi.Failed(message = "Bad credentials", code = "bad_credentials"),
+                ),
                 onNeedsMfa = {},
                 onPermanentFailure = { controller.resetSessionState() },
                 onTimeoutCleanup = {},

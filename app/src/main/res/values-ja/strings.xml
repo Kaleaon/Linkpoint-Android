@@ -485,10 +485,16 @@
     <string name="inventory_share_picker_folder_confirm_action">フォルダを共有</string>
     <string name="inventory_share_picker_folder_confirm_body">フォルダ「%1$s」とその内容を%2$sに送信しますか？</string>
     <string name="inventory_share_picker_folder_confirm_title">フォルダを共有しますか？</string>
+    <string name="inventory_share_picker_folder_load_failed">フォルダの内容を読み込めませんでした。もう一度お試しください。</string>
     <string name="inventory_share_picker_folder_share_cd">フォルダ %1$s を共有</string>
     <string name="inventory_share_picker_invalid_recipient">インベントリを送る別の住人を選択してください。</string>
+    <string name="inventory_share_picker_item_confirm_action">アイテムを共有</string>
+    <string name="inventory_share_picker_item_confirm_body">「%1$s」を%2$sに送信しますか？</string>
+    <string name="inventory_share_picker_item_confirm_title">アイテムを共有しますか？</string>
+    <string name="inventory_share_picker_item_share_cd">アイテム %1$s を共有</string>
     <string name="inventory_share_picker_open_cd">%1$s とインベントリを共有</string>
     <string name="inventory_share_picker_search_hint">インベントリアイテムやフォルダを検索…</string>
+    <string name="inventory_share_picker_sending">「%1$s」を%2$sに送信しています…</string>
     <string name="inventory_share_picker_title">%1$s と共有</string>
     <string name="inventory_share_search_placeholder">友達や近くの人にフィルターをかけます。</string>
     <string name="inventory_share_subtree_load_failed">すべてのサブフォルダの内容を読み込めませんでした。共有する前に再試行してください。</string>
@@ -551,6 +557,9 @@
     <string name="my_environments_subtitle">インベントリに保存された EEP の空・水・デイサイクルアセットを適用</string>
     <string name="my_environments_title">マイ環境</string>
     <string name="my_environments_use_shared">共有環境を使用</string>
+    <string name="notecard_action_open">開く</string>
+    <string name="notecard_action_preview">プレビュー</string>
+    <string name="notecard_action_teleport">テレポート</string>
     <string name="notecard_asset_type_animation">アニメーション</string>
     <string name="notecard_asset_type_body_part">ボディパーツ</string>
     <string name="notecard_asset_type_calling_card">コーリングカード</string>
@@ -567,6 +576,12 @@
     <string name="notecard_asset_type_settings">環境設定</string>
     <string name="notecard_asset_type_sound">サウンド</string>
     <string name="notecard_asset_type_texture">テクスチャ</string>
+    <string name="notecard_attach_picker_attach">添付</string>
+    <string name="notecard_attach_picker_back_cd">親フォルダへ移動</string>
+    <string name="notecard_attach_picker_empty">このフォルダにアイテムはありません。</string>
+    <string name="notecard_attach_picker_no_matches">一致するアイテムが見つかりません。</string>
+    <string name="notecard_attach_picker_search_label">インベントリを検索</string>
+    <string name="notecard_attach_picker_title">インベントリアイテムを添付</string>
     <string name="notecard_close_cd">ノートカードを閉じる</string>
     <string name="notecard_copied_item">コピー済み</string>
     <string name="notecard_copy_all">すべてコピー</string>
@@ -584,12 +599,15 @@
     <string name="notecard_copy_retry">再試行</string>
     <string name="notecard_copy_unknown_error">不明なエラー</string>
     <string name="notecard_copying_item">コピー中…</string>
+    <string name="notecard_editor_attach_item">アイテムを添付</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="other">埋め込みアイテム %1$d 件を含む — 保存時に保持されます。</item>
     </plurals>
     <plurals name="notecard_editor_preserved_items_named">
         <item quantity="other">埋め込みアイテム %1$d 件を含む — 保存時に保持されます: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">削除</string>
+    <string name="notecard_editor_remove_item_cd">%1$sを削除</string>
     <string name="notecard_embedded_items_header">埋め込みアイテム (%1$d)</string>
     <string name="notecard_embedded_slurls_header">埋め込みSLurl移動先</string>
     <string name="notecard_empty_body">このノートカードは空です。</string>

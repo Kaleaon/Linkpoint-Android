@@ -11,7 +11,6 @@ import app.linkpoint.core.model.ParcelOverlayFlags
 import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.canDivideOrJoinParcel
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming

@@ -826,6 +826,199 @@ class NotecardSafetyAndInventoryActionsTest {
     }
 
     @Test
+    fun createNotecardAsyncAndSaveNotecardTextUploadSerializedEmbeddedItemsAndEnforcePermissions() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val createdNotecardId = UUID.fromString("dddddddd-1111-4111-8111-111111111111")
+        val uploadedAssetId1 = UUID.fromString("dddddddd-2222-4222-8222-222222222222")
+        val uploadedAssetId2 = UUID.fromString("dddddddd-3333-4333-8333-333333333333")
+        val uploadedPayloads = mutableListOf<ByteArray>()
+        val uploadCounter = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "http://sim.test/inv",
+                            "UpdateNotecardAgentInventory" to "http://sim.test/update-notecard",
+                        ),
+                    ).toByteArray(),
+                )
+
+                "http://sim.test/inv" -> {
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to notecardsId,
+                                "owner_id" to sim.agent,
+                                "version" to 2,
+                                "descendents" to 1,
+                                "categories" to emptyList<Any>(),
+                                "items" to listOf(
+                                    mapOf(
+                                        "item_id" to createdNotecardId,
+                                        "parent_id" to notecardsId,
+                                        "name" to "Event Guide",
+                                        "type" to 7,
+                                        "inv_type" to 7,
+                                        "desc" to "",
+                                        "asset_id" to Messages.NULL_UUID,
+                                        "flags" to 0,
+                                        "permissions" to mapOf(
+                                            "creator_id" to sim.agent,
+                                            "owner_id" to sim.agent,
+                                            "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "group_mask" to 0,
+                                            "everyone_mask" to 0,
+                                            "next_owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "is_owner_group" to false,
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+                    HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                }
+
+                "http://sim.test/update-notecard" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "http://sim.test/notecard-upload")).toByteArray(),
+                )
+
+                "http://sim.test/notecard-upload" -> {
+                    uploadedPayloads += (body ?: ByteArray(0))
+                    val asset = if (uploadCounter.incrementAndGet() == 1) uploadedAssetId1 else uploadedAssetId2
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "complete", "new_asset" to asset)).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope)
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateNotecardAgentInventory cap") {
+                "UpdateNotecardAgentInventory" in it
+            }
+
+            val eligibleLandmark = InventoryItem(
+                id = UUID.fromString("11111111-1111-4111-8111-111111111111"),
+                parentId = landmarksId,
+                name = "Main Stage Landmark",
+                assetType = 3,
+                invType = 3,
+                description = "Center plaza",
+                assetId = UUID.fromString("11111111-2222-4222-8222-222222222222"),
+                ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+            )
+            val noCopyItem = eligibleLandmark.copy(
+                id = UUID.randomUUID(),
+                name = "No Copy Item",
+                ownerMask = InventoryItem.PERM_TRANSFER,
+            )
+            val noTransferItem = eligibleLandmark.copy(
+                id = UUID.randomUUID(),
+                name = "No Transfer Item",
+                ownerMask = InventoryItem.PERM_COPY,
+            )
+            val linkItem = eligibleLandmark.copy(
+                id = UUID.randomUUID(),
+                name = "Link Item",
+                assetType = 24,
+            )
+
+            // Reject ineligible items before creating or uploading.
+            for (bad in listOf(noCopyItem, noTransferItem, linkItem)) {
+                try {
+                    val _ = session.createNotecardAsync(
+                        folderId = notecardsId,
+                        name = "Should Fail",
+                        bodyText = "Body",
+                        embeddedItems = listOf(bad),
+                    )
+                    fail("Expected IllegalArgumentException for ineligible item ${bad.name}")
+                } catch (_: IllegalArgumentException) {
+                    // Expected
+                }
+            }
+            assertEquals(0, uploadedPayloads.size)
+
+            // Create notecard with eligible attachment.
+            val created = session.createNotecardAsync(
+                folderId = notecardsId,
+                name = "Event Guide",
+                bodyText = "Teleport here: \uDBC0\uDC00",
+                embeddedItems = listOf(eligibleLandmark),
+            )
+            assertEquals(uploadedAssetId1, created.assetId)
+            assertEquals(1, uploadedPayloads.size)
+            val parsedCreated = NotecardParser.parse(uploadedPayloads[0])
+            assertEquals("Teleport here: \uDBC0\uDC00", parsedCreated.bodyText)
+            assertEquals(1, parsedCreated.embeddedItems.size)
+            assertEquals(eligibleLandmark.id, parsedCreated.embeddedItems[0].itemId)
+            assertEquals(eligibleLandmark.assetId, parsedCreated.embeddedItems[0].assetId)
+
+            // Reject ineligible attachment in saveNotecardText as well.
+            try {
+                val _ = session.saveNotecardText(
+                    item = created,
+                    plainText = "Updated",
+                    embeddedItems = listOf(noTransferItem),
+                )
+                fail("Expected IllegalArgumentException for no-transfer item in saveNotecardText")
+            } catch (_: IllegalArgumentException) {
+                // Expected
+            }
+
+            // Save notecard with updated attachment list.
+            val eligibleTexture = InventoryItem(
+                id = UUID.fromString("22222222-1111-4111-8111-111111111111"),
+                parentId = objectsId,
+                name = "Event Poster",
+                assetType = 0,
+                invType = 0,
+                description = "Poster",
+                assetId = UUID.fromString("22222222-2222-4222-8222-222222222222"),
+                ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+            )
+            val newAsset = session.saveNotecardText(
+                item = created,
+                plainText = "Updated \uDBC0\uDC00 and \uDBC0\uDC01",
+                embeddedItems = listOf(eligibleLandmark, eligibleTexture),
+            )
+            assertEquals(uploadedAssetId2, newAsset)
+            assertEquals(2, uploadedPayloads.size)
+            val parsedSaved = NotecardParser.parse(uploadedPayloads[1])
+            assertEquals(2, parsedSaved.embeddedItems.size)
+            assertEquals(listOf(eligibleLandmark.id, eligibleTexture.id), parsedSaved.embeddedItems.map { it.itemId })
+            assertEquals(listOf(eligibleLandmark.assetId, eligibleTexture.assetId), parsedSaved.embeddedItems.map { it.assetId })
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun fetchNotecardResolvesLoadedLinksAndFailsCleanlyOnUnresolvedLinks() = runBlocking {
         val sim = FakeSim()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
