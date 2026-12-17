@@ -6,6 +6,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -329,6 +332,8 @@ class LookTokenAndControlContractTest {
             "PrimaryScrollableTabRow",
             "SecondaryScrollableTabRow",
             "TabRow",
+            "DropdownMenu",
+            "Tab",
         )
         val importPattern = Regex("""^\s*import\s+androidx\.compose\.material3\.(${forbiddenWidgets.joinToString("|")})\s*$""", RegexOption.MULTILINE)
         val callPattern = Regex("""(?<![A-Za-z0-9_.])(${forbiddenWidgets.joinToString("|")})\s*\(""")
@@ -773,6 +778,81 @@ class LookTokenAndControlContractTest {
             3,
             Regex("""shape\s*=\s*look\.badgeShape""").findAll(destSrc).count(),
         )
+    }
+
+    @Test
+    fun chromeSurfaceDecorationCoversAll21PacksAndSurfaceTreatments() {
+        for (pack in LayoutPacks.ALL) {
+            val expected = when (LookResolver.surfaceTreatmentFor(pack)) {
+                SurfaceTreatment.FROSTED -> ChromeSurfaceDecorationKind.FROSTED
+                SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+                SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
+                SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
+            }
+            assertEquals(
+                "${pack.key} chrome surface decoration must match LookResolver.surfaceTreatmentFor",
+                expected,
+                resolveChromeSurfaceDecorationKind(pack),
+            )
+            if (expected == ChromeSurfaceDecorationKind.FROSTED) {
+                assertEquals(
+                    "${pack.key} frosted decoration must yield to containerColorOverride",
+                    ChromeSurfaceDecorationKind.STANDARD,
+                    resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride = true),
+                )
+            }
+        }
+
+        // Explicit verification of the 4 previously dropped packs plus PIP_BOY
+        assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
+        assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
+    }
+
+    @Test
+    fun themedTabRowStyleResolvesLookTokensAndWcagContrastAcrossAllPalettesAndPacks() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(layout, scheme, extra)
+                val tabRowStyle = resolveThemedTabRowStyle(resolved)
+
+                assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
+                assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
+                assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+            }
+        }
+    }
+
+    @Test
+    fun densityTokensAndCheckboxShapesScaleAndMatchAcrossAll21Packs() {
+        val compact = LookResolver.densityTokensFor(DensityProfile.COMPACT)
+        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+        val comfortable = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+
+        assertEquals(6.dp, compact.rowVerticalPadding)
+        assertEquals(10.dp, standard.rowVerticalPadding)
+        assertEquals(14.dp, comfortable.rowVerticalPadding)
+        assertEquals(48.dp, compact.minTouchTarget)
+        assertEquals(48.dp, standard.minTouchTarget)
+        assertEquals(48.dp, comfortable.minTouchTarget)
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(LookResolver.densityTokensFor(pack), resolved.densityTokens)
+            assertEquals(LookResolver.checkboxShapeFor(pack), resolved.checkboxShape)
+            assertTrue("${pack.key} touch target floor must be >= 48.dp", resolved.densityTokens.minTouchTarget >= 48.dp)
+        }
     }
 
     private fun assertMinContrast(
