@@ -1927,6 +1927,28 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 f"JUnit report step {job_id!r} / {step_name!r} must not use always()",
             )
 
+        app_upload_steps = [
+            step
+            for step in jobs["app-test-and-lint"].get("steps", [])
+            if step.get("name") == "Upload app JUnit XML and Android Lint reports"
+        ]
+        self.assertEqual(len(app_upload_steps), 1)
+        self.assertEqual(
+            str(app_upload_steps[0].get("if") or ""),
+            "(failure() || cancelled()) && needs.preflight.outputs.app == 'true'",
+        )
+
+        release_lint_upload_steps = [
+            step
+            for step in jobs["app-lint-release"].get("steps", [])
+            if step.get("name") == "Upload Android Release Lint reports"
+        ]
+        self.assertEqual(len(release_lint_upload_steps), 1)
+        self.assertEqual(
+            str(release_lint_upload_steps[0].get("if") or ""),
+            "failure() || cancelled()",
+        )
+
         verify_gate_if = str(jobs.get("verify-gate", {}).get("if") or "")
         self.assertIn(
             "!cancelled()",
