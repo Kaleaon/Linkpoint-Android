@@ -43,6 +43,7 @@ import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -661,6 +662,7 @@ class WorldRenderer(
         var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
         var worldHalfExtents: Vec3 = localHalfExtents
         var appliedPoseRevision: Long = -1L
+        var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         var appliedJellyDoll: Boolean = false
         var boneBuffer: ByteBuffer? = null
         var boneScratch: FloatArray? = null
@@ -714,6 +716,8 @@ class WorldRenderer(
     private val staticInstancePool = StaticInstancePool()
     private var readyAttachmentsVersion: Long = 0L
     private val scratchTx = FloatArray(16)
+    private val ownerTransformCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
+    private val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
     private val animatedDrawnIds = HashSet<Long>()
     private val flexDrawnIds = HashSet<Long>()
     private val flexiScratch = FlexiScratchBuffers()
@@ -1928,6 +1932,12 @@ class WorldRenderer(
         sy: Float,
         sz: Float,
     ): Boolean {
+        Geometry.transform(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out = scratchTx)
+        if (scratchTx.contentEquals(d.tx)) {
+            return false
+        }
+        System.arraycopy(scratchTx, 0, d.tx, 0, 16)
+        d.appliedAttachmentTransformSignature = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         d.worldCenterPos = Vec3(px, py, pz)
         d.worldCenterRot = Quat(qx, qy, qz, qw)
         d.appliedScale = Vec3(sx, sy, sz)
@@ -1936,13 +1946,8 @@ class WorldRenderer(
             maxOf(0.04f, abs(sy) * d.localHalfExtents.y),
             maxOf(0.04f, abs(sz) * d.localHalfExtents.z),
         )
-        Geometry.transform(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out = scratchTx)
-        if (!scratchTx.contentEquals(d.tx)) {
-            System.arraycopy(scratchTx, 0, d.tx, 0, 16)
-            tm.setTransform(tm.getInstance(d.entity), d.tx)
-            return true
-        }
-        return false
+        tm.setTransform(tm.getInstance(d.entity), d.tx)
+        return true
     }
 
     private fun drawnBoundRadius(d: Drawn, isAvatarOrAnimesh: Boolean = false): Float {
@@ -2942,6 +2947,9 @@ class WorldRenderer(
                 session.markMediaTextureCreated(event.objectId, event.faceIndex)
                 mediaFrameCreated = true
             }
+        }
+        if (mediaFrameCreated) {
+            forceSync = true
         }
         val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
         if (isMouselookNow != lastSyncedMouselook &&
@@ -4224,6 +4232,7 @@ class WorldRenderer(
                 maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
             )
         }
+        ownerTransformCache.beginFrame()
         val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
         val maxGpuSkinD2 = AVATAR_GPU_SKIN_DISTANCE * AVATAR_GPU_SKIN_DISTANCE
         for (localId in animatedDrawnIds) {
@@ -4233,44 +4242,71 @@ class WorldRenderer(
                 val animeshRootId = d.animeshRootLocalId ?: localId
                 if (d.ownerAvatarLocalId != null) {
                     val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                    val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
-                    val avatarWt = session.scene.interpolatedWorldTransform(owner, now) ?: continue
-                    val tr = avatarRenderer.attachmentWorldTransform(
-                        owner,
-                        avatarWt.first,
-                        avatarWt.second,
-                        attachRoot,
-                        o,
+                    val ownerEntry = avatarRenderer.resolveOwnerTransform(
+                        ownerTransformCache,
+                        d.ownerAvatarLocalId,
                         session.scene,
+                        now,
+                    ) ?: continue
+                    val owner = ownerEntry.avatar ?: continue
+                    val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+                        avatar = owner,
+                        avatarWorldPos = ownerEntry.worldPos,
+                        avatarWorldRot = ownerEntry.worldRot,
+                        ownerPoseRevision = ownerEntry.poseRevision,
+                        attachRoot = attachRoot,
+                        member = o,
+                        scene = session.scene,
                         isRigged = false,
                         isAnimesh = true,
-                    ) ?: continue
+                    )
+                    if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
+                        d.appliedAttachmentTransformSignature != attachSig
+                    ) {
+                        if (!avatarRenderer.attachmentWorldTransformInto(
+                                avatar = owner,
+                                avatarWorldPos = ownerEntry.worldPos,
+                                avatarWorldRot = ownerEntry.worldRot,
+                                attachRoot = attachRoot,
+                                member = o,
+                                scene = session.scene,
+                                isRigged = false,
+                                out = attachmentTransformScratch,
+                                isAnimesh = true,
+                            )
+                        ) {
+                            continue
+                        }
+                        applyTransformAndMarkProjectorShadow(
+                            d,
+                            attachmentTransformScratch.px,
+                            attachmentTransformScratch.py,
+                            attachmentTransformScratch.pz,
+                            attachmentTransformScratch.qx,
+                            attachmentTransformScratch.qy,
+                            attachmentTransformScratch.qz,
+                            attachmentTransformScratch.qw,
+                            attachmentTransformScratch.sx,
+                            attachmentTransformScratch.sy,
+                            attachmentTransformScratch.sz,
+                            isAvatar = true,
+                            isAvatarOrAnimeshBounds = true,
+                        )
+                        if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                            d.appliedAttachmentTransformSignature = attachSig
+                        }
+                    }
                     val prevPoseRev = d.appliedPoseRevision
-                    reskinRiggedIfWithinDistance(animeshRootId, isAnimesh = true, tr.first, d, maxSkinD2, maxGpuSkinD2)
+                    reskinRiggedIfWithinDistance(animeshRootId, isAnimesh = true, d.worldCenterPos, d, maxSkinD2, maxGpuSkinD2)
                     if (d.appliedPoseRevision != prevPoseRev) {
                         markProjectorShadowDirtyIfInFrustum(
-                            tr.first.x,
-                            tr.first.y,
-                            tr.first.z,
+                            d.worldCenterPos.x,
+                            d.worldCenterPos.y,
+                            d.worldCenterPos.z,
                             drawnBoundRadius(d, isAvatarOrAnimesh = true),
                             isAvatar = true,
                         )
                     }
-                    applyTransformAndMarkProjectorShadow(
-                        d,
-                        tr.first.x,
-                        tr.first.y,
-                        tr.first.z,
-                        tr.second.x,
-                        tr.second.y,
-                        tr.second.z,
-                        tr.second.w,
-                        tr.third.x,
-                        tr.third.y,
-                        tr.third.z,
-                        isAvatar = true,
-                        isAvatarOrAnimeshBounds = true,
-                    )
                 } else {
                     val poseRoot = session.scene.get(animeshRootId) ?: o
                     val wt = session.scene.interpolatedWorldTransform(poseRoot, now) ?: continue
@@ -4308,32 +4344,39 @@ class WorldRenderer(
             val ownerId = d.ownerAvatarLocalId ?: continue
             val o = session.scene.get(localId) ?: continue
             if (o.isAvatar) {
-                val wt = session.scene.interpolatedWorldTransform(o, now) ?: continue
-                val dx = wt.first.x - camPos[0]
-                val dy = wt.first.y - camPos[1]
-                val dz = wt.first.z - camPos[2]
+                val ownerEntry = avatarRenderer.resolveOwnerTransform(
+                    ownerTransformCache,
+                    o.localId,
+                    session.scene,
+                    now,
+                ) ?: continue
+                val avPos = ownerEntry.worldPos
+                val avRot = ownerEntry.worldRot
+                val dx = avPos.x - camPos[0]
+                val dy = avPos.y - camPos[1]
+                val dz = avPos.z - camPos[2]
                 val prevPoseRev = d.appliedPoseRevision
                 if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
                 }
                 if (d.appliedPoseRevision != prevPoseRev) {
                     markProjectorShadowDirtyIfInFrustum(
-                        wt.first.x,
-                        wt.first.y,
-                        wt.first.z,
+                        avPos.x,
+                        avPos.y,
+                        avPos.z,
                         drawnBoundRadius(d, isAvatarOrAnimesh = true),
                         isAvatar = true,
                     )
                 }
                 applyTransformAndMarkProjectorShadow(
                     d,
-                    wt.first.x,
-                    wt.first.y,
-                    wt.first.z,
-                    wt.second.x,
-                    wt.second.y,
-                    wt.second.z,
-                    wt.second.w,
+                    avPos.x,
+                    avPos.y,
+                    avPos.z,
+                    avRot.x,
+                    avRot.y,
+                    avRot.z,
+                    avRot.w,
                     1f,
                     1f,
                     1f,
@@ -4342,45 +4385,71 @@ class WorldRenderer(
                 )
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
-                val avatarWt = session.scene.interpolatedWorldTransform(owner, now) ?: continue
+                val ownerEntry = avatarRenderer.resolveOwnerTransform(
+                    ownerTransformCache,
+                    ownerId,
+                    session.scene,
+                    now,
+                ) ?: continue
+                val owner = ownerEntry.avatar ?: continue
                 val prevPoseRev = d.appliedPoseRevision
                 if (d.isRiggedAttachment && d.riggedSkin != null) {
-                    reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
+                    reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, ownerEntry.worldPos, d, maxSkinD2, maxGpuSkinD2)
                 }
                 if (d.appliedPoseRevision != prevPoseRev) {
                     markProjectorShadowDirtyIfInFrustum(
-                        avatarWt.first.x,
-                        avatarWt.first.y,
-                        avatarWt.first.z,
+                        ownerEntry.worldPos.x,
+                        ownerEntry.worldPos.y,
+                        ownerEntry.worldPos.z,
                         2.5f,
                         isAvatar = true,
                     )
                 }
-                val tr = avatarRenderer.attachmentWorldTransform(
-                    owner,
-                    avatarWt.first,
-                    avatarWt.second,
-                    attachRoot,
-                    o,
-                    session.scene,
-                    d.isRiggedAttachment,
-                ) ?: continue
-                applyTransformAndMarkProjectorShadow(
-                    d,
-                    tr.first.x,
-                    tr.first.y,
-                    tr.first.z,
-                    tr.second.x,
-                    tr.second.y,
-                    tr.second.z,
-                    tr.second.w,
-                    tr.third.x,
-                    tr.third.y,
-                    tr.third.z,
-                    isAvatar = true,
-                    isAvatarOrAnimeshBounds = false,
+                val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+                    avatar = owner,
+                    avatarWorldPos = ownerEntry.worldPos,
+                    avatarWorldRot = ownerEntry.worldRot,
+                    ownerPoseRevision = ownerEntry.poseRevision,
+                    attachRoot = attachRoot,
+                    member = o,
+                    scene = session.scene,
+                    isRigged = d.isRiggedAttachment,
                 )
+                if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
+                    d.appliedAttachmentTransformSignature != attachSig
+                ) {
+                    if (!avatarRenderer.attachmentWorldTransformInto(
+                            avatar = owner,
+                            avatarWorldPos = ownerEntry.worldPos,
+                            avatarWorldRot = ownerEntry.worldRot,
+                            attachRoot = attachRoot,
+                            member = o,
+                            scene = session.scene,
+                            isRigged = d.isRiggedAttachment,
+                            out = attachmentTransformScratch,
+                        )
+                    ) {
+                        continue
+                    }
+                    applyTransformAndMarkProjectorShadow(
+                        d,
+                        attachmentTransformScratch.px,
+                        attachmentTransformScratch.py,
+                        attachmentTransformScratch.pz,
+                        attachmentTransformScratch.qx,
+                        attachmentTransformScratch.qy,
+                        attachmentTransformScratch.qz,
+                        attachmentTransformScratch.qw,
+                        attachmentTransformScratch.sx,
+                        attachmentTransformScratch.sy,
+                        attachmentTransformScratch.sz,
+                        isAvatar = true,
+                        isAvatarOrAnimeshBounds = false,
+                    )
+                    if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                        d.appliedAttachmentTransformSignature = attachSig
+                    }
+                }
             }
         }
     }
@@ -6473,6 +6542,8 @@ class WorldRenderer(
             } else {
                 rawEmissiveId
             }
+            val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
+            val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)
             val fp = (pbr?.fingerprint() ?: 0) * 31 + (legacyMat?.fingerprint() ?: 0)
 
             val wantStaticHighlight = highlightTransparent && staticHidden
@@ -6575,32 +6646,32 @@ class WorldRenderer(
                 legacyMat = legacyMat,
             )
             var baseColorSpace = initialBaseColorSpace
-            val isMediaBaseTexture = mediaId != null && effectiveId == mediaId
-            var tex = effectiveId?.let { id ->
-                if (isMediaBaseTexture) {
-                    gpuTextures.getResidentMedia(id, colorSpace = initialBaseColorSpace)
-                } else {
-                    val res = gpuTextures.get(
+            var tex = resolveFilamentFaceTextureSlot(
+                textureId = effectiveId,
+                mediaId = mediaId,
+                getResidentMedia = { id -> gpuTextures.getResidentMedia(id, initialBaseColorSpace) },
+                getTexture = { id ->
+                    gpuTextures.get(
                         id = id,
                         highPriority = prioritize,
                         targetMaxDimension = targetDim,
                         colorSpace = initialBaseColorSpace,
                         allowCompactRgb565 = true,
                     )
-                    if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(
-                            id = id,
-                            priorityTier = prioTier,
-                            distanceSq = distMeters * distMeters,
-                            targetMaxDimension = targetDim,
-                            highPriority = prioritize,
-                            colorSpace = initialBaseColorSpace,
-                            allowCompactRgb565 = true,
-                        )
-                    }
-                    res
-                }
-            }
+                },
+                isPreviewMip = { it.isPreviewMip },
+                enqueuePriority = { id ->
+                    gpuTextures.enqueuePriority(
+                        id = id,
+                        priorityTier = prioTier,
+                        distanceSq = distMeters * distMeters,
+                        targetMaxDimension = targetDim,
+                        highPriority = prioritize,
+                        colorSpace = initialBaseColorSpace,
+                        allowCompactRgb565 = true,
+                    )
+                },
+            )
             if (effectiveId != null && tex != null) {
                 val resolvedBaseColorSpace = baseColorSpaceForFace(
                     hud = hud,
@@ -6616,7 +6687,7 @@ class WorldRenderer(
                 )
                 if (resolvedBaseColorSpace != initialBaseColorSpace) {
                     baseColorSpace = resolvedBaseColorSpace
-                    tex = if (isMediaBaseTexture) {
+                    tex = if (isBaseMedia) {
                         gpuTextures.getResidentMedia(effectiveId, colorSpace = resolvedBaseColorSpace)
                     } else {
                         gpuTextures.get(
@@ -6665,10 +6736,10 @@ class WorldRenderer(
                 return
             }
             if (effectiveId != null && tex == null) {
-                d.desiredBase[i] = effectiveId
+                d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
                 d.desiredNormal[i] = if (normalId != null && normalId != d.appliedNormal[i]) normalId else null
                 d.desiredMr[i] = if (mrId != null && mrId != d.appliedMr[i]) mrId else null
-                d.desiredEmissive[i] = if (emissiveId != null && emissiveId != d.appliedEmissive[i]) emissiveId else null
+                d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveId != d.appliedEmissive[i])
                 continue // still downloading; retry next sync
             }
             val texHidden = WorldRenderOptimization.shouldHideTransparentFace(
@@ -6724,27 +6795,32 @@ class WorldRenderer(
                     }
                 }
             }
-            val emissiveTex = emissiveId?.let { id ->
-                gpuTextures.get(
-                    id = id,
-                    highPriority = prioritize,
-                    targetMaxDimension = secondaryTargetDim,
-                    colorSpace = TextureColorSpace.SRGB,
-                    allowCompactRgb565 = true,
-                ).also { res ->
-                    if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(
-                            id = id,
-                            priorityTier = prioTier,
-                            distanceSq = distMeters * distMeters,
-                            targetMaxDimension = secondaryTargetDim,
-                            highPriority = prioritize,
-                            colorSpace = TextureColorSpace.SRGB,
-                            allowCompactRgb565 = true,
-                        )
-                    }
-                }
-            }
+            val emissiveTex = resolveFilamentFaceTextureSlot(
+                textureId = emissiveId,
+                mediaId = mediaId,
+                getResidentMedia = { id -> gpuTextures.getResidentMedia(id, TextureColorSpace.SRGB) },
+                getTexture = { id ->
+                    gpuTextures.get(
+                        id = id,
+                        highPriority = prioritize,
+                        targetMaxDimension = secondaryTargetDim,
+                        colorSpace = TextureColorSpace.SRGB,
+                        allowCompactRgb565 = true,
+                    )
+                },
+                isPreviewMip = { it.isPreviewMip },
+                enqueuePriority = { id ->
+                    gpuTextures.enqueuePriority(
+                        id = id,
+                        priorityTier = prioTier,
+                        distanceSq = distMeters * distMeters,
+                        targetMaxDimension = secondaryTargetDim,
+                        highPriority = prioritize,
+                        colorSpace = TextureColorSpace.SRGB,
+                        allowCompactRgb565 = true,
+                    )
+                },
+            )
             val baseIsPreview = tex?.isPreviewMip == true
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                 (mrTex?.isPreviewMip == true) ||
@@ -6763,7 +6839,7 @@ class WorldRenderer(
                 d.desiredBase[i] = null
                 d.desiredNormal[i] = if (normalId != null && normalTex == null) normalId else null
                 d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
-                d.desiredEmissive[i] = if (emissiveId != null && emissiveTex == null) emissiveId else null
+                d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveTex == null)
                 continue
             }
             if (texHidden) {
@@ -6811,15 +6887,15 @@ class WorldRenderer(
             }
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
             // preview-mip promotion or LRU eviction cannot leave a retired/destroyed Texture handle.
-            val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
+            val liveTex = effectiveId?.let { if (isBaseMedia) gpuTextures.getResidentMedia(it, baseColorSpace) else gpuTextures.peekResident(it, baseColorSpace) }
             val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
-            val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
+            val liveEmissiveTex = emissiveId?.let { if (isEmissiveMedia) gpuTextures.getResidentMedia(it, TextureColorSpace.SRGB) else gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
             if (effectiveId != null && liveTex == null) {
-                d.desiredBase[i] = effectiveId
+                d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
                 d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) normalId else null
                 d.desiredMr[i] = if (mrId != null && liveMrTex == null) mrId else null
-                d.desiredEmissive[i] = if (emissiveId != null && liveEmissiveTex == null) emissiveId else null
+                d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = liveEmissiveTex == null)
                 continue
             }
             val (resolvedMi, resolvedShaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
@@ -6864,7 +6940,7 @@ class WorldRenderer(
                 d.appliedEmissive[i] = emissiveId
                 d.desiredEmissive[i] = null
             } else {
-                d.desiredEmissive[i] = emissiveId
+                d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = true)
             }
             d.appliedPreview[i] = liveTex?.isPreviewMip == true
             d.appliedPbrPreview[i] = (liveNormalTex?.isPreviewMip == true) ||
@@ -7630,6 +7706,7 @@ class WorldRenderer(
             deviceTier = deviceTier,
             powerPolicy = powerPolicy,
         )
+        val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -7644,6 +7721,8 @@ class WorldRenderer(
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
             presetLevel = effectiveTier,
+            motionVectorsSupported = motionVectorsSupported,
+            stereoActive = stereoPreviewEnabled,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,
@@ -7702,7 +7781,7 @@ class WorldRenderer(
         val taa = View.TemporalAntiAliasingOptions()
         taa.enabled = resolvedAa.taaEnabled
         if (resolvedAa.taaEnabled) {
-            taa.feedback = 0.04f
+            taa.feedback = resolvedAa.taaFeedback
             // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
             // (1.0f = off, > 1.0f = active TAA upscaling).
             taa.upscaling = resolvedAa.taaUpscalingFactor
@@ -7710,6 +7789,10 @@ class WorldRenderer(
             taa.upscaling = WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
         }
         view.temporalAntiAliasingOptions = taa
+
+        val motionVectors = View.MotionVectorsOptions()
+        motionVectors.enabled = resolvedAa.taaMotionVectorsEnabled
+        view.motionVectorsOptions = motionVectors
 
         val msaa = View.MultiSampleAntiAliasingOptions()
         msaa.enabled = resolvedAa.msaaEnabled
@@ -8191,6 +8274,7 @@ class WorldRenderer(
 
     private fun evictInactiveCachesOnRegionChange() {
         materials.trimCaches(aggressive = true)
+        terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
@@ -8618,6 +8702,7 @@ class WorldRenderer(
         beaconMaterial = null
         beaconUsesCustomFilamat = false
         avatarRenderer.clear()
+        ownerTransformCache.clear()
         hudRenderer.destroy()
         for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
         lightFader.reset()
@@ -9091,6 +9176,8 @@ internal data class ResolvedWorldViewAntiAliasing(
     val fxaaEnabled: Boolean,
     val taaEnabled: Boolean,
     val taaUpscalingFactor: Float,
+    val taaMotionVectorsEnabled: Boolean = false,
+    val taaFeedback: Float = WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
     val msaaEnabled: Boolean,
     val msaaSampleCount: Int,
 )
@@ -9107,6 +9194,12 @@ internal fun resolveWorldViewAntiAliasing(
     val throttled = !powerPolicy.allowHighViewQuality ||
         !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
     val taaEnabled = !throttled && profile.taaEnabled
+    val taaMotionVectorsEnabled = taaEnabled && profile.taaMotionVectorsEnabled
+    val taaFeedback = if (taaMotionVectorsEnabled) {
+        profile.taaFeedback
+    } else {
+        WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
+    }
     val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
     return ResolvedWorldViewAntiAliasing(
         fxaaEnabled = profile.fxaaEnabled,
@@ -9116,6 +9209,8 @@ internal fun resolveWorldViewAntiAliasing(
         } else {
             WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
         },
+        taaMotionVectorsEnabled = taaMotionVectorsEnabled,
+        taaFeedback = taaFeedback,
         msaaEnabled = msaaSampleCount > 1,
         msaaSampleCount = msaaSampleCount,
     )
@@ -9308,6 +9403,55 @@ internal fun resolveLegacyMaterialCompletionVersion(
 internal fun hasPendingLegacyMaterials(
     legacyMaterialFetcher: LegacyMaterialFetcher?,
 ): Boolean = (legacyMaterialFetcher?.pending ?: 0) > 0
+
+/**
+ * Returns `true` when [textureId] matches a non-null, non-[FaceAppearance.NULL_ID] viewer-local
+ * Shared Media UUID ([SimObject.mediaTextureIds]).
+ */
+internal fun isSyntheticMediaTextureId(
+    textureId: UUID?,
+    mediaId: UUID?,
+): Boolean {
+    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return false
+    return textureId == sanitizedMediaId
+}
+
+/**
+ * Resolve a Filament prim face texture slot (base color or PBR emissive).
+ *
+ * Synthetic Shared Media UUIDs from [SimObject.mediaTextureIds] are looked up via
+ * [getResidentMedia] and never call [getTexture] or [enqueuePriority] when no media frame has
+ * arrived yet. Ordinary asset UUIDs continue normal [getTexture] and [enqueuePriority] fetching.
+ */
+internal inline fun <T> resolveFilamentFaceTextureSlot(
+    textureId: UUID?,
+    mediaId: UUID?,
+    getResidentMedia: (UUID) -> T?,
+    getTexture: (UUID) -> T?,
+    isPreviewMip: (T) -> Boolean,
+    enqueuePriority: (UUID) -> Unit,
+): T? {
+    if (textureId == null) return null
+    if (isSyntheticMediaTextureId(textureId, mediaId)) {
+        return getResidentMedia(textureId)
+    }
+    val res = getTexture(textureId)
+    if (res == null || isPreviewMip(res)) {
+        enqueuePriority(textureId)
+    }
+    return res
+}
+
+/**
+ * Compute the desired pending texture UUID to record in a face's `desiredBase`/`desiredEmissive`
+ * slot. Synthetic Shared Media UUIDs never stay pending while awaiting their first media frame so
+ * [HudSyncGate.hasPendingTextures] does not poll continuously.
+ */
+internal fun pendingDesiredTextureId(
+    textureId: UUID?,
+    isMedia: Boolean,
+    isPending: Boolean,
+): UUID? = if (textureId != null && !isMedia && isPending) textureId else null
 
 /**
  * Pure-Kotlin teardown coordinator executed by [WorldRenderer.drainPendingTrim] under
