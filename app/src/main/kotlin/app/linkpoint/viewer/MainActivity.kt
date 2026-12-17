@@ -55,6 +55,7 @@ class MainActivity :
     }
     private lateinit var host: ViewerHost
     private var inputManager: InputManager? = null
+    private val screenCaptureToken = Any()
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -71,7 +72,9 @@ class MainActivity :
         screenCaptureProtectionBridge = ScreenCaptureProtectionBridge(
             activity = this,
             onScreenCaptured = host::onScreenCaptured,
-            onScreenRecordingStateChanged = host::onScreenRecordingStateChanged,
+            onScreenRecordingStateChanged = { active ->
+                host.onScreenRecordingStateChanged(screenCaptureToken, active)
+            },
         )
         val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

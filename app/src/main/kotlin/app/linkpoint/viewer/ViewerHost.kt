@@ -6424,6 +6424,13 @@ class ViewerHost(
 
     fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
 
+    fun onScreenRecordingStateChanged(
+        sourceToken: Any,
+        recordingVisible: Boolean,
+    ) {
+        privacyShieldController.onScreenRecordingStateChanged(sourceToken, recordingVisible)
+    }
+
     fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
         privacyShieldController.onScreenRecordingStateChanged(recordingVisible)
     }
