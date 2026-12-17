@@ -190,22 +190,26 @@ object SharedMediaLogic {
     }
 
     /**
-     * Builds the synthetic [PickHit] for opening Shared Media from the HUD menu: keeps face-center
-     * surface coordinates `st = (0.5, 0.5, 0)` and transforms them through the target face's
-     * `TextureEntry` (repeat, offset, rotation) via [HudLayout.stCoords] to match real HUD picks.
+     * Builds a synthetic [PickHit] at the center of [faceIndex] on [mediaObj] for HUD menu
+     * Shared Media activation, transforming center surface coordinates `st = (0.5, 0.5)` through
+     * the face's [TextureEntry] appearance via [HudLayout.stCoords].
      */
-    fun buildHudMenuMediaPickHit(obj: SimObject, faceIndex: Int): PickHit {
+    fun buildHudMenuMediaPickHit(mediaObj: SimObject, faceIndex: Int): PickHit {
         val centerSt = Vec3(0.5f, 0.5f, 0f)
-        val centerUv = HudLayout.stCoords(centerSt.x, centerSt.y, obj.textures?.face(faceIndex))
+        val centerUv = HudLayout.stCoords(
+            u = centerSt.x,
+            v = centerSt.y,
+            app = mediaObj.textures?.face(faceIndex),
+        )
         return PickHit(
-            obj = obj,
+            obj = mediaObj,
             distance = 0f,
             worldPoint = Vec3.ZERO,
             localPoint = Vec3.ZERO,
             faceIndex = faceIndex,
             uv = centerUv,
             isAvatar = false,
-            fullId = obj.fullId,
+            fullId = mediaObj.fullId,
             st = centerSt,
         )
     }

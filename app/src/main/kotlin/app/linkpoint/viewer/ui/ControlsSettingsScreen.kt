@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewParent
 import android.view.Window
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.DoubleTapLandAction
@@ -124,6 +127,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val gamepads by host.worldInput.connectedGamepads.collectAsState()
     val gamepadLive by host.worldInput.gamepadLive.collectAsState()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
@@ -434,6 +438,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                     stateDescription = if (config.invertLookX) "On" else "Off"
                                 }
                                 .testTag("controls_invert_x_toggle"),
+                        )
+
+                        HorizontalDivider(color = cs.outlineVariant)
+
+                        MouselookVisibilitySelector(
+                            selected = mouselookSelfVisibility,
+                            onSelect = host::setMouselookSelfVisibility,
+                            testTagPrefix = "controls_mouselook_visibility",
                         )
                     }
                 }
@@ -824,6 +836,58 @@ private fun BindingRow(
                                 true
                             }
                         }.testTag("bind_gamepad_${action.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MouselookVisibilitySelector(
+    selected: MouselookSelfVisibility,
+    onSelect: (MouselookSelfVisibility) -> Unit,
+    testTagPrefix: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val summaryRes = when (selected) {
+        MouselookSelfVisibility.HIDE_ALL -> R.string.settings_mouselook_self_visibility_summary_hide_all
+        MouselookSelfVisibility.HIDE_HEAD_ONLY -> R.string.settings_mouselook_self_visibility_summary_hide_head_only
+        MouselookSelfVisibility.SHOW_ALL -> R.string.settings_mouselook_self_visibility_summary_show_all
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTagPrefix),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_mouselook_self_visibility_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = cs.onSurface,
+        )
+        Text(
+            text = stringResource(summaryRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+        ) {
+            for (mode in MouselookSelfVisibility.entries) {
+                val labelRes = when (mode) {
+                    MouselookSelfVisibility.HIDE_ALL -> R.string.settings_mouselook_self_visibility_hide_all
+                    MouselookSelfVisibility.HIDE_HEAD_ONLY -> R.string.settings_mouselook_self_visibility_hide_head_only
+                    MouselookSelfVisibility.SHOW_ALL -> R.string.settings_mouselook_self_visibility_show_all
+                }
+                ThemedChip(
+                    selected = selected == mode,
+                    onClick = { onSelect(mode) },
+                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_${mode.storageKey}"),
                 )
             }
         }

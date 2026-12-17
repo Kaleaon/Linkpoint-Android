@@ -153,6 +153,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -688,7 +689,7 @@ fun WorldScreen(
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val showRenderStats by host.showRenderStats.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
@@ -1243,10 +1244,10 @@ fun WorldScreen(
         }
     }
 
-    LaunchedEffect(renderer, hideSelfMouselook, renderDebugFilter) {
+    LaunchedEffect(renderer, mouselookSelfVisibility, renderDebugFilter) {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
-                hideSelfInMouselook = hideSelfMouselook,
+                mouselookSelfVisibility = mouselookSelfVisibility,
                 showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
                 showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
                 showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,
@@ -1908,11 +1909,16 @@ fun WorldScreen(
     }
 
     val owner = LocalLifecycleOwner.current
+    val windowInfo = LocalWindowInfo.current
     val latestIsInPip by rememberUpdatedState(isInPip)
     var isLifecycleResumed by remember(owner) {
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
+    val isWorldInputActive = shouldDispatchWorldInput(
+        isWorldResumed = isWorldResumed,
+        isWindowFocused = windowInfo.isWindowFocused,
+    )
     val gyroViewfinder = remember(ctx, hostWindowView) {
         HandheldGyroViewfinderController(
             context = ctx,
@@ -2328,8 +2334,8 @@ fun WorldScreen(
     }
 
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
-    LaunchedEffect(isWorldResumed, renderer) {
-        if (!isWorldResumed) {
+    LaunchedEffect(isWorldInputActive, renderer) {
+        if (!isWorldInputActive) {
             haltWorldInputs()
             return@LaunchedEffect
         }
@@ -4426,9 +4432,9 @@ fun WorldScreen(
                                         hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                                         if (displayedHud == null) hudEditLayoutMode = false
                                     },
-                                    onOpenHudMedia = { hit, faceIndex ->
+                                    onOpenHudMedia = { mediaObj, faceIndex, hit ->
                                         performHaptic(HapticEffect.CHIP_TAP)
-                                        host.session.requestObjectProperties(hit.obj.localId, hit.fullId)
+                                        host.session.requestObjectProperties(mediaObj.localId, mediaObj.fullId)
                                         quickTouchBanner = null
                                         selectedPick = null
                                         quickBuyTarget = null
@@ -6720,6 +6726,11 @@ internal fun remapHardwareMovementPulseForCameraMode(
     action
 }
 
+internal fun shouldDispatchWorldInput(
+    isWorldResumed: Boolean,
+    isWindowFocused: Boolean,
+): Boolean = isWorldResumed && isWindowFocused
+
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
 
 internal fun shouldShowFireButton(
@@ -7094,12 +7105,12 @@ internal fun WorldHudMenuDropdown(
     onHideAll: () -> Unit,
     onOpenLayoutSettings: () -> Unit,
     onToggleHud: (HudOption) -> Unit,
-    onOpenHudMedia: (PickHit, Int) -> Unit,
+    onOpenHudMedia: (mediaObj: SimObject, faceIndex: Int, hit: PickHit) -> Unit,
     onAdjustHud: (HudOption) -> Unit,
     onDetachHud: (HudOption) -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
-        val hudSceneRevision by scene.structuralRevision.collectAsState()
+        val sceneStructuralRevision by scene.structuralRevision.collectAsState()
         ThemedDropdownMenuItem(
             text = { Text(stringResource(R.string.world_hud_show_all)) },
             modifier = Modifier
@@ -7137,7 +7148,7 @@ internal fun WorldHudMenuDropdown(
                     .testTag("world_hud_toggle_${option.localId}"),
                 onClick = { onToggleHud(option) },
             )
-            val hudMediaMatch = remember(scene, option.localId, hudSceneRevision) {
+            val hudMediaMatch = remember(scene, option.localId, sceneStructuralRevision) {
                 SharedMediaLogic.findFirstLinksetMediaFace(
                     scene = scene,
                     rootLocalId = option.localId,
@@ -7154,8 +7165,9 @@ internal fun WorldHudMenuDropdown(
                         onClick = {
                             val (mediaObj, faceIndex) = hudMediaMatch
                             onOpenHudMedia(
-                                SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
+                                mediaObj,
                                 faceIndex,
+                                SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
                             )
                         },
                         modifier = Modifier
