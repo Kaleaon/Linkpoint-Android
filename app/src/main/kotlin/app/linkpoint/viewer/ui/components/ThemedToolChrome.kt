@@ -100,6 +100,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /**
@@ -163,6 +164,27 @@ internal enum class PanelSubtitlePlacement { IN_HEADER, BELOW_HEADER }
 
 internal enum class PanelCloseStyle { ICON_BUTTON, BEVELED_SQUARE }
 
+internal data class ChromeElevation(
+    val tonal: Dp,
+    val shadow: Dp,
+)
+
+/**
+ * Resolves surface tonal and drop-shadow elevation from a canonical [ShadowPolicy]:
+ * - [ShadowPolicy.NONE]: flat chrome with zero tonal/drop shadow.
+ * - [ShadowPolicy.BEVEL]: zero tonal tint with a crisp offset shadow paired with a raised 3D bevel frame.
+ * - [ShadowPolicy.ELEVATED]: layered tonal and drop-shadow elevation.
+ */
+internal fun chromeElevationFor(
+    shadowPolicy: ShadowPolicy,
+    elevatedShadow: Dp,
+    bevelShadow: Dp,
+): ChromeElevation = when (shadowPolicy) {
+    ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
+    ShadowPolicy.ELEVATED -> ChromeElevation(tonal = 6.dp, shadow = elevatedShadow)
+}
+
 /**
  * Resolved per-[NavChrome] visual tokens for [ThemedToolPanel], mirroring the
  * single-skeleton token pattern of [ThemedHudChip] across all 17 layout packs.
@@ -171,6 +193,7 @@ internal data class PanelChromeStyle(
     val shape: Shape,
     val containerColor: Color,
     val border: BorderStroke?,
+    val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val outerPadding: Dp = 0.dp,
     val topStripHeight: Dp = 0.dp,
@@ -250,7 +273,8 @@ internal fun panelChromeStyle(
 
         else -> resolved.panelBorder
     }
-    val elevatedChrome = resolved.elevatedChrome && pack.navChrome != NavChrome.PSP_XMB
+    val shadowPolicy = resolved.shadowPolicy
+    val elevatedChrome = resolved.elevatedChrome
 
     // Structural pack-specific decorators kept as compact slots rather than per-screen switches
     val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
@@ -367,6 +391,7 @@ internal fun panelChromeStyle(
         shape = shape,
         containerColor = containerColor,
         border = border,
+        shadowPolicy = shadowPolicy,
         elevatedChrome = elevatedChrome,
         outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
         topStripHeight = topStripHeight,
@@ -574,7 +599,11 @@ internal fun Modifier.themedChromeSurfaceDecoration(
         tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
     )
 
-    else -> this
+    else -> if (pack.shadowPolicy == ShadowPolicy.BEVEL) {
+        bevel3DFrame(raised = true, thickness = 2.dp)
+    } else {
+        this
+    }
 }
 
 @Composable
@@ -744,14 +773,20 @@ fun ThemedHudSurface(
         containerColorOverride = containerColorOverride,
     )
 
+    val elevation = chromeElevationFor(
+        shadowPolicy = style.shadowPolicy,
+        elevatedShadow = 8.dp,
+        bevelShadow = 2.dp,
+    )
+
     Surface(
         modifier = surfaceModifier,
         shape = style.shape,
         color = effectiveContainerColor,
         contentColor = contentColor,
         border = effectiveBorder,
-        tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
-        shadowElevation = if (style.elevatedChrome) 8.dp else 0.dp,
+        tonalElevation = elevation.tonal,
+        shadowElevation = elevation.shadow,
     ) {
         if (showTopStrip && style.topStripHeight > 0.dp) {
             Column {
@@ -917,13 +952,18 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
+        val elevation = chromeElevationFor(
+            shadowPolicy = style.shadowPolicy,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+        )
         Surface(
             modifier = surfaceModifier,
             shape = style.shape,
             color = style.containerColor,
             border = style.border,
-            tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
-            shadowElevation = if (style.elevatedChrome) 8.dp else 0.dp,
+            tonalElevation = elevation.tonal,
+            shadowElevation = elevation.shadow,
         ) {
             PanelSpineContainer(
                 spine = style.spine,

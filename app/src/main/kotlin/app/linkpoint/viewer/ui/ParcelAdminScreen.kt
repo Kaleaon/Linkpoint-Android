@@ -175,6 +175,55 @@ internal fun validateParcelAccessInput(
     }
 }
 
+internal data class ParcelPassValidation(
+    val passPrice: Int = 0,
+    val passHours: Float = 0f,
+    val priceErrorRes: Int? = null,
+    val hoursErrorRes: Int? = null,
+) {
+    val isValid: Boolean
+        get() = priceErrorRes == null && hoursErrorRes == null
+}
+
+internal fun formatParcelPassHoursInput(passHours: Float): String {
+    if (!passHours.isFinite() || passHours <= 0f) return "0"
+    return if (passHours % 1f == 0f) {
+        passHours.toInt().toString()
+    } else {
+        passHours.toString()
+    }
+}
+
+internal fun validateParcelPassInput(
+    sellPasses: Boolean,
+    priceText: String,
+    hoursText: String,
+    fallbackPrice: Int = 0,
+    fallbackHours: Float = 0f,
+): ParcelPassValidation {
+    val parsedPrice = priceText.trim().toIntOrNull()
+    val parsedHours = hoursText.trim().toFloatOrNull()?.takeIf { it.isFinite() }
+    if (!sellPasses) {
+        val safePrice = parsedPrice?.takeIf { it >= 0 } ?: fallbackPrice.coerceAtLeast(0)
+        val safeHours =
+            parsedHours?.takeIf { it >= 0f }
+                ?: fallbackHours.takeIf { it.isFinite() && it >= 0f }
+                ?: 0f
+        return ParcelPassValidation(
+            passPrice = safePrice,
+            passHours = safeHours,
+        )
+    }
+    val validPrice = parsedPrice?.takeIf { it > 0 }
+    val validHours = parsedHours?.takeIf { it > 0f }
+    return ParcelPassValidation(
+        passPrice = validPrice ?: 0,
+        passHours = validHours ?: 0f,
+        priceErrorRes = if (validPrice == null) R.string.settings_parcel_admin_pass_price_invalid else null,
+        hoursErrorRes = if (validHours == null) R.string.settings_parcel_admin_pass_hours_invalid else null,
+    )
+}
+
 /**
  * Full Land / Parcel Administration & Terraform tool, adapted to all 6 Linkpoint layout packs.
  */
@@ -235,6 +284,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
         mutableStateOf((p?.otherCleanTime ?: 0).toString())
     }
     var autoReturnError by remember { mutableStateOf<String?>(null) }
+    var passPriceText by remember(p?.localId, p?.passPrice) {
+        mutableStateOf((p?.passPrice ?: 0).toString())
+    }
+    var passHoursText by remember(p?.localId, p?.passHours) {
+        mutableStateOf(formatParcelPassHoursInput(p?.passHours ?: 0f))
+    }
+    var passPriceErrorRes by remember(p?.localId) { mutableStateOf<Int?>(null) }
+    var passHoursErrorRes by remember(p?.localId) { mutableStateOf<Int?>(null) }
     var selectedOwnerIds by remember(p?.localId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
@@ -251,39 +308,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var terraformAction by remember { mutableStateOf(TerraformAction.FLATTEN) }
     var brushSize by remember { mutableIntStateOf(1) }
     var brushRadius by remember { mutableFloatStateOf(4f) }
-    var showScriptInfo by remember(p?.localId) { mutableStateOf(false) }
-    var landResourcesState by remember(p?.localId) {
-        mutableStateOf<ResourceLoadState<LandResourcesReport>>(
-            if (!isConnected || !hasLandResourcesCap) {
-                ResourceLoadState.Unavailable
-            } else {
-                ResourceLoadState.Idle
-            },
-        )
-    }
-
-    fun refreshParcelScriptInfo() {
-        if (!isConnected || !hasLandResourcesCap) {
-            landResourcesState = ResourceLoadState.Unavailable
-            return
-        }
-        landResourcesState = ResourceLoadState.Loading
-        scope.launch {
-            landResourcesState = try {
-                host.session.requestCurrentParcelLandResources().toResourceLoadState()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: "Request failed")
-            }
-        }
-    }
-
-    LaunchedEffect(showScriptInfo, p?.localId, isConnected, hasLandResourcesCap) {
-        if (showScriptInfo) {
-            refreshParcelScriptInfo()
-        }
-    }
+    val landResourcesController = rememberParcelLandResourcesUiController(
+        session = host.session,
+        parcelKey = p?.localId,
+        isConnected = isConnected,
+        hasLandResourcesCap = hasLandResourcesCap,
+    )
 
     fun awaitParcelConfirmation(
         revBefore: Long,
@@ -317,6 +347,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
         overrideLandingLocation: Vec3 = p?.userLocation ?: Vec3.ZERO,
         overrideLandingLookAt: Vec3 = p?.userLookAt ?: Vec3(1f, 0f, 0f),
         overrideLandingType: Int = p?.landingType ?: 0,
+        overridePassPrice: Int = p?.passPrice ?: 0,
+        overridePassHours: Float = p?.passHours ?: 0f,
     ) {
         if (!canManage) {
             statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
@@ -330,6 +362,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 musicUrl = musicUrl,
                 mediaUrl = mediaUrl,
                 parcelFlags = flags,
+                passPrice = overridePassPrice,
+                passHours = overridePassHours,
                 updateFlags = updateFlags,
                 userLocation = overrideLandingLocation,
                 userLookAt = overrideLandingLookAt,
@@ -514,7 +548,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         }
 
                         ThemedButton(
-                            onClick = { showScriptInfo = !showScriptInfo },
+                            onClick = landResourcesController::toggleScriptInfo,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -523,7 +557,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         ) {
                             Text(
                                 stringResource(
-                                    if (showScriptInfo) {
+                                    if (landResourcesController.showScriptInfo) {
                                         R.string.settings_parcel_script_info_toggle_hide
                                     } else {
                                         R.string.settings_parcel_script_info_toggle_show
@@ -531,10 +565,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ),
                             )
                         }
-                        if (showScriptInfo) {
+                        if (landResourcesController.showScriptInfo) {
                             ParcelScriptInfoSection(
-                                state = landResourcesState,
-                                onRefresh = ::refreshParcelScriptInfo,
+                                state = landResourcesController.state,
+                                onRefresh = landResourcesController.refresh,
                             )
                         }
 
@@ -1017,14 +1051,127 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             },
                             onRequestReturnOthers = { pendingReturnType = 8L },
                             onRequestReturnGroup = { pendingReturnType = 4L },
-                            showScriptInfo = showScriptInfo,
-                            onToggleScriptInfo = { showScriptInfo = !showScriptInfo },
-                            landResourcesState = landResourcesState,
-                            onRefreshScriptInfo = ::refreshParcelScriptInfo,
+                            showScriptInfo = landResourcesController.showScriptInfo,
+                            onToggleScriptInfo = landResourcesController::toggleScriptInfo,
+                            landResourcesState = landResourcesController.state,
+                            onRefreshScriptInfo = landResourcesController.refresh,
                         )
                     }
 
                     ParcelAdminTab.ACCESS -> {
+                        val cs = MaterialTheme.colorScheme
+                        val sellPasses = (flags and ParcelFlags.USE_PASS_LIST) != 0L
+                        val passPriceErrorText = passPriceErrorRes?.let { stringResource(it) }
+                        val passHoursErrorText = passHoursErrorRes?.let { stringResource(it) }
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_pass_card"),
+                        ) {
+                            Column(
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_pass_title))
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.settings_parcel_admin_pass_sell_switch),
+                                    summary = stringResource(R.string.settings_parcel_admin_pass_sell_summary),
+                                    checked = sellPasses,
+                                    onCheckedChange = { on ->
+                                        if (canManage) {
+                                            flags =
+                                                if (on) {
+                                                    flags or ParcelFlags.USE_PASS_LIST
+                                                } else {
+                                                    flags and ParcelFlags.USE_PASS_LIST.inv()
+                                                }
+                                            passPriceErrorRes = null
+                                            passHoursErrorRes = null
+                                        }
+                                    },
+                                    enabled = canManage,
+                                    modifier = Modifier.testTag("parcel_pass_sell_switch"),
+                                )
+                                ThemedTextField(
+                                    value = passPriceText,
+                                    onValueChange = {
+                                        if (canManage) {
+                                            passPriceText = it
+                                            passPriceErrorRes = null
+                                        }
+                                    },
+                                    readOnly = !canManage,
+                                    label = { Text(stringResource(R.string.settings_parcel_admin_pass_price_label)) },
+                                    isError = passPriceErrorText != null,
+                                    supportingText = passPriceErrorText?.let { err -> { Text(err) } },
+                                    singleLine = true,
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .worldTextInputFocus(host.worldInput)
+                                        .linkpointFieldError(passPriceErrorText)
+                                        .testTag("parcel_pass_price_input"),
+                                )
+                                ThemedTextField(
+                                    value = passHoursText,
+                                    onValueChange = {
+                                        if (canManage) {
+                                            passHoursText = it
+                                            passHoursErrorRes = null
+                                        }
+                                    },
+                                    readOnly = !canManage,
+                                    label = { Text(stringResource(R.string.settings_parcel_admin_pass_hours_label)) },
+                                    isError = passHoursErrorText != null,
+                                    supportingText = passHoursErrorText?.let { err -> { Text(err) } },
+                                    singleLine = true,
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .worldTextInputFocus(host.worldInput)
+                                        .linkpointFieldError(passHoursErrorText)
+                                        .testTag("parcel_pass_hours_input"),
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        val validation =
+                                            validateParcelPassInput(
+                                                sellPasses = sellPasses,
+                                                priceText = passPriceText,
+                                                hoursText = passHoursText,
+                                                fallbackPrice = p.passPrice,
+                                                fallbackHours = p.passHours,
+                                            )
+                                        passPriceErrorRes = validation.priceErrorRes
+                                        passHoursErrorRes = validation.hoursErrorRes
+                                        if (validation.isValid) {
+                                            saveParcelProperties(
+                                                updateFlags = ParcelUpdateFlags.PASS,
+                                                confirmedMessageRes = R.string.settings_parcel_admin_pass_confirmed,
+                                                overridePassPrice = validation.passPrice,
+                                                overridePassHours = validation.passHours,
+                                            )
+                                        }
+                                    },
+                                    enabled = canManage && !saving,
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("parcel_pass_apply"),
+                                ) {
+                                    Text(stringResource(R.string.settings_parcel_admin_pass_apply))
+                                }
+                            }
+                        }
+
                         ThemedSectionTitle("Allowed & Banned Residents")
                         ThemedTextField(
                             value = residentQuery,

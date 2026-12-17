@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -94,7 +95,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
-import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
@@ -335,57 +335,14 @@ fun BuildStudioSheet(
     val inspectInfo = if (objId != null) propsMap[objId] else null
     var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
-    var showWeightsInfo by remember(selectedObject?.localId) { mutableStateOf(false) }
-    var objectCostState by remember(selectedObject?.localId, objId) {
-        mutableStateOf<ResourceLoadState<ObjectCostData>>(
-            liveSelectedObject?.costData?.let { ResourceLoadState.Loaded(it) }
-                ?: if (!isConnected || !hasObjectCostCap) {
-                    ResourceLoadState.Unavailable
-                } else {
-                    ResourceLoadState.Idle
-                },
-        )
-    }
-
-    fun refreshObjectCost() {
-        val targetFullId = objId ?: liveSelectedObject?.fullId
-        if (!isConnected || !hasObjectCostCap || targetFullId == null) {
-            objectCostState = liveSelectedObject?.costData?.let { ResourceLoadState.Loaded(it) }
-                ?: ResourceLoadState.Unavailable
-            return
-        }
-        objectCostState = ResourceLoadState.Loading
-        scope.launch {
-            objectCostState = try {
-                session.requestObjectCostResult(targetFullId).toResourceLoadState()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: "Request failed")
-            }
-        }
-    }
-
-    LaunchedEffect(selectedObject?.localId, objId, isConnected, hasObjectCostCap) {
-        val cached = liveSelectedObject?.costData
-        if (cached != null) {
-            objectCostState = ResourceLoadState.Loaded(cached)
-            return@LaunchedEffect
-        }
-        val targetFullId = objId ?: liveSelectedObject?.fullId
-        if (!isConnected || !hasObjectCostCap || targetFullId == null) {
-            objectCostState = ResourceLoadState.Unavailable
-            return@LaunchedEffect
-        }
-        objectCostState = ResourceLoadState.Loading
-        objectCostState = try {
-            session.requestObjectCostResult(targetFullId).toResourceLoadState()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ResourceLoadState.Error(e.message ?: "Request failed")
-        }
-    }
+    val objectCostController = rememberObjectCostUiController(
+        session = session,
+        selectionKey = selectedObject?.localId,
+        targetFullId = objId ?: liveSelectedObject?.fullId,
+        cachedCost = liveSelectedObject?.costData,
+        isConnected = isConnected,
+        hasObjectCostCap = hasObjectCostCap,
+    )
 
     val availableTabs =
         if (selectedObject == null) {
@@ -433,9 +390,45 @@ fun BuildStudioSheet(
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var readingNotecard by remember(selectedObject?.localId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
+    var notecardBody by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardEmbeddedItems by remember(selectedObject?.localId, objId) {
+        mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
+    }
+    var notecardLoading by remember(selectedObject?.localId, objId) { mutableStateOf(false) }
+    var notecardError by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
+    var notecardReloadNonce by remember(selectedObject?.localId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
     var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
+
+    LaunchedEffect(objId, readingNotecard?.itemId, notecardReloadNonce) {
+        val card = readingNotecard ?: return@LaunchedEffect
+        val taskId = objId ?: run {
+            notecardLoading = false
+            notecardError = "Object ID is unavailable."
+            return@LaunchedEffect
+        }
+        notecardLoading = true
+        notecardError = null
+        notecardBody = null
+        notecardEmbeddedItems = emptyList()
+        try {
+            val parsed = session.fetchTaskNotecard(
+                taskId = taskId,
+                itemId = card.itemId,
+                ownerId = card.ownerId,
+                assetId = card.assetId,
+            )
+            notecardBody = parsed.bodyText
+            notecardEmbeddedItems = parsed.embeddedItems
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+        } finally {
+            notecardLoading = false
+        }
+    }
 
     LaunchedEffect(selectedObject?.localId, activeTab, isConnected) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
@@ -690,7 +683,9 @@ fun BuildStudioSheet(
                         } else {
                             stringResource(R.string.world_build_studio_multi_select)
                         }
-                    val loadedCost = (objectCostState as? ResourceLoadState.Loaded)?.data ?: liveSelectedObject?.costData
+                    val loadedCost =
+                        (objectCostController.state as? ResourceLoadState.Loaded)?.data
+                            ?: liveSelectedObject?.costData
                     val landImpactLabel = stringResource(
                         R.string.world_object_weights_land_impact_short,
                         loadedCost?.landImpact?.toString() ?: "—",
@@ -721,7 +716,7 @@ fun BuildStudioSheet(
                                     modifier = Modifier.testTag("build_selection_land_impact"),
                                 )
                                 ThemedButton(
-                                    onClick = { showWeightsInfo = !showWeightsInfo },
+                                    onClick = objectCostController::toggleDetails,
                                     variant = ThemedButtonVariant.TEXT,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -729,7 +724,7 @@ fun BuildStudioSheet(
                                 ) {
                                     Text(
                                         stringResource(
-                                            if (showWeightsInfo) {
+                                            if (objectCostController.showDetails) {
                                                 R.string.world_object_weights_less_info
                                             } else {
                                                 R.string.world_object_weights_more_info
@@ -794,10 +789,10 @@ fun BuildStudioSheet(
                     }
                 }
             }
-            if (selectedObject != null && showWeightsInfo) {
+            if (selectedObject != null && objectCostController.showDetails) {
                 ObjectWeightsBreakdownCard(
-                    state = objectCostState,
-                    onRefresh = ::refreshObjectCost,
+                    state = objectCostController.state,
+                    onRefresh = objectCostController.refresh,
                     cardTestTag = "build_weights_breakdown_card",
                     refreshTestTag = "build_weights_refresh",
                 )
@@ -2390,7 +2385,7 @@ fun BuildStudioSheet(
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
                             onEditScript = { editingScript = it },
-                            onViewNotecard = { name, body -> viewingNotecard = name to body },
+                            onViewNotecard = { readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
@@ -2490,23 +2485,31 @@ fun BuildStudioSheet(
         )
     }
 
-    val openNotecard = viewingNotecard
-    if (openNotecard != null) {
-        ThemedDialog(
-            title = openNotecard.first,
-            onDismissRequest = { viewingNotecard = null },
-            scrollableBody = false,
-            confirmButton = {
-                ThemedButton(
-                    onClick = { viewingNotecard = null },
-                ) { Text(stringResource(R.string.world_build_studio_close)) }
+    val openNotecard = readingNotecard
+    if (openNotecard != null && objId != null) {
+        NotecardReaderBottomSheet(
+            notecardKey = Triple(objId, openNotecard.itemId, notecardReloadNonce),
+            title = openNotecard.name,
+            loading = notecardLoading,
+            error = notecardError,
+            body = notecardBody,
+            embeddedItems = notecardEmbeddedItems,
+            canEdit = false,
+            onDismiss = { readingNotecard = null },
+            onRetryLoad = { notecardReloadNonce++ },
+            onEdit = {},
+            onTeleportSlurl = { dest ->
+                readingNotecard = null
+                host.pendingTeleportPrompt.value = dest
             },
-        ) {
-            Text(
-                openNotecard.second.ifBlank { "(Empty notecard)" },
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            )
-        }
+            onCopyItem = { embeddedItem ->
+                val _ = session.copyInventoryFromNotecardAsync(
+                    notecardItemId = openNotecard.itemId,
+                    embeddedItem = embeddedItem,
+                    objectId = objId,
+                )
+            },
+        )
     }
 
     if (showAddItemDialog && selectedObject != null) {
@@ -3153,7 +3156,7 @@ internal fun BuildStudioContentsTab(
     onCopyWearError: (String) -> Unit = {},
     onShowAddItemDialog: () -> Unit = {},
     onEditScript: (TaskInventoryItem) -> Unit = {},
-    onViewNotecard: (String, String) -> Unit = { _, _ -> },
+    onViewNotecard: (TaskInventoryItem) -> Unit = {},
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
@@ -3637,25 +3640,9 @@ internal fun BuildStudioContentsTab(
                                         ),
                                     )
                                 }
-                            } else if (item.isNotecard && item.assetId != null) {
+                            } else if (item.isNotecard) {
                                 ThemedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching {
-                                                session.fetchAssetText(
-                                                    item.assetId!!,
-                                                    assetType = 7,
-                                                )
-                                            }.onSuccess { onViewNotecard(item.name, it) }
-                                                .onFailure { err ->
-                                                    if (err is CancellationException) throw err
-                                                    onStatus(
-                                                        err.message ?: "Could not load notecard",
-                                                        true,
-                                                    )
-                                                }
-                                        }
-                                    },
+                                    onClick = { onViewNotecard(item) },
                                     modifier =
                                     Modifier
                                         .defaultMinSize(

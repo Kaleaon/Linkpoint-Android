@@ -12,6 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.scene.ObjectCostData
@@ -27,6 +33,9 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * UI load state for optional capability-backed metrics (`GetObjectCost`,
@@ -48,6 +57,157 @@ internal fun <T> CapabilityResourceResult<T>.toResourceLoadState(): ResourceLoad
     is CapabilityResourceResult.Available -> ResourceLoadState.Loaded(data)
     CapabilityResourceResult.CapabilityUnavailable -> ResourceLoadState.Unavailable
     is CapabilityResourceResult.Error -> ResourceLoadState.Error(message)
+}
+
+internal class ObjectCostUiController(
+    private val showDetailsState: MutableState<Boolean>,
+    private val costState: MutableState<ResourceLoadState<ObjectCostData>>,
+    val refresh: () -> Unit,
+) {
+    val showDetails: Boolean
+        get() = showDetailsState.value
+
+    val state: ResourceLoadState<ObjectCostData>
+        get() = costState.value
+
+    fun toggleDetails() {
+        showDetailsState.value = !showDetailsState.value
+    }
+}
+
+@Composable
+internal fun rememberObjectCostUiController(
+    session: ViewerSession,
+    selectionKey: Long?,
+    targetFullId: UUID?,
+    cachedCost: ObjectCostData?,
+    isConnected: Boolean,
+    hasObjectCostCap: Boolean,
+): ObjectCostUiController {
+    val scope = rememberCoroutineScope()
+    val showDetailsState = remember(selectionKey) { mutableStateOf(false) }
+    val costState = remember(selectionKey, targetFullId) {
+        mutableStateOf<ResourceLoadState<ObjectCostData>>(
+            cachedCost?.let { ResourceLoadState.Loaded(it) }
+                ?: if (!isConnected || !hasObjectCostCap) {
+                    ResourceLoadState.Unavailable
+                } else {
+                    ResourceLoadState.Idle
+                },
+        )
+    }
+
+    LaunchedEffect(selectionKey, targetFullId, isConnected, hasObjectCostCap) {
+        if (cachedCost != null) {
+            costState.value = ResourceLoadState.Loaded(cachedCost)
+            return@LaunchedEffect
+        }
+        if (!isConnected || !hasObjectCostCap || targetFullId == null) {
+            costState.value = ResourceLoadState.Unavailable
+            return@LaunchedEffect
+        }
+        costState.value = ResourceLoadState.Loading
+        costState.value = try {
+            session.requestObjectCostResult(targetFullId).toResourceLoadState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ResourceLoadState.Error(e.message ?: "Request failed")
+        }
+    }
+
+    val refreshAction: () -> Unit = {
+        if (!isConnected || !hasObjectCostCap || targetFullId == null) {
+            costState.value = cachedCost?.let { ResourceLoadState.Loaded(it) }
+                ?: ResourceLoadState.Unavailable
+        } else {
+            costState.value = ResourceLoadState.Loading
+            scope.launch {
+                costState.value = try {
+                    session.requestObjectCostResult(targetFullId).toResourceLoadState()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ResourceLoadState.Error(e.message ?: "Request failed")
+                }
+            }
+        }
+    }
+
+    return remember(showDetailsState, costState, refreshAction) {
+        ObjectCostUiController(
+            showDetailsState = showDetailsState,
+            costState = costState,
+            refresh = refreshAction,
+        )
+    }
+}
+
+internal class ParcelLandResourcesUiController(
+    private val showScriptInfoState: MutableState<Boolean>,
+    private val resourcesState: MutableState<ResourceLoadState<LandResourcesReport>>,
+    val refresh: () -> Unit,
+) {
+    val showScriptInfo: Boolean
+        get() = showScriptInfoState.value
+
+    val state: ResourceLoadState<LandResourcesReport>
+        get() = resourcesState.value
+
+    fun toggleScriptInfo() {
+        showScriptInfoState.value = !showScriptInfoState.value
+    }
+}
+
+@Composable
+internal fun rememberParcelLandResourcesUiController(
+    session: ViewerSession,
+    parcelKey: Int?,
+    isConnected: Boolean,
+    hasLandResourcesCap: Boolean,
+): ParcelLandResourcesUiController {
+    val scope = rememberCoroutineScope()
+    val showScriptInfoState = remember(parcelKey) { mutableStateOf(false) }
+    val resourcesState = remember(parcelKey) {
+        mutableStateOf<ResourceLoadState<LandResourcesReport>>(
+            if (!isConnected || !hasLandResourcesCap) {
+                ResourceLoadState.Unavailable
+            } else {
+                ResourceLoadState.Idle
+            },
+        )
+    }
+
+    val refreshAction: () -> Unit = {
+        if (!isConnected || !hasLandResourcesCap) {
+            resourcesState.value = ResourceLoadState.Unavailable
+        } else {
+            resourcesState.value = ResourceLoadState.Loading
+            scope.launch {
+                resourcesState.value = try {
+                    session.requestCurrentParcelLandResources().toResourceLoadState()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ResourceLoadState.Error(e.message ?: "Request failed")
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(showScriptInfoState.value, parcelKey, isConnected, hasLandResourcesCap) {
+        if (showScriptInfoState.value) {
+            refreshAction()
+        }
+    }
+
+    return remember(showScriptInfoState, resourcesState, refreshAction) {
+        ParcelLandResourcesUiController(
+            showScriptInfoState = showScriptInfoState,
+            resourcesState = resourcesState,
+            refresh = refreshAction,
+        )
+    }
 }
 
 @Composable

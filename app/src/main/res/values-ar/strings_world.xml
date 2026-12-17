@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
-    <string name="offline_grid_cached_grids_cleared_notice">تم مسح ذاكرة التخزين المؤقت لشبكة %1$s.</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>
@@ -275,6 +274,8 @@
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
+    <string name="world_avatar_health_experiences_subtitle">مراجعة أو إلغاء التجارب المسموح بها التي تحرك صورتك الرمزية أو تنقلها</string>
+    <string name="world_avatar_health_experiences_title">إدارة التجارب</string>
     <string name="world_avatar_health_force_appearance_subtitle">إعادة معالجة طبقات Bakes on Mesh والملابس الكلاسيكية</string>
     <string name="world_avatar_health_force_appearance_title">فرض تحديث المظهر</string>
     <string name="world_avatar_health_full_reset_button">إعادة ضبط كاملة للصورة الرمزية</string>
@@ -837,7 +838,7 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR مطلوبة لـ SSAO, TAA/MSA, and SSR overrides.</string>
+    <string name="world_phototools_quality_gles_note">يتطلب تفعيل تجاوزات SSAO وTAA/MSAA وSSR استخدام Filament PBR.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>

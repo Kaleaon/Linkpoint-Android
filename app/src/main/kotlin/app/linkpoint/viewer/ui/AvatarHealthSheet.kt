@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +77,10 @@ fun AvatarHealthSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    onOpenExperiences: () -> Unit = {
+        onClose()
+        host.requestAppNavigation(tab = "MORE", moreScreen = "EXPERIENCES")
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -256,6 +261,14 @@ fun AvatarHealthSheet(
                     statusMessage = result.message
                 },
                 modifier = Modifier.testTag("avatar_health_force_appearance"),
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+            AvatarHealthActionRow(
+                icon = Icons.Filled.Security,
+                title = stringResource(R.string.world_avatar_health_experiences_title),
+                subtitle = stringResource(R.string.world_avatar_health_experiences_subtitle),
+                onClick = onOpenExperiences,
+                modifier = Modifier.testTag("avatar_health_open_experiences"),
             )
         }
 
