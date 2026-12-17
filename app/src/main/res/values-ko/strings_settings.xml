@@ -140,9 +140,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">사용 — 3D 채팅 바의 음성 입력이 인식 완료 즉시 전송됩니다</string>
     <string name="settings_auto_send_dictated_chat_title">음성 입력 메시지 자동 전송</string>
     <string name="settings_background_battery_opt_badge_optimized">옵트아웃</string>
+    <string name="settings_background_battery_opt_badge_restricted">제한됨</string>
     <string name="settings_background_battery_opt_badge_unrestricted">제한 없음</string>
-    <string name="settings_background_battery_opt_restricted">최적화 - Android는 throttle 또는 pause 배경 세션이 될 수 있습니다. 시스템 배터리 설정을 열려면 탭합니다.</string>
+    <string name="settings_background_battery_opt_optimized">최적화 — Android가 백그라운드 세션을 제한하거나 일시 중지할 수 있습니다. 시스템 배터리 설정을 열려면 탭하세요.</string>
+    <string name="settings_background_battery_opt_restricted">제한됨 — Android가 백그라운드 세션과 서비스 재시작을 차단합니다. 배터리 설정을 열어 최적화 또는 제한 없음을 선택하세요.</string>
     <string name="settings_background_battery_opt_title">Android 배터리 최적화</string>
+    <string name="settings_background_battery_opt_unavailable">시스템 배터리 설정을 자동으로 열 수 없습니다. Android 설정에서 앱, Linkpoint, 배터리로 이동하세요.</string>
     <string name="settings_background_battery_opt_unrestricted">제한되지 않은 - Android는 배경에서 Linkpoint를 일시 중지하지 않습니다. 시스템 설정을 검토 탭합니다.</string>
     <string name="settings_background_keep_wifi_on_summary_off">오프 - idle이 배터리를 저장 할 때 Android 수면 Wi-Fi를 허용합니다.</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
@@ -250,6 +253,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">연결 및 배경</string>
     <string name="settings_connection_subtitle_battery_optimized">배터리 최적화</string>
+    <string name="settings_connection_subtitle_battery_restricted">배터리 제한됨</string>
     <string name="settings_connection_subtitle_battery_unrestricted">배터리 제한 없음</string>
     <string name="settings_connection_subtitle_reconnect_off">자동 연결 해제</string>
     <string name="settings_connection_subtitle_reconnect_on">자동 연결</string>

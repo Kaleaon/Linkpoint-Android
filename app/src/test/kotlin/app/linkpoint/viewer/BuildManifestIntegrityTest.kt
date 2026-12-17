@@ -236,7 +236,7 @@ class BuildManifestIntegrityTest {
                 val inSourceSet =
                     Regex("""^[\w-]+/src/(main|test|testFixtures|androidTest|benchmarkTest)/(kotlin|java)/""")
                         .containsMatchIn(rel) ||
-                        Regex("""^core/src/liveTest/(kotlin|java)/""")
+                        Regex("""^core/src/(liveTest|settingsTest)/(kotlin|java)/""")
                             .containsMatchIn(rel)
                 if (!inSourceSet) {
                     stray += rel
@@ -908,6 +908,95 @@ class BuildManifestIntegrityTest {
             emptyList<String>(),
             findGradlePropertiesNoR8Violations("gradle.properties", negativeProperties, policyNote),
         )
+    }
+
+    @Test
+    fun externalDebugKeystoreIsOptionalIsolatedFromReleaseAndOutsideRepo() {
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        for (prop in listOf(
+            "DEBUG_KEYSTORE_PATH",
+            "DEBUG_KEYSTORE_PASSWORD",
+            "DEBUG_KEY_ALIAS",
+            "DEBUG_KEY_PASSWORD",
+        )) {
+            assertTrue(
+                "app/build.gradle.kts must read optional $prop",
+                Regex(Regex.escape("\"$prop\"")).find(appBuild) != null,
+            )
+        }
+        assertTrue(
+            "app/build.gradle.kts must read debug signing via configuration-cache-safe providers",
+            Regex("""providers\.gradleProperty""").find(appBuild) != null &&
+                Regex("""providers\.environmentVariable""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must reject debug keystore paths inside the repository tree",
+            Regex("""startsWith\(repoRootCanonical\)""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must fail fast on partial debug signing configuration",
+            Regex("""Partial external debug signing configuration""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must retain conditional root debug.keystore fallback when external vars are unset",
+            Regex("""file\("debug\.keystore"\)""").find(appBuild) != null &&
+                Regex("""if\s*\(localDebugKeystore\.isFile\)""").find(appBuild) != null &&
+                Regex("""keyAlias\s*=\s*"androiddebugkey"""").find(appBuild) != null,
+        )
+        assertTrue(
+            "release buildType must remain strictly bound to release signingConfig only",
+            Regex("""if \(hasReleaseSigning\)""").find(appBuild) != null &&
+                Regex("""signingConfig = signingConfigs\.getByName\("release"\)""").find(appBuild) != null &&
+                Regex("""requireReleaseSigning""").find(appBuild) != null,
+        )
+    }
+
+    @Test
+    fun debugAbiFiltersAreConfigurableReleaseAbisStayArmAndCmakeGatesO3() {
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        assertTrue(
+            "app/build.gradle.kts must support linkpoint.debugAbis",
+            Regex("""providers\.gradleProperty\("linkpoint\.debugAbis"\)""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must default debug abiFilters to 64-bit device/emulator ABIs",
+            Regex("""listOf\("arm64-v8a",\s*"x86_64"\)""").find(appBuild) != null &&
+                Regex("""abiFilters\s*\+=\s*debugAbis""").find(appBuild) != null,
+        )
+        assertTrue(
+            "release buildType must keep arm64-v8a and armeabi-v7a ABI filters intact",
+            Regex("""abiFilters \+= listOf\("arm64-v8a", "armeabi-v7a"\)""").find(appBuild) != null,
+        )
+        val reusableVerify = Files.readString(File(root, ".github/workflows/reusable-verify.yml").toPath())
+        assertTrue(
+            "reusable-verify.yml app-instrumentation must scope debug ABIs to x86_64",
+            Regex("""-Plinkpoint\.debugAbis=x86_64""").find(reusableVerify) != null,
+        )
+        val cmake = Files.readString(File(root, "app/src/main/cpp/CMakeLists.txt").toPath())
+        assertTrue(
+            "CMakeLists.txt must gate -O3 behind Release/RelWithDebInfo generator expressions",
+            Regex(Regex.escape("\$<\$<CONFIG:Release>:-O3>")).find(cmake) != null &&
+                Regex(Regex.escape("\$<\$<CONFIG:Debug>:-O1>")).find(cmake) != null,
+        )
+        assertTrue(
+            "CMakeLists.txt must not pass unconditional -O3 outside generator expressions",
+            Regex("""(?<![:>])-O3\b""").find(cmake) == null,
+        )
+    }
+
+    @Test
+    fun testWorkerMaxParallelForksAreCapped() {
+        val root = repoRoot()
+        for (rel in listOf("app/build.gradle.kts", "core/build.gradle.kts", "mockgrid/build.gradle.kts")) {
+            val script = stripGradleComments(Files.readString(File(root, rel).toPath()))
+            assertTrue(
+                "$rel must cap maxParallelForks via linkpoint.maxTestForks",
+                Regex(""""linkpoint\.maxTestForks"""").find(script) != null &&
+                    Regex("""coerceIn\(1, defaultCap\)""").find(script) != null,
+            )
+        }
     }
 
     @Test
