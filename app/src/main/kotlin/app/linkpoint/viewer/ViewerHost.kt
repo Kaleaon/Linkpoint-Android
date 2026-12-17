@@ -2990,6 +2990,11 @@ class ViewerHost(
     /** Hardware rotation-vector gyroscope look toggle for handheld mono mode (default off). */
     val handheldGyroEnabled: StateFlow<Boolean> = _handheldGyroEnabled.asStateFlow()
 
+    internal val _disableCameraConstraints = MutableStateFlow(prefs.disableCameraConstraints)
+
+    /** Expand camera zoom limit to 496m and bypass simulator constraint planes while preserving RLVa limits (default off). */
+    val disableCameraConstraints: StateFlow<Boolean> = _disableCameraConstraints.asStateFlow()
+
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
 
@@ -8965,6 +8970,11 @@ class ViewerHost(
     fun setHandheldGyroEnabled(on: Boolean) {
         prefs.handheldGyroEnabled = on
         _handheldGyroEnabled.value = on
+    }
+
+    fun setDisableCameraConstraints(on: Boolean) {
+        prefs.disableCameraConstraints = on
+        _disableCameraConstraints.value = on
     }
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {

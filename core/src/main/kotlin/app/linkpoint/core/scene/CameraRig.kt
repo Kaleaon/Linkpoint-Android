@@ -136,7 +136,7 @@ data class CameraSnapAngle(
             return CameraSnapAngle(
                 yawOffsetRad = CameraRig.wrapAngle(yawOffset),
                 pitchRad = pitch.coerceIn(-0.45f, 1.42f),
-                distanceMeters = dist.coerceIn(CameraRig.MIN_DISTANCE, CameraRig.MAX_DISTANCE),
+                distanceMeters = dist.coerceIn(CameraRig.MIN_DISTANCE, CameraRig.UNCONSTRAINED_MAX_DISTANCE),
                 decouplesAvatar = decouples,
             )
         }
@@ -230,7 +230,7 @@ object CameraBookmarkCodec {
                 name = name,
                 yaw = CameraRig.wrapAngle(yaw),
                 pitch = pitch.coerceIn(-1.42f, 1.42f),
-                distance = distance.coerceIn(CameraRig.MIN_DISTANCE, CameraRig.MAX_DISTANCE),
+                distance = distance.coerceIn(CameraRig.MIN_DISTANCE, CameraRig.UNCONSTRAINED_MAX_DISTANCE),
                 fovDegrees = (obj.floatOrNull("fovDegrees") ?: obj.floatOrNull("fov") ?: 60f)
                     .coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES),
                 mode = CameraMode.entries.firstOrNull { it.name == obj.stringOrNull("mode") }
@@ -422,6 +422,14 @@ class CameraRig {
     /** Active normalized simulator camera collide plane `(nx, ny, nz, d)`, or null when unconstrained. */
     @Volatile
     var cameraConstraintPlane: Vec4? = null
+        private set
+
+    /**
+     * When true, expands maximum camera distance to [UNCONSTRAINED_MAX_DISTANCE] and bypasses
+     * simulator [cameraConstraintPlane] clamping while still enforcing active RLVa distance limits.
+     */
+    @Volatile
+    var disableCameraConstraints: Boolean = false
         private set
 
     /** True while active scripted cameras (FollowCam or sit offsets) are temporarily suspended by manual user input. */
@@ -624,15 +632,26 @@ class CameraRig {
         )
     }
 
+    /** Enable or disable camera constraints override, immediately re-clamping [distance]. */
+    fun setDisableCameraConstraints(enabled: Boolean) {
+        disableCameraConstraints = enabled
+        clampDistance()
+    }
+
+    private fun baseMaxDistance(): Float = if (disableCameraConstraints) UNCONSTRAINED_MAX_DISTANCE else MAX_DISTANCE
+
     /** Effective minimum orbit distance respecting optional [minDistanceLimit] and [maxDistanceLimit]. */
     fun effectiveMinDistance(): Float {
         val hi = effectiveMaxDistance()
-        val lo = minDistanceLimit?.coerceIn(0f, MAX_DISTANCE) ?: MIN_DISTANCE
+        val lo = minDistanceLimit?.coerceIn(0f, baseMaxDistance()) ?: MIN_DISTANCE
         return minOf(lo, hi)
     }
 
     /** Effective maximum orbit distance respecting optional [maxDistanceLimit]. */
-    fun effectiveMaxDistance(): Float = maxDistanceLimit?.coerceIn(0f, MAX_DISTANCE) ?: MAX_DISTANCE
+    fun effectiveMaxDistance(): Float {
+        val maxBound = baseMaxDistance()
+        return maxDistanceLimit?.coerceIn(0f, maxBound) ?: maxBound
+    }
 
     /** True when active RLVa `@camdistmax` forces first-person [CameraMode.MOUSELOOK]. */
     fun isMouselookForced(): Boolean = effectiveMaxDistance() <= MOUSELOOK_LOCK_MAX_DISTANCE
@@ -697,6 +716,7 @@ class CameraRig {
         sitFrameRotation = other.sitFrameRotation
         followCam.copyFrom(other.followCam)
         cameraConstraintPlane = other.cameraConstraintPlane
+        disableCameraConstraints = other.disableCameraConstraints
         scriptedCameraSuspended = other.scriptedCameraSuspended
         gyroViewfinderActive = other.gyroViewfinderActive
         gyroAnchorYaw = other.gyroAnchorYaw
@@ -1022,7 +1042,7 @@ class CameraRig {
         }
         yaw = wrapAngle(avatarYaw + preset.yawOffsetRad)
         pitch = preset.pitchRad.coerceIn(-0.45f, 1.42f)
-        distance = preset.distanceMeters.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        distance = preset.distanceMeters.coerceIn(MIN_DISTANCE, baseMaxDistance())
         clampDistance()
     }
 
@@ -1046,7 +1066,7 @@ class CameraRig {
         }
         yaw = wrapAngle(avatarYaw + angle.yawOffsetRad)
         pitch = angle.pitchRad.coerceIn(-0.45f, 1.42f)
-        distance = angle.distanceMeters.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        distance = angle.distanceMeters.coerceIn(MIN_DISTANCE, baseMaxDistance())
         clampDistance()
     }
 
@@ -1056,7 +1076,7 @@ class CameraRig {
         return CameraSnapAngle(
             yawOffsetRad = wrapAngle(yaw - avatarYaw),
             pitchRad = orbitPitch.coerceIn(-0.45f, 1.42f),
-            distanceMeters = distance.coerceIn(MIN_DISTANCE, MAX_DISTANCE),
+            distanceMeters = distance.coerceIn(MIN_DISTANCE, baseMaxDistance()),
             decouplesAvatar = !mode.couplesAvatarHeading,
         )
     }
@@ -1123,7 +1143,7 @@ class CameraRig {
             effectiveMode == CameraMode.MOUSELOOK -> (-b.pitch).coerceIn(-1.2f, 1.2f)
             else -> (-b.pitch).coerceIn(-0.45f, 1.42f)
         }
-        distance = b.distance.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        distance = b.distance.coerceIn(MIN_DISTANCE, baseMaxDistance())
         clampDistance()
         fovDegrees = b.fovDegrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES)
         rollDegrees = b.rollDegrees
@@ -1193,7 +1213,12 @@ class CameraRig {
         } else {
             clampPoseToHeadDistanceLimits(pose, head)
         }
-        return clampPoseToConstraint(distanceClamped).withRoll(rollDegrees)
+        val constrained = if (disableCameraConstraints) {
+            distanceClamped
+        } else {
+            clampPoseToConstraint(distanceClamped)
+        }
+        return constrained.withRoll(rollDegrees)
     }
 
     /**
@@ -1203,8 +1228,9 @@ class CameraRig {
      */
     private fun clampPoseToHeadDistanceLimits(pose: CameraPose, head: Vec3): CameraPose {
         if (minDistanceLimit == null && maxDistanceLimit == null) return pose
-        val hi = maxDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, MAX_DISTANCE) ?: MAX_DISTANCE
-        val lo = minOf(minDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, MAX_DISTANCE) ?: 0f, hi)
+        val maxBound = baseMaxDistance()
+        val hi = maxDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, maxBound) ?: maxBound
+        val lo = minOf(minDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, maxBound) ?: 0f, hi)
         val safeYaw = if (yaw.isFinite()) yaw else 0f
         val offset = pose.eye - head
         val dist = offset.length()
@@ -1334,8 +1360,13 @@ class CameraRig {
         val convergence = if (mode == CameraMode.MOUSELOOK) 10f else distance.coerceAtLeast(2f)
         val leftCenter = leftEye + rotatedFwd * convergence
         val rightCenter = rightEye + rotatedFwd * convergence
-        return clampPoseToConstraint(CameraPose(leftEye, leftCenter, rotatedUp, mono.fovYDegrees)) to
-            clampPoseToConstraint(CameraPose(rightEye, rightCenter, rotatedUp, mono.fovYDegrees))
+        val leftPose = CameraPose(leftEye, leftCenter, rotatedUp, mono.fovYDegrees)
+        val rightPose = CameraPose(rightEye, rightCenter, rotatedUp, mono.fovYDegrees)
+        return if (disableCameraConstraints) {
+            leftPose to rightPose
+        } else {
+            clampPoseToConstraint(leftPose) to clampPoseToConstraint(rightPose)
+        }
     }
 
     /**
@@ -1408,6 +1439,7 @@ class CameraRig {
     companion object {
         const val MIN_DISTANCE = 1.2f
         const val MAX_DISTANCE = 64f
+        const val UNCONSTRAINED_MAX_DISTANCE = 496f
         const val MOUSELOOK_LOCK_MAX_DISTANCE = 0.05f
         const val MIN_FOV_DEGREES = 10f
         const val MAX_FOV_DEGREES = 150f

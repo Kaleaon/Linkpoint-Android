@@ -1354,6 +1354,8 @@
     <string name="world_quick_prefs_ban_lines_title">Ban Lines</string>
     <string name="world_quick_prefs_battery_saver_30fps">Battery Saver (30 FPS)</string>
     <string name="world_quick_prefs_camera_motion_section">Camera Motion</string>
+    <string name="world_quick_prefs_disable_camera_constraints_summary">Zoom up to 496m and bypass simulator barriers. RLVa locks still apply.</string>
+    <string name="world_quick_prefs_disable_camera_constraints_title">Disable Camera Constraints</string>
     <string name="world_quick_prefs_double_tap_land_section">Double-Tap on Land</string>
     <string name="world_quick_prefs_double_tap_land_summary">Double-tap open terrain or surfaces in the 3D viewport to walk or teleport locally</string>
     <string name="world_quick_prefs_graphics_perf">Graphics &amp; Performance</string>
