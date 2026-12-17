@@ -367,6 +367,13 @@ fun GridSearchScreen(host: ViewerHost) {
                         } else {
                             ThemedButtonVariant.OUTLINED
                         },
+                        stateDescription = stringResource(
+                            if (filtersExpanded) {
+                                R.string.settings_panel_state_expanded
+                            } else {
+                                R.string.settings_panel_state_collapsed
+                            },
+                        ),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_filter_toggle"),
                     ) {
                         Text(
