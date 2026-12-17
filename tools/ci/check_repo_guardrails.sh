@@ -1088,6 +1088,9 @@ else
     if preflight_job.key?("if")
       errors << "reusable-verify.yml (job preflight): must not set a job-level \"if\" condition (got #{preflight_job["if"].inspect})"
     end
+    unless preflight_job["name"] == "Sensitive Path Gate"
+      errors << "reusable-verify.yml (job preflight): display name must be \"Sensitive Path Gate\" (got #{preflight_job["name"].inspect})"
+    end
     preflight_steps = preflight_job["steps"].is_a?(Array) ? preflight_job["steps"] : []
     guardrail_steps = preflight_steps.each_with_index.select do |step, _idx|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
@@ -1101,6 +1104,12 @@ else
           errors << "reusable-verify.yml (job preflight, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
         end
       end
+    end
+    sensitive_gate_steps = preflight_steps.select do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    if sensitive_gate_steps.empty?
+      errors << "reusable-verify.yml (job preflight): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
     end
   end
 

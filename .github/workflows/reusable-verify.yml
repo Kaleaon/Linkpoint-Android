@@ -17,11 +17,12 @@ permissions:
 
 jobs:
   preflight:
-    name: Preflight & Repo Guardrails
+    name: Sensitive Path Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
       spotless: ${{ steps.changes.outputs.spotless }}
       core: ${{ steps.changes.outputs.core }}
       mockgrid: ${{ steps.changes.outputs.mockgrid }}
@@ -60,49 +61,26 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
-  ci-helper-tests:
-    name: CI & OpenSim Helper Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 1
-
       - name: Run CI and OpenSim helper unit tests
+        if: steps.changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
         run: |
           python3 -m unittest discover -s tools/ci
           python3 -m unittest discover -s tools/opensim
 
-  sensitive-path-gate:
-    name: Sensitive Path Gate
-    needs: [preflight]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
       - name: Pass non-sensitive pull request
-        if: needs.preflight.outputs.sensitive == 'false'
-        run: echo "No sensitive paths modified (automerge_eligible=${{ needs.preflight.outputs.automerge_eligible }}); Sensitive Path Gate passed."
+        if: steps.changes.outputs.sensitive == 'false'
+        run: echo "No sensitive paths modified (automerge_eligible=${{ steps.changes.outputs.automerge_eligible }}); Sensitive Path Gate passed."
 
       - name: Pass post-review merge queue or non-PR event
-        if: needs.preflight.outputs.sensitive != 'false' && github.event_name != 'pull_request'
-        run: echo "Sensitive Path Gate passed on ${{ github.event_name }} after branch ruleset review enforcement (categories=${{ needs.preflight.outputs.sensitive_categories }})."
-
-      - name: Check out repository for sensitive-path gate check
-        if: needs.preflight.outputs.sensitive != 'false' && github.event_name == 'pull_request'
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 1
+        if: steps.changes.outputs.sensitive != 'false' && github.event_name != 'pull_request'
+        run: echo "Sensitive Path Gate passed on ${{ github.event_name }} after branch ruleset review enforcement (categories=${{ steps.changes.outputs.sensitive_categories }})."
 
       - name: Verify sensitive pull request review approval
-        if: needs.preflight.outputs.sensitive != 'false' && github.event_name == 'pull_request'
+        if: steps.changes.outputs.sensitive != 'false' && github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          SENSITIVE: ${{ needs.preflight.outputs.sensitive }}
-          SENSITIVE_CATEGORIES: ${{ needs.preflight.outputs.sensitive_categories }}
+          SENSITIVE: ${{ steps.changes.outputs.sensitive }}
+          SENSITIVE_CATEGORIES: ${{ steps.changes.outputs.sensitive_categories }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"
@@ -351,7 +329,7 @@ jobs:
   app-lint-release:
     name: Android App Release Lint
     needs: [preflight]
-    if: needs.preflight.outputs.app == 'true'
+    if: github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -511,7 +489,7 @@ jobs:
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
     needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true'
+    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -676,7 +654,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]
+    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -684,24 +662,21 @@ jobs:
       - name: Verify reusable-verify workflow outcome
         env:
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
-          RUN_CI_HELPER_TESTS: ${{ needs.preflight.outputs.code == 'true' }}
-          CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.preflight.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_APP_TEST_LINT: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
           APP_TEST_LINT_RESULT: ${{ needs.app-test-and-lint.result }}
-          RUN_APP_LINT_RELEASE: ${{ needs.preflight.outputs.app == 'true' }}
+          RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
           APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}
           RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
-          RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' }}
+          RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
           APP_INSTRUMENTATION_RESULT: ${{ needs.app-instrumentation.result }}
           RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
           IMPORT_BUILD_RESULT: ${{ needs.import-build-compile.result }}
         run: |
           set -euo pipefail
           echo "preflight=${PREFLIGHT_RESULT}"
-          echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-test-and-lint: expected=${RUN_APP_TEST_LINT} result=${APP_TEST_LINT_RESULT}"
           echo "app-lint-release: expected=${RUN_APP_LINT_RELEASE} result=${APP_LINT_RELEASE_RESULT}"
@@ -733,7 +708,6 @@ jobs:
           }
 
           FAILED=0
-          check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
           check_job "app-test-and-lint" "${RUN_APP_TEST_LINT}" "${APP_TEST_LINT_RESULT}" || FAILED=1
           check_job "app-lint-release" "${RUN_APP_LINT_RELEASE}" "${APP_LINT_RELEASE_RESULT}" || FAILED=1
