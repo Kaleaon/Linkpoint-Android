@@ -316,7 +316,6 @@ internal fun SpendGuardrailsConfigDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.large,
         icon = { Icon(Icons.Filled.Shield, contentDescription = null, tint = cs.primary) },
         title = { Text(stringResource(R.string.transactions_guardrails_title)) },
         text = {

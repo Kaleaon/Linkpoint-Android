@@ -75,6 +75,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -97,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
@@ -129,8 +131,10 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -188,6 +192,7 @@ internal fun filterAndSortFriends(
     sortOrder: FriendSortOrder,
     activeSet: ContactSet? = null,
     contactSetState: ContactSetState = ContactSetState.EMPTY,
+    locale: Locale = Locale.getDefault(),
 ): List<Friend> {
     val statusFiltered = when (activePeopleSubView) {
         "online" -> friends.filter { it.online == true }
@@ -211,28 +216,29 @@ internal fun filterAndSortFriends(
                 friend.id.toString().contains(normalizedQuery, ignoreCase = true)
         }
     }
-    fun sortKey(friend: Friend): String {
+    fun sortName(friend: Friend): String {
         val alias = ContactSets.aliasFor(contactSetState, friend.id)?.trim()?.takeIf { it.isNotEmpty() }
-        return (alias ?: friend.name?.trim().orEmpty()).lowercase(Locale.ROOT)
+        return alias ?: friend.name?.trim().orEmpty()
     }
     val effectiveSortOrder = if (sortOrder == FriendSortOrder.STATUS && activeSet != null && !activeSet.sortByOnline) {
         FriendSortOrder.NAME_ASC
     } else {
         sortOrder
     }
+    val nameComparator = LocaleFormatters.nullableBlankLastComparator(
+        locale = locale,
+        descending = effectiveSortOrder == FriendSortOrder.NAME_DESC,
+    )
     val comparator = when (effectiveSortOrder) {
         FriendSortOrder.STATUS -> compareByDescending<Friend> { it.online == true }
-            .thenBy { sortKey(it).isEmpty() }
-            .thenBy { sortKey(it) }
+            .thenComparator { a, b -> nameComparator.compare(sortName(a), sortName(b)) }
             .thenBy { it.id.toString() }
 
-        FriendSortOrder.NAME_ASC -> compareBy<Friend> { sortKey(it).isEmpty() }
-            .thenBy { sortKey(it) }
-            .thenBy { it.id.toString() }
-
-        FriendSortOrder.NAME_DESC -> compareBy<Friend> { sortKey(it).isEmpty() }
-            .thenByDescending { sortKey(it) }
-            .thenBy { it.id.toString() }
+        FriendSortOrder.NAME_ASC,
+        FriendSortOrder.NAME_DESC,
+        -> Comparator<Friend> { a, b ->
+            nameComparator.compare(sortName(a), sortName(b))
+        }.thenBy { it.id.toString() }
     }
     return queryFiltered.sortedWith(comparator)
 }
@@ -1342,7 +1348,9 @@ fun FriendsScreen(host: ViewerHost) {
                         },
                     )
                 }
-                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState) {
+                val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                val defaultLocale = Locale.getDefault()
+                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
                     filterAndSortFriends(
                         friends = friends,
                         activePeopleSubView = activePeopleSubView,
@@ -1350,6 +1358,7 @@ fun FriendsScreen(host: ViewerHost) {
                         sortOrder = sortOrder,
                         activeSet = activeSet,
                         contactSetState = contactSetState,
+                        locale = defaultLocale,
                     )
                 }
                 if (visibleFriends.isEmpty()) {
@@ -1686,11 +1695,15 @@ internal fun RadarScreenContent(
     val autoPilot by host.session.autoPilot.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val parcel by host.session.parcel.collectAsState()
+    val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val parcelBannedList by host.session.parcelBannedList.collectAsState()
     val canModerateLand = remember(parcel, groups, estateCovenant) {
         host.session.canManageParcel(parcel)
+    }
+    val canManageEstate = remember(region, host.session.selfId) {
+        host.session.canManageEstate(region)
     }
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1764,8 +1777,28 @@ internal fun RadarScreenContent(
     val uiScope = rememberCoroutineScope()
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var confirmEstateBanTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
+    confirmEstateBanTarget?.let { (targetId, targetName) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.radar_estate_ban_confirm_title),
+            message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+            confirmLabel = stringResource(R.string.radar_action_estate_ban),
+            confirmTestTag = "radar_estate_ban_confirm_btn",
+            dismissTestTag = "radar_estate_ban_dismiss_btn",
+            onDismiss = { confirmEstateBanTarget = null },
+            onConfirm = {
+                confirmEstateBanTarget = null
+                val _ = runConnectedSessionAction(host.session) {
+                    host.session.updateEstateAccess(
+                        flags = EstateAccessDeltaFlags.BANNED_AGENT_ADD,
+                        targetId = targetId,
+                    )
+                }
+            },
+        )
+    }
     confirmRemoveFriendId?.let { (fid, fname) ->
         ThemedDialog(
             title = stringResource(R.string.social_people_remove_friend),
@@ -1826,8 +1859,11 @@ internal fun RadarScreenContent(
             hideLocation,
             nearbyObjects,
             hasActiveObjectFilter,
+            LocalConfiguration.current.locales.toLanguageTags(),
+            Locale.getDefault(),
         ),
     ) {
+        val defaultLocale = Locale.getDefault()
         value = if (!isObjectMode) {
             emptyList()
         } else if (!hasActiveObjectFilter && effectiveObjectSort == RadarObjectSort.DISTANCE) {
@@ -1836,6 +1872,7 @@ internal fun RadarScreenContent(
                 sort = effectiveObjectSort,
                 selfZ = refPos.z,
                 hideLocation = hideLocation,
+                locale = defaultLocale,
             )
         } else {
             withContext(Dispatchers.Default) {
@@ -1850,11 +1887,14 @@ internal fun RadarScreenContent(
                     sort = effectiveObjectSort,
                     selfZ = refPos.z,
                     hideLocation = hideLocation,
+                    locale = defaultLocale,
                 )
             }
         }
     }
 
+    val radarLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val radarDefaultLocale = Locale.getDefault()
     val filteredSortedNearby = remember(
         nearby,
         searchQuery,
@@ -1864,6 +1904,8 @@ internal fun RadarScreenContent(
         refPos,
         hideNames,
         hideLocation,
+        radarLocaleTags,
+        radarDefaultLocale,
     ) {
         RadarFilterSortLogic.filterAndSortAvatars(
             avatars = nearby,
@@ -1876,6 +1918,7 @@ internal fun RadarScreenContent(
             selfZ = refPos.z,
             hideNames = hideNames,
             hideLocation = hideLocation,
+            locale = radarDefaultLocale,
         )
     }
 
@@ -3940,6 +3983,24 @@ internal fun RadarScreenContent(
                                                     },
                                                     modifier = Modifier.testTag("radar_action_ban"),
                                                 )
+                                                if (canManageEstate) {
+                                                    val estateBanLabel = stringResource(R.string.radar_action_estate_ban)
+                                                    ThemedHudChip(
+                                                        label = estateBanLabel,
+                                                        icon = Icons.Filled.Gavel,
+                                                        accent = cs.error,
+                                                        enabled = isConnected,
+                                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                            estateBanLabel,
+                                                            residentDisplayName,
+                                                            "resident",
+                                                        ),
+                                                        onClick = {
+                                                            confirmEstateBanTarget = a.id to residentDisplayName
+                                                        },
+                                                        modifier = Modifier.testTag("radar_action_estate_ban"),
+                                                    )
+                                                }
                                                 val reportRadarLabel = stringResource(R.string.report_abuse_title)
                                                 ThemedHudChip(
                                                     label = reportRadarLabel,
