@@ -32,7 +32,7 @@ internal interface GlesTerrainChunkSink<T : Any> {
         bytes: ByteArray,
         rect: TerrainComposition.DirtyRect,
         fullUpload: Boolean,
-    )
+    ): Boolean
 }
 
 /**
@@ -102,13 +102,13 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         val strideChanged = hasBuiltAnyChunk && effectiveStep != appliedStep
         val versionRebuild = throttle.shouldRebuild(h, nowNanos)
         val n = Heightmap.SIZE
-        val compParamsChanged = hasUploadedComposition && compositionParamsChanged(n, info, gridX, gridY)
+        val needsCompositionUpload = !hasUploadedComposition || compositionParamsChanged(n, info, gridX, gridY)
 
         val strideAllowed =
             strideChanged &&
                 (versionRebuild || nowNanos - lastStrideRebuildNanos >= TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS)
 
-        if (!versionRebuild && !strideAllowed && !compParamsChanged && pendingDirtyCount == 0) {
+        if (!versionRebuild && !strideAllowed && !needsCompositionUpload && pendingDirtyCount == 0) {
             return 0
         }
 
@@ -116,8 +116,9 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             if (versionRebuild) {
                 val (snapHeights, dirtyPatches) = h.snapshotHeightsAndConsumeDirty()
                 latestHeights = snapHeights
-                if (!hasBuiltAnyChunk && dirtyPatches.none { it }) {
-                    // Renderer attached to a Heightmap whose patches were already consumed earlier.
+                if (!hasBuiltAnyChunk) {
+                    // On initial build (or after context loss / destroy), queue all loaded patches
+                    // even if only a subset arrived since the last dirty-patch consumption.
                     val patchesPerEdge = Heightmap.PATCHES_PER_EDGE
                     for (py in 0 until patchesPerEdge) {
                         for (px in 0 until patchesPerEdge) {
@@ -141,7 +142,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                 snapHeights
             } else {
                 val snapHeights =
-                    if (strideAllowed || compParamsChanged || latestHeights == null) {
+                    if (strideAllowed || needsCompositionUpload || latestHeights == null) {
                         h.snapshotHeights().also { latestHeights = it }
                     } else {
                         latestHeights ?: h.snapshotHeights().also { latestHeights = it }
@@ -149,7 +150,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                 if (strideAllowed) {
                     markAllBuiltChunksDirty()
                 }
-                if (compParamsChanged) {
+                if (needsCompositionUpload) {
                     updateCompositionTexture(
                         heights = snapHeights,
                         size = n,
@@ -410,13 +411,17 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             }
 
         val bytes = TerrainComposition.toSubRectBytes(values, size, rect, bytesScratch)
-        sink.uploadComposition(
-            size = size,
-            bytes = bytes,
-            rect = rect,
-            fullUpload = fullUpload,
-        )
-        recordCompositionParams(size, info, gridX, gridY)
+        if (sink.uploadComposition(
+                size = size,
+                bytes = bytes,
+                rect = rect,
+                fullUpload = fullUpload,
+            )
+        ) {
+            recordCompositionParams(size, info, gridX, gridY)
+        } else {
+            hasUploadedComposition = false
+        }
     }
 
     companion object {

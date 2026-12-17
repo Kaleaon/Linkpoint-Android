@@ -266,9 +266,7 @@ internal class GlesEnvironmentPasses(
                 bytes: ByteArray,
                 rect: TerrainComposition.DirtyRect,
                 fullUpload: Boolean,
-            ) {
-                uploadTerrainComposition(size, bytes, rect, fullUpload)
-            }
+            ): Boolean = uploadTerrainComposition(size, bytes, rect, fullUpload)
         }
     private val terrainChunkUpdater =
         GlesTerrainChunkUpdater(
@@ -1396,17 +1394,16 @@ internal class GlesEnvironmentPasses(
         bytes: ByteArray,
         rect: TerrainComposition.DirtyRect,
         fullUpload: Boolean,
-    ) {
-        val created = terrainCompTex == 0
-        if (created) {
+    ): Boolean {
+        val needsAllocate = terrainCompTex == 0 || terrainCompTexSize != size
+        if (needsAllocate && !fullUpload) return false
+        if (terrainCompTex == 0) {
             val ids = IntArray(1)
             GLES20.glGenTextures(1, ids, 0)
             terrainCompTex = ids[0]
             terrainCompTexSize = 0
         }
-        if (terrainCompTex == 0) return
-        val needsAllocate = created || terrainCompTexSize != size
-        if (needsAllocate && !fullUpload) return
+        if (terrainCompTex == 0) return false
         val byteCount = rect.sampleCount
         val buf =
             terrainCompUploadBuffer?.takeIf { it.capacity() >= byteCount }
@@ -1448,6 +1445,7 @@ internal class GlesEnvironmentPasses(
                 buf,
             )
         }
+        return true
     }
 
     private fun buildSkyDome() {
