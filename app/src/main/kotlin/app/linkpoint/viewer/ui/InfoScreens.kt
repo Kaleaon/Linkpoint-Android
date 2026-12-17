@@ -4320,13 +4320,13 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_GESTURE -> {
                             if (caps.canUseItemActions) {
                                 SafeListItem(
-                                    headlineContent = { Text("Edit Gesture") },
+                                    headlineContent = { Text(stringResource(R.string.social_info_edit_gesture)) },
                                     supportingContent = {
                                         Text(
                                             if (inv.isLibraryItem(resolved) || !resolved.canModify) {
-                                                "View trigger and steps (read-only)"
+                                                stringResource(R.string.social_info_edit_gesture_readonly_desc)
                                             } else {
-                                                "Edit trigger, replacement, and steps"
+                                                stringResource(R.string.social_info_edit_gesture_desc)
                                             },
                                         )
                                     },

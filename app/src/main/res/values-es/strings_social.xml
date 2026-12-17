@@ -432,6 +432,9 @@
     <string name="social_info_detach_desc">Adjuntar de avatar de nuevo en el inventario</string>
     <string name="social_info_dismiss">Sueldo</string>
     <string name="social_info_edit">Editar</string>
+    <string name="social_info_edit_gesture">Editar gesto</string>
+    <string name="social_info_edit_gesture_desc">Editar disparador, reemplazo y pasos</string>
+    <string name="social_info_edit_gesture_readonly_desc">Ver disparador y pasos (solo lectura)</string>
     <string name="social_info_edit_notecard">Editar la tarjeta de notas</string>
     <string name="social_info_empty_lost_and_found">¿Vaciar Objetos perdidos?</string>
     <string name="social_info_empty_lost_and_found_2">Vaciar Objetos perdidos</string>
