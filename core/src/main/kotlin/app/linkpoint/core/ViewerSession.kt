@@ -1332,6 +1332,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
+    internal val wearablesSynced: StateFlow<Boolean> = _wearablesSynced.asStateFlow()
     private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val pendingLayerOrderMutations: MutableSet<Any> = ConcurrentHashMap.newKeySet()
@@ -11040,6 +11041,7 @@ class ViewerSession(
         embeddedItems: List<InventoryItem>? = null,
     ): UUID? {
         requireConnected()
+        NotecardParser.requireValidBodyByteLength(plainText)
         val resolved = requireEditableInventoryItem(item, "notecard")
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
@@ -11227,6 +11229,7 @@ class ViewerSession(
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
+        NotecardParser.requireValidBodyByteLength(bodyText)
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
@@ -20909,6 +20912,69 @@ class ViewerSession(
     fun stopAnimationsAndRevokePermissions(
         permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
     ): AvatarHealthActionResult = avatarHealthCoordinator.stopAnimationsAndRevokePermissions(permissionsMask)
+
+    /** Stop a single active animation on the self avatar via `AgentAnimation` without touching unrelated animations. */
+    fun stopSingleAnimation(animationId: UUID): AvatarHealthActionResult = avatarHealthCoordinator.stopSingleAnimation(animationId)
+
+    /** Stop a single animation and send `RevokePermissions` only for its paired [sourceObjectId]. */
+    fun stopAndRevokeAnimationSource(
+        animationId: UUID,
+        sourceObjectId: UUID?,
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult = avatarHealthCoordinator.stopAndRevokeAnimationSource(
+        animationId = animationId,
+        sourceObjectId = sourceObjectId,
+        permissionsMask = permissionsMask,
+    )
+
+    /** Bounded recent animation history (up to 100 entries, newest-first) for the self avatar. */
+    fun recentSelfAnimations(): List<SceneStore.RecentAnimationEntry> {
+        val id = agentIdBacking ?: return emptyList()
+        return if (id != Messages.NULL_UUID) scene.recentAvatarAnimations(id) else emptyList()
+    }
+
+    /**
+     * Request object properties and avatar names for animation source UUIDs that do not yet have
+     * cached human-readable names. Safe to call while offline (no-op).
+     */
+    fun requestAnimationSourceMetadata(sourceIds: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED || sourceIds.isEmpty()) return
+        val c = circuit ?: return
+        val avatarNameIds = ArrayList<UUID>()
+        for (sourceId in sourceIds) {
+            if (sourceId == Messages.NULL_UUID) continue
+            val sceneObj = scene.findByFullId(sourceId)
+            if (sceneObj != null) {
+                if (sceneObj.isAvatar) {
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    if (objectPropertiesBacking[sourceId]?.name.isNullOrBlank()) {
+                        requestObjectProperties(sceneObj.localId, sourceId)
+                    }
+                    sceneObj.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            } else {
+                val cachedProps = objectPropertiesBacking[sourceId]
+                if (cachedProps == null) {
+                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, sourceId))
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    cachedProps.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            }
+        }
+        if (avatarNameIds.isNotEmpty()) {
+            requestAvatarNames(avatarNameIds)
+        }
+    }
 
     /** Request fresh object updates for all worn attachments on the self avatar. */
     fun refreshWornAttachments(): AvatarHealthActionResult = avatarHealthCoordinator.refreshAttachments()

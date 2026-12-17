@@ -447,20 +447,20 @@ object J2kEncoder {
             val ll = IntArray(lowW * lowH)
             val hl = IntArray(highW * lowH)
             for (y in 0 until lowH) {
-                System.arraycopy(vLow, y * curW, rowIn, 0, curW)
+                vLow.copyInto(rowIn, destinationOffset = 0, startIndex = y * curW, endIndex = y * curW + curW)
                 forward1d53(rowIn, curW, rowLow, rowHigh)
-                System.arraycopy(rowLow, 0, ll, y * lowW, lowW)
-                if (highW > 0) System.arraycopy(rowHigh, 0, hl, y * highW, highW)
+                rowLow.copyInto(ll, destinationOffset = y * lowW, startIndex = 0, endIndex = lowW)
+                if (highW > 0) rowHigh.copyInto(hl, destinationOffset = y * highW, startIndex = 0, endIndex = highW)
             }
 
             // Horizontal pass on vHigh -> LH (orient 2) and HH (orient 3)
             val lh = IntArray(lowW * highH)
             val hh = IntArray(highW * highH)
             for (y in 0 until highH) {
-                System.arraycopy(vHigh, y * curW, rowIn, 0, curW)
+                vHigh.copyInto(rowIn, destinationOffset = 0, startIndex = y * curW, endIndex = y * curW + curW)
                 forward1d53(rowIn, curW, rowLow, rowHigh)
-                System.arraycopy(rowLow, 0, lh, y * lowW, lowW)
-                if (highW > 0) System.arraycopy(rowHigh, 0, hh, y * highW, highW)
+                rowLow.copyInto(lh, destinationOffset = y * lowW, startIndex = 0, endIndex = lowW)
+                if (highW > 0) rowHigh.copyInto(hh, destinationOffset = y * highW, startIndex = 0, endIndex = highW)
             }
 
             // Resolution index r = lvl (finest detail at r = levels, coarsest detail at r = 1)

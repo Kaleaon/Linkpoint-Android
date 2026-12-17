@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.env.ParsedEnvironmentSettings
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -596,6 +597,8 @@ object InventoryActionLogic {
 
     /**
      * Gate notecard saving:
+     * - Requires an active simulator connection ([isConnected]).
+     * - Requires the UTF-8 body byte count ([byteCount]) to stay within [maxBytes] (Second Life's 65,536-byte limit).
      * - New notecards require a non-blank title.
      * - Existing notecards require actual edits (`body != initialBody` or `attachmentsChanged`).
      * - Disabled while a save is already in progress.
@@ -607,7 +610,13 @@ object InventoryActionLogic {
         initialBody: String,
         saving: Boolean,
         attachmentsChanged: Boolean = false,
-    ): Boolean = !saving && if (isCreate) title.isNotBlank() else (body != initialBody || attachmentsChanged)
+        byteCount: Int = 0,
+        maxBytes: Int = NotecardParser.MAX_NOTECARD_BODY_BYTES,
+        isConnected: Boolean = true,
+    ): Boolean = !saving &&
+        isConnected &&
+        byteCount <= maxBytes &&
+        if (isCreate) title.isNotBlank() else (body != initialBody || attachmentsChanged)
 
     /** Formats a Second Life permission bitmask as `Copy · Modify · Transfer` / `No ...`. */
     fun permissionMaskSummary(mask: Long): String {

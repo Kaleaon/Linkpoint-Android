@@ -589,7 +589,7 @@ if rsc
   end
 
   workflow_job_names = []
-  %w[ci.yml opensim-live.yml].each do |wf_name|
+  %w[ci.yml sensitive-path-gate.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
     (wf["jobs"] || {}).each do |job_id, job|
       next unless job.is_a?(Hash)
@@ -612,7 +612,7 @@ if rsc
   end
 
   expected_contexts = [
-    "verify / Sensitive Path Gate",
+    "Sensitive Path Gate",
     "verify / Verify Gate",
     "OpenSim Live Gate"
   ]
@@ -623,7 +623,7 @@ if rsc
   end
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml"
+      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/opensim-live.yml"
     end
   end
 end
@@ -1124,19 +1124,30 @@ else
     end
   end
 
-  sensitive_gate_job = reusable_jobs["sensitive-path-gate"]
-  if !sensitive_gate_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define a separate sensitive-path-gate job"
+  if reusable_jobs.key?("sensitive-path-gate")
+    errors << "reusable-verify.yml: must not define a duplicate sensitive-path-gate job (owned by .github/workflows/sensitive-path-gate.yml)"
+  end
+
+  sensitive_gate_wf_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
+  if !File.exist?(sensitive_gate_wf_path)
+    errors << ".github/workflows/sensitive-path-gate.yml: missing dedicated Sensitive Path Gate workflow"
   else
-    unless sensitive_gate_job["name"] == "Sensitive Path Gate"
-      errors << "reusable-verify.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
-    end
-    sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
-    has_check_gate = sensitive_gate_steps.any? do |step|
-      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
-    end
-    unless has_check_gate
-      errors << "reusable-verify.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
+    sensitive_gate_wf = YAML.safe_load(File.read(sensitive_gate_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    sensitive_gate_jobs = sensitive_gate_wf.is_a?(Hash) && sensitive_gate_wf["jobs"].is_a?(Hash) ? sensitive_gate_wf["jobs"] : {}
+    sensitive_gate_job = sensitive_gate_jobs["sensitive-path-gate"]
+    if !sensitive_gate_job.is_a?(Hash)
+      errors << "sensitive-path-gate.yml: must define a sensitive-path-gate job"
+    else
+      unless sensitive_gate_job["name"] == "Sensitive Path Gate"
+        errors << "sensitive-path-gate.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
+      end
+      sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
+      has_check_gate = sensitive_gate_steps.any? do |step|
+        step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+      end
+      unless has_check_gate
+        errors << "sensitive-path-gate.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
+      end
     end
   end
 

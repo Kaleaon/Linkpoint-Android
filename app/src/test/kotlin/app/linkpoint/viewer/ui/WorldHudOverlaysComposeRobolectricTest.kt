@@ -51,6 +51,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -638,5 +640,73 @@ class WorldHudOverlaysComposeRobolectricTest {
             val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
             assertTrue("$tag right (${bounds.right}) must stay within 320.dp", bounds.right <= 320.dp)
         }
+    }
+
+    @Test
+    fun projectedWorldLabelOverlayDefersEmptyStateToDrawAndHandlesLiveUpdatesAndThemeSwitch() {
+        val labelsFlow = MutableStateFlow<List<ProjectedWorldLabel>>(emptyList())
+        var visible by mutableStateOf(false)
+        var allowAvatarNames by mutableStateOf(true)
+        var palette by mutableStateOf(Palettes.byKey("ink"))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                ProjectedWorldLabelOverlay(
+                    labelsFlow = labelsFlow,
+                    visible = visible,
+                    allowAvatarNames = allowAvatarNames,
+                )
+            }
+        }
+
+        // Hidden when visible == false.
+        composeRule.onNodeWithTag("world_projected_label_overlay").assertDoesNotExist()
+
+        // Canvas remains mounted even when labelsFlow is empty (empty check deferred to draw phase).
+        composeRule.runOnUiThread { visible = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        // Emit avatar nameplate + hover text (including low-alpha and zero-alpha hover text).
+        labelsFlow.value = listOf(
+            ProjectedWorldLabel(
+                localId = 1L,
+                kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                text = "Maya Chen",
+                secondaryText = "8.4 m",
+                screenX = 240f,
+                screenY = 320f,
+                distanceMeters = 8.4f,
+            ),
+            ProjectedWorldLabel(
+                localId = 2L,
+                kind = ProjectedWorldLabelKind.HOVER_TEXT,
+                text = "Welcome to Linkpoint",
+                screenX = 480f,
+                screenY = 400f,
+                distanceMeters = 5.0f,
+                textColorArgb = 0x20FFC640,
+            ),
+            ProjectedWorldLabel(
+                localId = 3L,
+                kind = ProjectedWorldLabelKind.HOVER_TEXT,
+                text = "Hidden script text",
+                screenX = 500f,
+                screenY = 420f,
+                distanceMeters = 6.0f,
+                textColorArgb = 0x00FFFFFF,
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        // Simulate 30 Hz coordinate update, theme switch, and avatar nameplate toggle.
+        labelsFlow.value = labelsFlow.value.map { it.copy(screenX = it.screenX + 2f, screenY = it.screenY - 1f) }
+        composeRule.runOnUiThread {
+            palette = Palettes.byKey("retro_os")
+            allowAvatarNames = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
     }
 }

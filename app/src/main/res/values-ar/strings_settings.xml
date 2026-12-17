@@ -695,6 +695,14 @@
     <string name="settings_maturity_synced">تمت مزامنة تصنيف نضج الحساب إلى %1$s.</string>
     <string name="settings_maturity_syncing">جارٍ مزامنة تصنيف نضج الحساب مع الشبكة…</string>
     <string name="settings_maturity_title">تصنيف نضج الحساب</string>
+    <string name="settings_mcp_appfunctions_disabled_summary">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</string>
+    <string name="settings_mcp_appfunctions_enabled_summary">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</string>
+    <string name="settings_mcp_appfunctions_kill_switch_summary">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</string>
+    <string name="settings_mcp_appfunctions_master_switch_summary">اعرض أدوات MCP غير التدميرية والروتينات السريعة لـ Gemini ووكلاء نظام Android 17 باستخدام أذونات كل أداة أدناه.</string>
+    <string name="settings_mcp_appfunctions_master_switch_title">تفعيل AppFunctions على الجهاز</string>
+    <string name="settings_mcp_appfunctions_requires_api36">يتطلب Android 16+ (API 36+) لاكتشاف وكلاء النظام؛ تبقى الأذونات متزامنة وجاهزة.</string>
+    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d أداة متزامنة</string>
+    <string name="settings_mcp_appfunctions_title">وكلاء الذكاء الاصطناعي على الجهاز (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">التحكم في التطبيق والتنقل</string>
     <string name="settings_mcp_category_creative">الطقس والتصوير</string>
     <string name="settings_mcp_category_navigation">التنقل والكاميرا</string>

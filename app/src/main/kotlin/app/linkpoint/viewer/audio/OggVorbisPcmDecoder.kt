@@ -226,8 +226,9 @@ internal object OggVorbisPcmDecoder {
     private class ByteArrayMediaDataSource(private val bytes: ByteArray) : MediaDataSource() {
         override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
             if (position >= bytes.size) return -1
-            val available = (bytes.size - position.toInt()).coerceAtMost(size)
-            System.arraycopy(bytes, position.toInt(), buffer, offset, available)
+            val start = position.toInt()
+            val available = (bytes.size - start).coerceAtMost(size)
+            bytes.copyInto(buffer, destinationOffset = offset, startIndex = start, endIndex = start + available)
             return available
         }
 

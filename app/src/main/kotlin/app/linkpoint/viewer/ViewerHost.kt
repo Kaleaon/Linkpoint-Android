@@ -180,6 +180,9 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.core.worlds.WorldSession
+import app.linkpoint.viewer.appfunctions.AppFunctionsSyncController
+import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
+import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.HeadTrackingHub
@@ -3360,6 +3363,13 @@ class ViewerHost(
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
     val mcpApprovalTimeoutMs: StateFlow<Long> = mcpPolicy.approvalTimeoutMs
+    val mcpAppFunctionsEnabled = MutableStateFlow(prefs.mcpAppFunctionsEnabled)
+    internal val appFunctionsSync = AppFunctionsSyncController(
+        backend = PlatformAppFunctionStateBackend(app),
+        initialMasterEnabled = prefs.mcpAppFunctionsEnabled,
+    )
+    val appFunctionsSyncState: StateFlow<AppFunctionsSyncSnapshot> =
+        appFunctionsSync.state
     val mcpAccessScope = MutableStateFlow(prefs.mcpAccessScope)
     val mcpLanEnabled = MutableStateFlow(
         prefs.mcpAccessScope == McpAccessScope.LAN || prefs.mcpAccessScope == McpAccessScope.REMOTE_PUBLIC,
@@ -3443,7 +3453,11 @@ class ViewerHost(
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
+        McpRuntime.quickRoutineRunner = quickRoutineRunner
+        McpRuntime.routinesProvider = { allRoutinesState.value }
+        McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
+        mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
         voiceEngine.setTelecomRouteSelector { deviceType ->
@@ -8755,6 +8769,8 @@ class ViewerHost(
 
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
+    fun setAppFunctionsEnabled(enabled: Boolean) = mcpController.setAppFunctionsEnabled(enabled)
+
     fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)
 
     fun setMcpLanEnabled(lan: Boolean) = mcpController.setMcpLanEnabled(lan)
@@ -10718,6 +10734,59 @@ class ViewerHost(
             setAoEnabled(false)
         }
         return session.fullAvatarReset(onResetSkeleton = onResetSkeleton)
+    }
+
+    // ---- Animation Explorer --------------------------------------------------------------------
+
+    /**
+     * Stop a single animation on the self avatar without pausing the client-side AO so unrelated
+     * Bento/AO animations and worn attachments keep running.
+     */
+    fun stopSingleAnimationForExplorer(animationId: UUID): app.linkpoint.core.AvatarHealthActionResult = session.stopSingleAnimation(animationId)
+
+    /**
+     * Stop a single animation and revoke permissions only for its paired [sourceObjectId], without
+     * pausing the client-side AO.
+     */
+    fun stopAndRevokeAnimationSourceForExplorer(
+        animationId: UUID,
+        sourceObjectId: UUID?,
+    ): app.linkpoint.core.AvatarHealthActionResult = session.stopAndRevokeAnimationSource(animationId, sourceObjectId)
+
+    /**
+     * Permanently blacklist an offending animation source object (or avatar) in [AssetBlacklistStore].
+     */
+    fun blacklistAnimationSource(
+        sourceObjectId: UUID,
+        sourceName: String,
+        type: AssetBlacklistType = AssetBlacklistType.OBJECT,
+    ): Boolean = derenderPermanent(sourceObjectId, sourceName, type)
+
+    /**
+     * Toggle a local-only animation preview on the self avatar using [SceneStore.setLocalPreviewAnimation].
+     * Returns `true` if [animationId] is now actively previewing, or `false` if preview was cleared.
+     */
+    fun toggleLocalPreviewAnimation(animationId: UUID): Boolean {
+        val selfId = session.selfId ?: return false
+        if (selfId == Messages.NULL_UUID || animationId == Messages.NULL_UUID) {
+            return false
+        }
+        val current = session.scene.localPreviewAnimation(selfId)
+        return if (current == animationId) {
+            session.scene.clearLocalPreviewAnimation(selfId)
+            false
+        } else {
+            session.scene.setLocalPreviewAnimation(selfId, animationId)
+            true
+        }
+    }
+
+    /** Clear any active local-only animation preview overlay on the self avatar. */
+    fun clearLocalPreviewAnimationForSelf() {
+        val selfId = session.selfId ?: return
+        if (selfId != Messages.NULL_UUID) {
+            session.scene.clearLocalPreviewAnimation(selfId)
+        }
     }
 
     fun selectAoSet(setId: String) = updateAoProfile { profile ->
