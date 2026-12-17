@@ -484,4 +484,41 @@ class DeviceTierTest {
         assertEquals(50, standard.groupRosterInitialNameLookupCap)
         assertEquals(50, highEnd.groupRosterInitialNameLookupCap)
     }
+
+    @Test
+    fun `DeviceTierDefaults defines tier-scaled caps for live rosters, land accounting, and auxiliary session maps`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        val caps = listOf(
+            Triple(constrained.groupSessionRosterGroupsCap, standard.groupSessionRosterGroupsCap, highEnd.groupSessionRosterGroupsCap),
+            Triple(
+                constrained.groupSessionRosterMaxParticipantsPerGroup,
+                standard.groupSessionRosterMaxParticipantsPerGroup,
+                highEnd.groupSessionRosterMaxParticipantsPerGroup,
+            ),
+            Triple(
+                constrained.groupLandAccountingCacheGroupsCap,
+                standard.groupLandAccountingCacheGroupsCap,
+                highEnd.groupLandAccountingCacheGroupsCap,
+            ),
+            Triple(constrained.avatarGroupsCacheCap, standard.avatarGroupsCacheCap, highEnd.avatarGroupsCacheCap),
+            Triple(constrained.experienceSummaryCacheCap, standard.experienceSummaryCacheCap, highEnd.experienceSummaryCacheCap),
+            Triple(constrained.groupProfilesCacheCap, standard.groupProfilesCacheCap, highEnd.groupProfilesCacheCap),
+            Triple(constrained.groupTitlesCacheCap, standard.groupTitlesCacheCap, highEnd.groupTitlesCacheCap),
+            Triple(
+                constrained.groupNoticeSummariesCacheCap,
+                standard.groupNoticeSummariesCacheCap,
+                highEnd.groupNoticeSummariesCacheCap,
+            ),
+            Triple(constrained.scriptRunningStatesCacheCap, standard.scriptRunningStatesCacheCap, highEnd.scriptRunningStatesCacheCap),
+        )
+
+        for ((c, s, h) in caps) {
+            assertTrue("CONSTRAINED cap must be positive", c > 0)
+            assertTrue("Expected CONSTRAINED ($c) < STANDARD ($s)", c < s)
+            assertTrue("Expected STANDARD ($s) < HIGH_END ($h)", s < h)
+        }
+    }
 }

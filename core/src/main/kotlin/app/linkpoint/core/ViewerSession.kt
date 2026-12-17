@@ -263,6 +263,8 @@ internal class SynchronizedLruMap<K, V>(
 
     fun put(key: K, value: V): V? = synchronized(lock) { map.put(key, value) }
 
+    fun putIfAbsent(key: K, value: V): V? = synchronized(lock) { map.putIfAbsent(key, value) }
+
     fun putAll(from: Map<out K, V>) {
         synchronized(lock) { map.putAll(from) }
     }
@@ -496,6 +498,18 @@ class ViewerSession(
     internal val currentTaskInventoryCacheCap: Int get() = taskInventoriesBacking.capacity
     internal val currentMapBlocksCacheCap: Int get() = mapBlocksBacking.capacity
     internal val currentMapItemsCacheCap: Int get() = mapItemsBacking.capacity
+    internal val currentGroupSessionRosterGroupsCap: Int get() = groupSessionRostersBacking.capacity
+    internal val currentGroupSessionRosterMaxParticipantsPerGroup: Int get() = tierDefaults.groupSessionRosterMaxParticipantsPerGroup
+    internal val currentGroupLandAccountingCacheCap: Int get() = groupLandAccounting.currentMaxCachedGroups
+    internal val currentGroupRosterCacheCap: Int get() = groupMembersBacking.capacity
+    internal val currentGroupRolesCacheCap: Int get() = groupRolesBacking.capacity
+    internal val currentGroupAdminCacheCap: Int get() = groupAdmin.currentMaxCachedGroups
+    internal val currentAvatarGroupsCacheCap: Int get() = avatarGroupsBacking.capacity
+    internal val currentExperienceSummaryCacheCap: Int get() = experienceSummaryCache.capacity
+    internal val currentGroupProfilesCacheCap: Int get() = groupProfilesBacking.capacity
+    internal val currentGroupTitlesCacheCap: Int get() = groupTitlesBacking.capacity
+    internal val currentGroupNoticeSummariesCacheCap: Int get() = groupNoticeSummariesBacking.capacity
+    internal val currentScriptRunningStatesCacheCap: Int get() = scriptRunningStatesBacking.capacity
 
     /**
      * Reconfigure live session tier defaults, inventory caps, chat caps, and bounded LRU caches
@@ -615,6 +629,55 @@ class ViewerSession(
         _mapBlocks.value = mapBlocksBacking.toMap()
         mapItemsBacking.updateMaxEntries(defaults.mapItemsCacheCap)
         _mapItems.value = mapItemsBacking.toMap()
+
+        synchronized(groupSessionRosterLock) {
+            groupSessionRostersBacking.updateMaxEntries(defaults.groupSessionRosterGroupsCap)
+            val maxParticipants = defaults.groupSessionRosterMaxParticipantsPerGroup.coerceAtLeast(1)
+            val selfIdSnapshot = agentIdBacking
+            for ((groupId, participants) in groupSessionRostersBacking.toMap()) {
+                if (participants.size > maxParticipants) {
+                    val trimmed = LinkedHashMap<UUID, GroupSessionParticipant>(participants)
+                    trimParticipantsMapToCap(trimmed, maxParticipants, selfIdSnapshot)
+                    groupSessionRostersBacking[groupId] = trimmed.toMap()
+                }
+            }
+            _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+        }
+        synchronized(avatarGroupsLock) {
+            avatarGroupsBacking.updateMaxEntries(defaults.avatarGroupsCacheCap)
+            _avatarGroups.value = avatarGroupsBacking.toMap()
+        }
+        experienceSummaryCache.updateMaxEntries(defaults.experienceSummaryCacheCap)
+        _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+        synchronized(groupProfilesLock) {
+            groupProfilesBacking.updateMaxEntries(defaults.groupProfilesCacheCap)
+            _groupProfiles.value = groupProfilesBacking.toMap()
+        }
+        synchronized(groupTitlesLock) {
+            groupTitlesBacking.updateMaxEntries(defaults.groupTitlesCacheCap)
+            _groupTitles.value = groupTitlesBacking.toMap()
+        }
+        synchronized(groupNoticeSummariesLock) {
+            groupNoticeSummariesBacking.updateMaxEntries(defaults.groupNoticeSummariesCacheCap)
+            _groupNoticeSummaries.value = groupNoticeSummariesBacking.toMap()
+        }
+        synchronized(scriptRunningStatesLock) {
+            scriptRunningStatesBacking.updateMaxEntries(defaults.scriptRunningStatesCacheCap)
+            _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
+        }
+        synchronized(memberRosterPublishLock) {
+            groupMembersBacking.updateMaxEntries(defaults.groupRosterCacheGroupsCap)
+            _groupMembers.value = groupMembersBacking.toMap()
+        }
+        synchronized(roleRosterPublishLock) {
+            groupRolesBacking.updateMaxEntries(defaults.groupRosterCacheGroupsCap)
+            _groupRoles.value = groupRolesBacking.toMap()
+        }
+        groupAdmin.updateLimits(
+            maxCachedGroups = defaults.groupRosterCacheGroupsCap,
+            maxMembersPerGroup = defaults.groupRosterMaxMembersPerGroup,
+        )
+        groupLandAccounting.updateMaxCachedGroups(defaults.groupLandAccountingCacheGroupsCap)
 
         synchronized(mediaFrameQueueLock) {
             effectiveMaxMediaFrameQueueBytes = defaults.mediaFrameQueueMaxBytes.coerceAtLeast(1L)
@@ -836,6 +899,8 @@ class ViewerSession(
 
     /** Full structured [AvatarName] entries from `GetDisplayNames`, `DisplayNameUpdate`, or legacy UDP fallback. */
     val avatarNames: StateFlow<Map<UUID, AvatarName>> = _avatarNames
+    private val avatarGroupsLock = Any()
+    private val avatarGroupsBacking = SynchronizedLruMap<UUID, List<AvatarGroupEntry>>(tierDefaults.avatarGroupsCacheCap)
     private val _avatarGroups = MutableStateFlow<Map<UUID, List<AvatarGroupEntry>>>(emptyMap())
 
     /** Public groups per resident received via `AvatarGroupsReply` (Low 173). */
@@ -1472,6 +1537,9 @@ class ViewerSession(
 
     /** Lazily started group chat sessions currently active (bounded by [MAX_ACTIVE_GROUP_SESSIONS]). */
     val activeGroupSessions: StateFlow<Set<UUID>> = _activeGroupSessions
+    private val groupSessionRosterLock = Any()
+    private val groupSessionRostersBacking =
+        SynchronizedLruMap<UUID, Map<UUID, GroupSessionParticipant>>(tierDefaults.groupSessionRosterGroupsCap)
     private val _groupSessionRosters = MutableStateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>(emptyMap())
 
     /** Live group chat session participants keyed by group UUID, populated from `ChatterBoxSessionAgentListUpdates`. */
@@ -1533,7 +1601,7 @@ class ViewerSession(
      * and enriched through the shared session-scoped `GetExperienceInfo` metadata cache.
      */
     val agentExperiences: StateFlow<AgentExperiencesState> = _agentExperiences
-    private val experienceSummaryCache = java.util.concurrent.ConcurrentHashMap<UUID, ExperienceSummary>()
+    private val experienceSummaryCache = SynchronizedLruMap<UUID, ExperienceSummary>(tierDefaults.experienceSummaryCacheCap)
     private val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val agentExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     private val scriptControlsLock = Any()
@@ -1855,8 +1923,12 @@ class ViewerSession(
     val parcelObjectOwners: StateFlow<List<ParcelObjectOwner>> = _parcelObjectOwners
     private val _activeGroupId = MutableStateFlow<UUID?>(null)
     val activeGroupId: StateFlow<UUID?> = _activeGroupId
+    private val groupProfilesLock = Any()
+    private val groupProfilesBacking = SynchronizedLruMap<UUID, GroupProfile>(tierDefaults.groupProfilesCacheCap)
     private val _groupProfiles = MutableStateFlow<Map<UUID, GroupProfile>>(emptyMap())
     val groupProfiles: StateFlow<Map<UUID, GroupProfile>> = _groupProfiles
+    private val groupTitlesLock = Any()
+    private val groupTitlesBacking = SynchronizedLruMap<UUID, List<GroupTitle>>(tierDefaults.groupTitlesCacheCap)
     private val _groupTitles = MutableStateFlow<Map<UUID, List<GroupTitle>>>(emptyMap())
 
     /** Per-group role titles available to the resident (`GroupTitlesReply`, Low 376). */
@@ -1963,6 +2035,7 @@ class ViewerSession(
         onSystemMessage = { msg -> system(msg) },
         onErrorNotice = { msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg)) },
         scope = scope,
+        maxCachedGroups = tierDefaults.groupLandAccountingCacheGroupsCap,
     )
 
     /** Per-group owned parcel list and total land-in-use state (`PlacesReply`, Low 30). */
@@ -1970,6 +2043,9 @@ class ViewerSession(
 
     /** Per-group L$ accounting state (planning summary, details, and sales transactions). */
     val groupAccounting: StateFlow<Map<UUID, GroupAccountingState>> get() = groupLandAccounting.groupAccounting
+    private val groupNoticeSummariesLock = Any()
+    private val groupNoticeSummariesBacking =
+        SynchronizedLruMap<UUID, List<GroupNoticeSummary>>(tierDefaults.groupNoticeSummariesCacheCap)
     private val _groupNoticeSummaries = MutableStateFlow<Map<UUID, List<GroupNoticeSummary>>>(emptyMap())
 
     /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
@@ -1986,6 +2062,9 @@ class ViewerSession(
 
     /** Typed load state (`Loading`, `Loaded`, `Failed`) for in-world object task inventory transfers, keyed by object UUID. */
     val taskInventoryStates: StateFlow<Map<UUID, TaskInventoryLoadState>> = _taskInventoryStates
+    private val scriptRunningStatesLock = Any()
+    private val scriptRunningStatesBacking =
+        SynchronizedLruMap<Pair<UUID, UUID>, ScriptRunStatus>(tierDefaults.scriptRunningStatesCacheCap)
     private val _scriptRunningStates = MutableStateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>>(emptyMap())
 
     /** Runtime state (`ScriptRunningReply`, Low 245) keyed by `(objectId, itemId)`. */
@@ -2229,9 +2308,176 @@ class ViewerSession(
         }
 
         val activeGroup = _activeGroupId.value
-        val protectedGroupIds = if (activeGroup != null) setOf(activeGroup) else emptySet()
+        val activeGroupSessionsSet = _activeGroupSessions.value
+        val protectedGroupIds = buildSet<UUID> {
+            if (activeGroup != null) {
+                val _ = add(activeGroup)
+            }
+            val _ = addAll(activeGroupSessionsSet)
+        }
         trimGroupRosterCaches(tier, protectedGroupIds)
         groupAdmin.trimCaches(tier, protectedGroupIds)
+        groupLandAccounting.trimCaches(tier, protectedGroupIds)
+        trimLiveGroupSessionRosters(tier, protectedGroupIds)
+        trimAuxiliarySessionCaches(tier, protectedGroupIds, activeTaskIds)
+    }
+
+    private fun trimLiveGroupSessionRosters(tier: MemoryTrimTier, protectedGroupIds: Set<UUID>) {
+        synchronized(groupSessionRosterLock) {
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (groupSessionRostersBacking.capacity / 2).coerceAtLeast(1)
+                    groupSessionRostersBacking.trimToSize(half) { gid, _ -> gid in protectedGroupIds }
+                }
+
+                MemoryTrimTier.NORMAL -> groupSessionRostersBacking.removeWhere { gid, _ ->
+                    gid !in protectedGroupIds
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> {
+                    val hadEntries = groupSessionRostersBacking.size > 0
+                    if (hadEntries) groupSessionRostersBacking.clear()
+                    hadEntries
+                }
+            }
+            if (changed) {
+                _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+            }
+        }
+    }
+
+    private fun trimAuxiliarySessionCaches(
+        tier: MemoryTrimTier,
+        protectedGroupIds: Set<UUID>,
+        activeTaskIds: Set<UUID>,
+    ) {
+        val inFlightProfiles = profileWaits.keys.toSet()
+        val selfAvatarId = agentIdBacking
+        synchronized(avatarGroupsLock) {
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (avatarGroupsBacking.capacity / 2).coerceAtLeast(1)
+                    avatarGroupsBacking.trimToSize(half) { aid, _ ->
+                        aid in inFlightProfiles || aid == selfAvatarId
+                    }
+                }
+
+                MemoryTrimTier.NORMAL -> avatarGroupsBacking.removeWhere { aid, _ ->
+                    aid !in inFlightProfiles && aid != selfAvatarId
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> avatarGroupsBacking.removeWhere { aid, _ ->
+                    aid !in inFlightProfiles
+                }
+            }
+            if (changed) {
+                _avatarGroups.value = avatarGroupsBacking.toMap()
+            }
+        }
+
+        val inFlightExperiences = experienceFetchInFlight.toSet()
+        val pendingPromptExperiences = _experiencePermissions.value.mapTo(HashSet()) { it.experienceId }
+        val experiencesChanged = when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (experienceSummaryCache.capacity / 2).coerceAtLeast(1)
+                experienceSummaryCache.trimToSize(half) { expId, _ ->
+                    expId in inFlightExperiences || expId in pendingPromptExperiences
+                }
+            }
+
+            MemoryTrimTier.NORMAL -> experienceSummaryCache.removeWhere { expId, _ ->
+                expId !in inFlightExperiences && expId !in pendingPromptExperiences
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> experienceSummaryCache.removeWhere { expId, _ ->
+                expId !in inFlightExperiences
+            }
+        }
+        if (experiencesChanged) {
+            _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+        }
+
+        synchronized(groupProfilesLock) {
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (groupProfilesBacking.capacity / 2).coerceAtLeast(1)
+                    groupProfilesBacking.trimToSize(half) { gid, _ ->
+                        gid in protectedGroupIds || groupProfileWaits.containsKey(gid)
+                    }
+                }
+
+                MemoryTrimTier.NORMAL -> groupProfilesBacking.removeWhere { gid, _ ->
+                    gid !in protectedGroupIds && !groupProfileWaits.containsKey(gid)
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> groupProfilesBacking.removeWhere { gid, _ ->
+                    !groupProfileWaits.containsKey(gid)
+                }
+            }
+            if (changed) {
+                _groupProfiles.value = groupProfilesBacking.toMap()
+            }
+        }
+
+        synchronized(groupTitlesLock) {
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (groupTitlesBacking.capacity / 2).coerceAtLeast(1)
+                    groupTitlesBacking.trimToSize(half) { gid, _ ->
+                        gid in protectedGroupIds || activeTitleRequests.containsKey(gid)
+                    }
+                }
+
+                MemoryTrimTier.NORMAL -> groupTitlesBacking.removeWhere { gid, _ ->
+                    gid !in protectedGroupIds && !activeTitleRequests.containsKey(gid)
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> groupTitlesBacking.removeWhere { gid, _ ->
+                    !activeTitleRequests.containsKey(gid)
+                }
+            }
+            if (changed) {
+                _groupTitles.value = groupTitlesBacking.toMap()
+            }
+        }
+
+        synchronized(groupNoticeSummariesLock) {
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (groupNoticeSummariesBacking.capacity / 2).coerceAtLeast(1)
+                    groupNoticeSummariesBacking.trimToSize(half) { gid, _ -> gid in protectedGroupIds }
+                }
+
+                MemoryTrimTier.NORMAL -> groupNoticeSummariesBacking.removeWhere { gid, _ ->
+                    gid !in protectedGroupIds
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> {
+                    val hadEntries = groupNoticeSummariesBacking.size > 0
+                    if (hadEntries) groupNoticeSummariesBacking.clear()
+                    hadEntries
+                }
+            }
+            if (changed) {
+                _groupNoticeSummaries.value = groupNoticeSummariesBacking.toMap()
+            }
+        }
+
+        synchronized(scriptRunningStatesLock) {
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (scriptRunningStatesBacking.capacity / 2).coerceAtLeast(1)
+                    scriptRunningStatesBacking.trimToSize(half) { (objId, _), _ -> objId in activeTaskIds }
+                }
+
+                MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> scriptRunningStatesBacking.removeWhere { (objId, _), _ ->
+                    objId !in activeTaskIds
+                }
+            }
+            if (changed) {
+                _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
+            }
+        }
     }
 
     private fun trimGroupRosterCaches(tier: MemoryTrimTier, protectedGroupIds: Set<UUID>) {
@@ -2546,7 +2792,10 @@ class ViewerSession(
         avatarNamesDirty.set(false)
         _knownNames.value = emptyMap()
         _avatarNames.value = emptyMap()
-        _avatarGroups.value = emptyMap()
+        synchronized(avatarGroupsLock) {
+            avatarGroupsBacking.clear()
+            _avatarGroups.value = emptyMap()
+        }
         displayNameCache.clear()
         _chat.value = emptyList()
         resetUnreadCounts()
@@ -3578,7 +3827,10 @@ class ViewerSession(
         displayNameCache.clear()
         avatarNamesDirty.set(false)
         _avatarNames.value = emptyMap()
-        _avatarGroups.value = emptyMap()
+        synchronized(avatarGroupsLock) {
+            avatarGroupsBacking.clear()
+            _avatarGroups.value = emptyMap()
+        }
         setDisplayNameWait?.cancel()
         setDisplayNameWait = null
         _groups.value = emptyList()
@@ -6811,12 +7063,13 @@ class ViewerSession(
                         _knownGroupNames.value = groupNames.toMap()
                     }
                 }
-                _avatarGroups.update { prev ->
-                    val existing = prev[m.avatarId].orEmpty()
+                synchronized(avatarGroupsLock) {
+                    val existing = avatarGroupsBacking[m.avatarId].orEmpty()
                     val mergedById = LinkedHashMap<UUID, AvatarGroupEntry>(existing.size + m.groups.size)
                     for (entry in existing) mergedById[entry.groupId] = entry
                     for (entry in m.groups) mergedById[entry.groupId] = entry
-                    prev + (m.avatarId to mergedById.values.toList())
+                    avatarGroupsBacking[m.avatarId] = mergedById.values.toList()
+                    _avatarGroups.value = avatarGroupsBacking.toMap()
                 }
             }
 
@@ -7095,8 +7348,9 @@ class ViewerSession(
             is Incoming.ReplyTaskInventory -> onReplyTaskInventory(m)
 
             is Incoming.ScriptRunningReply -> {
-                _scriptRunningStates.update { map ->
-                    val prev = map[m.objectId to m.itemId]
+                synchronized(scriptRunningStatesLock) {
+                    val key = m.objectId to m.itemId
+                    val prev = scriptRunningStatesBacking[key]
                     val resolvedTarget = when {
                         m.mono -> ScriptTarget.MONO
                         prev?.target == ScriptTarget.SLUA -> ScriptTarget.SLUA
@@ -7109,7 +7363,8 @@ class ViewerSession(
                         mono = m.mono,
                         target = resolvedTarget,
                     )
-                    map + ((m.objectId to m.itemId) to status)
+                    scriptRunningStatesBacking[key] = status
+                    _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
                 }
             }
 
@@ -7192,7 +7447,10 @@ class ViewerSession(
             }
 
             is Incoming.GroupProfileReply -> {
-                _groupProfiles.update { it + (m.profile.groupId to m.profile) }
+                synchronized(groupProfilesLock) {
+                    groupProfilesBacking[m.profile.groupId] = m.profile
+                    _groupProfiles.value = groupProfilesBacking.toMap()
+                }
                 if (m.profile.groupId != UUID(0, 0) && m.profile.name.isNotBlank()) {
                     applyGroupNames(mapOf(m.profile.groupId to m.profile.name))
                 }
@@ -7213,12 +7471,18 @@ class ViewerSession(
             is Incoming.GroupTitlesReply -> {
                 val expectedReq = activeTitleRequests[m.groupId]
                 if (expectedReq == null || expectedReq == m.requestId) {
-                    _groupTitles.update { it + (m.groupId to m.titles) }
+                    synchronized(groupTitlesLock) {
+                        groupTitlesBacking[m.groupId] = m.titles
+                        _groupTitles.value = groupTitlesBacking.toMap()
+                    }
                     val selectedTitle = m.titles.firstOrNull { it.selected }?.title
                     if (!selectedTitle.isNullOrBlank()) {
-                        _groupProfiles.update { map ->
-                            val existing = map[m.groupId] ?: return@update map
-                            map + (m.groupId to existing.copy(memberTitle = selectedTitle))
+                        synchronized(groupProfilesLock) {
+                            val existing = groupProfilesBacking[m.groupId]
+                            if (existing != null) {
+                                groupProfilesBacking[m.groupId] = existing.copy(memberTitle = selectedTitle)
+                                _groupProfiles.value = groupProfilesBacking.toMap()
+                            }
                         }
                     }
                 }
@@ -7248,7 +7512,11 @@ class ViewerSession(
             }
 
             is Incoming.GroupNoticesListReply -> {
-                _groupNoticeSummaries.update { it + (m.groupId to m.notices.sortedByDescending { n -> n.timestamp }) }
+                val sorted = m.notices.sortedByDescending { n -> n.timestamp }
+                synchronized(groupNoticeSummariesLock) {
+                    groupNoticeSummariesBacking[m.groupId] = sorted
+                    _groupNoticeSummaries.value = groupNoticeSummariesBacking.toMap()
+                }
             }
 
             is Incoming.JoinGroupReply -> {
@@ -7278,9 +7546,21 @@ class ViewerSession(
                 if (m.success) {
                     if (_state.value == ConnectionState.CONNECTED) leaveGroupSession(m.groupId)
                     _groups.update { list -> list.filterNot { it.id == m.groupId } }
-                    _groupProfiles.update { it - m.groupId }
-                    _groupNoticeSummaries.update { it - m.groupId }
-                    _groupTitles.update { it - m.groupId }
+                    synchronized(groupProfilesLock) {
+                        if (groupProfilesBacking.remove(m.groupId) != null) {
+                            _groupProfiles.value = groupProfilesBacking.toMap()
+                        }
+                    }
+                    synchronized(groupNoticeSummariesLock) {
+                        if (groupNoticeSummariesBacking.remove(m.groupId) != null) {
+                            _groupNoticeSummaries.value = groupNoticeSummariesBacking.toMap()
+                        }
+                    }
+                    synchronized(groupTitlesLock) {
+                        if (groupTitlesBacking.remove(m.groupId) != null) {
+                            _groupTitles.value = groupTitlesBacking.toMap()
+                        }
+                    }
                     activeTitleRequests.remove(m.groupId)
                     synchronized(memberRosterPublishLock) {
                         val _ = dirtyMemberGroups.remove(m.groupId)
@@ -8590,7 +8870,7 @@ class ViewerSession(
     private fun applyExperienceOwnerNameUpdates(formattedUpdates: Map<UUID, String>) {
         if (formattedUpdates.isEmpty()) return
         var cacheChanged = false
-        for ((expId, summary) in experienceSummaryCache.entries) {
+        for ((expId, summary) in experienceSummaryCache.toMap()) {
             val ownerId = summary.ownerId ?: continue
             val resolved = formattedUpdates[ownerId] ?: continue
             if (summary.ownerName != resolved) {
@@ -9050,14 +9330,16 @@ class ViewerSession(
         }
 
         val isKnownGroup = sid in _activeGroupSessions.value ||
-            startedGroupSessions.containsKey(sid) ||
-            _groups.value.any { it.id == sid }
+            startedGroupSessions.containsKey(sid)
         if (!isKnownGroup) return
 
-        val unknownIds = ArrayList<UUID>()
+        val maxParticipants = tierDefaults.groupSessionRosterMaxParticipantsPerGroup.coerceAtLeast(1)
+        val nameLookupCap = tierDefaults.groupRosterInitialNameLookupCap.coerceAtLeast(1)
+        val selfIdSnapshot = agentIdBacking
+        val unknownIds = LinkedHashSet<UUID>()
         var changed = false
-        _groupSessionRosters.update { cur ->
-            val existingGroup = cur[sid].orEmpty()
+        synchronized(groupSessionRosterLock) {
+            val existingGroup = groupSessionRostersBacking[sid].orEmpty()
             val updatedGroup = LinkedHashMap<UUID, GroupSessionParticipant>(existingGroup)
             for ((key, rawInfo) in updatesMap) {
                 val aid = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
@@ -9086,9 +9368,6 @@ class ViewerSession(
                     val resolvedName = explicitName
                         ?: existing?.name?.takeIf { it.isNotBlank() && it != "—" }
                         ?: resolveConferenceParticipantName(aid)
-                    if (resolvedName == "—") {
-                        val _ = unknownIds.add(aid)
-                    }
                     val nextParticipant = GroupSessionParticipant(
                         agentId = aid,
                         name = resolvedName,
@@ -9100,13 +9379,47 @@ class ViewerSession(
                         updatedGroup[aid] = nextParticipant
                         changed = true
                     }
+                    if (resolvedName == "—") {
+                        val _ = unknownIds.add(aid)
+                    }
                 }
             }
-            if (!changed) return@update cur
-            cur + (sid to updatedGroup.toMap())
+            if (updatedGroup.size > maxParticipants) {
+                trimParticipantsMapToCap(updatedGroup, maxParticipants, selfIdSnapshot)
+                changed = true
+            }
+            if (changed) {
+                groupSessionRostersBacking[sid] = updatedGroup.toMap()
+                _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+            }
+            if (unknownIds.isNotEmpty()) {
+                val _ = unknownIds.retainAll(updatedGroup.keys)
+            }
         }
         if (unknownIds.isNotEmpty() && _state.value == ConnectionState.CONNECTED) {
-            requestNames(unknownIds.distinct())
+            requestNames(unknownIds.take(nameLookupCap))
+        }
+    }
+
+    private fun trimParticipantsMapToCap(
+        participants: LinkedHashMap<UUID, GroupSessionParticipant>,
+        maxParticipants: Int,
+        protectedSelfId: UUID?,
+    ) {
+        val safeCap = maxParticipants.coerceAtLeast(1)
+        if (participants.size <= safeCap) return
+        val iterator = participants.entries.iterator()
+        while (participants.size > safeCap && iterator.hasNext()) {
+            val entry = iterator.next()
+            if (protectedSelfId != null && entry.key == protectedSelfId) continue
+            iterator.remove()
+        }
+        if (participants.size > safeCap) {
+            val fallback = participants.entries.iterator()
+            while (participants.size > safeCap && fallback.hasNext()) {
+                val _ = fallback.next()
+                fallback.remove()
+            }
         }
     }
 
@@ -9133,7 +9446,11 @@ class ViewerSession(
         }
         val _ = startedGroupSessions.remove(sid)
         unmarkGroupSessionReady(sid)
-        _groupSessionRosters.update { cur -> if (sid in cur) cur - sid else cur }
+        synchronized(groupSessionRosterLock) {
+            if (groupSessionRostersBacking.remove(sid) != null) {
+                _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+            }
+        }
     }
 
     private fun appendConferenceChatEntry(
@@ -9377,8 +9694,10 @@ class ViewerSession(
                 errorMessage = explicitError ?: "The simulator rejected the group mute update.",
             )
         }
-        _groupSessionRosters.update { cur ->
-            val groupMap = cur[groupId].orEmpty()
+        val maxParticipants = tierDefaults.groupSessionRosterMaxParticipantsPerGroup.coerceAtLeast(1)
+        val selfIdSnapshot = agentIdBacking
+        synchronized(groupSessionRosterLock) {
+            val groupMap = LinkedHashMap<UUID, GroupSessionParticipant>(groupSessionRostersBacking[groupId].orEmpty())
             val existing = groupMap[targetAgentId]
             val updatedParticipant = (
                 existing ?: GroupSessionParticipant(
@@ -9389,7 +9708,12 @@ class ViewerSession(
                 isTextMuted = muteText,
                 isVoiceMuted = muteVoice,
             )
-            cur + (groupId to (groupMap + (targetAgentId to updatedParticipant)))
+            groupMap[targetAgentId] = updatedParticipant
+            if (groupMap.size > maxParticipants) {
+                trimParticipantsMapToCap(groupMap, maxParticipants, selfIdSnapshot)
+            }
+            groupSessionRostersBacking[groupId] = groupMap.toMap()
+            _groupSessionRosters.value = groupSessionRostersBacking.toMap()
         }
         return GroupModerationResult(ok = true)
     }
@@ -19585,19 +19909,25 @@ class ViewerSession(
         requireConnected()
         circuit!!.send(Messages.groupTitleUpdate(agentId, sessionId, groupId, roleId))
         var chosenTitle: String? = null
-        _groupTitles.update { map ->
-            val current = map[groupId] ?: return@update map
-            val updated = current.map { t ->
-                val isSelected = t.roleId == roleId
-                if (isSelected) chosenTitle = t.title
-                t.copy(selected = isSelected)
+        synchronized(groupTitlesLock) {
+            val current = groupTitlesBacking[groupId]
+            if (current != null) {
+                val updated = current.map { t ->
+                    val isSelected = t.roleId == roleId
+                    if (isSelected) chosenTitle = t.title
+                    t.copy(selected = isSelected)
+                }
+                groupTitlesBacking[groupId] = updated
+                _groupTitles.value = groupTitlesBacking.toMap()
             }
-            map + (groupId to updated)
         }
         chosenTitle?.takeIf { it.isNotBlank() }?.let { title ->
-            _groupProfiles.update { map ->
-                val existing = map[groupId] ?: return@update map
-                map + (groupId to existing.copy(memberTitle = title))
+            synchronized(groupProfilesLock) {
+                val existing = groupProfilesBacking[groupId]
+                if (existing != null) {
+                    groupProfilesBacking[groupId] = existing.copy(memberTitle = title)
+                    _groupProfiles.value = groupProfilesBacking.toMap()
+                }
             }
         }
     }
@@ -24497,7 +24827,11 @@ class ViewerSession(
             _taskInventories.value = taskInventoriesBacking.toMap()
             putTaskInventoryState(objectId, TaskInventoryLoadState.Loaded(updatedItems))
         }
-        _scriptRunningStates.update { it - (objectId to itemId) }
+        synchronized(scriptRunningStatesLock) {
+            if (scriptRunningStatesBacking.remove(objectId to itemId) != null) {
+                _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
+            }
+        }
     }
 
     fun queryScriptRunning(objectId: UUID, itemId: UUID) {
@@ -24508,10 +24842,12 @@ class ViewerSession(
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) {
         requireConnected()
         circuit!!.send(Messages.setScriptRunning(agentId, sessionId, objectId, itemId, running))
-        _scriptRunningStates.update { map ->
-            val cur = map[objectId to itemId]
+        synchronized(scriptRunningStatesLock) {
+            val key = objectId to itemId
+            val cur = scriptRunningStatesBacking[key]
             val next = cur?.copy(running = running) ?: ScriptRunStatus(objectId, itemId, running = running, mono = true)
-            map + ((objectId to itemId) to next)
+            scriptRunningStatesBacking[key] = next
+            _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
         }
     }
 
@@ -24798,16 +25134,15 @@ class ViewerSession(
             it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
         }
         val finalControlledRunning = compiled && running
-        _scriptRunningStates.update { map ->
-            map + (
-                (taskId to itemId) to ScriptRunStatus(
-                    objectId = taskId,
-                    itemId = itemId,
-                    running = finalControlledRunning,
-                    mono = target.isMono,
-                    target = target,
-                )
-                )
+        synchronized(scriptRunningStatesLock) {
+            scriptRunningStatesBacking[taskId to itemId] = ScriptRunStatus(
+                objectId = taskId,
+                itemId = itemId,
+                running = finalControlledRunning,
+                mono = target.isMono,
+                target = target,
+            )
+            _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
         }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
@@ -27272,7 +27607,11 @@ class ViewerSession(
             val _ = startedGroupSessions.remove(oldId)
             unmarkGroupSessionReady(oldId)
             _groupChat.update { cur -> if (oldId in cur) cur - oldId else cur }
-            _groupSessionRosters.update { cur -> if (oldId in cur) cur - oldId else cur }
+            synchronized(groupSessionRosterLock) {
+                if (groupSessionRostersBacking.remove(oldId) != null) {
+                    _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+                }
+            }
             recomputeChatUnreadState()
             circuit?.send(
                 Messages.instantMessage(
@@ -27437,7 +27776,11 @@ class ViewerSession(
         }
         val _ = startedGroupSessions.remove(groupId)
         unmarkGroupSessionReady(groupId)
-        _groupSessionRosters.update { cur -> if (groupId in cur) cur - groupId else cur }
+        synchronized(groupSessionRosterLock) {
+            if (groupSessionRostersBacking.remove(groupId) != null) {
+                _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+            }
+        }
         if (wasActive) {
             circuit!!.send(
                 Messages.instantMessage(
@@ -29875,7 +30218,11 @@ class ViewerSession(
     /** Ask the grid for a resident's profile; null if it does not answer in time. */
     suspend fun requestProfile(avatarId: UUID): AvatarProfile? {
         requireConnected()
-        _avatarGroups.update { it - avatarId }
+        synchronized(avatarGroupsLock) {
+            if (avatarGroupsBacking.remove(avatarId) != null) {
+                _avatarGroups.value = avatarGroupsBacking.toMap()
+            }
+        }
         requestNames(listOf(avatarId))
         val wait = profileWaits.getOrPut(avatarId) { CompletableDeferred() }
         circuit!!.send(Messages.avatarPropertiesRequest(agentId, sessionId, avatarId))
@@ -32006,7 +32353,10 @@ class ViewerSession(
         payPriceWaits.clear()
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
-        _groupSessionRosters.value = emptyMap()
+        synchronized(groupSessionRosterLock) {
+            groupSessionRostersBacking.clear()
+            _groupSessionRosters.value = emptyMap()
+        }
         _conferenceSessions.value = emptyMap()
         _conferenceChat.value = emptyMap()
         _groupNotices.value = emptyList()
@@ -32034,17 +32384,29 @@ class ViewerSession(
         requestedObjectProps.clear()
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
-        _groupProfiles.value = emptyMap()
-        _groupNoticeSummaries.value = emptyMap()
+        synchronized(groupProfilesLock) {
+            groupProfilesBacking.clear()
+            _groupProfiles.value = emptyMap()
+        }
+        synchronized(groupNoticeSummariesLock) {
+            groupNoticeSummariesBacking.clear()
+            _groupNoticeSummaries.value = emptyMap()
+        }
         _receivedGroupNotices.value = emptyList()
-        _groupTitles.value = emptyMap()
+        synchronized(groupTitlesLock) {
+            groupTitlesBacking.clear()
+            _groupTitles.value = emptyMap()
+        }
         activeTitleRequests.clear()
         resetGroupRosterCoalescingState()
         taskInventoriesBacking.clear()
         taskInventoryStatesBacking.clear()
         _taskInventories.value = emptyMap()
         _taskInventoryStates.value = emptyMap()
-        _scriptRunningStates.value = emptyMap()
+        synchronized(scriptRunningStatesLock) {
+            scriptRunningStatesBacking.clear()
+            _scriptRunningStates.value = emptyMap()
+        }
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
