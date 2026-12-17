@@ -1463,4 +1463,63 @@ class UiLocalizationCoverageTest {
             violations.isEmpty(),
         )
     }
+
+    @Test
+    fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
+        val scanRoots = listOf(
+            "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
+            "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
+        )
+        val lineCommentRegex = Regex("""//[^\n]*""")
+        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
+        val forbiddenPatterns = listOf(
+            "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
+            "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
+            "lowercase_in_sorter" to Regex(
+                """\b(?:sortedBy|sortedByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.lowercase\s*\(""",
+            ),
+            "lowercase_before_compareTo" to Regex("""\.lowercase\s*\([^)]*\)\s*\.compareTo\s*\("""),
+            "lowercase_inside_compareTo" to Regex("""\.compareTo\s*\([^)]*\.lowercase\s*\("""),
+        )
+        val violations = mutableListOf<String>()
+
+        for ((label, rootDir) in scanRoots) {
+            assertTrue("Directory must exist: ${rootDir.path}", rootDir.isDirectory)
+            val kotlinFiles = rootDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+            for (file in kotlinFiles) {
+                val relative = "$label/${file.relativeTo(rootDir).path.replace('\\', '/')}"
+                val rawSource = Files.readString(file.toPath())
+                val codeOnly = blockCommentRegex.replace(rawSource) { match ->
+                    match.value.replace(Regex("""[^\n]"""), " ")
+                }.let { withoutBlock ->
+                    lineCommentRegex.replace(withoutBlock) { match ->
+                        " ".repeat(match.value.length)
+                    }
+                }
+                for ((ruleName, regex) in forbiddenPatterns) {
+                    var match = regex.find(codeOnly)
+                    while (match != null) {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                        match = match.next()
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Found raw UTF-16 / lowercase list sorters in viewer/ui or viewer/data. " +
+                "Use LocaleFormatters / LocaleCollation (Collator.SECONDARY) instead. " +
+                "Violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
 }

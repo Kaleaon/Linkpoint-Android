@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,11 +52,13 @@ import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import java.util.Locale
 import java.util.UUID
 
 /** Pure JVM-testable conversation row displayed inside [InboundShareDestinationSheet]. */
@@ -92,6 +95,7 @@ internal fun buildInboundShareConversations(
     groupChat: Map<UUID, List<GroupChatEntry>>,
     activeGroupSessions: Set<UUID>,
     maxItems: Int = 8,
+    locale: Locale = Locale.getDefault(),
 ): List<ShareConversationDestination> {
     val destinations = ArrayList<ShareConversationDestination>()
 
@@ -139,7 +143,8 @@ internal fun buildInboundShareConversations(
     return destinations
         .sortedWith(
             compareByDescending<ShareConversationDestination> { it.sortTimestampMs }
-                .thenBy { it.displayName.lowercase() },
+                .thenBy(LocaleFormatters.stringComparator(locale = locale)) { it.displayName }
+                .thenBy { it.id },
         )
         .take(maxItems)
 }
@@ -159,7 +164,21 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
     val activeGroupSessions by host.session.activeGroupSessions.collectAsState()
     val selfId = host.session.selfId
 
-    val conversations = remember(chat, offers, knownNames, friends, mutedIds, groups, groupChat, activeGroupSessions, selfId) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val conversations = remember(
+        chat,
+        offers,
+        knownNames,
+        friends,
+        mutedIds,
+        groups,
+        groupChat,
+        activeGroupSessions,
+        selfId,
+        activeLocaleTags,
+        defaultLocale,
+    ) {
         val ims = chat.filter { it.kind == ChatKind.IM }
         val imsBySession = ims.mapNotNull { entry -> entry.sessionId?.let { it to entry } }
             .groupBy(keySelector = { it.first }, valueTransform = { it.second })
@@ -180,6 +199,7 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
             groups = groups,
             groupChat = groupChat,
             activeGroupSessions = activeGroupSessions,
+            locale = defaultLocale,
         )
     }
 

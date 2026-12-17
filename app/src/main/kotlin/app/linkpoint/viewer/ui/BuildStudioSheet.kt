@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -150,6 +151,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -433,15 +435,16 @@ internal fun filterAddToTaskInventoryCandidates(
     inventoryState: InventoryState,
     query: String,
     limit: Int = 80,
+    locale: Locale = Locale.getDefault(),
 ): List<InventoryItem> {
     if (limit <= 0 || inventoryState.items.isEmpty()) return emptyList()
     val q = query.trim()
     val hasQuery = q.isNotEmpty()
     val trashId = inventoryState.trashFolderId()
-    val heap = PriorityQueue(limit, InventoryActionLogic.REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+    val itemComparator = InventoryActionLogic.itemNameComparator(locale = locale)
+    val heap = PriorityQueue(limit, itemComparator.reversed())
     var heapSize = 0
     var worst: InventoryItem? = null
-    var worstFirstAsciiLower = -1
 
     for ((folderId, folderItems) in inventoryState.items.entries) {
         if (folderId == trashId ||
@@ -469,25 +472,14 @@ internal fun filterAddToTaskInventoryCandidates(
                 val _ = heap.add(item)
                 heapSize++
                 if (heapSize == limit) {
-                    val root = heap.peek()
-                    worst = root
-                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                    worst = heap.peek()
                 }
             } else {
                 val currentWorst = worst ?: continue
-                if (worstFirstAsciiLower >= 0 && itemName.isNotEmpty()) {
-                    val c0 = itemName[0].code
-                    if (c0 < 128) {
-                        val itemLower0 = if (c0 in 65..90) c0 + 32 else c0
-                        if (itemLower0 > worstFirstAsciiLower) continue
-                    }
-                }
-                if (InventoryActionLogic.compareCaseInsensitive(itemName, currentWorst.name) < 0) {
+                if (itemComparator.compare(item, currentWorst) < 0) {
                     val _ = heap.poll()
                     val _ = heap.add(item)
-                    val root = heap.peek()
-                    worst = root
-                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                    worst = heap.peek()
                 }
             }
         }
@@ -496,7 +488,7 @@ internal fun filterAddToTaskInventoryCandidates(
     val result = ArrayList<InventoryItem>(heapSize)
     val _ = result.addAll(heap)
     if (result.size > 1) {
-        result.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+        result.sortWith(itemComparator)
     }
     return result
 }
@@ -506,11 +498,13 @@ internal suspend fun filterAddToTaskInventoryCandidatesOffMainThread(
     query: String,
     limit: Int = 80,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    locale: Locale = Locale.getDefault(),
 ): List<InventoryItem> = withContext(dispatcher) {
     filterAddToTaskInventoryCandidates(
         inventoryState = inventoryState,
         query = query,
         limit = limit,
+        locale = locale,
     )
 }
 
@@ -2687,10 +2681,12 @@ fun BuildStudioSheet(
     if (showAddItemDialog && selectedObject != null) {
         var filter by remember { mutableStateOf("") }
         val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
+        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val defaultLocale = Locale.getDefault()
         var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
         var hasLoadedCandidates by remember { mutableStateOf(false) }
         var lastCandidatesQuery by remember { mutableStateOf(filter) }
-        LaunchedEffect(inventoryState, filter) {
+        LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale) {
             val queryChanged = filter != lastCandidatesQuery
             lastCandidatesQuery = filter
             val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
@@ -2705,6 +2701,7 @@ fun BuildStudioSheet(
                 inventoryState = inventoryState,
                 query = filter,
                 dispatcher = Dispatchers.Default,
+                locale = defaultLocale,
             )
             hasLoadedCandidates = true
         }
