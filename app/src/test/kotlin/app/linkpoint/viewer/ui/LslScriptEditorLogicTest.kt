@@ -302,7 +302,7 @@ class LslScriptEditorLogicTest {
             src.contains("var source by rememberSaveable(itemId)") &&
                 src.contains("var initialSource by rememberSaveable(itemId)") &&
                 src.contains("var hasLoadedSource by rememberSaveable(itemId)") &&
-                src.contains("var isMono by rememberSaveable(itemId)") &&
+                src.contains("var scriptTarget by rememberSaveable(itemId)") &&
                 src.contains("var running by rememberSaveable(itemId)"),
         )
         assertTrue(
