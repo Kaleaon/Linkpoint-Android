@@ -75,6 +75,17 @@ class UiSemanticTokenGuardrailTest {
     private val roundedCornerShapeCallRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val smallShapeOverrideRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\.small\b""")
     private val navChromeRegex = Regex("""\bNavChrome\.""")
+    private val rawNavigationBarsPaddingRegex = Regex("""\.navigationBarsPadding\s*\(""")
+    private val redundantSheetInsetRegex = Regex("""\.(navigationBarsPadding|imePadding)\s*\(""")
+    private val themedBottomSheetCallRegex = Regex("""\bThemedBottomSheet\s*\(""")
+
+    private val shellAndSheetSafeBottomBarFiles = listOf(
+        "CanonicalPackShells.kt",
+        "ClassicAppShells.kt",
+        "DesignPackShells.kt",
+        "Root.kt",
+        "components/ThemedBottomSheet.kt",
+    )
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
@@ -452,6 +463,93 @@ class UiSemanticTokenGuardrailTest {
             "Found forbidden raw DropdownMenu( or ExposedDropdownMenu( calls under viewer/ui/ " +
                 "outside components/ThemedControls.kt (use ThemedDropdownMenu or " +
                 "ThemedExposedDropdownMenu instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noShellBottomBarOrThemedBottomSheetUsesRawNavigationBarsPadding() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for (relPath in shellAndSheetSafeBottomBarFiles) {
+            val file = File(uiDir, relPath)
+            readSourceLines(file).forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                if (rawNavigationBarsPaddingRegex.find(line) != null) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+            }
+        }
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/ThemedBottomSheet.kt") continue
+            val lines = readSourceLines(file)
+            var idx = 0
+            while (idx < lines.size) {
+                val line = lines[idx]
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                    val match = themedBottomSheetCallRegex.find(line)
+                    if (match != null) {
+                        var parenDepth = 0
+                        var sawOpenParen = false
+                        var inBody = false
+                        var braceDepth = 0
+                        var scanLine = idx
+                        var startCol = match.range.first
+                        while (scanLine < lines.size) {
+                            val current = lines[scanLine]
+                            val currentTrimmed = current.trim()
+                            val isCommentLine = currentTrimmed.startsWith("//") || currentTrimmed.startsWith("*")
+                            if (inBody && !isCommentLine && redundantSheetInsetRegex.find(current) != null) {
+                                violations += "$relPath:${scanLine + 1} (inside ThemedBottomSheet body): $currentTrimmed"
+                            }
+                            if (!isCommentLine) {
+                                for (col in startCol until current.length) {
+                                    val ch = current[col]
+                                    if (!inBody) {
+                                        if (ch == '(') {
+                                            parenDepth++
+                                            sawOpenParen = true
+                                        } else if (ch == ')') {
+                                            parenDepth--
+                                        } else if (sawOpenParen && parenDepth == 0 && ch == '{') {
+                                            inBody = true
+                                            braceDepth = 1
+                                        }
+                                    } else {
+                                        if (ch == '{') {
+                                            braceDepth++
+                                        } else if (ch == '}') {
+                                            braceDepth--
+                                            if (braceDepth == 0) break
+                                        }
+                                    }
+                                }
+                            }
+                            if (inBody && braceDepth == 0) {
+                                idx = scanLine
+                                break
+                            }
+                            if (sawOpenParen && parenDepth == 0 && !inBody && scanLine > idx && currentTrimmed.isNotEmpty() && !currentTrimmed.startsWith("{")) {
+                                break
+                            }
+                            scanLine++
+                            startCol = 0
+                        }
+                    }
+                }
+                idx++
+            }
+        }
+
+        assertTrue(
+            "Found raw .navigationBarsPadding() in shell/sheet primitives or redundant .navigationBarsPadding()/.imePadding() " +
+                "inside ThemedBottomSheet caller bodies (use Modifier.safeBottomBarPadding() in shells/ThemedDockedSheetSurface " +
+                "and let ThemedBottomSheet own sheet insets):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

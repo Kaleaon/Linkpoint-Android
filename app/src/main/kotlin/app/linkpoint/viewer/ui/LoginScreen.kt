@@ -1912,6 +1912,7 @@ fun LoginScreen(host: ViewerHost) {
                     ThemedExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                         val isLastSelected = startSelectionKind == StartSelectionKind.LAST
                         ThemedDropdownMenuItem(
+                            selected = isLastSelected,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.History,
@@ -1950,6 +1951,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                         val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
                         ThemedDropdownMenuItem(
+                            selected = isHomeSelected,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Home,
@@ -2002,6 +2004,7 @@ fun LoginScreen(host: ViewerHost) {
                                     fav.startUri.equals(normalizedCurrentStartUri, ignoreCase = true) &&
                                     (selectedFavoriteName == null || selectedFavoriteName == fav.title)
                                 ThemedDropdownMenuItem(
+                                    selected = isSelected,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Star,
@@ -2069,6 +2072,7 @@ fun LoginScreen(host: ViewerHost) {
                                     normalizedCurrentStartUri != null &&
                                     recent.startUri.equals(normalizedCurrentStartUri, ignoreCase = true)
                                 ThemedDropdownMenuItem(
+                                    selected = isSelected,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Schedule,
@@ -2122,6 +2126,7 @@ fun LoginScreen(host: ViewerHost) {
                         }
                         HorizontalDivider(color = cs.outlineVariant)
                         ThemedDropdownMenuItem(
+                            selected = customStartMode,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Explore,

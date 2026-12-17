@@ -1,6 +1,48 @@
 package app.linkpoint.viewer.update
 
+import app.linkpoint.core.net.EndpointPolicy
 import org.json.JSONObject
+
+/** Trusted HTTPS hosts allowed for GitHub release asset downloads. */
+val ALLOWED_UPDATE_DOWNLOAD_HOSTS: Set<String> = setOf(
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "uploads.github.com",
+)
+
+private val SAFE_ASSET_NAME_REGEX = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+/**
+ * True when [name] is a plain, single-segment filename with no path separators,
+ * traversal segments (`..`), NUL bytes, leading dots, or unexpected characters.
+ */
+fun isSafeAssetName(name: String): Boolean {
+    if (name.isEmpty() || name.length > 128) return false
+    if (name.startsWith(".")) return false
+    if ('/' in name || '\\' in name || '\u0000' in name) return false
+    if (".." in name) return false
+    return SAFE_ASSET_NAME_REGEX.matches(name)
+}
+
+/** True when [name] passes [isSafeAssetName] and ends with `.apk` (case-insensitive). */
+fun isSafeApkAssetName(name: String): Boolean = isSafeAssetName(name) && name.endsWith(".apk", ignoreCase = true)
+
+/**
+ * True when [rawUrl] is a well-formed `https` URL (or `http(s)` when [requireHttps] is false)
+ * without userinfo whose host is in [allowedHosts].
+ */
+fun isAllowedUpdateDownloadUrl(
+    rawUrl: String,
+    allowedHosts: Set<String> = ALLOWED_UPDATE_DOWNLOAD_HOSTS,
+    requireHttps: Boolean = true,
+): Boolean {
+    val uri = runCatching { EndpointPolicy.parseHttpUri(rawUrl) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (requireHttps && scheme != "https") return false
+    val host = uri.host?.lowercase() ?: return false
+    return allowedHosts.any { it.equals(host, ignoreCase = true) }
+}
 
 /** One downloadable asset attached to a GitHub release. */
 data class ReleaseAsset(
@@ -53,8 +95,13 @@ private fun versionNameHasRun(versionName: String?): Boolean {
     return clean.count { it == '.' } >= 3
 }
 
-/** First asset whose name ends in `.apk` (the published installer), or null. */
-fun selectApkAsset(assets: List<ReleaseAsset>): ReleaseAsset? = assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+/** First asset whose name is a safe `.apk` filename and whose download URL is on an allowed host, or null. */
+fun selectApkAsset(
+    assets: List<ReleaseAsset>,
+    allowedDownloadHosts: Set<String> = ALLOWED_UPDATE_DOWNLOAD_HOSTS,
+): ReleaseAsset? = assets.firstOrNull { asset ->
+    isSafeApkAssetName(asset.name) && isAllowedUpdateDownloadUrl(asset.downloadUrl, allowedDownloadHosts)
+}
 
 /**
  * An update is offered iff the release run is strictly newer than the
@@ -75,7 +122,10 @@ fun isUpdateAvailable(release: ReleaseInfo, installedRun: Int, skippedTag: Strin
  * payload. Returns null on any malformed input — a bad payload must read as
  * "no update", never as a crash.
  */
-fun parseReleaseJson(json: String): ReleaseInfo? = runCatching {
+fun parseReleaseJson(
+    json: String,
+    allowedDownloadHosts: Set<String> = ALLOWED_UPDATE_DOWNLOAD_HOSTS,
+): ReleaseInfo? = runCatching {
     val root = JSONObject(json)
     val tag = root.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
     val assets = ArrayList<ReleaseAsset>()
@@ -85,17 +135,18 @@ fun parseReleaseJson(json: String): ReleaseInfo? = runCatching {
             val a = assetsJson.optJSONObject(i) ?: continue
             val name = a.optString("name")
             val url = a.optString("browser_download_url")
-            if (name.isBlank() || url.isBlank()) continue
+            if (!isSafeAssetName(name) || !isAllowedUpdateDownloadUrl(url, allowedDownloadHosts)) continue
             val digest = a.optString("digest")
             val sha = digest
                 .takeIf { it.startsWith("sha256:") }
                 ?.removePrefix("sha256:")
                 ?.lowercase()
                 ?.takeIf { it.isNotBlank() }
+            val rawSize = a.optLong("size", -1L)
             assets += ReleaseAsset(
                 name = name,
                 downloadUrl = url,
-                sizeBytes = a.optLong("size", -1L),
+                sizeBytes = if (rawSize >= 0L) rawSize else -1L,
                 sha256 = sha,
             )
         }
@@ -104,6 +155,6 @@ fun parseReleaseJson(json: String): ReleaseInfo? = runCatching {
         tag = tag,
         name = root.optString("name").takeIf { it.isNotBlank() },
         run = runFromVersion(tag),
-        apk = selectApkAsset(assets),
+        apk = selectApkAsset(assets, allowedDownloadHosts),
     )
 }.getOrNull()

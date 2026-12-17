@@ -101,6 +101,7 @@ internal fun WearableSlotStackCard(
     onClearSlot: () -> Unit,
     onMoveLayer: (UUID, Int) -> Unit,
     onRemoveLayer: (WornWearable) -> Unit,
+    actionsEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val slot = stack.wearableType
@@ -169,6 +170,7 @@ internal fun WearableSlotStackCard(
                 if (stack.allowsStacking && stack.layers.size > 1) {
                     ThemedIconButton(
                         onClick = onClearSlot,
+                        enabled = actionsEnabled,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("bom_clear_slot_${slot.rlvaName}"),
@@ -186,6 +188,7 @@ internal fun WearableSlotStackCard(
                         if (stack.allowsStacking) R.string.bom_layer_action_layer else R.string.bom_layer_action_swap,
                     ),
                     icon = Icons.Filled.Add,
+                    enabled = actionsEnabled,
                     onClick = onAddLayer,
                     modifier = Modifier.testTag("bom_add_slot_${slot.rlvaName}"),
                 )
@@ -228,7 +231,7 @@ internal fun WearableSlotStackCard(
                         if (stack.allowsStacking && stack.layers.size > 1) {
                             ThemedIconButton(
                                 onClick = { onMoveLayer(layer.itemId, -1) },
-                                enabled = idx > 0,
+                                enabled = actionsEnabled && idx > 0,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("bom_layer_down_${layer.itemId}"),
@@ -241,7 +244,7 @@ internal fun WearableSlotStackCard(
                             }
                             ThemedIconButton(
                                 onClick = { onMoveLayer(layer.itemId, 1) },
-                                enabled = idx < stack.layers.lastIndex,
+                                enabled = actionsEnabled && idx < stack.layers.lastIndex,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("bom_layer_up_${layer.itemId}"),
@@ -256,6 +259,7 @@ internal fun WearableSlotStackCard(
                         if (!layer.isMandatoryBodyPart) {
                             ThemedIconButton(
                                 onClick = { onRemoveLayer(layer) },
+                                enabled = actionsEnabled,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("bom_layer_remove_${layer.itemId}"),
@@ -279,6 +283,7 @@ internal fun WearableSlotStackCard(
 internal fun AttachmentSummaryRow(
     summary: WornAttachmentSummary,
     onDetach: () -> Unit,
+    detachEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val subtitle = buildString {
@@ -318,6 +323,7 @@ internal fun AttachmentSummaryRow(
                 ThemedHudChip(
                     label = stringResource(R.string.bom_layer_detach),
                     icon = Icons.Filled.RemoveCircleOutline,
+                    enabled = detachEnabled,
                     onClick = onDetach,
                     modifier = Modifier.testTag("bom_detach_$detachTagSuffix"),
                 )
