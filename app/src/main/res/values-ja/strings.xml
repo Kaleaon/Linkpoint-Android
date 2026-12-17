@@ -288,7 +288,6 @@
     <string name="group_members_loading">ロードメンバーのロスター…</string>
     <string name="group_membership_default_title">グループ会員</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">グループチャットをミュートまたはスヌーズ</string>
     <string name="group_mute_chip_label">ミュート</string>
     <string name="group_mute_option_15m">15分間スヌーズ</string>
     <string name="group_mute_option_1h">1時間スヌーズ</string>

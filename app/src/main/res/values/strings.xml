@@ -292,7 +292,6 @@
     <string name="group_members_loading">Loading member roster…</string>
     <string name="group_membership_default_title">Group Membership</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Mute or snooze group chat</string>
     <string name="group_mute_chip_label">Mute</string>
     <string name="group_mute_option_15m">Snooze 15 min</string>
     <string name="group_mute_option_1h">Snooze 1 hour</string>

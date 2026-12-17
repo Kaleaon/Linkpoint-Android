@@ -290,7 +290,6 @@
     <string name="group_members_loading">Carga de la lista de miembros…</string>
     <string name="group_membership_default_title">Grupo de Estados Miembros</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Silenciar o posponer el chat de grupo</string>
     <string name="group_mute_chip_label">Silenciar</string>
     <string name="group_mute_option_15m">Posponer 15 min</string>
     <string name="group_mute_option_1h">Posponer 1 hora</string>

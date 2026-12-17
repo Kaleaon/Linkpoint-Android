@@ -293,7 +293,6 @@
     <string name="group_members_loading">قائمة أعضاء تحديد الموقع</string>
     <string name="group_membership_default_title">العضوية</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">كتم أو تأجيل دردشة المجموعة</string>
     <string name="group_mute_chip_label">كتم</string>
     <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
     <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
