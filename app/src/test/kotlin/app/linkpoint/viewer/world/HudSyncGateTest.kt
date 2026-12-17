@@ -833,6 +833,169 @@ class HudSyncGateTest {
         )
     }
 
+    @Test
+    fun `filament face texture slot helper guards synthetic media UUIDs without enqueueing or keeping HUD pending`() {
+        val syntheticMediaId = UUID.randomUUID()
+        val ordinaryBaseId = UUID.randomUUID()
+        val ordinaryEmissiveId = UUID.randomUUID()
+        val residentMedia = HashMap<UUID, String>()
+        val residentOrdinary = HashMap<UUID, String>()
+        var residentMediaLookups = 0
+        val fetchedIds = ArrayList<UUID>()
+        val enqueuedIds = ArrayList<UUID>()
+
+        assertTrue(isSyntheticMediaTextureId(syntheticMediaId, syntheticMediaId))
+        assertFalse(isSyntheticMediaTextureId(ordinaryBaseId, syntheticMediaId))
+        assertFalse(isSyntheticMediaTextureId(FaceAppearance.NULL_ID, FaceAppearance.NULL_ID))
+        assertFalse(isSyntheticMediaTextureId(syntheticMediaId, null))
+
+        // 1. Missing synthetic media UUID on both base color and PBR emissive slots:
+        //    must call getResidentMedia, never call getTexture or enqueuePriority,
+        //    and keep desiredBase/desiredEmissive null so HudSyncGate settles cleanly.
+        val scene = SceneStore()
+        buildHudLinkset(scene, rootLocalId = 6000L, childCount = 0)
+        val hudState = MultiHudState().apply { reconcileWornHuds(listOf(6000L)) }
+        val harness = HudSyncHarness(scene, hudState)
+        harness.onRefreshTextures = { member, _ ->
+            val baseTex = resolveFilamentFaceTextureSlot(
+                textureId = syntheticMediaId,
+                mediaId = syntheticMediaId,
+                getResidentMedia = { id ->
+                    residentMediaLookups++
+                    residentMedia[id]
+                },
+                getTexture = { id ->
+                    fetchedIds += id
+                    residentOrdinary[id]
+                },
+                isPreviewMip = { false },
+                enqueuePriority = { id -> enqueuedIds += id },
+            )
+            val emissiveTex = resolveFilamentFaceTextureSlot(
+                textureId = syntheticMediaId,
+                mediaId = syntheticMediaId,
+                getResidentMedia = { id ->
+                    residentMediaLookups++
+                    residentMedia[id]
+                },
+                getTexture = { id ->
+                    fetchedIds += id
+                    residentOrdinary[id]
+                },
+                isPreviewMip = { false },
+                enqueuePriority = { id -> enqueuedIds += id },
+            )
+            member.desiredBase[0] = pendingDesiredTextureId(
+                textureId = syntheticMediaId,
+                isMedia = isSyntheticMediaTextureId(syntheticMediaId, syntheticMediaId),
+                isPending = baseTex == null,
+            )
+            member.desiredEmissive[0] = pendingDesiredTextureId(
+                textureId = syntheticMediaId,
+                isMedia = isSyntheticMediaTextureId(syntheticMediaId, syntheticMediaId),
+                isPending = emissiveTex == null,
+            )
+        }
+
+        harness.sync(structuralVersion = 1L)
+        assertEquals(2, residentMediaLookups)
+        assertTrue("Missing synthetic media UUID must never call getTexture", fetchedIds.isEmpty())
+        assertTrue("Missing synthetic media UUID must never call enqueuePriority", enqueuedIds.isEmpty())
+        val member = harness.slots[6000L]!!.members[6000L]!!
+        assertNull(member.desiredBase[0])
+        assertNull(member.desiredEmissive[0])
+        assertFalse(
+            "Missing synthetic media UUID must not keep HudSyncGate.hasPendingTextures true",
+            HudSyncGate.hasPendingTextures(
+                desiredBase = member.desiredBase,
+                desiredNormal = member.desiredNormal,
+                desiredMr = member.desiredMr,
+                desiredEmissive = member.desiredEmissive,
+                appliedPreview = member.appliedPreview,
+                appliedPbrPreview = member.appliedPbrPreview,
+                materialIds = emptyList(),
+                isMaterialPresent = { true },
+            ),
+        )
+        assertFalse(harness.slots[6000L]!!.hasPendingTextures)
+        assertFalse(harness.gate.hasPendingHudAssets)
+
+        // Steady-state frames with allowStreamPoll = true must not continuously poll the HUD.
+        harness.counters.reset()
+        harness.sync(structuralVersion = 1L, allowStreamPoll = true)
+        assertEquals(0, harness.counters.refreshTextureCalls)
+
+        // 2. Once a media frame arrives, mediaFrameCreated wakes texture refresh and resolves the resident handle.
+        residentMedia[syntheticMediaId] = "media-handle-1"
+        harness.sync(structuralVersion = 1L, mediaFrameCreated = true)
+        assertEquals(1, harness.counters.refreshTextureCalls)
+        assertEquals(4, residentMediaLookups)
+        assertTrue("Resident media lookup must never call getTexture", fetchedIds.isEmpty())
+        assertTrue("Resident media lookup must never call enqueuePriority", enqueuedIds.isEmpty())
+        assertSame(
+            "media-handle-1",
+            resolveFilamentFaceTextureSlot(
+                textureId = syntheticMediaId,
+                mediaId = syntheticMediaId,
+                getResidentMedia = { id -> residentMedia[id] },
+                getTexture = { id ->
+                    fetchedIds += id
+                    residentOrdinary[id]
+                },
+                isPreviewMip = { false },
+                enqueuePriority = { id -> enqueuedIds += id },
+            ),
+        )
+
+        // 3. Ordinary non-media base and emissive textures still fetch, enqueue on miss, and mark HUD pending.
+        val missingOrdinaryBase = resolveFilamentFaceTextureSlot(
+            textureId = ordinaryBaseId,
+            mediaId = syntheticMediaId,
+            getResidentMedia = { id -> residentMedia[id] },
+            getTexture = { id ->
+                fetchedIds += id
+                residentOrdinary[id]
+            },
+            isPreviewMip = { false },
+            enqueuePriority = { id -> enqueuedIds += id },
+        )
+        val missingOrdinaryEmissive = resolveFilamentFaceTextureSlot(
+            textureId = ordinaryEmissiveId,
+            mediaId = null,
+            getResidentMedia = { id -> residentMedia[id] },
+            getTexture = { id ->
+                fetchedIds += id
+                residentOrdinary[id]
+            },
+            isPreviewMip = { false },
+            enqueuePriority = { id -> enqueuedIds += id },
+        )
+        assertNull(missingOrdinaryBase)
+        assertNull(missingOrdinaryEmissive)
+        assertEquals(listOf(ordinaryBaseId, ordinaryEmissiveId), fetchedIds)
+        assertEquals(listOf(ordinaryBaseId, ordinaryEmissiveId), enqueuedIds)
+        assertEquals(
+            ordinaryBaseId,
+            pendingDesiredTextureId(ordinaryBaseId, isMedia = false, isPending = true),
+        )
+        assertEquals(
+            ordinaryEmissiveId,
+            pendingDesiredTextureId(ordinaryEmissiveId, isMedia = false, isPending = true),
+        )
+        assertTrue(
+            HudSyncGate.hasPendingTextures(
+                desiredBase = arrayOf(pendingDesiredTextureId(ordinaryBaseId, isMedia = false, isPending = true)),
+                desiredNormal = arrayOfNulls(1),
+                desiredMr = arrayOfNulls(1),
+                desiredEmissive = arrayOfNulls(1),
+                appliedPreview = BooleanArray(1),
+                appliedPbrPreview = BooleanArray(1),
+                materialIds = emptyList(),
+                isMaterialPresent = { true },
+            ),
+        )
+    }
+
     private fun readWorldFile(name: String): String {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
