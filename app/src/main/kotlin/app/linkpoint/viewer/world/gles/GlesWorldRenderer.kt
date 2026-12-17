@@ -4250,8 +4250,8 @@ class GlesWorldRenderer(
                     val hadMr = mrTex != null
                     val hadEmissive = emissiveTex != null
                     glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it) }
-                    normalTex = normalId?.let { tex.peekResident(it, usage = TextureUsage.TANGENT_NORMAL) }
-                    mrTex = mrId?.let { tex.peekResident(it) }
+                    normalTex = normalId?.let { tex.peekResident(it, usage = TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) }
+                    mrTex = mrId?.let { tex.peekResident(it, allowCompactRgb565 = false) }
                     emissiveTex = emissiveId?.let { tex.peekResident(it) }
                     if ((hadDiffuse && glesTex == null) ||
                         (hadNormal && normalTex == null) ||
