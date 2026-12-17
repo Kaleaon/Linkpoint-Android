@@ -603,11 +603,15 @@
     <string name="social_voice_action_join_spatial">Spatial Voice に参加する</string>
     <string name="social_voice_action_leave">ふりがな</string>
     <string name="social_voice_action_mute_mic">ミュートマイク</string>
+    <string name="social_voice_action_resume_audio">音声を再開</string>
     <string name="social_voice_action_unmute_mic">ミュートマイク</string>
     <string name="social_voice_active_speakers_header">アクティブスピーカー(%1$d)</string>
     <string name="social_voice_aec_title">エコーキャンセル(AEC)</string>
     <string name="social_voice_agc_title">自動ゲイン制御(AGC)</string>
     <string name="social_voice_audio_output_title">オーディオ出力</string>
+    <string name="social_voice_audio_paused_body">別のアプリが音声を使用しています。音声を再開をタップすると相手の音声が再び聞こえます。</string>
+    <string name="social_voice_audio_paused_state">別のアプリにより音声が一時停止中</string>
+    <string name="social_voice_audio_paused_title">ボイス音声が一時停止中</string>
     <string name="social_voice_audio_processing_title">音声処理</string>
     <string name="social_voice_call_accept">承認</string>
     <string name="social_voice_call_decline">スケジュール</string>
@@ -676,6 +680,7 @@
     <string name="social_voice_ns_max">マックス</string>
     <string name="social_voice_ns_med">ミード</string>
     <string name="social_voice_ns_off">オフ</string>
+    <string name="social_voice_pill_audio_paused">音声一時停止</string>
     <string name="social_voice_pill_error">ボイスメール</string>
     <string name="social_voice_pill_idle">ボイス</string>
     <string name="social_voice_pill_joining">参加する…</string>
@@ -696,6 +701,7 @@
     <string name="social_voice_ptt_tap_to_mute">送信・タップをミュートへ</string>
     <string name="social_voice_ptt_tap_to_talk">タップしてトークへ</string>
     <string name="social_voice_ptt_transmitting">送信する…</string>
+    <string name="social_voice_resume_audio_cd">別のアプリによりボイス音声が一時停止中です。タップして音声を再開します。</string>
     <string name="social_voice_route_bluetooth">Bluetoothヘッドセット</string>
     <string name="social_voice_route_earpiece">受話口</string>
     <string name="social_voice_route_speaker">スピーカー</string>
@@ -719,6 +725,7 @@
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空間音声接続・%1$dアクティブ</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · 音声一時停止</string>
     <string name="social_voice_status_suffix_listen_only">· リスニングのみ</string>
     <string name="social_voice_status_suffix_mod_muted">・モデレータのミュート</string>
     <string name="social_voice_status_unavailable">音声が利用できなくなった: %1$s</string>
