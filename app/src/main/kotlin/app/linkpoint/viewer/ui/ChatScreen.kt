@@ -1263,15 +1263,26 @@ private fun Messages(
                     .testTag("im_chat_live_region"),
             )
         }
-        if (look.look.chips && id == null && activeConfId == null && (threads.isNotEmpty() || sortedConferences.isNotEmpty())) {
+        // In-thread switcher strip (mirror c703): the same strip also
+        // renders inside an open IM/conference when more than one entry
+        // exists, so switching never requires returning to the list.
+        // The chips look may hide the list strip, never in-thread
+        // navigation; a lone open thread hides the strip.
+        val switcherTotalEntries = sortedConferences.size + threads.size
+        val switcherInThread = id != null || activeConfId != null
+        if (imSwitcherStripVisible(switcherTotalEntries, switcherInThread, look.look.chips)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val totalEntries = sortedConferences.size + threads.size
                 val partitioned = partitionImSwitcherIndices(
-                    totalCount = totalEntries,
-                    activeIndex = null,
+                    totalCount = switcherTotalEntries,
+                    activeIndex = imSwitcherActiveIndex(
+                        conferenceIds = sortedConferences.map { it.sessionId },
+                        threadPeerIds = threads.map { it.peerId },
+                        openConferenceId = activeConfId,
+                        openPeerId = id,
+                    ),
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
@@ -1284,7 +1295,7 @@ private fun Messages(
                             ThemedHudChip(
                                 label = conf.title,
                                 icon = Icons.Filled.Groups,
-                                selected = false,
+                                selected = conf.sessionId == activeConfId,
                                 role = Role.Tab,
                                 onClick = {
                                     openId = null
@@ -1296,7 +1307,7 @@ private fun Messages(
                             val thread = threads[entryIndex - sortedConferences.size]
                             ThemedHudChip(
                                 label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
-                                selected = false,
+                                selected = thread.peerId == id,
                                 role = Role.Tab,
                                 accent = if (thread.hasPendingLure) {
                                     MaterialTheme.colorScheme.secondary
@@ -4660,6 +4671,38 @@ internal fun GroupMuteSnoozeHeaderChip(
 }
 
 internal const val IM_THREAD_SWITCHER_MAX_INLINE = 6
+
+/**
+ * Whether the IM/conference switcher strip renders: on the list it
+ * follows the chips look; inside an open thread it is navigation and
+ * shows whenever another entry exists to switch to.
+ */
+internal fun imSwitcherStripVisible(
+    totalEntries: Int,
+    inThread: Boolean,
+    chipsLook: Boolean,
+): Boolean = totalEntries > 0 && if (inThread) totalEntries > 1 else chipsLook
+
+/**
+ * Index of the open entry in the switcher strip's combined
+ * conferences-then-threads ordering, or null on the list / when the
+ * open entry is no longer present.
+ */
+internal fun imSwitcherActiveIndex(
+    conferenceIds: List<UUID>,
+    threadPeerIds: List<UUID>,
+    openConferenceId: UUID?,
+    openPeerId: UUID?,
+): Int? {
+    if (openConferenceId != null) {
+        return conferenceIds.indexOf(openConferenceId).takeIf { it >= 0 }
+    }
+    if (openPeerId != null) {
+        return threadPeerIds.indexOf(openPeerId).takeIf { it >= 0 }
+            ?.plus(conferenceIds.size)
+    }
+    return null
+}
 
 internal data class PartitionedSwitcherIndices(
     val inline: List<Int>,
