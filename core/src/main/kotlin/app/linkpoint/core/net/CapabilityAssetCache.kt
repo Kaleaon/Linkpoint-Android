@@ -200,11 +200,14 @@ internal class CapabilityAssetCache<T>(
 
     fun request(id: UUID, highPriority: Boolean = false): Deferred<Result<T>>? {
         cache[id]?.let {
-            it.start()
-            if (maxCachedBytes < Long.MAX_VALUE && it.isCompletedSuccess()) {
-                synchronized(lruLock) { val _ = lruBytes[id] }
+            if (!it.isCancelled) {
+                it.start()
+                if (maxCachedBytes < Long.MAX_VALUE && it.isCompletedSuccess()) {
+                    synchronized(lruLock) { val _ = lruBytes[id] }
+                }
+                return it
             }
-            return it
+            val _ = cache.remove(id, it)
         }
         val cacheKey = "${cacheKeyPrefix}_$id"
         val cap = capability()
@@ -255,8 +258,10 @@ internal class CapabilityAssetCache<T>(
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
-                    trackCached(id, decoded)
+                    trackCached(id, decoded, reqGen)
                     decoded
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
                 }
             }
         }
@@ -266,8 +271,15 @@ internal class CapabilityAssetCache<T>(
             prior.start()
             return prior
         }
+        if (generation.get() != reqGen) {
+            val _ = cache.remove(id, job)
+            job.cancel()
+            return job
+        }
         job.invokeOnCompletion { cause ->
-            if (cause == null && job.isCompletedSuccess()) {
+            if (cause != null) {
+                val _ = cache.remove(id, job)
+            } else if (generation.get() == reqGen && job.isCompletedSuccess()) {
                 bumpCompletionVersion()
             }
         }
@@ -275,12 +287,15 @@ internal class CapabilityAssetCache<T>(
         return job
     }
 
-    private fun trackCached(id: UUID, value: T) {
+    private fun trackCached(id: UUID, value: T, reqGen: Long) {
         val limit = maxCachedBytes
         if (limit >= Long.MAX_VALUE) return
         val bytes = sizeOf(value).coerceAtLeast(0L)
         val evicted = ArrayList<UUID>()
         synchronized(lruLock) {
+            if (generation.get() != reqGen) {
+                throw CancellationException("CapabilityAssetCache reset for grid switch")
+            }
             lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
             lruBytes[id] = bytes
             totalCachedBytes += bytes
@@ -295,23 +310,28 @@ internal class CapabilityAssetCache<T>(
                 }
             }
         }
+        if (generation.get() != reqGen) {
+            throw CancellationException("CapabilityAssetCache reset for grid switch")
+        }
         for (victim in evicted) {
             val d = cache[victim]
-            if (d != null && d.isCompletedSuccess()) cache.remove(victim, d)
+            if (d != null && d.isCompletedSuccess()) {
+                val _ = cache.remove(victim, d)
+            }
         }
     }
 
     fun clear() {
-        generation.incrementAndGet()
+        synchronized(lruLock) {
+            val _ = generation.incrementAndGet()
+            lruBytes.clear()
+            totalCachedBytes = 0L
+        }
         val snapshot = cache.values.toList()
         cache.clear()
         if (snapshot.isNotEmpty()) bumpCompletionVersion()
         for (deferred in snapshot) {
             if (!deferred.isCompleted) deferred.cancel()
-        }
-        synchronized(lruLock) {
-            lruBytes.clear()
-            totalCachedBytes = 0L
         }
     }
 }
