@@ -25,6 +25,7 @@ import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
@@ -1348,7 +1349,10 @@ class ViewerSession(
         onUpdatedCategoryVersions = ::applyInventoryFolderVersions,
         canFetchCof = {
             _state.value == ConnectionState.CONNECTED &&
-                (!_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() || circuit != null)
+                (
+                    !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() ||
+                        (_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch && circuit != null)
+                    )
         },
         onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
         updateInventory = { transform -> updateInventoryState { st, _ -> transform(st) } },
@@ -2269,6 +2273,8 @@ class ViewerSession(
     internal var udpLinkReplyTimeoutMs: Long = 3_000L
     internal var udpFolderFetchTimeoutMs: Long = 15_000L
     internal var folderFetchCapWaitTimeoutMs: Long = 5_000L
+    internal var inventoryHttpFetchMaxAttempts: Int = 3
+    internal var inventoryHttpFetchRetryBaseDelayMs: Long = 250L
     internal var rlvaCofSyncTimeoutMs: Long = 1_000L
     internal var rlvaLinkFetchTimeoutMs: Long = 5_000L
     internal var rlvaWearablesSyncTimeoutMs: Long = 3_000L
@@ -26654,6 +26660,14 @@ class ViewerSession(
         _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
     }
 
+    private fun missingInventoryFetchCapMessage(isLibrary: Boolean): String = if (isLibrary) {
+        "FetchLibDescendents2/FetchInventoryDescendents2 capability unavailable"
+    } else {
+        "FetchInventoryDescendents2 capability unavailable"
+    }
+
+    private fun isRetryableInventoryHttpStatus(status: Int): Boolean = status == 408 || status == 429 || status in 500..599
+
     /**
      * Wait briefly for an in-flight region capability fetch (`startCaps`) when [_capabilities] is
      * empty (for example immediately after login/reconnect or a region teleport) so folder fetches
@@ -26709,6 +26723,13 @@ class ViewerSession(
                 }
                 val cap = folderFetchCap(isLibrary)
                 if (cap == null) {
+                    if (!_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch) {
+                        throw InventoryFetchException(
+                            message = missingInventoryFetchCapMessage(isLibrary),
+                            statusCode = null,
+                            retryable = false,
+                        )
+                    }
                     for (folderId in groupIds) {
                         fetchInventoryFolderViaUdp(folderId)
                     }
@@ -26842,6 +26863,13 @@ class ViewerSession(
                             }
                             val cap = folderFetchCap(isLibrary)
                             if (cap == null) {
+                                if (!_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch) {
+                                    throw InventoryFetchException(
+                                        message = missingInventoryFetchCapMessage(isLibrary),
+                                        statusCode = null,
+                                        retryable = false,
+                                    )
+                                }
                                 for (folderId in groupIds) {
                                     fetchInventoryFolderViaUdp(folderId)
                                     loadedIds += folderId
@@ -27053,37 +27081,46 @@ class ViewerSession(
         } else {
             null
         }
-        val r = try {
-            http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
-        } catch (_: java.io.IOException) {
-            if (fallbackPersonalCap != null) {
-                return fetchAndParseInventoryFolderBatch(
-                    cap = fallbackPersonalCap,
-                    requestedIds = requestedIds,
-                    throwOnSingleBadFolder = throwOnSingleBadFolder,
-                    isLibrary = false,
-                    allowCapRefreshRetry = allowCapRefreshRetry,
-                )
-            }
-            if (allowCapRefreshRetry) {
-                awaitCapabilitiesIfPending()
-                val refreshedCap = folderFetchCap(isLibrary)
-                if (refreshedCap != null && refreshedCap != cap) {
-                    return fetchAndParseInventoryFolderBatch(
-                        cap = refreshedCap,
-                        requestedIds = requestedIds,
-                        throwOnSingleBadFolder = throwOnSingleBadFolder,
-                        isLibrary = isLibrary,
-                        allowCapRefreshRetry = false,
-                    )
+        val maxAttempts = inventoryHttpFetchMaxAttempts.coerceAtLeast(1)
+        val baseDelayMs = inventoryHttpFetchRetryBaseDelayMs.coerceAtLeast(0L)
+        var lastHttpResponse: HttpResponse? = null
+        var lastIoError: java.io.IOException? = null
+        var lastRetryable = true
+
+        for (attempt in 1..maxAttempts) {
+            lastHttpResponse = null
+            lastIoError = null
+            val responseAttempt = try {
+                http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
+            } catch (e: java.io.IOException) {
+                lastIoError = e
+                lastRetryable = if (e is HttpStatusException) !e.isPermanentClientError else true
+                if (attempt < maxAttempts && lastRetryable) {
+                    if (baseDelayMs > 0L) {
+                        val backoffMs = (baseDelayMs * (1L shl (attempt - 1).coerceAtMost(3))).coerceAtMost(1_000L)
+                        delay(backoffMs)
+                    }
+                    continue
                 }
+                break
             }
-            for (folderId in requestedIds) {
-                fetchInventoryFolderViaUdp(folderId)
+            lastHttpResponse = responseAttempt
+            if (responseAttempt.ok) {
+                break
             }
-            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
+            lastRetryable = isRetryableInventoryHttpStatus(responseAttempt.status)
+            if (attempt < maxAttempts && lastRetryable) {
+                if (baseDelayMs > 0L) {
+                    val backoffMs = (baseDelayMs * (1L shl (attempt - 1).coerceAtMost(3))).coerceAtMost(1_000L)
+                    delay(backoffMs)
+                }
+                continue
+            }
+            break
         }
-        if (!r.ok) {
+
+        val r = lastHttpResponse
+        if (r == null || !r.ok) {
             if (fallbackPersonalCap != null) {
                 return fetchAndParseInventoryFolderBatch(
                     cap = fallbackPersonalCap,
@@ -27106,10 +27143,38 @@ class ViewerSession(
                     )
                 }
             }
-            for (folderId in requestedIds) {
-                fetchInventoryFolderViaUdp(folderId)
+            if (_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch) {
+                for (folderId in requestedIds) {
+                    fetchInventoryFolderViaUdp(folderId)
+                }
+                return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
             }
-            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
+            val capName = if (isLibrary) "FetchLibDescendents2" else "FetchInventoryDescendents2"
+            if (lastIoError != null) {
+                val statusCode = (lastIoError as? HttpStatusException)?.status
+                val detail = lastIoError.message?.takeIf { it.isNotBlank() } ?: lastIoError::class.java.simpleName
+                val message = if (statusCode != null) {
+                    "$capName failed with HTTP $statusCode: $detail"
+                } else {
+                    "$capName network error: $detail"
+                }
+                throw InventoryFetchException(
+                    message = message,
+                    statusCode = statusCode,
+                    retryable = lastRetryable,
+                    cause = lastIoError,
+                )
+            }
+            val statusCode = r?.status
+            throw InventoryFetchException(
+                message = if (statusCode != null) {
+                    "$capName failed with HTTP $statusCode"
+                } else {
+                    "$capName failed"
+                },
+                statusCode = statusCode,
+                retryable = lastRetryable,
+            )
         }
         val response = try {
             Llsd.parseXml(r.body).asLlsdMap()
