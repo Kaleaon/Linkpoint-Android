@@ -271,6 +271,7 @@ import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
@@ -3380,6 +3381,7 @@ class ViewerHost(
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
+    val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
@@ -6185,6 +6187,7 @@ class ViewerHost(
         pendingChatDropPayload.value = null
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
+        pendingBuildStudioEdit.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -8862,6 +8865,27 @@ class ViewerHost(
 
     fun consumeInventoryReveal(requestId: Long) {
         if (pendingInventoryReveal.value?.requestId == requestId) pendingInventoryReveal.value = null
+    }
+
+    /**
+     * Queues a one-shot request to select the live scene object [localId] in `BuildStudioSheet`
+     * on [initialTab] and switches the app destination to `WORLD`.
+     */
+    fun requestBuildStudioEdit(
+        localId: Long,
+        initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
+    ) {
+        val stamp = System.nanoTime()
+        pendingBuildStudioEdit.value = PendingBuildStudioEditRequest(
+            requestId = stamp,
+            localId = localId,
+            initialTab = initialTab,
+        )
+        requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+    }
+
+    fun consumeBuildStudioEdit(requestId: Long) {
+        if (pendingBuildStudioEdit.value?.requestId == requestId) pendingBuildStudioEdit.value = null
     }
 
     fun reportMoreSubscreen(screenName: String?) {
@@ -11786,4 +11810,14 @@ data class PendingInventoryRevealRequest(
     val requestId: Long,
     val itemId: UUID,
     val fallbackName: String? = null,
+)
+
+/**
+ * One-shot cross-screen request to switch to the World tab, select the live scene object with
+ * [localId] in `BuildStudioSheet`, and open it on [initialTab].
+ */
+data class PendingBuildStudioEditRequest(
+    val requestId: Long,
+    val localId: Long,
+    val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
 )

@@ -932,6 +932,7 @@ fun WorldScreen(
         }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
+    val pendingBuildStudioEdit by host.pendingBuildStudioEdit.collectAsState()
     val camMode by renderer.cameraRig.modeFlow.collectAsState()
     val camFocusTarget by renderer.cameraRig.focusTargetFlow.collectAsState()
     val camModeLabel = camMode.label
@@ -1222,6 +1223,19 @@ fun WorldScreen(
             }
         }
         host.consumeWorldToolNavigation(req.first)
+    }
+
+    LaunchedEffect(pendingBuildStudioEdit) {
+        val req = pendingBuildStudioEdit ?: return@LaunchedEffect
+        val liveObj = host.session.scene.get(req.localId)
+        if (liveObj != null) {
+            sharedMediaTarget = null
+            quickBuyTarget = null
+            buildEditLinkedMode = false
+            selectBuildStudioObject(liveObj, tab = req.initialTab)
+            openTool(ActiveWorldTool.BUILD_STUDIO)
+        }
+        host.consumeBuildStudioEdit(req.requestId)
     }
 
     LaunchedEffect(zenMode) {
