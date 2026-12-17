@@ -1961,6 +1961,18 @@ class ViewerSession(
     val scriptRunningStates: StateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>> = _scriptRunningStates
     private val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)
     val estateCovenant: StateFlow<EstateCovenantInfo?> = _estateCovenant
+    private val _estateAccess = MutableStateFlow(EstateAccessState())
+
+    /** Reactive estate access lists (`setaccess`, `setmanagers`, `setallowedgroups`, `setbanned`). */
+    val estateAccess: StateFlow<EstateAccessState> = _estateAccess.asStateFlow()
+    private val _estateSettings = MutableStateFlow(EstateSettingsState())
+
+    /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
+    val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
+    private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
+
+    /** Reactive map of resolved group names from `UUIDGroupNameReply` and agent group lists. */
+    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -2484,6 +2496,9 @@ class ViewerSession(
         _parcel.value = null
         _parcelOverlay.value = ParcelOverlayGrid.EMPTY
         _estateCovenant.value = null
+        _estateAccess.value = EstateAccessState()
+        _estateSettings.value = EstateSettingsState()
+        _knownGroupNames.value = emptyMap()
         clearLandStatState()
         _offers.value = emptyList()
         _dialogs.value = emptyList()
@@ -4245,6 +4260,8 @@ class ViewerSession(
         _parcelOverlay.value = ParcelOverlayGrid.EMPTY
         _parcelMedia.value = null
         _estateCovenant.value = null
+        _estateAccess.value = EstateAccessState()
+        _estateSettings.value = EstateSettingsState()
         clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -6254,15 +6271,42 @@ class ViewerSession(
                     } else {
                         null
                     }
-                    RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager, m.regionId ?: it?.regionId)
+                    RegionInfo(
+                        name = m.regionName,
+                        access = m.simAccess,
+                        handle = it?.handle ?: 0,
+                        waterHeight = m.waterHeight,
+                        terrain = t,
+                        simOwner = m.simOwner,
+                        isEstateManager = m.isEstateManager,
+                        regionId = m.regionId ?: it?.regionId,
+                        regionFlags = m.regionFlags,
+                        regionFlagsExtended = m.regionFlagsExtended,
+                        estateId = it?.estateId ?: 0L,
+                        maxAgents = it?.maxAgents ?: 0,
+                        objectBonusFactor = it?.objectBonusFactor ?: 1f,
+                        parentEstateId = it?.parentEstateId ?: 0L,
+                        billableFactor = it?.billableFactor ?: 1f,
+                        terrainRaiseLimit = it?.terrainRaiseLimit ?: 4f,
+                        terrainLowerLimit = it?.terrainLowerLimit ?: -4f,
+                        pricePerMeter = it?.pricePerMeter ?: 0,
+                        useEstateSun = it?.useEstateSun ?: true,
+                        sunHour = it?.sunHour ?: 0f,
+                        productSku = it?.productSku.orEmpty(),
+                        productName = it?.productName.orEmpty(),
+                        hardMaxAgents = it?.hardMaxAgents ?: 0,
+                        hardMaxObjects = it?.hardMaxObjects ?: 0,
+                    )
                 }
                 refreshSwimmingState()
+                circuit?.send(Messages.requestRegionInfo(agentId, sessionId))
+                circuit?.send(Messages.estateOwnerMessage(agentId, sessionId, "getinfo"))
                 seedCurrentRegionMapBlock()
             }
 
             is Incoming.AgentMovementComplete -> {
                 _region.update {
-                    RegionInfo(it?.name, it?.access, m.regionHandle, it?.waterHeight, it?.terrain, it?.simOwner, it?.isEstateManager ?: false, it?.regionId)
+                    it?.copy(handle = m.regionHandle) ?: RegionInfo(null, null, m.regionHandle)
                 }
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
@@ -6830,6 +6874,39 @@ class ViewerSession(
             is Incoming.AvatarClassifiedReply -> classifiedsWaits.remove(m.targetId)?.complete(m.classifieds)
 
             is Incoming.ClassifiedInfoReply -> classifiedDetailWaits.remove(m.detail.classifiedId)?.complete(m.detail)
+
+            is Incoming.RegionInfo -> {
+                _region.update { existing ->
+                    RegionInfo(
+                        name = m.simName.ifBlank { existing?.name },
+                        access = m.simAccess,
+                        handle = existing?.handle ?: 0L,
+                        waterHeight = m.waterHeight,
+                        terrain = existing?.terrain,
+                        simOwner = existing?.simOwner,
+                        isEstateManager = existing?.isEstateManager ?: false,
+                        regionId = existing?.regionId,
+                        regionFlags = m.regionFlags,
+                        regionFlagsExtended = if (m.regionFlagsExtended != 0L) m.regionFlagsExtended else existing?.regionFlagsExtended ?: 0L,
+                        estateId = m.estateId,
+                        maxAgents = m.effectiveMaxAgents,
+                        objectBonusFactor = m.objectBonusFactor,
+                        parentEstateId = m.parentEstateId,
+                        billableFactor = m.billableFactor,
+                        terrainRaiseLimit = m.terrainRaiseLimit,
+                        terrainLowerLimit = m.terrainLowerLimit,
+                        pricePerMeter = m.pricePerMeter,
+                        useEstateSun = m.useEstateSun,
+                        sunHour = m.sunHour,
+                        productSku = m.productSku,
+                        productName = m.productName,
+                        hardMaxAgents = m.hardMaxAgents,
+                        hardMaxObjects = m.hardMaxObjects,
+                    )
+                }
+            }
+
+            is Incoming.EstateOwnerMessage -> handleEstateOwnerReply(m.reply)
 
             is Incoming.EstateCovenantReply -> {
                 _estateCovenant.value = m.info
@@ -8353,6 +8430,7 @@ class ViewerSession(
 
     private fun applyGroupNames(updates: Map<UUID, String>) {
         groupNames.putAll(updates)
+        _knownGroupNames.value = groupNames.toMap()
         _groups.update { list ->
             list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }.sortedBy { it.name.lowercase() }
         }
@@ -10008,6 +10086,13 @@ class ViewerSession(
         groups = _groups.value,
         estateOwnerId = _estateCovenant.value?.estateOwnerId,
     )
+
+    /**
+     * Returns true when the current agent is an estate manager or region owner in [region],
+     * matching `VoiceModeration.canManageEstate`.
+     */
+    fun canManageEstate(region: RegionInfo? = _region.value): Boolean = region?.isEstateManager == true ||
+        (region?.simOwner != null && region.simOwner == selfId)
 
     /**
      * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
@@ -25380,6 +25465,235 @@ class ViewerSession(
         system("Sent estate command: $method")
     }
 
+    /** Request live `RegionInfo` (Low 142) metadata from the current simulator. */
+    fun requestRegionInfo() {
+        requireConnected()
+        circuit!!.send(Messages.requestRegionInfo(agentId, sessionId))
+    }
+
+    /** Request both `RegionInfo` and estate settings/access lists (`getinfo`). */
+    fun requestEstateInfo() {
+        requireConnected()
+        circuit!!.send(Messages.requestRegionInfo(agentId, sessionId))
+        circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, "getinfo"))
+    }
+
+    /**
+     * Add or remove an avatar or group from an estate access list using `estateaccessdelta`.
+     * [flags] should be a combination of [EstateAccessDeltaFlags].
+     */
+    fun updateEstateAccess(flags: Int, targetId: UUID) {
+        sendEstateOwnerMessage(
+            method = "estateaccessdelta",
+            params = listOf(agentId.toString(), flags.toString(), targetId.toString()),
+        )
+    }
+
+    /** Update region-level flags, agent limit, object bonus, and maturity via `setregioninfo`. */
+    fun setRegionInfo(
+        blockTerraform: Boolean,
+        blockFly: Boolean,
+        allowDamage: Boolean,
+        allowLandResell: Boolean,
+        agentLimit: Int,
+        objectBonus: Float,
+        simAccess: Int,
+        restrictPushObject: Boolean,
+        allowParcelChanges: Boolean,
+    ) {
+        fun yn(v: Boolean): String = if (v) "Y" else "N"
+        sendEstateOwnerMessage(
+            method = "setregioninfo",
+            params = listOf(
+                yn(blockTerraform),
+                yn(blockFly),
+                yn(allowDamage),
+                yn(allowLandResell),
+                agentLimit.coerceAtLeast(1).toString(),
+                String.format(java.util.Locale.US, "%.2f", objectBonus.coerceAtLeast(0f)),
+                simAccess.toString(),
+                yn(restrictPushObject),
+                yn(allowParcelChanges),
+            ),
+        )
+    }
+
+    /** Toggle region debug switches (`Disable Scripts`, `Disable Collisions`, `Disable Physics`). */
+    fun setRegionDebug(
+        disableScripts: Boolean,
+        disableCollisions: Boolean,
+        disablePhysics: Boolean,
+    ) {
+        fun yn(v: Boolean): String = if (v) "Y" else "N"
+        sendEstateOwnerMessage(
+            method = "setregiondebug",
+            params = listOf(yn(disableScripts), yn(disableCollisions), yn(disablePhysics)),
+        )
+    }
+
+    /** Kick a resident from the estate via `kickuser`. */
+    fun kickEstateUser(targetId: UUID) {
+        sendEstateOwnerMessage("kickuser", listOf(targetId.toString()))
+    }
+
+    /** Teleport a single resident home via `teleporthomeuser`. */
+    fun teleportHomeUser(targetId: UUID) {
+        sendEstateOwnerMessage("teleporthomeuser", listOf(agentId.toString(), targetId.toString()))
+    }
+
+    /** Teleport all residents in the estate home via `teleporthomeallusers`. */
+    fun teleportHomeAllUsers() {
+        sendEstateOwnerMessage("teleporthomeallusers", listOf(agentId.toString()))
+    }
+
+    /**
+     * Commit estate-level settings via the `EstateChangeInfo` HTTPS capability when available,
+     * falling back to UDP `EstateOwnerMessage("estatechangeinfo", ...)` on OpenSim or if the
+     * capability is unavailable.
+     */
+    suspend fun updateEstateInfo(
+        estateName: String,
+        estateFlags: Long,
+        sunHour: Float = _estateSettings.value.sunHour,
+        invoice: UUID = UUID.randomUUID(),
+    ): Boolean {
+        requireConnected()
+        val capUrl = _capabilities.value["EstateChangeInfo"]
+        if (!capUrl.isNullOrBlank()) {
+            val payload = linkedMapOf<String, Any>(
+                "estate_name" to estateName,
+                "invoice" to invoice,
+                "sun_hour" to sunHour.toDouble(),
+                "is_sun_fixed" to ((estateFlags and RegionFlags.SUN_FIXED) != 0L),
+                "is_externally_visible" to ((estateFlags and RegionFlags.EXTERNALLY_VISIBLE) != 0L),
+                "allow_direct_teleport" to ((estateFlags and RegionFlags.ALLOW_DIRECT_TELEPORT) != 0L),
+                "deny_anonymous" to ((estateFlags and RegionFlags.DENY_ANONYMOUS) != 0L),
+                "deny_age_unverified" to ((estateFlags and RegionFlags.DENY_AGEUNVERIFIED) != 0L),
+                "allow_voice_chat" to ((estateFlags and RegionFlags.ALLOW_VOICE) != 0L),
+                "override_public_access" to ((estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L),
+                "block_fly_over" to ((estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L),
+            )
+            try {
+                val resp = http.post(
+                    capUrl,
+                    Llsd.toXml(payload).toByteArray(Charsets.UTF_8),
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    30_000,
+                )
+                if (resp.ok) {
+                    _estateSettings.update {
+                        it.copy(
+                            estateName = estateName,
+                            estateFlags = estateFlags,
+                            sunHour = sunHour,
+                            loaded = true,
+                        )
+                    }
+                    system("Updated estate settings via EstateChangeInfo capability")
+                    return true
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Fall back to UDP estatechangeinfo below.
+            }
+        }
+        val sunHourScaled = (sunHour * 1024f).toInt()
+        sendEstateOwnerMessage(
+            method = "estatechangeinfo",
+            params = listOf(estateName, estateFlags.toString(), sunHourScaled.toString()),
+        )
+        _estateSettings.update {
+            it.copy(
+                estateName = estateName,
+                estateFlags = estateFlags,
+                sunHour = sunHour,
+                loaded = true,
+            )
+        }
+        return true
+    }
+
+    private fun handleEstateOwnerReply(reply: EstateOwnerReply) {
+        when (reply) {
+            is EstateOwnerReply.EstateUpdateInfo -> {
+                _estateSettings.value = EstateSettingsState(
+                    estateId = reply.estateId,
+                    parentEstateId = reply.parentEstateId,
+                    estateName = reply.estateName,
+                    estateOwnerId = reply.estateOwnerId,
+                    estateFlags = reply.estateFlags,
+                    sunHour = reply.sunHour,
+                    covenantId = reply.covenantId,
+                    covenantTimestamp = reply.covenantTimestamp,
+                    abuseEmail = reply.abuseEmail,
+                    loaded = true,
+                )
+                reply.estateOwnerId?.let { requestNames(listOf(it)) }
+            }
+
+            is EstateOwnerReply.SetAccess -> {
+                _estateAccess.update { cur ->
+                    cur.copy(
+                        estateId = if (reply.estateId != 0L) reply.estateId else cur.estateId,
+                        allowedAgents = reply.allowedAgents ?: cur.allowedAgents,
+                        allowedGroups = reply.allowedGroups ?: cur.allowedGroups,
+                        bannedAgents = reply.bannedAgents ?: cur.bannedAgents,
+                        managers = reply.managers ?: cur.managers,
+                        loaded = true,
+                    )
+                }
+                val avatarIds = buildList {
+                    reply.allowedAgents?.let(::addAll)
+                    reply.bannedAgents?.let(::addAll)
+                    reply.managers?.let(::addAll)
+                }
+                if (avatarIds.isNotEmpty()) requestNames(avatarIds)
+                reply.allowedGroups?.takeIf { it.isNotEmpty() }?.let { requestGroupNames(it) }
+            }
+
+            is EstateOwnerReply.SetManagers -> {
+                _estateAccess.update { cur ->
+                    cur.copy(
+                        estateId = reply.estateId ?: cur.estateId,
+                        managers = reply.managers,
+                        loaded = true,
+                    )
+                }
+                if (reply.managers.isNotEmpty()) requestNames(reply.managers)
+            }
+
+            is EstateOwnerReply.SetAllowedGroups -> {
+                _estateAccess.update { cur ->
+                    cur.copy(
+                        estateId = reply.estateId ?: cur.estateId,
+                        allowedGroups = reply.allowedGroups,
+                        loaded = true,
+                    )
+                }
+                if (reply.allowedGroups.isNotEmpty()) requestGroupNames(reply.allowedGroups)
+            }
+
+            is EstateOwnerReply.SetBanned -> {
+                _estateAccess.update { cur ->
+                    cur.copy(
+                        estateId = reply.estateId ?: cur.estateId,
+                        bannedAgents = reply.bannedAgents,
+                        loaded = true,
+                    )
+                }
+                if (reply.bannedAgents.isNotEmpty()) requestNames(reply.bannedAgents)
+            }
+
+            is EstateOwnerReply.Unknown -> Unit
+        }
+    }
+
+    internal fun setCapabilitiesForTest(caps: Map<String, String>) {
+        _capabilities.value = caps
+    }
+
     /**
      * Validate and transmit a confirmed land purchase (`ParcelBuy`, Low 213) for personal or group
      * ownership, immediately log a [PaymentNotice], and request a live balance refresh. Rejects
@@ -29283,6 +29597,14 @@ class ViewerSession(
         ensureNamesRequested(ids.toList())
     }
 
+    /** Return the cached group name for [id], if learned via `UUIDGroupNameReply` or agent group lists. */
+    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
+
+    /** Request group names for a batch of group UUIDs via `UUIDGroupNameRequest` without blocking. */
+    fun requestGroupNamesForUi(ids: Collection<UUID>) {
+        requestGroupNames(ids.toList())
+    }
+
     /**
      * Paced Area Search name prefetch: send `RequestObjectPropertiesFamily` for the nearest
      * unnamed root prims (up to [maxRequests]) in batches of [batchSize], waiting [batchDelayMs]
@@ -30771,6 +31093,9 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
+        _estateAccess.value = EstateAccessState()
+        _estateSettings.value = EstateSettingsState()
+        _knownGroupNames.value = emptyMap()
         clearLandStatState()
         resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
