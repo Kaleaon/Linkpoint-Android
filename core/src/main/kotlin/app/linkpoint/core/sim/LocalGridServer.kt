@@ -915,17 +915,33 @@ class LocalGridServer(
             Msg.MapBlockRequest,
             Msg.MapNameRequest,
             Msg.MapItemRequest,
+            Msg.CreateInventoryFolder,
+            Msg.UpdateInventoryFolder,
+            Msg.MoveInventoryFolder,
+            Msg.RemoveInventoryFolder,
+            Msg.PurgeInventoryDescendents,
+            Msg.MoveInventoryItem,
+            Msg.CopyInventoryItem,
+            Msg.RemoveInventoryItem,
+            Msg.LinkInventoryItem,
+            Msg.FetchInventoryDescendents,
             Msg.LogoutRequest,
             -> {
-                val r = WireReader(body)
-                val agent = r.uuid()
-                val session = r.uuid()
-                verifiedPeer(remote, agent, session)
+                if (body.size < 32) {
+                    null
+                } else {
+                    val r = WireReader(body)
+                    val agent = r.uuid()
+                    val session = r.uuid()
+                    verifiedPeer(remote, agent, session)
+                }
             }
 
-            else -> peerByAgent.values.firstOrNull {
+            Msg.StartPingCheck -> peerByAgent.values.firstOrNull {
                 it.remote.port != 0 && it.remote.address == remote.address && it.remote.port == remote.port
             }
+
+            else -> null
         } ?: return
 
         if (reliable) send(peer, Outgoing(Msg.PacketAck, WireWriter().u8(1).u32(packetSequence.toLong() and 0xFFFFFFFFL).toByteArray(), false))
@@ -1678,6 +1694,16 @@ class LocalGridServer(
                     .s32(0)
                     .s32(0)
                     .str1("$REGION_NAME Infohub")
+            }
+
+            app.linkpoint.core.net.MapItemType.LAND_FOR_SALE -> {
+                w.u8(1)
+                w.u32(baseGlobalX + 96L)
+                    .u32(baseGlobalY + 160L)
+                    .uuid(UUID(0L, 2L))
+                    .s32(512)
+                    .s32(1500)
+                    .str1("$REGION_NAME Parcel for Sale")
             }
 
             else -> w.u8(0)

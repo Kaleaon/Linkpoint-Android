@@ -4,7 +4,6 @@ import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.FlexibleParams
-import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -767,12 +766,6 @@ class GlesDynamicPoseCacheTest {
             tracker.stateFor(av.localId)!!.poseRevision += 1L
         }
 
-        val fakeDecoded = LlMesh.Decoded(
-            lod = "high_lod",
-            faces = AvatarBodyMesh.FACES,
-            hasSkin = true,
-            skin = AvatarBodyMesh.SKIN,
-        )
         fun makeRiggedAttachDrawn(
             localId: Long,
             ownerId: Long,
@@ -787,7 +780,8 @@ class GlesDynamicPoseCacheTest {
             isBodyAttachment = true,
             isRiggedAttachment = true,
             isGpuSkinned = isGpuSkinned,
-            riggedDecoded = fakeDecoded,
+            riggedSkin = AvatarBodyMesh.SKIN,
+            cpuSkinningFaces = if (isGpuSkinned) null else AvatarBodyMesh.FACES,
         )
 
         val dCpuNear = makeRiggedAttachDrawn(101L, nearAvatar.localId, isGpuSkinned = false)
@@ -1280,12 +1274,6 @@ class GlesDynamicPoseCacheTest {
             cameraPos = Vec3(128f, 120f, 25f),
         )
 
-        val fakeDecoded = LlMesh.Decoded(
-            lod = "high_lod",
-            faces = AvatarBodyMesh.FACES,
-            hasSkin = true,
-            skin = AvatarBodyMesh.SKIN,
-        )
         val dAvatar = makeGpuSkinnedAvatarDrawn(avatar.localId)
         val dRigidRoot = GlesDrawnObject(
             localId = rigidRoot.localId,
@@ -1314,7 +1302,7 @@ class GlesDynamicPoseCacheTest {
             isBodyAttachment = true,
             isRiggedAttachment = true,
             isGpuSkinned = true,
-            riggedDecoded = fakeDecoded,
+            riggedSkin = AvatarBodyMesh.SKIN,
         )
         val dAnimesh = GlesDrawnObject(
             localId = animeshAttach.localId,
@@ -1326,7 +1314,7 @@ class GlesDynamicPoseCacheTest {
             isBodyAttachment = true,
             isAnimesh = true,
             isGpuSkinned = true,
-            riggedDecoded = fakeDecoded,
+            riggedSkin = AvatarBodyMesh.SKIN,
         )
         val drawn = linkedMapOf(
             avatar.localId to dAvatar,
@@ -1445,5 +1433,49 @@ class GlesDynamicPoseCacheTest {
             txScratch = txScratch,
         )
         assertSame(unchangedPosRef, dAvatar.worldCenterPos)
+
+        // External transform overwrite (e.g., syncSceneObjects / patchMovedDrawnTransforms) must
+        // invalidate appliedAttachmentTransformSignature so the next stepper frame restores it.
+        val sigBeforeExternalWrite = dRigidRoot.appliedAttachmentTransformSignature
+        assertTrue(sigBeforeExternalWrite != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE)
+        val savedTx = dRigidRoot.tx.copyOf()
+        updateGlesObjectTransform(
+            d = dRigidRoot,
+            o = scene.get(rigidRoot.localId)!!,
+            pos = Vec3(50f, 60f, 70f),
+            rot = Quat.IDENTITY,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = tracker,
+            scene = scene,
+            attachmentScratch = attachmentScratch,
+            txScratch = txScratch,
+        )
+        assertEquals(
+            SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE,
+            dRigidRoot.appliedAttachmentTransformSignature,
+        )
+        assertTrue(!savedTx.contentEquals(dRigidRoot.tx))
+
+        // Next stepper frame with unchanged avatar/attachment inputs must recompute and restore d.tx.
+        runStep(10L)
+        assertEquals(6, transformCounts[rigidRoot.localId])
+        assertEquals(sigBeforeExternalWrite, dRigidRoot.appliedAttachmentTransformSignature)
+        assertTrue(savedTx.contentEquals(dRigidRoot.tx))
+
+        // Unchanged transform write must not invalidate appliedAttachmentTransformSignature.
+        updateGlesObjectTransform(
+            d = dRigidRoot,
+            o = scene.get(rigidRoot.localId)!!,
+            pos = dRigidRoot.worldCenterPos,
+            rot = dRigidRoot.worldCenterRot,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = tracker,
+            scene = scene,
+            attachmentScratch = attachmentScratch,
+            txScratch = txScratch,
+        )
+        assertEquals(sigBeforeExternalWrite, dRigidRoot.appliedAttachmentTransformSignature)
     }
 }
