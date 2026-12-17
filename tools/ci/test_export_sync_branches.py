@@ -328,6 +328,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "Kaleaon/.",
             "Kaleaon/Linkpoint-Android-Tests.git",
             "Kaleaon/Linkpoint-Android-Tests/extra",
+            "Kaleaon/Linkpoint-Android-Tests/",
+            "owner/.git",
+            "./repo",
+            "owner/repo?foo=bar",
+            "owner/repo#frag",
+            "owner/repo evil",
             "just-a-repo",
             "-badowner/repo",
         )
@@ -678,6 +684,78 @@ class ExportSyncBranchesTest(unittest.TestCase):
                     external_tests_token="token-value",
                 )
         self.assertEqual(self._git(ext_remote, "branch", "--list"), "")
+
+    def test_mirror_rejects_invalid_url_before_running_git_or_askpass(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "invalid-url"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        secret = "ghp_never_exfiltrate_token_12345"
+        unsafe_specs = [
+            "http://evil.example.com/owner/repo.git",
+            "https://evil.example.com/owner/repo.git",
+            "ssh://git@evil.example.com/owner/repo.git",
+            "git@evil.example.com:owner/repo.git",
+            "file:///tmp/ext.git",
+            f"/tmp/{secret}/ext.git",
+            "../traversal",
+            "   ",
+        ]
+        for spec in unsafe_specs:
+            with self.subTest(spec=spec):
+                with (
+                    mock.patch.object(export_sync_branches, "_run_git") as run_git_mock,
+                    mock.patch.object(export_sync_branches.tempfile, "TemporaryDirectory") as tmpdir_mock,
+                ):
+                    with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                        export_sync_branches._mirror_tests_only_to_external_repo(
+                            tests_dir=out_dir / "tests-only",
+                            external_repo=spec,
+                            token=secret,
+                            source_sha=sha1,
+                            author_name="CI",
+                            author_email="ci@example.com",
+                        )
+                    self.assertNotIn(secret, str(ctx.exception))
+                    run_git_mock.assert_not_called()
+                    tmpdir_mock.assert_not_called()
+
+    def test_cli_rejects_local_path_cleartext_url_and_whitespace_repo(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        ext_remote = Path(self.enterContext(tempfile.TemporaryDirectory())) / "local-guard.git"
+        ext_remote.mkdir()
+        self._git(ext_remote, "init", "--bare", "-b", "main")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "local-guard-staging"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        # CLI rejects local paths, cleartext URLs, and whitespace-only LINKPOINT_TESTS_REPO values.
+        for bad_repo in (str(ext_remote), "http://evil.example.com/a/b", "   "):
+            with self.subTest(bad_repo=bad_repo):
+                cli_env = os.environ.copy()
+                cli_env["LINKPOINT_TESTS_REPO"] = bad_repo
+                cli_env["TESTS_REPO_TOKEN"] = "ghp_cli_secret_token"
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(EXPORT_SCRIPT),
+                        "--source-dir",
+                        str(work),
+                        "--publish-from-staging",
+                        str(out_dir),
+                        "--remote",
+                        "origin",
+                        "--source-sha",
+                        sha1,
+                    ],
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn("ghp_cli_secret_token", proc.stdout)
+                self.assertNotIn("ghp_cli_secret_token", proc.stderr)
 
     def test_sync_workflow_configuration_guardrails(self) -> None:
         self.assertTrue(SYNC_WORKFLOW.is_file(), msg="sync-branches.yml must exist")
