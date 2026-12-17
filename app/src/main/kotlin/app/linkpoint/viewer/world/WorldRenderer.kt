@@ -7019,6 +7019,7 @@ class WorldRenderer(
         }
         val ownerAvatar = if (!hud && d.ownerAvatarLocalId != null) session.scene.get(d.ownerAvatarLocalId) else null
         val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
+        val allowLitBlend = isLitBlendAllowed()
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val budgetSnapshot = currentBudget
         for ((i, app) in d.apps.withIndex()) {
@@ -7091,12 +7092,23 @@ class WorldRenderer(
             val fp = (pbr?.fingerprint() ?: 0) * 31 + (legacyMat?.fingerprint() ?: 0)
 
             val wantStaticHighlight = highlightTransparent && staticHidden
+            val earlyGuard = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = highlightTransparent,
+                staticHidden = staticHidden,
+                faceAlpha = faceAlpha,
+                appliedShaderPath = d.appliedShaderPath[i],
+                appliedHighlightTransparent = d.appliedHighlightTransparent[i],
+                appliedLitBlendAllowed = d.appliedLitBlendAllowed[i],
+                allowLitBlend = allowLitBlend,
+            )
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible) && !wantStaticHighlight) &&
-                d.appliedHighlightTransparent[i] == wantStaticHighlight && d.appliedIsBom[i] == isBom &&
+                d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
-                !d.appliedPreview[i] && !d.appliedPbrPreview[i]
+                !d.appliedPreview[i] && !d.appliedPbrPreview[i] &&
+                !earlyGuard.blendTierChanged
             ) {
+                d.appliedLitBlendAllowed[i] = allowLitBlend
                 d.desiredBase[i] = null
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
@@ -7174,7 +7186,6 @@ class WorldRenderer(
                 else -> PriorityTextureLoadQueue.TIER_WORLD_DISTANT
             }
             val prioritize = auroraSettings.progressiveAvatarStreaming && isAvatarOrAtt
-            val allowLitBlend = isLitBlendAllowed()
             val initialBaseColorSpace = baseColorSpaceForFace(
                 hud = hud,
                 fullbright = app?.fullbright == true,
@@ -7270,7 +7281,7 @@ class WorldRenderer(
                     legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
                     hasBlendSkinnedShader = true,
-                    allowLitBlend = isLitBlendAllowed(),
+                    allowLitBlend = allowLitBlend,
                 )
             ) {
                 // Only fall back to CPU skinning when the required skinned masked/unlit shader is unavailable.
@@ -8381,6 +8392,8 @@ class WorldRenderer(
         val guardBand = View.GuardBandOptions()
         guardBand.enabled = profile.guardBandEnabled
         view.guardBandOptions = guardBand
+
+        terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
     }
 
     private fun applyAmbientOcclusionOptions(
@@ -8806,10 +8819,12 @@ class WorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
+            terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, textureFetcherRef.maxDimension)
         }
         if (request.flushGeometry) {
             staticInstancePool.destroyAll()
+            hudRenderer.clearAllSlots()
             val it = drawn.entries.iterator()
             while (it.hasNext()) {
                 val d = it.next().value
