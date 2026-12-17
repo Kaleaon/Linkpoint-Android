@@ -113,6 +113,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -4262,7 +4263,23 @@ internal fun BuildStudioContentsTab(
                                                 true,
                                             )
                                         } else {
-                                            onStatus("Copied ${item.name} to Inventory", false)
+                                            when (val outcome = copyResult.getOrThrow()) {
+                                                is TaskItemCopyResult.Verified -> {
+                                                    onStatus("Copied ${item.name} to Inventory", false)
+                                                }
+
+                                                is TaskItemCopyResult.PermissionDenied -> {
+                                                    onStatus(outcome.reason, true)
+                                                }
+
+                                                is TaskItemCopyResult.Unconfirmed -> {
+                                                    onStatus(outcome.reason, true)
+                                                }
+
+                                                is TaskItemCopyResult.Error -> {
+                                                    onStatus(outcome.reason, true)
+                                                }
+                                            }
                                         }
                                     }
                                 },

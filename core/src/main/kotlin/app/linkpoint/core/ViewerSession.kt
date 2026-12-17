@@ -2138,6 +2138,15 @@ class ViewerSession(
         _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
     }
 
+    private fun invalidateTaskInventoryCache(taskId: UUID) {
+        if (taskInventoriesBacking.remove(taskId) != null) {
+            _taskInventories.value = taskInventoriesBacking.toMap()
+        }
+        if (taskInventoryStatesBacking.remove(taskId) != null) {
+            _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
+        }
+    }
+
     private fun clearTaskInventoryCaches() {
         clearTaskInventoryXfers()
         taskInventoriesBacking.clear()
@@ -20898,6 +20907,7 @@ class ViewerSession(
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
         circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
         markInventoryFolderStale(folderId)
     }
 
