@@ -68,12 +68,16 @@ class LitShaderContractTest {
     }
 
     private fun assetsMaterialsDir(): File {
-        val candidates = listOf(
+        val prop = System.getProperty("linkpoint.generated.materials.dir")
+        val candidates = listOfNotNull(
+            prop?.let { File(it) },
+            File("build/generated/assets/materials"),
+            File("app/build/generated/assets/materials"),
             File("src/main/assets/materials"),
             File("app/src/main/assets/materials"),
         )
         return candidates.firstOrNull { it.isDirectory }
-            ?: throw AssertionError("assets/materials dir not found; tried: ${candidates.joinToString()}")
+            ?: throw AssertionError("generated assets/materials dir not found; tried: ${candidates.joinToString()}")
     }
 
     private fun mat(name: String): String {

@@ -1,6 +1,7 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
+import java.io.File
 import java.time.Duration
 
 plugins {
@@ -27,6 +28,160 @@ val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j
 val nativeJ2kCorpusDir = rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k")
 val hasNativeJ2kTestSource =
     !isImportBuild && nativeJ2kTestSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory
+val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materials")
+val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
+val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
+val hasFilamentMaterialSources =
+    !isImportBuild &&
+        filamentMaterialsSourceDir.asFile.isDirectory &&
+        compileMaterialsScript.asFile.isFile &&
+        matcSha256Manifest.asFile.isFile
+
+@org.gradle.api.tasks.CacheableTask
+abstract class CompileFilamentMaterialsTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val materialsDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val compileScript: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val matcManifestFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.Input
+    abstract val filamentVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+    private fun resolveMatcExecutable(version: String): File {
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val exeName = if (isWindows) "matc.exe" else "matc"
+
+        val envMatc = System.getenv("MATC")?.trim()?.takeIf { it.isNotEmpty() }
+        if (envMatc != null) {
+            val candidate = File(envMatc)
+            if (candidate.isFile && candidate.canExecute()) {
+                return candidate
+            }
+            throw org.gradle.api.GradleException(
+                "MATC environment variable points to '$envMatc', which does not exist or is not executable. " +
+                    "Install Filament v$version tools (on Linux run ./tools/ci/setup_filament_matc.sh) or unset MATC.",
+            )
+        }
+
+        val pathEnv = System.getenv("PATH").orEmpty()
+        for (dir in pathEnv.split(File.pathSeparatorChar)) {
+            if (dir.isBlank()) continue
+            val candidate = File(dir, exeName)
+            if (candidate.isFile && candidate.canExecute()) {
+                return candidate
+            }
+        }
+
+        val installDir =
+            System.getenv("FILAMENT_INSTALL_DIR")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: run {
+                    val tempRoot = System.getenv("RUNNER_TEMP")?.trim()?.takeIf { it.isNotEmpty() } ?: "/tmp"
+                    "$tempRoot/filament-$version"
+                }
+        val cachedMatc = File(installDir, "filament/bin/$exeName")
+        if (cachedMatc.isFile && cachedMatc.canExecute()) {
+            return cachedMatc
+        }
+
+        throw org.gradle.api.GradleException(
+            "Filament 'matc' binary (v$version) was not found in MATC, PATH, or cached at '${cachedMatc.absolutePath}'.\n" +
+                "To install the pinned matc toolchain:\n" +
+                "  - Linux: run `./tools/ci/setup_filament_matc.sh`\n" +
+                "  - macOS/Windows/Linux: download Filament v$version from " +
+                "https://github.com/google/filament/releases/tag/v$version and set MATC=/path/to/filament/bin/$exeName " +
+                "or add it to PATH.",
+        )
+    }
+
+    @org.gradle.api.tasks.TaskAction
+    fun compile() {
+        val version = filamentVersion.get()
+        val matcBinary = resolveMatcExecutable(version)
+        val script = compileScript.get().asFile
+        val out = outputDir.get().asFile
+        if (out.exists()) {
+            out.listFiles { f -> f.isFile && f.extension == "filamat" }?.forEach { it.delete() }
+        }
+        out.mkdirs()
+
+        val result =
+            execOperations.exec {
+                commandLine("bash", script.absolutePath)
+                environment("MATC", matcBinary.absolutePath)
+                environment("OUT_DIR", out.absolutePath)
+                isIgnoreExitValue = true
+            }
+        if (result.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "Filament material compilation failed (exit code ${result.exitValue}) using '${matcBinary.absolutePath}'.",
+            )
+        }
+    }
+}
+
+@org.gradle.work.DisableCachingByDefault(because = "Copies locally compiled .filamat files into variant assets.")
+abstract class StageFilamentMaterialsAssetsTask : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val compiledMaterialsDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val outputAssetsDir: org.gradle.api.file.DirectoryProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun stage() {
+        val srcDir = compiledMaterialsDir.get().asFile
+        val dstMaterialsDir = outputAssetsDir.get().asFile.resolve("materials")
+        dstMaterialsDir.deleteRecursively()
+        dstMaterialsDir.mkdirs()
+        srcDir
+            .listFiles { f -> f.isFile && f.extension == "filamat" }
+            .orEmpty()
+            .sortedBy { it.name }
+            .forEach { srcFile ->
+                srcFile.copyTo(dstMaterialsDir.resolve(srcFile.name), overwrite = true)
+            }
+    }
+}
+
+val compileFilamentMaterials =
+    if (hasFilamentMaterialSources) {
+        tasks.register<CompileFilamentMaterialsTask>("compileFilamentMaterials") {
+            group = "build"
+            description = "Compiles Filament .mat shader sources into mobile .filamat bundles using pinned matc."
+            materialsDir.set(filamentMaterialsSourceDir)
+            compileScript.set(compileMaterialsScript)
+            matcManifestFile.set(matcSha256Manifest)
+            filamentVersion.set(libs.versions.filament)
+            outputDir.set(layout.buildDirectory.dir("generated/assets/materials"))
+        }
+    } else {
+        null
+    }
+
+class GeneratedMaterialsDirArgProvider(
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val materialsDir: Provider<java.io.File>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Dlinkpoint.generated.materials.dir=${materialsDir.get().absolutePath}",
+    )
+}
 
 val robolectricSdk =
     configurations.create("robolectricSdk") {
@@ -277,6 +432,14 @@ android {
                     prepareRobolectricDependencies.map { it.destinationDir },
                 ),
             )
+            compileFilamentMaterials?.let { compileTask ->
+                test.dependsOn(compileTask)
+                test.jvmArgumentProviders.add(
+                    GeneratedMaterialsDirArgProvider(
+                        compileTask.flatMap { it.outputDir }.map { it.asFile },
+                    ),
+                )
+            }
             test.testLogging {
                 events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
                 exceptionFormat = TestExceptionFormat.FULL
@@ -362,6 +525,20 @@ val releaseVersionName =
         .orElse("2.0.0")
 
 androidComponents {
+    if (compileFilamentMaterials != null) {
+        onVariants { variant ->
+            val stageTaskName =
+                "stage${variant.name.replaceFirstChar { it.uppercaseChar() }}FilamentMaterialsAssets"
+            val stageTask =
+                tasks.register<StageFilamentMaterialsAssetsTask>(stageTaskName) {
+                    compiledMaterialsDir.set(compileFilamentMaterials.flatMap { it.outputDir })
+                }
+            variant.sources.assets?.addGeneratedSourceDirectory(
+                stageTask,
+                StageFilamentMaterialsAssetsTask::outputAssetsDir,
+            )
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         val taskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestVersion"
         val stampTask =
