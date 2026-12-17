@@ -1,68 +1,84 @@
 # Slim Import Build (`import-build`) & Separated Test Suite (`tests-only`)
 
-`Kaleaon/Linkpoint-Android` on `main` contains ~1,800 tracked files (production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/` and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
+`Kaleaon/Linkpoint-Android` on `main` contains ~1,800 tracked files (production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites, CI/tooling scripts, and docs). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/` and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
 
-To keep external importers working cleanly without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches from `main`:
+To keep external importers working cleanly and keep app build work minimal without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches mirrored from `main`:
 
-- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (~850 files).
-- **`tests-only`**: all separated test suites, `testFixtures`, `liveTest`, `benchmarkTest`, `mockgrid`, protocol test vectors, and OpenSim/J2K test harnesses.
+- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (~850 files, canonical allowlist in `tools/ci/import_build_manifest.py`).
+- **`tests-only`**: all separated test suites, `testFixtures`, `liveTest`, `benchmarkTest`, `mockgrid`, and `test-vectors`, plus a deterministic `SYNC_MANIFEST.json` recording the exact `main` source SHA.
 
-Both branches are explicitly protected from pruning in `.github/workflows/branch-hygiene.yml` and `tools/ci/prune_merged_branches.py`.
+Both branches are explicitly protected from pruning in `.github/workflows/branch-hygiene.yml`, `.github/rulesets/sync-branches-protection.json`, and `tools/ci/prune_merged_branches.py`.
 
 ## Using `import-build`
 
 Point any <1,000-file workspace importer at the **`import-build`** branch of `Kaleaon/Linkpoint-Android`.
 
 ### What is included vs. excluded
-- **Included:** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `materials/`, root and module Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/`, `gradlew`, `core/build.gradle.kts`, `app/build.gradle.kts`), and project docs.
-- **Excluded:** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `scripts/`, `tools/ci/`, `tools/opensim/`, `tools/j2k/`.
+Selection is defined in one canonical allowlist (`tools/ci/import_build_manifest.py`):
 
-### Building `import-build`
-Gradle automatically detects absent test directories and `:mockgrid`, so normal build tasks work out of the box on `import-build`:
+- **Included (`<= 999` files):** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `gradle/`, and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
+- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/`, `docs/`, `materials/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
+
+### Lean builds (toolsets & checks separated from app build)
+Gradle automatically detects when the workspace is a slim `import-build` checkout (absent `app/src/test/`, `core/src/test/`, and `mockgrid/` directories, or explicit `-Plinkpoint.importBuild=true`) and separates non-build toolsets and checks from building the app:
+
+- Skips `:mockgrid`, Spotless/ktlint plugin configuration, and `installGitHooks` task wiring.
+- Skips test-only, Robolectric SDK, `compose-ui-test-manifest`, and instrumentation dependencies, plus Gradle Managed Device (`pixel6Api34Atd`) setup.
+- Skips design-token generator/parity tasks (`generateDesignTokens`, `verifyDesignTokensParity`), host native C++ test tasks, and Android Lint tasks (`lint*`, including `lintVitalRelease`) during APK assembly.
+
+Normal build tasks work out of the box on `import-build` with minimal configuration and download overhead:
 
 ```sh
 ./gradlew :core:compileKotlin :app:compileDebugKotlin --dependency-verification=strict
 ./gradlew :app:assembleDebug --dependency-verification=strict
+./gradlew :app:assembleRelease --dependency-verification=strict
 ```
 
-You can also simulate an import-only build from a full `main` checkout by passing `-Plinkpoint.importBuild=true`:
+You can also run the same lean app-only build from a full `main` checkout by passing `-Plinkpoint.importBuild=true`:
 
 ```sh
-./gradlew :core:compileKotlin :app:compileDebugKotlin -Plinkpoint.importBuild=true --dependency-verification=strict
+./gradlew :app:assembleDebug -Plinkpoint.importBuild=true --dependency-verification=strict
 ```
 
-### Reproducing the slim export locally
+### Reproducing the export locally
 
 ```sh
-./scripts/export-import-build.sh --output /tmp/linkpoint-import-build
+python3 tools/ci/export_sync_branches.py \
+  --source-dir . \
+  --output-dir /tmp/linkpoint-sync \
+  --max-import-files 999
 ```
 
-The script prints a directory-level file-count breakdown, verifies all required Gradle build files are present, and fails if the exported tree reaches 1,000 files.
+This writes `/tmp/linkpoint-sync/import-build` and `/tmp/linkpoint-sync/tests-only` (including `SYNC_MANIFEST.json`), prints per-directory file-count breakdowns, verifies all required Gradle build files are present, and fails if `import-build` exceeds 999 files.
+
+## Automated Mirroring Task (`sync-branches.yml`)
+
+`.github/workflows/sync-branches.yml` keeps `import-build` and `tests-only` mirrored to `main`:
+
+- **Triggers:**
+  - Every push to `main` (with `cancel-in-progress: true` so rapid PR merges supersede stale runs instead of queue-starving).
+  - A periodic catch-up schedule (`*/30 * * * *`, every 30 minutes) that is a fast no-op whenever the mirrored trees already match `main`.
+  - Manual `workflow_dispatch` with `dry_run` (default `false`) and `verify_build` (default `false`).
+- **Fast, decoupled mirroring:** The `sync-branches` mirror job runs only `tools/ci/export_sync_branches.py` (allowlist export, required-file & 999-file budget enforcement, linear parent commits, and `git push --atomic`), completing in seconds without duplicating the heavy Android SDK / Gradle / check pipeline that `.github/workflows/ci.yml` (`verify / Verify Gate`) already enforces on `main`.
+- **Separate on-demand compile check:** Pass `verify_build=true` on `workflow_dispatch` to run the separate `verify-import-build` job (`:app:assembleDebug :app:assembleRelease --dependency-verification=strict`) against the exported tree without blocking routine mirroring.
 
 ## Using `tests-only` & Optional External Test Repo
 
 `main` continues to contain all production and test code and runs the full CI verification suite (`.github/workflows/ci.yml` and `.github/workflows/opensim-live.yml`) on every pull request, merge queue entry, and push to `main`.
 
-If you work from an `import-build` checkout and want to run the separated test suite locally, overlay `tests-only` onto `import-build`:
+If you work from an `import-build` checkout and want to run the separated test suite locally, overlay `tests-only` onto `import-build` (Gradle automatically detects the restored test directories and re-enables test & check tasks):
 
 ```sh
-rsync -a --exclude='.git' --exclude='README.md' /path/to/tests-only/ /path/to/import-build/
+rsync -a --exclude='.git' --exclude='SYNC_MANIFEST.json' /path/to/tests-only/ /path/to/import-build/
 cd /path/to/import-build
 ./gradlew :core:test :mockgrid:test -Plinkpoint.jvmOnly=true --dependency-verification=strict
 ./gradlew :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest --dependency-verification=strict
 ```
 
-To reproduce the test-suite export locally:
-
-```sh
-./scripts/export-test-suite.sh --output /tmp/linkpoint-tests-only
-```
-
 ### Optional external test repository sync
-`.github/workflows/sync-import-build.yml` runs on every push to `main` (and manual `workflow_dispatch`) to rebuild, compile-verify, and force-update `import-build` and `tests-only`.
+To also mirror `tests-only` to a separate GitHub repository's `main` branch (e.g. `Kaleaon/Linkpoint-Android-Tests`) after the atomic push to `origin` succeeds:
 
-To also mirror `tests-only` to a separate GitHub repository (e.g. `Kaleaon/Linkpoint-Android-Tests`):
 1. Set repository variable **`LINKPOINT_TESTS_REPO`** to `owner/repo`.
 2. Set repository secret **`TESTS_REPO_TOKEN`** to a token with `contents: write` access on that repository.
 
-When either value is unset, external repo sync is skipped gracefully and only the `tests-only` branch is updated.
+When either value is unset (or on `--dry-run`), external repo mirroring is skipped gracefully and only `import-build` and `tests-only` on `origin` are updated.
