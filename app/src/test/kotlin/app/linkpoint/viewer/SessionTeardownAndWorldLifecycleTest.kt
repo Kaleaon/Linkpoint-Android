@@ -380,4 +380,22 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
     }
+
+    @Test
+    fun viewerHostRestrictsRefreshActiveGridAndExposesCentralizedSelectActiveGrid() {
+        val refreshMethod = ViewerHost::class.java.getDeclaredMethod("refreshActiveGrid")
+        assertTrue(
+            "ViewerHost.refreshActiveGrid() must be private so callers cannot bypass cache synchronization",
+            java.lang.reflect.Modifier.isPrivate(refreshMethod.modifiers),
+        )
+        val selectMethod = ViewerHost::class.java.getDeclaredMethod(
+            "selectActiveGrid",
+            String::class.java,
+            Boolean::class.javaPrimitiveType,
+        )
+        assertTrue(
+            "ViewerHost.selectActiveGrid() must be public for centralized grid activation",
+            java.lang.reflect.Modifier.isPublic(selectMethod.modifiers),
+        )
+    }
 }
