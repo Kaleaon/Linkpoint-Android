@@ -302,6 +302,7 @@ class PresenceInactivityAndAutoResponseSessionTest {
                 monotonicClock = { monoMs.get() },
                 reconnectProbeMs = 200L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
             )
             try {
                 session.connect(loginResult(sim))

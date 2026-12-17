@@ -179,6 +179,7 @@ class GestureAuthoringSessionTest {
             scope = scope,
             assetDiskCache = diskCache,
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
         )
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
@@ -307,7 +308,7 @@ class GestureAuthoringSessionTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(http = http, scope = scope)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {

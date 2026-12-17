@@ -258,7 +258,7 @@ class ParcelDivideJoinAndOverlayTest {
     fun disconnectedSessionRejectsDivideJoinAndPropertiesRequest() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val session = ViewerSession(UrlConnectionHttp(), scope)
+            val session = createTestViewerSession(UrlConnectionHttp(), scope)
             assertFalse(session.canDivideOrJoinParcel())
             assertEquals(ParcelBoundaryOpResult.Disconnected, session.divideParcel(0f, 0f, 16f, 16f))
             assertEquals(ParcelBoundaryOpResult.Disconnected, session.joinParcel(0f, 0f, 16f, 16f))
@@ -320,7 +320,7 @@ class ParcelDivideJoinAndOverlayTest {
 
             val sessionId = UUID.randomUUID()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = http, scope = scope)
             session.connect(
                 LoginResult(
                     agentId = sim.agent.toString(),
