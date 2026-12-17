@@ -28,7 +28,7 @@ material {
     culling : none,
     depthWrite : false,
     depthCulling : true,
-    variantFilter : [ shadowReceiver, skinning, fog, vsm, ssr, stereo ],
+    variantFilter : [ shadowReceiver, skinning, fog, vsm, ssr, stereo, motionVectors ],
     variables : [
         world
     ],
