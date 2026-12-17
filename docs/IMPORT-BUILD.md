@@ -14,8 +14,11 @@ Both branches are explicitly protected from pruning in `.github/workflows/branch
 Point any <1,000-file workspace importer at the **`import-build`** branch of `Kaleaon/Linkpoint-Android`.
 
 ### What is included vs. excluded
-- **Included:** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `materials/`, root and module Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/`, `gradlew`, `core/build.gradle.kts`, `app/build.gradle.kts`), and project docs.
-- **Excluded:** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `scripts/`, `tools/ci/`, `tools/opensim/`, `tools/j2k/`.
+`tools/ci/export_sync_branches.py` is the single allowlist-based exporter defining both trees:
+
+- **Included in `import-build`:** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `gradle/`, and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
+- **Included in `tests-only`:** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `tools/opensim/`, `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording the exact source `main` commit SHA and exported file counts.
+- **Excluded from `import-build`:** all test suites, `mockgrid/`, `test-vectors/`, `public/`, `docs/`, `materials/`, `.github/`, `.githooks/`, and `tools/`.
 
 ### Building `import-build`
 Gradle automatically detects absent test directories and `:mockgrid`, so normal build tasks work out of the box on `import-build`:
@@ -31,13 +34,16 @@ You can also simulate an import-only build from a full `main` checkout by passin
 ./gradlew :core:compileKotlin :app:compileDebugKotlin -Plinkpoint.importBuild=true --dependency-verification=strict
 ```
 
-### Reproducing the slim export locally
+### Reproducing the export locally
 
 ```sh
-./scripts/export-import-build.sh --output /tmp/linkpoint-import-build
+python3 tools/ci/export_sync_branches.py \
+  --source-dir . \
+  --output-dir /tmp/linkpoint-sync-staging \
+  --max-import-files 999
 ```
 
-The script prints a directory-level file-count breakdown, verifies all required Gradle build files are present, and fails if the exported tree reaches 1,000 files.
+This writes both `/tmp/linkpoint-sync-staging/import-build/` and `/tmp/linkpoint-sync-staging/tests-only/` (including `SYNC_MANIFEST.json`), prints per-directory file-count breakdowns, and fails if `import-build` exceeds 999 files.
 
 ## Using `tests-only` & Optional External Test Repo
 
@@ -46,23 +52,22 @@ The script prints a directory-level file-count breakdown, verifies all required 
 If you work from an `import-build` checkout and want to run the separated test suite locally, overlay `tests-only` onto `import-build`:
 
 ```sh
-rsync -a --exclude='.git' --exclude='README.md' /path/to/tests-only/ /path/to/import-build/
+rsync -a --exclude='.git' --exclude='SYNC_MANIFEST.json' /path/to/tests-only/ /path/to/import-build/
 cd /path/to/import-build
 ./gradlew :core:test :mockgrid:test -Plinkpoint.jvmOnly=true --dependency-verification=strict
 ./gradlew :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest --dependency-verification=strict
 ```
 
-To reproduce the test-suite export locally:
+### Automated sync workflow & optional external test repository mirror
+`.github/workflows/sync-branches.yml` is the sole workflow publishing `import-build` and `tests-only` (enforced by `tools/ci/check_repo_guardrails.sh`). It triggers on every push to `main` (with `cancel-in-progress: true` so burst merges cleanly supersede older runs) and supports manual `workflow_dispatch` with `dry_run: true` for verification without pushing.
 
-```sh
-./scripts/export-test-suite.sh --output /tmp/linkpoint-tests-only
-```
-
-### Optional external test repository sync
-`.github/workflows/sync-import-build.yml` runs on every push to `main` (and manual `workflow_dispatch`) to rebuild, compile-verify, and force-update `import-build` and `tests-only`.
+For each run, `.github/workflows/sync-branches.yml`:
+1. Exports `import-build` and `tests-only` (plus `SYNC_MANIFEST.json`) via `tools/ci/export_sync_branches.py --max-import-files 999`.
+2. Verifies the exported `import-build` tree compiles `:app:assembleDebug` and `:app:assembleRelease` with `--dependency-verification=strict`.
+3. Publishes linear fast-forward commits to both `import-build` and `tests-only` together via non-force `git push --atomic` (skipping unchanged trees).
 
 To also mirror `tests-only` to a separate GitHub repository (e.g. `Kaleaon/Linkpoint-Android-Tests`):
 1. Set repository variable **`LINKPOINT_TESTS_REPO`** to `owner/repo`.
 2. Set repository secret **`TESTS_REPO_TOKEN`** to a token with `contents: write` access on that repository.
 
-When either value is unset, external repo sync is skipped gracefully and only the `tests-only` branch is updated.
+When either value is unset (or `dry_run: true`), external repo mirroring is skipped gracefully and only the `import-build` and `tests-only` branches are updated.

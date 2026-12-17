@@ -29,6 +29,8 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.parcel.ParcelOverlayGeometry
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
@@ -477,6 +479,7 @@ class WorldRenderer(
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    private val audioPcmTapProvider: VideoAudioPcmTapProvider? = null,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -557,6 +560,7 @@ class WorldRenderer(
     override fun startVideoRecording(
         resolution: VideoResolution,
         metadata: SnapshotMetadata?,
+        audioMode: VideoAudioMode,
     ): Boolean {
         if (destroyed) return false
         val decision = evaluateVideoRecordingPolicy(
@@ -591,6 +595,7 @@ class WorldRenderer(
             engine = engine,
             deviceTier = deviceTier,
             _state = _videoRecordingState,
+            audioTapProvider = audioPcmTapProvider,
         ).also { videoRecorder = it }
         return recorder.start(
             resolution = effectiveResolution,
@@ -599,6 +604,7 @@ class WorldRenderer(
             maxDurationMs = decision.maxDurationMs,
             minFreeStorageBytes = decision.minFreeStorageBytes,
             lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+            audioMode = audioMode,
         )
     }
 
@@ -760,7 +766,21 @@ class WorldRenderer(
      * must not inherit the old region's fade state.
      */
     private val lightFader = NearbyLightFader()
+    private val lightSyncGate = LightSyncGate()
     private val appliedLightVisibility = HashMap<Long, Float>()
+    private val lightCandidatesScratch = ArrayList<LightCandidate>()
+    private val budgetedLightCandidatesScratch = ArrayList<LightCandidate>()
+    private val lightBudgetScratch = LocalLightBudgeter.Scratch()
+    private val fadedLightsScratch = ArrayList<FadedNearbyLight>()
+    private val nearbyLightsScratch = ArrayList<NearbyLight>()
+    private val lightSpecsScratch = ArrayList<FilamentLightSpec>()
+    private val projectorInputsScratch = HashMap<Long, Triple<Quat, Vec3, LightImageParams>>()
+    private val residentProjectorTexturesScratch = HashMap<UUID, GpuTexture>()
+    private val projectorCandidatesScratch = ArrayList<ProjectorCandidate>()
+    private val shadowCandidateSpecsScratch = ArrayList<FilamentLightSpec>()
+    private val lightVisibilityByIdScratch = HashMap<Long, Float>()
+    private val keepLightsScratch = HashSet<Long>()
+    private val staleLightsScratch = ArrayList<Long>()
     private data class PrimCacheKey(val params: PrimParams, val mirrorMask: Int, val detail: Int = 24)
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
@@ -1182,6 +1202,12 @@ class WorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    @Volatile override var showPropertyLines: Boolean = false
+
+    @Volatile override var showLandOwners: Boolean = false
+
+    @Volatile override var banLineMode: BanLineMode = BanLineMode.HIDE
+
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
     @Volatile override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
@@ -1249,6 +1275,15 @@ class WorldRenderer(
     private var frustumCuller: FrustumCuller? = null
     private var elapsedSeconds = 0f
     private var beaconEntity: Int = 0
+    private var lastParcelOverlayVersion: Int = -1
+    private var lastParcelTerrainVersion: Int = -1
+    private var lastParcelShowPropertyLines: Boolean = false
+    private var lastParcelShowLandOwners: Boolean = false
+    private var lastParcelBanLineMode: BanLineMode = BanLineMode.HIDE
+    private var lastParcelAvatarCellX: Int = -1
+    private var lastParcelAvatarCellY: Int = -1
+    private val parcelOverlayEntities = ArrayList<Int>()
+    private val parcelOverlayFaces = ArrayList<GpuFace>()
     private var beaconFace: GpuFace? = null
     private var beaconMaterial: MaterialInstance? = null
     private var beaconUsesCustomFilamat = false
@@ -1803,6 +1838,9 @@ class WorldRenderer(
             rebindParticleBatchTexture(oldTexture, replacement)
             if (replacement == null) {
                 invalidateEvictedTexture(textureId)
+                if (activeBoundProjector?.texture == textureId) {
+                    lightSyncGate.invalidate()
+                }
             }
         }
         sharedPool.textureStreamer.onTexturePooled = sharedTexturePooledListener
@@ -2000,19 +2038,25 @@ class WorldRenderer(
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
     override fun attach(sv: WorldSurfaceView) {
-        val previous = attachedSurface
-        if (previous != null && previous !== sv) {
-            previous.holder.removeCallback(this)
-            surfaceFrameRateApplier.reset()
-            swapChainCoordinator.onSurfaceDestroyed()
-            framePacing.resetPresentedTimestamp()
-            viewportWidth = 0
-            viewportHeight = 0
-        }
-        attachedSurface = sv
-        displayPowerMonitor.updateDisplay(sv.display)
-        vsyncDirty = true
-        sv.holder.addCallback(this)
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = sv,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
+                swapChainCoordinator.onSurfaceDestroyed()
+                framePacing.resetPresentedTimestamp()
+                viewportWidth = 0
+                viewportHeight = 0
+            },
+            onAttachSurface = { surfaceView ->
+                attachedSurface = surfaceView
+                displayPowerMonitor.updateDisplay(surfaceView.display)
+                vsyncDirty = true
+            },
+        )
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
@@ -2396,7 +2440,8 @@ class WorldRenderer(
     @Volatile private var destroyed = false
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!destroyed && holder.surface.isValid) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
             clearFirstFrameCallback()
@@ -2411,7 +2456,7 @@ class WorldRenderer(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (width <= 0 || height <= 0) {
             viewportWidth = 0
             viewportHeight = 0
@@ -2461,7 +2506,7 @@ class WorldRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         surfaceFrameRateApplier.reset()
         clearFirstFrameCallback()
         swapChainCoordinator.onSurfaceDestroyed()
@@ -3368,7 +3413,7 @@ class WorldRenderer(
             mediaFrameCreated = mediaFrameCreated,
             allowStreamPoll = shouldSyncNow,
         )
-        syncLights(dt)
+        syncLights(dt, shouldSyncNow)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val terrainStep = TerrainLodPolicy.selectStep(
@@ -4332,7 +4377,6 @@ class WorldRenderer(
             eepWater = sample.water,
             eye = eye,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
-            frustumCuller = frustumCuller,
             lodFactor = lodFactor,
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
@@ -5076,6 +5120,127 @@ class WorldRenderer(
         }
 
         syncCategoryBeacons(renderDebugFilter, now)
+        syncParcelOverlay()
+    }
+
+    private fun clearParcelOverlayRenderables() {
+        for (ent in parcelOverlayEntities) {
+            scene.remove(ent)
+            engine.destroyEntity(ent)
+            EntityManager.get().destroy(ent)
+        }
+        parcelOverlayEntities.clear()
+        for (face in parcelOverlayFaces) {
+            face.destroy(engine)
+        }
+        parcelOverlayFaces.clear()
+    }
+
+    /**
+     * Keep 3D terrain-draped parcel property lines, land ownership tints, and 40m ban-line fences
+     * synced with [ViewerSession.parcelOverlay] and [ViewerSession.heightmap], rebuilding only
+     * when version, toggles, or quantized avatar cell (for ban lines) change.
+     */
+    private fun syncParcelOverlay() {
+        val filter = renderDebugFilter
+        val effectivePropertyLines = showPropertyLines || filter.showPropertyLines
+        val effectiveLandOwners = showLandOwners || filter.showLandOwners
+        val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else filter.banLineMode
+
+        if (!effectivePropertyLines && !effectiveLandOwners && effectiveBanMode == BanLineMode.HIDE) {
+            if (parcelOverlayEntities.isNotEmpty() || lastParcelOverlayVersion != -1) {
+                clearParcelOverlayRenderables()
+                lastParcelOverlayVersion = -1
+                lastParcelTerrainVersion = -1
+                lastParcelShowPropertyLines = false
+                lastParcelShowLandOwners = false
+                lastParcelBanLineMode = BanLineMode.HIDE
+                lastParcelAvatarCellX = -1
+                lastParcelAvatarCellY = -1
+            }
+            return
+        }
+
+        val avatarPos = session.agentPosition.value
+        val trackAvatarCell = effectiveBanMode != BanLineMode.HIDE &&
+            avatarPos != null &&
+            session.parcelOverlayState.hasAnyRestrictedCells
+        val cellX = if (trackAvatarCell) {
+            ParcelOverlayGeometry.quantizeAvatarCoord(avatarPos.x, effectiveBanMode)
+        } else {
+            -1
+        }
+        val cellY = if (trackAvatarCell) {
+            ParcelOverlayGeometry.quantizeAvatarCoord(avatarPos.y, effectiveBanMode)
+        } else {
+            -1
+        }
+
+        val overlayVersion = session.parcelOverlayState.version
+        val terrainVersion = session.heightmap.version
+        if (
+            overlayVersion == lastParcelOverlayVersion &&
+            terrainVersion == lastParcelTerrainVersion &&
+            effectivePropertyLines == lastParcelShowPropertyLines &&
+            effectiveLandOwners == lastParcelShowLandOwners &&
+            effectiveBanMode == lastParcelBanLineMode &&
+            cellX == lastParcelAvatarCellX &&
+            cellY == lastParcelAvatarCellY
+        ) {
+            return
+        }
+
+        clearParcelOverlayRenderables()
+        lastParcelOverlayVersion = overlayVersion
+        lastParcelTerrainVersion = terrainVersion
+        lastParcelShowPropertyLines = effectivePropertyLines
+        lastParcelShowLandOwners = effectiveLandOwners
+        lastParcelBanLineMode = effectiveBanMode
+        lastParcelAvatarCellX = cellX
+        lastParcelAvatarCellY = cellY
+
+        val meshSet = ParcelOverlayGeometry.build(
+            snapshot = session.parcelOverlayState.snapshot(),
+            heightmap = session.heightmap,
+            showPropertyLines = effectivePropertyLines,
+            showLandOwners = effectiveLandOwners,
+            banLineMode = effectiveBanMode,
+            avatarPos = avatarPos,
+        )
+        if (meshSet.isEmpty) return
+
+        for (layer in meshSet.allLayers()) {
+            val gpuFace = Geometry.upload(engine, layer.face)
+            val mi = materials.face(
+                FaceAppearance(
+                    textureId = UUID(0L, 0L),
+                    color = layer.color,
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0.25f,
+                    fullbright = true,
+                ),
+                null,
+                blend = true,
+                light = lighting,
+                doubleSided = true,
+            )
+            val ent = EntityManager.get().create()
+            tm.create(ent)
+            RenderableManager.Builder(1)
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
+                .material(0, mi)
+                .boundingBox(gpuFace.bounds)
+                .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
+                .culling(false)
+                .castShadows(false)
+                .receiveShadows(false)
+                .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+                .build(engine, ent)
+            scene.addEntity(ent)
+            parcelOverlayEntities.add(ent)
+            parcelOverlayFaces.add(gpuFace)
+        }
     }
 
     private fun destroyCategoryBeaconResources() {
@@ -5241,46 +5406,106 @@ class WorldRenderer(
      * rare, and the entity reconcile only re-issues what moved (spec
      * change) or what faded (intensity change).
      */
-    private fun syncLights(dt: Float) {
+    private fun syncLights(dt: Float, shouldSyncNow: Boolean) {
         val regionHandle = session.region.value?.handle ?: 0L
         if (regionHandle != lastLightRegionHandle) {
             val previousRegion = lastLightRegionHandle
             lastLightRegionHandle = regionHandle
             lightFader.reset()
+            lightSyncGate.invalidate()
             if (previousRegion != 0L) {
                 evictInactiveCachesOnRegionChange()
             }
         }
-        val cam = Vec3(camPos[0], camPos[1], camPos[2])
-        val candidates = ArrayList<LightCandidate>()
+        if (!session.scene.hasLights &&
+            lightEntities.isEmpty() &&
+            !lightFader.hasActiveFades &&
+            activeBoundProjector == null &&
+            !projectorShadowEnabledThisFrame
+        ) {
+            lightSyncGate.invalidate()
+            if (stats.lights != 0) {
+                stats = stats.copy(lights = 0)
+            }
+            return
+        }
+        val effectsBudget = resolveEffectsBudget()
+        val gpuOverloaded = framePacing.isGpuOverloaded
+        val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || gpuOverloaded || effectiveBatterySaver) {
+            0
+        } else {
+            shadowDetail
+        }
+        val sceneVersion = session.scene.version
+        val camX = camPos[0]
+        val camY = camPos[1]
+        val camZ = camPos[2]
+        if (!lightSyncGate.shouldSync(
+                sceneVersion = sceneVersion,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                targetX = targetX,
+                targetY = targetY,
+                targetZ = targetZ,
+                maxLocalLights = effectsBudget.maxFilamentLocalLights,
+                maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
+                allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
+                effectiveSpotShadowDetail = effectiveSpotShadowDetail,
+                effectiveBatterySaver = effectiveBatterySaver,
+                gpuOverloaded = gpuOverloaded,
+                hasActiveFades = lightFader.hasActiveFades,
+                allowPendingProjectorRetry = shouldSyncNow,
+            )
+        ) {
+            activeBoundProjector?.texture?.let { gpuTextures.touch(it) }
+            return
+        }
+        val cam = Vec3(camX, camY, camZ)
+        val candidates = lightCandidatesScratch
+        candidates.clear()
         // Projector inputs (design §6, E-3 material pass): rotation + scale +
         // image block per light, for the bound-projector resolve below.
         // worldTransform composes position/rotation only — the projector uses
         // the object's own scale, the viewer's setupSpotLight reading.
-        val projectorInputs = HashMap<Long, Triple<Quat, Vec3, LightImageParams>>()
-        for (o in session.scene.lightObjects()) {
-            val light = o.light ?: continue
-            val wt = session.scene.worldTransform(o) ?: continue
+        val projectorInputs = projectorInputsScratch
+        projectorInputs.clear()
+        session.scene.forEachLightObject { o ->
+            val light = o.light ?: return@forEachLightObject
+            val wt = session.scene.worldTransform(o) ?: return@forEachLightObject
             candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
             o.lightImage?.let { projectorInputs[o.localId] = Triple(wt.second, o.scale, it) }
         }
-        val effectsBudget = resolveEffectsBudget()
-        val budgetedCandidates = LocalLightBudgeter.selectTopLights(
+        val budgetedCandidates = budgetedLightCandidatesScratch
+        LocalLightBudgeter.selectTopLightsInto(
             candidates = candidates,
             cameraPos = cam,
             maxLights = effectsBudget.maxFilamentLocalLights,
             maxRangeMeters = effectsBudget.maxLightRangeMeters,
+            out = budgetedCandidates,
+            scratch = lightBudgetScratch,
             idOf = { it.localId },
             posOf = { it.position },
             radiusOf = { it.params.radius },
             intensityOf = { it.params.intensity },
         )
-        val faded = lightFader.update(budgetedCandidates, cam, effectsBudget.maxLightRangeMeters, deferred = true, frameIntervalSeconds = dt)
-        val specs = resolveFilamentLights(
-            faded.map {
-                NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage)
-            },
+        val faded = fadedLightsScratch
+        lightFader.updateInto(
+            out = faded,
+            candidates = budgetedCandidates,
+            cameraPos = cam,
+            farClip = effectsBudget.maxLightRangeMeters,
+            deferred = true,
+            frameIntervalSeconds = dt,
         )
+        val nearby = nearbyLightsScratch
+        nearby.clear()
+        for (i in 0 until faded.size) {
+            val f = faded[i]
+            nearby += NearbyLight(f.localId, f.position, f.params, f.distance, f.rotation, f.lightImage)
+        }
+        val specs = lightSpecsScratch
+        resolveFilamentLightsInto(nearby, specs)
         // Projector pass (design §6, E-3 material pass): prefetch each textured
         // spot's projection texture so the material-side `postLighting` term can
         // bind it when resident. `get` returns null while downloading /
@@ -5289,12 +5514,18 @@ class WorldRenderer(
         // HashMap hit that marks it used-this-frame (eviction protection).
         // Residency is remembered here so the bound-projector resolve below
         // (and the width it needs for PROJECTOR_LOD) costs no second fetch.
-        val residentProjectorTextures = HashMap<UUID, GpuTexture>()
+        val residentProjectorTextures = residentProjectorTexturesScratch
+        residentProjectorTextures.clear()
+        var pendingProjectorTextures = false
         if (effectsBudget.allowProjectorPrefetch) {
-            for (spec in specs) {
-                val tex = spec.projectionTexture ?: continue
-                gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
-                    ?.let { residentProjectorTextures[tex] = it }
+            for (i in 0 until specs.size) {
+                val tex = specs[i].projectionTexture ?: continue
+                val resident = gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+                if (resident != null) {
+                    residentProjectorTextures[tex] = resident
+                } else if (!gpuTextures.failed(tex)) {
+                    pendingProjectorTextures = true
+                }
             }
         }
         // The bound projector is the FIRST textured spot in selection order
@@ -5302,13 +5533,13 @@ class WorldRenderer(
         // suppressed below — the light IS the material term — and it is
         // excluded from the spot shadow slots: no shadow map exists for a
         // suppressed entity, and the next spots still win shadows.
-        val projectorCandidates = specs.mapNotNull { spec ->
-            val (rotation, scale, image) = projectorInputs[spec.localId] ?: return@mapNotNull null
-            if (!spec.isSpot || spec.projectionTexture == null) {
-                null
-            } else {
-                ProjectorCandidate(spec, image, rotation, scale)
-            }
+        val projectorCandidates = projectorCandidatesScratch
+        projectorCandidates.clear()
+        for (i in 0 until specs.size) {
+            val spec = specs[i]
+            if (!spec.isSpot || spec.projectionTexture == null) continue
+            val (rotation, scale, image) = projectorInputs[spec.localId] ?: continue
+            projectorCandidates += ProjectorCandidate(spec, image, rotation, scale)
         }
         val projector = selectBoundProjector(projectorCandidates) { residentProjectorTextures[it]?.width }
         val projectorTexture = projector?.let { gpuTextures.peekResident(it.texture, TextureColorSpace.SRGB)?.texture }
@@ -5316,21 +5547,32 @@ class WorldRenderer(
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
         val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
-        val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || framePacing.isGpuOverloaded || effectiveBatterySaver) {
-            0
-        } else {
-            shadowDetail
+        val shadowCandidateSpecs = shadowCandidateSpecsScratch
+        shadowCandidateSpecs.clear()
+        val projectorLocalId = projector?.localId
+        for (i in 0 until specs.size) {
+            val spec = specs[i]
+            if (spec.localId != projectorLocalId) {
+                shadowCandidateSpecs += spec
+            }
         }
-        val shadowWinners = selectSpotShadowLights(specs.filter { it.localId != projector?.localId }, cam, camAt, effectiveSpotShadowDetail)
-        val visibilityById = faded.associate { it.localId to it.visibility }
-        val keep = HashSet<Long>()
-        for (spec in specs) {
+        val shadowWinners = selectSpotShadowLights(shadowCandidateSpecs, cam, camAt, effectiveSpotShadowDetail)
+        val visibilityById = lightVisibilityByIdScratch
+        visibilityById.clear()
+        for (i in 0 until faded.size) {
+            val f = faded[i]
+            visibilityById[f.localId] = f.visibility
+        }
+        val keep = keepLightsScratch
+        keep.clear()
+        for (i in 0 until specs.size) {
+            val spec = specs[i]
             // Suppressed: the bound projector's light is the material-side
             // `postLighting` term, not a Filament entity — keeping the entity
             // would double-count it, and dropping the term would leave the
             // spot dark. Skipping it here also leaves it out of `keep`, so
             // the stale sweep below destroys any entity it had.
-            if (spec.localId == projector?.localId) continue
+            if (spec.localId == projectorLocalId) continue
             keep += spec.localId
             val visibility = visibilityById.getValue(spec.localId)
             val castsShadow = spec.localId in shadowWinners
@@ -5373,8 +5615,12 @@ class WorldRenderer(
         }
         // Collect first: destroyLightEntity removes from lightEntities, which
         // must not happen while iterating its entries.
-        val stale = lightEntities.keys.filter { it !in keep }
-        for (localId in stale) destroyLightEntity(localId)
+        val stale = staleLightsScratch
+        stale.clear()
+        for (localId in lightEntities.keys) {
+            if (localId !in keep) stale += localId
+        }
+        for (i in 0 until stale.size) destroyLightEntity(stale[i])
         // Bind (or unbind) the projector into every lit material instance —
         // null when no textured spot is resident, which clears the term.
         val activeProjector = if (projector != null && projectorTexture != null) projector else null
@@ -5386,10 +5632,44 @@ class WorldRenderer(
             hasBoundProjector = activeProjector != null,
             effectiveSpotShadowDetail = effectiveSpotShadowDetail,
             batterySaverEnabled = effectiveBatterySaver,
-            gpuOverloaded = framePacing.isGpuOverloaded,
+            gpuOverloaded = gpuOverloaded,
         )
         materials.reproject(projector, projectorTexture)
-        stats = stats.copy(lights = lightEntities.size)
+        if (stats.lights != lightEntities.size) {
+            stats = stats.copy(lights = lightEntities.size)
+        }
+        lightSyncGate.recordSynced(
+            sceneVersion = sceneVersion,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            targetX = targetX,
+            targetY = targetY,
+            targetZ = targetZ,
+            maxLocalLights = effectsBudget.maxFilamentLocalLights,
+            maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
+            allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
+            effectiveSpotShadowDetail = effectiveSpotShadowDetail,
+            effectiveBatterySaver = effectiveBatterySaver,
+            gpuOverloaded = gpuOverloaded,
+            hasPendingProjectorTextures = pendingProjectorTextures,
+        )
+        clearLightSyncScratch()
+    }
+
+    private fun clearLightSyncScratch() {
+        lightCandidatesScratch.clear()
+        budgetedLightCandidatesScratch.clear()
+        fadedLightsScratch.clear()
+        nearbyLightsScratch.clear()
+        lightSpecsScratch.clear()
+        projectorInputsScratch.clear()
+        residentProjectorTexturesScratch.clear()
+        projectorCandidatesScratch.clear()
+        shadowCandidateSpecsScratch.clear()
+        lightVisibilityByIdScratch.clear()
+        keepLightsScratch.clear()
+        staleLightsScratch.clear()
     }
 
     private fun createLightEntity(spec: FilamentLightSpec, visibility: Float, castsShadow: Boolean): Int {
@@ -8949,11 +9229,14 @@ class WorldRenderer(
         }
         beaconMaterial = null
         beaconUsesCustomFilamat = false
+        clearParcelOverlayRenderables()
         avatarRenderer.clear()
         ownerTransformCache.clear()
         hudRenderer.destroy()
         for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
         lightFader.reset()
+        lightSyncGate.invalidate()
+        clearLightSyncScratch()
         primCache.destroyAll { it.destroy(engine) }
         meshCache.destroyAll { it.destroy(engine) }
         riggedMeshCache.destroyAll { it.destroy(engine) }

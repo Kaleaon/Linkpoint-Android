@@ -93,6 +93,14 @@ internal class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.showPropertyLines.value = prefs.showPropertyLines
+        host.showLandOwners.value = prefs.showLandOwners
+        host.banLineMode.value = prefs.banLineMode
+        host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
+            showPropertyLines = prefs.showPropertyLines,
+            showLandOwners = prefs.showLandOwners,
+            banLineMode = prefs.banLineMode,
+        )
         host.syncPrivacyShieldFromPrefs()
         host.antiAliasingMode.value = prefs.antiAliasingMode
         host.ssaoQuality.value = prefs.ssaoQuality

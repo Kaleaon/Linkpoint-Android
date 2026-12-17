@@ -19,6 +19,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -306,8 +307,10 @@ class SavedOutfitContentsListRobolectricTest {
 
     @Test
     fun removeFromOutfitActionDeletesOnlyLinkIdAndFormatsOutcomes() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val removedIds = mutableListOf<UUID>()
         val ok = executeOutfitItemRemoveFromOutfitAction(
+            context = context,
             linkItem = jacketLink,
             isConnected = true,
             successMessage = "Removed Jacket from outfit",
@@ -320,6 +323,7 @@ class SavedOutfitContentsListRobolectricTest {
         assertTrue("Must never delete target asset UUID", jacketTarget.id !in removedIds)
 
         val disconnected = executeOutfitItemRemoveFromOutfitAction(
+            context = context,
             linkItem = jacketLink,
             isConnected = false,
             successMessage = "Removed",
@@ -327,9 +331,10 @@ class SavedOutfitContentsListRobolectricTest {
             removeItem = { fail("Should not call removeItem when disconnected") },
         )
         assertTrue(disconnected.isError)
-        assertTrue(disconnected.text.contains("Not connected", ignoreCase = true))
+        assertEquals(context.getString(R.string.outfits_action_not_connected), disconnected.text)
 
         val failed = executeOutfitItemRemoveFromOutfitAction(
+            context = context,
             linkItem = jacketLink,
             isConnected = true,
             successMessage = "Removed",
@@ -341,6 +346,7 @@ class SavedOutfitContentsListRobolectricTest {
 
         try {
             val _ = executeOutfitItemRemoveFromOutfitAction(
+                context = context,
                 linkItem = jacketLink,
                 isConnected = true,
                 successMessage = "Removed",
@@ -354,6 +360,7 @@ class SavedOutfitContentsListRobolectricTest {
 
         // Non-link original inventory item must be rejected without invoking removeItem.
         val nonLinkRejected = executeOutfitItemRemoveFromOutfitAction(
+            context = context,
             linkItem = jacketTarget.copy(parentId = outfitFolderId),
             isConnected = true,
             successMessage = "Removed",
@@ -426,28 +433,53 @@ class SavedOutfitContentsListRobolectricTest {
 
     @Test
     fun wearAndTakeOffHelpersFormatResultsThroughFormatOutfitActionResult() {
-        val wearOk = executeOutfitItemWearAction("Leather Jacket", replace = false) {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wearOk = executeOutfitItemWearAction(context, "Leather Jacket", replace = false) {
             OutfitActionResult.Success(itemCount = 1)
         }
         assertFalse(wearOk.isError)
         assertEquals("Added Leather Jacket", wearOk.text)
 
-        val wearReplaceOk = executeOutfitItemWearAction("Leather Jacket", replace = true) {
+        val wearReplaceOk = executeOutfitItemWearAction(context, "Leather Jacket", replace = true) {
             OutfitActionResult.Success(itemCount = 1)
         }
         assertFalse(wearReplaceOk.isError)
         assertEquals("Wearing Leather Jacket", wearReplaceOk.text)
 
-        val takeOffMandatory = executeOutfitItemTakeOffOrDetachAction("Base Shape", isAttachment = false) {
+        val takeOffMandatory = executeOutfitItemTakeOffOrDetachAction(context, "Base Shape", isAttachment = false) {
             OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE)
         }
         assertTrue(takeOffMandatory.isError)
-        assertTrue(takeOffMandatory.text.contains("Shape"))
+        assertEquals(
+            context.getString(R.string.outfits_action_mandatory_body_part, WearableType.SHAPE.label),
+            takeOffMandatory.text,
+        )
 
-        val detachOk = executeOutfitItemTakeOffOrDetachAction("Neon Shades", isAttachment = true) {
+        val takeOffGenericMandatory = executeOutfitItemTakeOffOrDetachAction(context, "Body", isAttachment = false) {
+            OutfitActionResult.MandatoryBodyPart(null)
+        }
+        assertTrue(takeOffGenericMandatory.isError)
+        assertEquals(
+            context.getString(R.string.outfits_action_mandatory_body_part_generic),
+            takeOffGenericMandatory.text,
+        )
+
+        val takeOffOk = executeOutfitItemTakeOffOrDetachAction(context, "Leather Jacket", isAttachment = false) {
+            OutfitActionResult.Success(itemCount = 1)
+        }
+        assertFalse(takeOffOk.isError)
+        assertEquals("Took off Leather Jacket", takeOffOk.text)
+
+        val detachOk = executeOutfitItemTakeOffOrDetachAction(context, "Neon Shades", isAttachment = true) {
             OutfitActionResult.Success(itemCount = 1)
         }
         assertFalse(detachOk.isError)
         assertEquals("Detached Neon Shades", detachOk.text)
+
+        val blankFailure = executeOutfitItemWearAction(context, "Leather Jacket", replace = true) {
+            OutfitActionResult.Failed("")
+        }
+        assertTrue(blankFailure.isError)
+        assertEquals(context.getString(R.string.outfits_action_failed), blankFailure.text)
     }
 }

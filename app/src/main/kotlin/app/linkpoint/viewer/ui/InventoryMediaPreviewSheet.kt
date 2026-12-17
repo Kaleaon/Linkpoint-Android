@@ -54,6 +54,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -86,6 +88,72 @@ internal enum class PreviewPlaybackNotice {
     WORLD_ANIMATION,
     SOUND_MUTED,
     DISCONNECTED,
+    VOICE_OR_CALL_ACTIVE,
+    SYSTEM_POLICY_BLOCKED,
+    AUDIO_FOCUS_DENIED,
+    ASSET_UNAVAILABLE,
+    PLAYBACK_FAILED,
+}
+
+internal const val WORLD_SOUND_NOTICE_FALLBACK_MS: Long = 2_000L
+internal const val WORLD_SOUND_NOTICE_MIN_MS: Long = 1_500L
+internal const val WORLD_SOUND_NOTICE_MAX_MS: Long = 10_000L
+
+internal fun worldSoundNoticeDurationMs(durationMs: Long): Long = if (durationMs > 0L) {
+    durationMs.coerceIn(WORLD_SOUND_NOTICE_MIN_MS, WORLD_SOUND_NOTICE_MAX_MS)
+} else {
+    WORLD_SOUND_NOTICE_FALLBACK_MS
+}
+
+@Composable
+internal fun WorldSoundNoticeAutoClearEffect(
+    kind: InventoryMediaPreviewKind,
+    assetId: UUID?,
+    triggerNonce: Int,
+    durationMs: Long,
+    onExpire: () -> Unit,
+) {
+    LaunchedEffect(kind, assetId, triggerNonce) {
+        if (kind != InventoryMediaPreviewKind.SOUND || triggerNonce == 0) return@LaunchedEffect
+        delay(worldSoundNoticeDurationMs(durationMs))
+        onExpire()
+    }
+}
+
+internal fun InventorySoundPreviewController.PlayResult.toPlaybackNotice(): PreviewPlaybackNotice = when (this) {
+    InventorySoundPreviewController.PlayResult.STARTED -> PreviewPlaybackNotice.NONE
+
+    InventorySoundPreviewController.PlayResult.MUTED -> PreviewPlaybackNotice.SOUND_MUTED
+
+    InventorySoundPreviewController.PlayResult.VOICE_OR_CALL_ACTIVE -> PreviewPlaybackNotice.VOICE_OR_CALL_ACTIVE
+
+    InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED -> PreviewPlaybackNotice.SYSTEM_POLICY_BLOCKED
+
+    InventorySoundPreviewController.PlayResult.AUDIO_FOCUS_DENIED -> PreviewPlaybackNotice.AUDIO_FOCUS_DENIED
+
+    InventorySoundPreviewController.PlayResult.ASSET_UNAVAILABLE -> PreviewPlaybackNotice.ASSET_UNAVAILABLE
+
+    InventorySoundPreviewController.PlayResult.APP_BACKGROUNDED,
+    InventorySoundPreviewController.PlayResult.PLAYBACK_FAILED,
+    -> PreviewPlaybackNotice.PLAYBACK_FAILED
+}
+
+private fun PreviewPlaybackNotice.isWarning(): Boolean = when (this) {
+    PreviewPlaybackNotice.SOUND_MUTED,
+    PreviewPlaybackNotice.DISCONNECTED,
+    PreviewPlaybackNotice.VOICE_OR_CALL_ACTIVE,
+    PreviewPlaybackNotice.SYSTEM_POLICY_BLOCKED,
+    PreviewPlaybackNotice.AUDIO_FOCUS_DENIED,
+    PreviewPlaybackNotice.ASSET_UNAVAILABLE,
+    PreviewPlaybackNotice.PLAYBACK_FAILED,
+    -> true
+
+    PreviewPlaybackNotice.NONE,
+    PreviewPlaybackNotice.LOCAL_SOUND,
+    PreviewPlaybackNotice.WORLD_SOUND,
+    PreviewPlaybackNotice.LOCAL_ANIMATION,
+    PreviewPlaybackNotice.WORLD_ANIMATION,
+    -> false
 }
 
 /**
@@ -113,9 +181,9 @@ internal fun InventoryMediaPreviewSheet(
         }
     }
     val assetId: UUID? = resolved.assetId?.takeIf { it != Messages.NULL_UUID }
-    val audioSettings by host.audioSettings.collectAsState()
     val connectionState by host.session.state.collectAsState()
     val localPreviewSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
+    val localPreviewFailureSoundId by host.inventorySoundPreview.playbackFailureSoundId.collectAsState()
 
     var soundLoadState by remember(assetId, kind) {
         mutableStateOf<SoundAssetLoadState>(
@@ -128,6 +196,7 @@ internal fun InventoryMediaPreviewSheet(
         )
     }
     var soundRetryNonce by remember(assetId) { mutableIntStateOf(0) }
+    var worldSoundTriggerNonce by remember(assetId) { mutableIntStateOf(0) }
     var activeLocalAnimAvatarId by remember(assetId) { mutableStateOf<UUID?>(null) }
     var activeWorldAnimId by remember(assetId) { mutableStateOf<UUID?>(null) }
     var transientNotice by remember(assetId) { mutableStateOf(PreviewPlaybackNotice.NONE) }
@@ -197,6 +266,19 @@ internal fun InventoryMediaPreviewSheet(
         }
     }
 
+    // Auto-clear one-shot in-world sound notice after the bounded clip duration; re-tapping resets the timer.
+    WorldSoundNoticeAutoClearEffect(
+        kind = kind,
+        assetId = assetId,
+        triggerNonce = worldSoundTriggerNonce,
+        durationMs = (soundLoadState as? SoundAssetLoadState.Ready)?.durationMs ?: 0L,
+        onExpire = {
+            if (transientNotice == PreviewPlaybackNotice.WORLD_SOUND) {
+                transientNotice = PreviewPlaybackNotice.NONE
+            }
+        },
+    )
+
     // Clear active previews when the sheet leaves composition (dismiss, back press, navigation).
     DisposableEffect(host.session, kind, assetId) {
         onDispose {
@@ -205,10 +287,24 @@ internal fun InventoryMediaPreviewSheet(
     }
 
     val effectiveNotice = when {
-        kind == InventoryMediaPreviewKind.SOUND && assetId != null && localPreviewSoundId == assetId -> PreviewPlaybackNotice.LOCAL_SOUND
-        kind == InventoryMediaPreviewKind.ANIMATION && activeLocalAnimAvatarId != null -> PreviewPlaybackNotice.LOCAL_ANIMATION
-        kind == InventoryMediaPreviewKind.ANIMATION && activeWorldAnimId != null -> PreviewPlaybackNotice.WORLD_ANIMATION
+        kind == InventoryMediaPreviewKind.SOUND && assetId != null && localPreviewSoundId == assetId ->
+            PreviewPlaybackNotice.LOCAL_SOUND
+
+        kind == InventoryMediaPreviewKind.SOUND && assetId != null && localPreviewFailureSoundId == assetId ->
+            PreviewPlaybackNotice.PLAYBACK_FAILED
+
+        kind == InventoryMediaPreviewKind.ANIMATION && activeLocalAnimAvatarId != null ->
+            PreviewPlaybackNotice.LOCAL_ANIMATION
+
+        kind == InventoryMediaPreviewKind.ANIMATION && activeWorldAnimId != null ->
+            PreviewPlaybackNotice.WORLD_ANIMATION
+
         else -> transientNotice
+    }
+
+    val canStop = when (kind) {
+        InventoryMediaPreviewKind.SOUND -> assetId != null && localPreviewSoundId == assetId
+        InventoryMediaPreviewKind.ANIMATION -> activeLocalAnimAvatarId != null || activeWorldAnimId != null
     }
 
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -251,14 +347,11 @@ internal fun InventoryMediaPreviewSheet(
                 InventoryMediaPreviewKind.ANIMATION -> assetId != null
             },
             canPlayInWorld = assetId != null,
+            canStop = canStop,
             onPlayLocally = {
                 val validAssetId = assetId ?: return@InventoryMediaPreviewSheetContent
                 if (kind == InventoryMediaPreviewKind.SOUND) {
-                    if (!audioSettings.effectiveSoundOn) {
-                        transientNotice = PreviewPlaybackNotice.SOUND_MUTED
-                    } else if (host.inventorySoundPreview.play(validAssetId)) {
-                        transientNotice = PreviewPlaybackNotice.LOCAL_SOUND
-                    }
+                    transientNotice = host.inventorySoundPreview.playWithResult(validAssetId).toPlaybackNotice()
                 } else {
                     val targetAvatarId = selfAvatarIdOverride ?: host.session.selfId
                     if (targetAvatarId == null) {
@@ -284,6 +377,7 @@ internal fun InventoryMediaPreviewSheet(
                     host.inventorySoundPreview.stop()
                     if (host.session.playSoundInWorld(validAssetId)) {
                         transientNotice = PreviewPlaybackNotice.WORLD_SOUND
+                        worldSoundTriggerNonce++
                     } else {
                         transientNotice = PreviewPlaybackNotice.DISCONNECTED
                     }
@@ -303,6 +397,8 @@ internal fun InventoryMediaPreviewSheet(
                 stopAllPreviews(sendWorldAnimStop = isConnected)
             },
             onRetryLoad = {
+                host.inventorySoundPreview.clearPlaybackFailure()
+                transientNotice = PreviewPlaybackNotice.NONE
                 soundRetryNonce++
             },
             onAddToAo = if (kind == InventoryMediaPreviewKind.ANIMATION) {
@@ -348,6 +444,7 @@ internal fun InventoryMediaPreviewSheetContent(
     playbackNotice: PreviewPlaybackNotice,
     canPlayLocally: Boolean,
     canPlayInWorld: Boolean,
+    canStop: Boolean,
     onPlayLocally: () -> Unit,
     onPlayInWorld: () -> Unit,
     onStop: () -> Unit,
@@ -416,145 +513,166 @@ internal fun InventoryMediaPreviewSheetContent(
             modifier = Modifier.padding(horizontal = 16.dp),
         )
 
-        // 3. Loading / Error / Playback Status Row
+        // 3. Loading / Error / Playback Status Row (fixed minimum height to prevent vertical layout shift)
         val showStatusRow = (kind == InventoryMediaPreviewKind.SOUND && soundLoadState !is SoundAssetLoadState.Ready) ||
             playbackNotice != PreviewPlaybackNotice.NONE
-        if (showStatusRow) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                when {
-                    kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Loading -> {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            modifier = Modifier.testTag("inventory_preview_loading"),
-                        ) {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                size = 14.dp,
-                                label = stringResource(R.string.inventory_preview_status_loading_sound),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                labelStyle = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-
-                    kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .testTag("inventory_preview_error"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.inventory_preview_status_load_failed),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        ThemedButton(
-                            onClick = onRetryLoad,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("inventory_preview_retry"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.action_retry))
-                        }
-                    }
-
-                    playbackNotice != PreviewPlaybackNotice.NONE -> {
-                        val isWarning = playbackNotice == PreviewPlaybackNotice.SOUND_MUTED ||
-                            playbackNotice == PreviewPlaybackNotice.DISCONNECTED
-                        val pillContainer = if (isWarning) {
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                        }
-                        val pillBorder = if (isWarning) {
-                            MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                        }
-                        val dotColor = if (isWarning) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        }
-                        val textColor = if (isWarning) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
-                        val statusText = when (playbackNotice) {
-                            PreviewPlaybackNotice.LOCAL_SOUND ->
-                                stringResource(R.string.inventory_preview_status_playing_local_sound)
-
-                            PreviewPlaybackNotice.WORLD_SOUND ->
-                                stringResource(R.string.inventory_preview_status_playing_world_sound)
-
-                            PreviewPlaybackNotice.LOCAL_ANIMATION ->
-                                stringResource(R.string.inventory_preview_status_playing_local_anim)
-
-                            PreviewPlaybackNotice.WORLD_ANIMATION ->
-                                stringResource(R.string.inventory_preview_status_playing_world_anim)
-
-                            PreviewPlaybackNotice.SOUND_MUTED ->
-                                stringResource(R.string.inventory_preview_status_sound_muted)
-
-                            PreviewPlaybackNotice.DISCONNECTED ->
-                                stringResource(R.string.inventory_preview_status_disconnected)
-
-                            PreviewPlaybackNotice.NONE -> ""
-                        }
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = pillContainer,
-                            border = BorderStroke(1.dp, pillBorder),
-                            modifier = Modifier.testTag("inventory_preview_status_pill"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("inventory_preview_status_slot"),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (showStatusRow) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    when {
+                        kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Loading -> {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier.testTag("inventory_preview_loading"),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor),
+                                LinkpointLoadingState(
+                                    layout = LinkpointLoadingLayout.Inline,
+                                    size = 14.dp,
+                                    label = stringResource(R.string.inventory_preview_status_loading_sound),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    labelStyle = MaterialTheme.typography.labelMedium,
                                 )
+                            }
+                        }
+
+                        kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("inventory_preview_error"),
+                            ) {
                                 Text(
-                                    text = statusText,
+                                    text = stringResource(R.string.inventory_preview_status_load_failed),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = textColor,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            ThemedButton(
+                                onClick = onRetryLoad,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("inventory_preview_retry"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = stringResource(R.string.action_retry))
+                            }
+                        }
+
+                        playbackNotice != PreviewPlaybackNotice.NONE -> {
+                            val isWarning = playbackNotice.isWarning()
+                            val pillContainer = if (isWarning) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                            }
+                            val pillBorder = if (isWarning) {
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            }
+                            val dotColor = if (isWarning) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            }
+                            val textColor = if (isWarning) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                            val statusText = when (playbackNotice) {
+                                PreviewPlaybackNotice.LOCAL_SOUND ->
+                                    stringResource(R.string.inventory_preview_status_playing_local_sound)
+
+                                PreviewPlaybackNotice.WORLD_SOUND ->
+                                    stringResource(R.string.inventory_preview_status_playing_world_sound)
+
+                                PreviewPlaybackNotice.LOCAL_ANIMATION ->
+                                    stringResource(R.string.inventory_preview_status_playing_local_anim)
+
+                                PreviewPlaybackNotice.WORLD_ANIMATION ->
+                                    stringResource(R.string.inventory_preview_status_playing_world_anim)
+
+                                PreviewPlaybackNotice.SOUND_MUTED ->
+                                    stringResource(R.string.inventory_preview_status_sound_muted)
+
+                                PreviewPlaybackNotice.DISCONNECTED ->
+                                    stringResource(R.string.inventory_preview_status_disconnected)
+
+                                PreviewPlaybackNotice.VOICE_OR_CALL_ACTIVE ->
+                                    stringResource(R.string.inventory_preview_status_voice_or_call_active)
+
+                                PreviewPlaybackNotice.SYSTEM_POLICY_BLOCKED ->
+                                    stringResource(R.string.inventory_preview_status_system_policy_blocked)
+
+                                PreviewPlaybackNotice.AUDIO_FOCUS_DENIED ->
+                                    stringResource(R.string.inventory_preview_status_audio_focus_denied)
+
+                                PreviewPlaybackNotice.ASSET_UNAVAILABLE ->
+                                    stringResource(R.string.inventory_preview_status_asset_unavailable)
+
+                                PreviewPlaybackNotice.PLAYBACK_FAILED ->
+                                    stringResource(R.string.inventory_preview_status_playback_failed)
+
+                                PreviewPlaybackNotice.NONE -> ""
+                            }
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = pillContainer,
+                                border = BorderStroke(1.dp, pillBorder),
+                                modifier = Modifier.testTag("inventory_preview_status_pill"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor),
+                                    )
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = textColor,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        } else {
-            Spacer(modifier = Modifier.size(12.dp))
         }
 
         // 4. Primary Control Row: Two equal-width 48dp pill buttons
@@ -628,6 +746,7 @@ internal fun InventoryMediaPreviewSheetContent(
         ThemedButton(
             onClick = onStop,
             variant = ThemedButtonVariant.TONAL,
+            enabled = canStop,
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
                 contentColor = MaterialTheme.colorScheme.error,

@@ -155,6 +155,20 @@ data class BackgroundNotificationChannelConfig(
 }
 
 /**
+ * Builds a [BackgroundNotificationChannelConfig] provider backed by persisted [Prefs] channel
+ * revisions and tone URIs so cold-start and background callers stay in sync without initializing
+ * [ViewerHost].
+ */
+internal fun backgroundNotificationChannelConfigProvider(
+    prefs: Prefs,
+): (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = { channel ->
+    BackgroundNotificationChannelConfig(
+        revision = prefs.notificationChannelRevision(channel.channelId),
+        toneUri = prefs.notificationToneUri(channel.channelId),
+    )
+}
+
+/**
  * Localized string templates for [BackgroundNotificationManager] so pure JVM formatters remain
  * deterministic while Android resolves all fallback names and templates via [LocalizedContextProvider].
  */
@@ -926,9 +940,7 @@ internal interface BackgroundNotificationPoster {
 /** Android implementation using [NotificationManager], `MessagingStyle` for replyable chats, and `InboxStyle`. */
 internal class AndroidBackgroundNotificationPoster(
     private val context: Context,
-    private val channelConfigProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = {
-        BackgroundNotificationChannelConfig()
-    },
+    private val channelConfigProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig,
     private val isChatBubblesEnabled: () -> Boolean = { true },
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
     private val localeTagProvider: () -> String = { LocalizedContextProvider.activeLocaleTag(context) },
