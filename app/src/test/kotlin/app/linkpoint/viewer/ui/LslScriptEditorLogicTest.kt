@@ -2,10 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -482,5 +485,361 @@ class LslScriptEditorLogicTest {
         assertEquals(activeColor, bgSpans[1].item.background)
         assertEquals(matches[1].first, bgSpans[1].start)
         assertEquals(matches[1].last + 1, bgSpans[1].end)
+    }
+
+    @Test
+    fun syntaxTransformationHighlightsAllLslTokenCategoriesAndIgnoresInsideCommentsAndStrings() {
+        val code = """
+            // default llSay "ignored"
+            /* multi-line
+               state_entry TRUE osTeleportAgent */
+            integer count = 42;
+            float pi = 3.14;
+            string label = "escaped \"quote\" and \\ slash with default llSay";
+            key k = NULL_KEY;
+            vector v = <1, 2, 3>;
+            rotation r = <0, 0, 0, 1>;
+            list items = [TRUE, FALSE, 0xFF];
+            default {
+                state_entry() {
+                    if (count > 0) {
+                        llSay(0, label);
+                        osGetGridName();
+                    }
+                    integer 0default_guard = 123llSay;
+                    integer lloyd = os_var;
+                }
+            }
+        """.trimIndent()
+
+        val keywordColor = Color(0xFF112233)
+        val eventColor = Color(0xFF223344)
+        val builtinColor = Color(0xFF334455)
+        val stringColor = Color(0xFF445566)
+        val commentColor = Color(0xFF556677)
+
+        val transformation = LslSyntaxTransformation(
+            keywordColor = keywordColor,
+            eventColor = eventColor,
+            builtinColor = builtinColor,
+            stringColor = stringColor,
+            commentColor = commentColor,
+        )
+
+        val transformed = transformation.filter(AnnotatedString(code))
+        assertEquals(code, transformed.text.text)
+        assertEquals(OffsetMapping.Identity, transformed.offsetMapping)
+
+        val spans = transformed.text.spanStyles
+        fun tokensForColor(color: Color): List<String> = spans.filter { it.item.color == color }.map { transformed.text.subSequence(it.start, it.end).text }
+
+        assertEquals(
+            listOf(
+                "// default llSay \"ignored\"",
+                "/* multi-line\n   state_entry TRUE osTeleportAgent */",
+            ),
+            tokensForColor(commentColor),
+        )
+        assertEquals(
+            listOf("\"escaped \\\"quote\\\" and \\\\ slash with default llSay\""),
+            tokensForColor(stringColor),
+        )
+        assertEquals(
+            listOf(
+                "integer",
+                "float",
+                "string",
+                "key",
+                "NULL_KEY",
+                "vector",
+                "rotation",
+                "list",
+                "TRUE",
+                "FALSE",
+                "default",
+                "if",
+                "integer",
+                "integer",
+            ),
+            tokensForColor(keywordColor),
+        )
+        assertEquals(listOf("state_entry"), tokensForColor(eventColor))
+        assertEquals(listOf("llSay", "osGetGridName"), tokensForColor(builtinColor))
+
+        // Keywords and events must keep SemiBold weight
+        assertTrue(spans.filter { it.item.color == keywordColor }.all { it.item.fontWeight == FontWeight.SemiBold })
+        assertTrue(spans.filter { it.item.color == eventColor }.all { it.item.fontWeight == FontWeight.SemiBold })
+
+        // Reusable SpanStyle instances across tokens of the same category
+        val keywordSpans = spans.filter { it.item.color == keywordColor }
+        assertTrue(keywordSpans.size > 1)
+        keywordSpans.forEach { assertSame(keywordSpans.first().item, it.item) }
+
+        val builtinSpans = spans.filter { it.item.color == builtinColor }
+        assertEquals(2, builtinSpans.size)
+        assertSame(builtinSpans[0].item, builtinSpans[1].item)
+
+        val commentSpans = spans.filter { it.item.color == commentColor }
+        assertEquals(2, commentSpans.size)
+        assertSame(commentSpans[0].item, commentSpans[1].item)
+    }
+
+    @Test
+    fun syntaxTransformationHandlesLongStringsUnclosedConstructsAndOutOfBoundsMatches() {
+        val transformation = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = listOf(-5..2, 0..999_999),
+            activeMatchIndex = 1,
+            matchHighlightColor = Color(0x440000FF),
+            activeMatchHighlightColor = Color(0x88FF0000),
+        )
+
+        // 8 KiB escaped string literal (previously caused StackOverflowError in STRING_REGEX)
+        val longString = "string s = \"" + "a\\\"".repeat(2731) + "\";"
+        assertTrue(longString.length > 8192)
+        val longStringResult = transformation.filter(AnnotatedString(longString))
+        val stringSpans = longStringResult.text.spanStyles.filter { it.item.color == Color.Green }
+        assertEquals(1, stringSpans.size)
+        assertEquals(11, stringSpans[0].start)
+        assertEquals(longString.length - 1, stringSpans[0].end)
+
+        // 16 KiB unclosed string literal (previously caused StackOverflowError in STRING_REGEX)
+        val unclosedQuote = "string s = \"" + "x".repeat(16_384)
+        assertTrue(unclosedQuote.length > 16_384)
+        val unclosedQuoteResult = transformation.filter(AnnotatedString(unclosedQuote))
+        val unclosedStringSpans = unclosedQuoteResult.text.spanStyles.filter { it.item.color == Color.Green }
+        assertEquals(1, unclosedStringSpans.size)
+        assertEquals(11, unclosedStringSpans[0].start)
+        assertEquals(unclosedQuote.length, unclosedStringSpans[0].end)
+
+        // Unclosed block comment and /*/ edge case
+        val unclosedBlock = "/* unclosed default llSay"
+        val unclosedBlockSpans = transformation.filter(AnnotatedString(unclosedBlock))
+            .text.spanStyles.filter { it.item.color == Color.Gray }
+        assertEquals(1, unclosedBlockSpans.size)
+        assertEquals(0, unclosedBlockSpans[0].start)
+        assertEquals(unclosedBlock.length, unclosedBlockSpans[0].end)
+
+        val slashStarSlash = "/*/ still comment"
+        val slashStarSlashSpans = transformation.filter(AnnotatedString(slashStarSlash))
+            .text.spanStyles.filter { it.item.color == Color.Gray }
+        assertEquals(1, slashStarSlashSpans.size)
+        assertEquals(0, slashStarSlashSpans[0].start)
+        assertEquals(slashStarSlash.length, slashStarSlashSpans[0].end)
+
+        // Trailing backslash in unclosed string literal does not overflow bounds
+        val trailingEscape = "\"abc\\"
+        val trailingEscapeSpans = transformation.filter(AnnotatedString(trailingEscape))
+            .text.spanStyles.filter { it.item.color == Color.Green }
+        assertEquals(1, trailingEscapeSpans.size)
+        assertEquals(0, trailingEscapeSpans[0].start)
+        assertEquals(trailingEscape.length, trailingEscapeSpans[0].end)
+
+        // Out-of-bounds matchRanges clamp cleanly to 0..raw.length
+        val bgSpans = unclosedBlock.let {
+            transformation.filter(AnnotatedString(it)).text.spanStyles.filter { span ->
+                span.item.background != Color.Unspecified
+            }
+        }
+        assertEquals(2, bgSpans.size)
+        assertEquals(0, bgSpans[0].start)
+        assertEquals(3, bgSpans[0].end)
+        assertEquals(0, bgSpans[1].start)
+        assertEquals(unclosedBlock.length, bgSpans[1].end)
+    }
+
+    @Test
+    fun syntaxSpanCacheSkipsRelexingAcrossSearchNavigationAndRelexesOnEditOrColorChange() {
+        val code = "default { state_entry() { llSay(0, \"hello\"); llSay(0, \"world\"); } }"
+        val matches = LslScriptEditorLogic.findMatches(code, "llSay", matchCase = true)
+        val cache = LslSyntaxSpanCache()
+        val passiveColor = Color(0x44224466)
+        val activeColor = Color(0x88FFAA00)
+
+        val step0 = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = matches,
+            activeMatchIndex = 0,
+            matchHighlightColor = passiveColor,
+            activeMatchHighlightColor = activeColor,
+            syntaxCache = cache,
+        )
+        val out0 = step0.filter(AnnotatedString(code))
+        assertEquals(1, cache.lexCount)
+
+        // Stepping to next search match creates a new transformation sharing the cache -> zero re-lex
+        val step1 = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = matches,
+            activeMatchIndex = 1,
+            matchHighlightColor = passiveColor,
+            activeMatchHighlightColor = activeColor,
+            syntaxCache = cache,
+        )
+        val out1 = step1.filter(AnnotatedString(code))
+        assertEquals(1, cache.lexCount)
+
+        // Active match background moved from match 0 to match 1
+        val bg0 = out0.text.spanStyles.filter { it.item.background != Color.Unspecified }
+        val bg1 = out1.text.spanStyles.filter { it.item.background != Color.Unspecified }
+        assertEquals(activeColor, bg0[0].item.background)
+        assertEquals(passiveColor, bg0[1].item.background)
+        assertEquals(passiveColor, bg1[0].item.background)
+        assertEquals(activeColor, bg1[1].item.background)
+
+        // Clearing search highlights also hits cache
+        val noSearch = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            syntaxCache = cache,
+        )
+        val _ = noSearch.filter(AnnotatedString(code))
+        assertEquals(1, cache.lexCount)
+
+        // Editing script text triggers a single re-lex
+        val _ = noSearch.filter(AnnotatedString("$code\n// edited"))
+        assertEquals(2, cache.lexCount)
+
+        // Changing a syntax color triggers a single re-lex
+        val themeChanged = LslSyntaxTransformation(
+            keywordColor = Color.Red,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            syntaxCache = cache,
+        )
+        val _ = themeChanged.filter(AnnotatedString("$code\n// edited"))
+        assertEquals(3, cache.lexCount)
+    }
+
+    @Test
+    fun syntaxTransformationImplementsValueEqualsAndHashCode() {
+        val matches = listOf(0..4, 10..14)
+        val a = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = matches,
+            activeMatchIndex = 0,
+            matchHighlightColor = Color.Yellow,
+            activeMatchHighlightColor = Color.Red,
+            syntaxCache = LslSyntaxSpanCache(),
+        )
+        val b = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = listOf(0..4, 10..14),
+            activeMatchIndex = 0,
+            matchHighlightColor = Color.Yellow,
+            activeMatchHighlightColor = Color.Red,
+            syntaxCache = LslSyntaxSpanCache(),
+        )
+        val differentActiveIndex = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = matches,
+            activeMatchIndex = 1,
+            matchHighlightColor = Color.Yellow,
+            activeMatchHighlightColor = Color.Red,
+        )
+        val differentColor = LslSyntaxTransformation(
+            keywordColor = Color.Black,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = matches,
+            activeMatchIndex = 0,
+            matchHighlightColor = Color.Yellow,
+            activeMatchHighlightColor = Color.Red,
+        )
+
+        assertEquals(a, b)
+        assertEquals(a.hashCode(), b.hashCode())
+        assertNotEquals(a, differentActiveIndex)
+        assertNotEquals(a, differentColor)
+    }
+
+    @Test
+    fun syntaxTransformationScans64KiBScriptFasterThanRegexBaseline() {
+        val block = """
+            // LSL benchmark block with comments, strings, keywords, events, and builtins
+            /* block comment with default state_entry llSay inside */
+            integer gCount = 0;
+            string gLabel = "escaped \"text\" and \\ path";
+            default {
+                state_entry() {
+                    if (gCount < 100 && TRUE) {
+                        llSay(0, gLabel);
+                        osGetGridName();
+                    }
+                }
+                touch_start(integer total_number) {
+                    gCount = gCount + total_number;
+                }
+            }
+        """.trimIndent() + "\n"
+        val script = buildString(66_000) {
+            while (length < 65_536) {
+                append(block)
+            }
+        }
+        assertTrue(script.length >= 65_536)
+        val annotated = AnnotatedString(script)
+
+        fun createFreshTransformation(): LslSyntaxTransformation = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+        )
+
+        // Warm up JIT
+        repeat(15) {
+            val _ = createFreshTransformation().filter(annotated)
+        }
+
+        val samplesNanos = LongArray(25)
+        var lastSpanCount = 0
+        for (i in samplesNanos.indices) {
+            val transformation = createFreshTransformation()
+            val start = System.nanoTime()
+            val transformed = transformation.filter(annotated)
+            samplesNanos[i] = System.nanoTime() - start
+            lastSpanCount = transformed.text.spanStyles.size
+        }
+        samplesNanos.sort()
+        val medianMs = samplesNanos[samplesNanos.size / 2] / 1_000_000.0
+
+        assertTrue("Expected highlighted tokens in 64 KiB script", lastSpanCount > 1000)
+        assertTrue(
+            "Expected 64 KiB single-pass lexer median (${"%.3f".format(medianMs)} ms) to be well below the 10.044 ms regex baseline",
+            medianMs < 10.044,
+        )
     }
 }
