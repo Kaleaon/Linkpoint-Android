@@ -163,6 +163,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -287,20 +288,18 @@ internal fun ProfileScreen(
         )
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
             .testTag("profile_screen"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
             title = host.activeAccountLabel(),
             subtitle = stringResource(R.string.more_profile_subtitle),
             accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

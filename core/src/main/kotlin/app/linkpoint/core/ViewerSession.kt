@@ -444,6 +444,7 @@ class ViewerSession(
     maxRetainedGroupChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedGroupChatSessions,
     maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedConferenceChatSessions,
     maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
+    maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
 ) {
     @Volatile
@@ -452,6 +453,9 @@ class ViewerSession(
 
     @Volatile
     private var tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
+
+    @Volatile
+    private var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
 
     @Volatile
     private var inventoryMaxLoadedItems: Int = inventoryMaxLoadedItems
@@ -608,6 +612,14 @@ class ViewerSession(
         _mapBlocks.value = mapBlocksBacking.toMap()
         mapItemsBacking.updateMaxEntries(defaults.mapItemsCacheCap)
         _mapItems.value = mapItemsBacking.toMap()
+
+        synchronized(mediaFrameQueueLock) {
+            effectiveMaxMediaFrameQueueBytes = defaults.mediaFrameQueueMaxBytes.coerceAtLeast(1L)
+            while (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes > effectiveMaxMediaFrameQueueBytes) {
+                val dropped = mediaFrameQueue.removeFirst()
+                mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+            }
+        }
     }
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = (
         circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
@@ -1976,10 +1988,6 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
-    private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
-
-    /** Reactive map of resolved group names from `UUIDGroupNameReply` and agent group lists. */
-    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -2525,7 +2533,7 @@ class ViewerSession(
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         waterPrimTracker.clear()
         _waterPrims.value = emptyMap()
         _meanCollisions.value = emptyList()
@@ -2799,6 +2807,18 @@ class ViewerSession(
      * Resets to `false` on [connect], simulator transitions, and [teardown].
      */
     val capabilitiesSettled: StateFlow<Boolean> = _capabilitiesSettled
+
+    private val _readyGroupSessions = MutableStateFlow<Set<UUID>>(emptySet())
+
+    /**
+     * Group session IDs whose startup has completed on the current connection/region (via
+     * `ChatSessionRequest` success, `ChatterBoxSessionStartReply` / `ChatterBoxSessionEventReply`,
+     * or UDP `SESSION_GROUP_START` fallback). Cleared on disconnect, logout, and region teardown.
+     */
+    val readyGroupSessions: StateFlow<Set<UUID>> = _readyGroupSessions
+
+    /** Returns `true` if [groupId] has completed session startup on the current circuit. */
+    fun isGroupSessionReady(groupId: UUID): Boolean = groupId in _readyGroupSessions.value
 
     init {
         scope.launch(Dispatchers.IO) {
@@ -3085,8 +3105,23 @@ class ViewerSession(
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
     private val mediaImpls = ConcurrentHashMap<Pair<UUID, Int>, MediaImplState>()
 
-    /** Decoded media frames waiting for the render thread to upload (bounded, drop-oldest like soundEvents). */
-    private val mediaFrameQueue = ConcurrentLinkedQueue<MediaFrameEvent>()
+    /** Decoded media frames waiting for the render thread to upload (bounded by count and RGBA byte budget, drop-oldest). */
+    private val mediaFrameQueueLock = Any()
+    private val mediaFrameQueue = ArrayDeque<MediaFrameEvent>()
+    private var mediaFrameQueueBytes: Long = 0L
+
+    internal val mediaFrameQueueBytesUsed: Long
+        get() = synchronized(mediaFrameQueueLock) { mediaFrameQueueBytes }
+
+    internal val mediaFrameQueueByteBudget: Long
+        get() = effectiveMaxMediaFrameQueueBytes
+
+    private fun clearMediaFrameQueue() {
+        synchronized(mediaFrameQueueLock) {
+            mediaFrameQueue.clear()
+            mediaFrameQueueBytes = 0L
+        }
+    }
 
     /** The playback impl for one media face, or null when that face has no media. */
     fun mediaImplFor(objectId: UUID, faceIndex: Int): MediaImplState? = mediaImpls[objectId to faceIndex]
@@ -3099,13 +3134,16 @@ class ViewerSession(
      * decoder calls this on any thread; the world drains the queue once per
      * frame and uploads the dirty rect into the media texture. Returns false
      * (frame dropped) when there is no impl for the face, the frame is
-     * invalid, or the impl is not loading or playing.
+     * invalid, the frame alone exceeds the tier RGBA byte budget, or the impl
+     * is not loading or playing.
      */
     fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean {
         if (!frame.isValid) return false
+        val frameBytes = frame.rgba.size.toLong()
+        if (frameBytes > effectiveMaxMediaFrameQueueBytes) return false
         val key = objectId to faceIndex
         var accepted = false
-        mediaImpls.computeIfPresent(key) { _, impl ->
+        val _ = mediaImpls.computeIfPresent(key) { _, impl ->
             if (impl.state == ObjectMediaPlayback.MediaPlaybackState.LOADING ||
                 impl.state == ObjectMediaPlayback.MediaPlaybackState.PLAYING
             ) {
@@ -3116,16 +3154,30 @@ class ViewerSession(
             }
         }
         if (!accepted) return false
-        while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED) mediaFrameQueue.poll()
-        mediaFrameQueue.offer(MediaFrameEvent(objectId, faceIndex, frame))
+        synchronized(mediaFrameQueueLock) {
+            val currentBudget = effectiveMaxMediaFrameQueueBytes
+            if (frameBytes > currentBudget) return false
+            while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
+                (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes + frameBytes > currentBudget)
+            ) {
+                val dropped = mediaFrameQueue.removeFirst()
+                mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+            }
+            mediaFrameQueue.addLast(MediaFrameEvent(objectId, faceIndex, frame))
+            mediaFrameQueueBytes += frameBytes
+        }
         return true
     }
 
     /** Drain the queued media frames (render thread, once per frame). */
-    fun drainMediaFrames(): List<MediaFrameEvent> {
-        val out = ArrayList<MediaFrameEvent>()
-        while (true) out.add(mediaFrameQueue.poll() ?: break)
-        return out
+    fun drainMediaFrames(): List<MediaFrameEvent> = synchronized(mediaFrameQueueLock) {
+        if (mediaFrameQueue.isEmpty()) return emptyList()
+        val out = ArrayList<MediaFrameEvent>(mediaFrameQueue.size)
+        while (mediaFrameQueue.isNotEmpty()) {
+            val _ = out.add(mediaFrameQueue.removeFirst())
+        }
+        mediaFrameQueueBytes = 0L
+        out
     }
 
     /** The world reports a media texture (re)created, so the impl stops asking for one. */
@@ -3240,7 +3292,7 @@ class ViewerSession(
      * entry went empty lose their impl. Impls for objects that left the
      * region are pruned.
      */
-    private fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
+    internal fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
         val obj = scene.findByFullId(fullId) ?: return
         val autoPlay = parcelMediaAutoPlayEnabled()
         val tentative = tentativeAutoPlay()
@@ -3252,7 +3304,7 @@ class ViewerSession(
                 return@forEachIndexed
             }
             val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
-            mediaImpls.compute(key) { _, previous ->
+            val _ = mediaImpls.compute(key) { _, previous ->
                 val base = previous ?: ObjectMediaPlayback.newImpl(
                     objectId = fullId,
                     faceIndex = faceIndex,
@@ -3357,11 +3409,28 @@ class ViewerSession(
     private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
     private enum class GroupSessionTransport {
         UDP_FALLBACK,
-        CHAT_SESSION_REQUEST,
+        CHAT_SESSION_REQUEST_STARTING,
+        CHAT_SESSION_REQUEST_READY,
+        UDP_FALLBACK_AFTER_CAP_FAILURE,
     }
 
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap<UUID, GroupSessionTransport>()
+    private val groupSessionEpoch = AtomicLong(0L)
     private val groupSessionOrder = LinkedHashSet<UUID>()
+
+    private fun markGroupSessionReady(groupId: UUID) {
+        _readyGroupSessions.update { cur -> if (groupId in cur) cur else cur + groupId }
+    }
+
+    private fun unmarkGroupSessionReady(groupId: UUID) {
+        _readyGroupSessions.update { cur -> if (groupId in cur) cur - groupId else cur }
+    }
+
+    private fun clearGroupSessionReadiness() {
+        val _ = groupSessionEpoch.incrementAndGet()
+        startedGroupSessions.clear()
+        _readyGroupSessions.value = emptySet()
+    }
     private val reconnectSnapshotLock = Any()
 
     @Volatile private var currentGridKey: String = ""
@@ -3437,6 +3506,7 @@ class ViewerSession(
         currentGridKey = targetGridKey
         _capabilities.value = emptyMap()
         _capabilitiesSettled.value = false
+        clearGroupSessionReadiness()
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
         _region.value = null
@@ -3464,7 +3534,7 @@ class ViewerSession(
         _mediaPlayback.value = MediaPlayback()
         _mapServerUrl.value = result.mapServerUrl
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
         serverDmFetched.set(false)
@@ -4280,8 +4350,8 @@ class ViewerSession(
         }
         _cameraConstraintPlane.value = null
         mediaImpls.clear()
-        mediaFrameQueue.clear()
-        startedGroupSessions.clear()
+        clearMediaFrameQueue()
+        clearGroupSessionReadiness()
         resetInventoryRepository()
 
         if (initialPosition != null && initialPosition.size >= 3) {
@@ -5668,10 +5738,11 @@ class ViewerSession(
                         if (gid in _activeGroupSessions.value) {
                             val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
                             startedGroupSessions[gid] = if (capUrl != null) {
-                                GroupSessionTransport.CHAT_SESSION_REQUEST
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_READY
                             } else {
                                 GroupSessionTransport.UDP_FALLBACK
                             }
+                            markGroupSessionReady(gid)
                             capUrl?.let { url ->
                                 scope.launch { postChatSessionRequest(url, "accept invitation", gid) }
                             }
@@ -5738,7 +5809,8 @@ class ViewerSession(
                             }
                         }
                     } else {
-                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST
+                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST_READY
+                        markGroupSessionReady(sid)
                     }
                 }
                 val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
@@ -5762,7 +5834,8 @@ class ViewerSession(
             "ChatterBoxSessionEventReply" -> {
                 (e.body["session_id"] as? UUID)?.let { sid ->
                     if (sid !in _conferenceSessions.value) {
-                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST
+                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST_READY
+                        markGroupSessionReady(sid)
                     }
                 }
             }
@@ -7176,7 +7249,7 @@ class ViewerSession(
                 } else {
                     val folderType = pending?.destFolderType ?: 6
                     val target = pending?.destFolderId
-                        ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == folderType }?.id
+                        ?: _inventory.value.personalSystemFolderId(folderType)
                         ?: _inventory.value.rootId
                     if (target != null && target != Messages.NULL_UUID) {
                         markInventoryFolderStale(target)
@@ -8838,6 +8911,7 @@ class ViewerSession(
             }
         }
         val _ = startedGroupSessions.remove(sid)
+        unmarkGroupSessionReady(sid)
         _groupSessionRosters.update { cur -> if (sid in cur) cur - sid else cur }
     }
 
@@ -10682,10 +10756,10 @@ class ViewerSession(
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the `Favorites` system folder (`typeDefault == 23`), if present in inventory. */
-    fun favoritesFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES && !inv.isLibraryFolder(it.id) }?.id
+    fun favoritesFolderId(inv: InventoryState = _inventory.value): UUID? = inv.personalSystemFolderId(FT_FAVORITES)
 
     /** Resolve the `Landmarks` system folder (`typeDefault == 3`), if present in inventory. */
-    fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.folders.values.firstOrNull { it.typeDefault == FT_LANDMARK && !inv.isLibraryFolder(it.id) }?.id
+    fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? = inv.personalSystemFolderId(FT_LANDMARK)
 
     /** Resolve the effective landmark asset UUID for [item], following `AT_LINK` targets when loaded. */
     fun resolveLandmarkAssetId(item: InventoryItem): UUID? = _inventory.value.resolveItem(item).assetId ?: item.assetId
@@ -10826,10 +10900,10 @@ class ViewerSession(
         val inv = _inventory.value
         if (assetType == 8) return inv.rootId ?: UUID(0, 0)
         if (assetType >= 0) {
-            inv.folders.values.firstOrNull { it.typeDefault == assetType && !inv.isLibraryFolder(it.id) }?.id?.let { return it }
+            inv.personalSystemFolderId(assetType)?.let { return it }
         }
         if (assetType == 49) {
-            inv.folders.values.firstOrNull { it.typeDefault == 6 && !inv.isLibraryFolder(it.id) }?.id?.let { return it }
+            inv.personalSystemFolderId(6)?.let { return it }
         }
         return inv.rootId ?: UUID(0, 0)
     }
@@ -11581,7 +11655,7 @@ class ViewerSession(
         val rootId = state.rootId ?: throw IllegalStateException("Inventory root is unavailable.")
         val trashId = state.trashFolderId()
         val outfitsFolderId = if (folder.typeDefault == 47) {
-            state.folders.values.firstOrNull { it.typeDefault == 48 }?.id
+            state.personalSystemFolderId(48)
                 ?.takeIf { trashId == null || !state.isInSubtree(it, trashId) }
         } else {
             null
@@ -13656,7 +13730,7 @@ class ViewerSession(
     fun takeObject(localId: Long) {
         requireConnected()
         val target = resolveWorldObjectTarget(localId, "take") ?: return
-        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
         pendingDeRezFolders[txId] = PendingDeRez(
@@ -13683,7 +13757,7 @@ class ViewerSession(
     fun takeCopyObject(localId: Long) {
         requireConnected()
         val target = resolveWorldObjectTarget(localId, "take a copy of") ?: return
-        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
         pendingDeRezFolders[txId] = PendingDeRez(
@@ -13727,7 +13801,7 @@ class ViewerSession(
     fun trashObject(localId: Long) {
         requireConnected()
         val target = resolveWorldObjectTarget(localId, "trash") ?: return
-        val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
+        val trashFolder = _inventory.value.personalSystemFolderId(14) ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
         pendingDeRezFolders[txId] = PendingDeRez(
@@ -13778,8 +13852,8 @@ class ViewerSession(
     /** Resolve the preferred shopping delivery parent folder (Received Items `typeDefault == 50`, Objects `6`, or root). */
     fun receivedItemsOrObjectsFolderId(): UUID {
         val inv = _inventory.value
-        return inv.folders.values.firstOrNull { it.typeDefault == 50 }?.id
-            ?: inv.folders.values.firstOrNull { it.typeDefault == 6 }?.id
+        return inv.receivedItemsFolderId()
+            ?: inv.personalSystemFolderId(6)
             ?: inv.rootId
             ?: UUID(0, 0)
     }
@@ -13815,7 +13889,7 @@ class ViewerSession(
         val destFolderId = if (saleType == 3 && baseFolder != UUID(0, 0)) {
             runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
         } else {
-            _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: baseFolder
+            _inventory.value.personalSystemFolderId(6) ?: baseFolder
         }
         val notice = if (salePrice > 0) {
             PaymentNotice(
@@ -13873,7 +13947,7 @@ class ViewerSession(
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
-        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: receivedItemsOrObjectsFolderId()
+        val objFolder = _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -13932,10 +14006,10 @@ class ViewerSession(
     // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
 
     /** Standard SL Current Outfit Folder (`FT_CURRENT_OUTFIT = 46`). */
-    fun currentOutfitFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == FT_CURRENT_OUTFIT }?.id
+    fun currentOutfitFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_CURRENT_OUTFIT)
 
     /** Standard SL My Outfits folder (`typeDefault == 48`). */
-    fun myOutfitsFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
+    fun myOutfitsFolderId(): UUID? = _inventory.value.personalSystemFolderId(48)
 
     /**
      * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
@@ -13955,7 +14029,7 @@ class ViewerSession(
     }
 
     /** Standard SL Body Parts folder (`typeDefault == 13`). */
-    fun bodyPartsFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == 13 }?.id
+    fun bodyPartsFolderId(): UUID? = _inventory.value.personalSystemFolderId(13)
 
     private fun isConnectedForOutfitAction(): Boolean = _state.value == ConnectionState.CONNECTED && circuit != null
 
@@ -16635,8 +16709,7 @@ class ViewerSession(
         var effectiveBaseFolderId = folderId
 
         if (isLibrarySourceFolder) {
-            val personalParentId = activeInv.folders.values
-                .firstOrNull { it.typeDefault == 48 && !activeInv.isLibraryFolder(it.id) }?.id
+            val personalParentId = activeInv.personalSystemFolderId(48)
                 ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
             if (personalParentId == null) {
                 val msg = "Personal inventory is not ready yet; try again in a moment."
@@ -17650,7 +17723,7 @@ class ViewerSession(
         val defaultFolder = if (isBodyPart) {
             bodyPartsFolderId()
         } else {
-            inv.folders.values.firstOrNull { it.typeDefault == 5 }?.id
+            inv.personalSystemFolderId(5)
         }
         return defaultFolder
             ?: inv.rootId
@@ -22509,7 +22582,7 @@ class ViewerSession(
             requireNotLibraryFolder(targetFolderId, "Cannot upload assets into the Library.")
         }
         val targetFolder = targetFolderId
-            ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder && !_inventory.value.isLibraryFolder(it.id) }?.id
+            ?: _inventory.value.personalSystemFolderId(typeDefaultFolder)
             ?: _inventory.value.rootId
             ?: Messages.NULL_UUID
         val cleanName = name.take(63)
@@ -24608,11 +24681,21 @@ class ViewerSession(
             diff.descriptionUpdates.isNotEmpty() ||
             staleLinkIdsToDelete.isNotEmpty()
         if (hasMutations) {
-            updateInventoryState { st, index ->
-                st.items[targetFolderId]?.forEach { item ->
-                    if (index[item.id] == targetFolderId) index.remove(item.id)
+            try {
+                fetchInventoryFolders(listOf(targetFolderId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateInventoryState { st, _ ->
+                    st.copy(loaded = st.loaded - targetFolderId)
                 }
-                st.copy(items = st.items - targetFolderId, loaded = st.loaded - targetFolderId)
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: "could not refresh folder contents"
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Updated \"${targetFolder.name}\", but $reason.",
+                        transientRecovery = true,
+                    ),
+                )
             }
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {
@@ -26538,6 +26621,7 @@ class ViewerSession(
         }
         evicted?.let { oldId ->
             val _ = startedGroupSessions.remove(oldId)
+            unmarkGroupSessionReady(oldId)
             _groupChat.update { cur -> if (oldId in cur) cur - oldId else cur }
             _groupSessionRosters.update { cur -> if (oldId in cur) cur - oldId else cur }
             recomputeChatUnreadState()
@@ -26554,9 +26638,10 @@ class ViewerSession(
             )
         }
         val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
+        val myEpoch = groupSessionEpoch.get()
         var isUpgrade = false
         val shouldStart = if (capUrl != null) {
-            val previous = startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.CHAT_SESSION_REQUEST)
+            val previous = startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING)
             when (previous) {
                 null -> true
 
@@ -26564,13 +26649,19 @@ class ViewerSession(
                     val upgraded = startedGroupSessions.replace(
                         groupId,
                         GroupSessionTransport.UDP_FALLBACK,
-                        GroupSessionTransport.CHAT_SESSION_REQUEST,
+                        GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
                     )
+                    if (upgraded) {
+                        unmarkGroupSessionReady(groupId)
+                    }
                     isUpgrade = upgraded
                     upgraded
                 }
 
-                GroupSessionTransport.CHAT_SESSION_REQUEST -> false
+                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
+                GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                -> false
             }
         } else {
             startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.UDP_FALLBACK) == null
@@ -26579,24 +26670,44 @@ class ViewerSession(
         if (capUrl != null) {
             scope.launch {
                 val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
-                if (!ok && _state.value == ConnectionState.CONNECTED) {
-                    val _ = startedGroupSessions.replace(
-                        groupId,
-                        GroupSessionTransport.CHAT_SESSION_REQUEST,
-                        GroupSessionTransport.UDP_FALLBACK,
-                    )
-                    if (!isUpgrade) {
-                        circuit?.send(
-                            Messages.instantMessage(
-                                agentId = agentId,
-                                sessionId = sessionId,
-                                fromName = login!!.fullName,
-                                toId = groupId,
-                                text = "",
-                                dialog = ImDialog.SESSION_GROUP_START,
-                                sessionIdForIm = groupId,
-                            ),
+                if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
+                    return@launch
+                }
+                if (ok) {
+                    if (
+                        startedGroupSessions.replace(
+                            groupId,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
                         )
+                    ) {
+                        markGroupSessionReady(groupId)
+                    }
+                } else {
+                    if (
+                        startedGroupSessions.replace(
+                            groupId,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                            GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                        )
+                    ) {
+                        if (!isUpgrade) {
+                            val activeLogin = login
+                            if (activeLogin != null) {
+                                circuit?.send(
+                                    Messages.instantMessage(
+                                        agentId = agentId,
+                                        sessionId = sessionId,
+                                        fromName = activeLogin.fullName,
+                                        toId = groupId,
+                                        text = "",
+                                        dialog = ImDialog.SESSION_GROUP_START,
+                                        sessionIdForIm = groupId,
+                                    ),
+                                )
+                            }
+                        }
+                        markGroupSessionReady(groupId)
                     }
                 }
             }
@@ -26612,6 +26723,9 @@ class ViewerSession(
                     sessionIdForIm = groupId,
                 ),
             )
+            if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
+                markGroupSessionReady(groupId)
+            }
         }
     }
 
@@ -26673,6 +26787,7 @@ class ViewerSession(
             removed
         }
         val _ = startedGroupSessions.remove(groupId)
+        unmarkGroupSessionReady(groupId)
         _groupSessionRosters.update { cur -> if (groupId in cur) cur - groupId else cur }
         if (wasActive) {
             circuit!!.send(
@@ -29132,7 +29247,7 @@ class ViewerSession(
 
             is PendingOffer.Friend -> {
                 val inv = _inventory.value
-                val cards = inv.folders.values.firstOrNull { it.typeDefault == 2 }?.id ?: inv.rootId ?: UUID(0, 0)
+                val cards = inv.personalSystemFolderId(2) ?: inv.rootId ?: UUID(0, 0)
                 circuit!!.send(Messages.acceptFriendship(agentId, sessionId, offer.id, cards))
             }
 
@@ -29652,9 +29767,6 @@ class ViewerSession(
     fun requestAvatarNames(ids: Collection<UUID>) {
         ensureNamesRequested(ids.toList())
     }
-
-    /** Return the cached group name for [id], if learned via `UUIDGroupNameReply` or agent group lists. */
-    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
 
     /** Request group names for a batch of group UUIDs via `UUIDGroupNameRequest` without blocking. */
     fun requestGroupNamesForUi(ids: Collection<UUID>) {
@@ -31117,7 +31229,7 @@ class ViewerSession(
         groupNames.clear()
         _knownGroupNames.value = emptyMap()
         requestedGroupNames.clear()
-        startedGroupSessions.clear()
+        clearGroupSessionReadiness()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()

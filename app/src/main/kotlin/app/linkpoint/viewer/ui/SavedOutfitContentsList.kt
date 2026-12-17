@@ -181,7 +181,8 @@ internal fun SavedOutfitContentsList(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-        if (isLoadingContents) {
+        val isFolderLoaded = folderId in inv.loaded
+        if (isLoadingContents || !isFolderLoaded) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
