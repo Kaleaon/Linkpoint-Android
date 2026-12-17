@@ -888,6 +888,7 @@
     <string name="social_voice_resume_audio_cd">Audio vocale in pausa a causa di un\'altra app. Tocca per riprendere l\'audio vocale.</string>
     <string name="social_voice_route_bluetooth">Cuffie Bluetooth</string>
     <string name="social_voice_route_earpiece">Auricolare</string>
+    <string name="social_voice_route_hearing_aid">Apparecchio acustico</string>
     <string name="social_voice_route_speaker">Altoparlante</string>
     <string name="social_voice_route_usb_headset">Cuffie USB</string>
     <string name="social_voice_route_wired_headset">Cuffie con cavo</string>
