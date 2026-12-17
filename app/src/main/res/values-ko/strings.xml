@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">초기 설정</string>
     <string name="camera_snap_set_angle">세트 각</string>
     <string name="capture_status_dismiss_cd">캡처 상태 닫기</string>
+    <string name="chat_group_switcher_more_cd">더 많은 그룹 (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">더 많은 대화 (%1$d)</string>
     <string name="chat_keyword_alert_badge">키워드 알림</string>
     <string name="chat_keyword_alert_state_a11y">키워드 알림 일치</string>
     <string name="chat_link_clipboard_link_label">팟캐스트</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">본문 바로가기</string>
     <string name="chat_link_copy_specific_link">복사 링크: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">비밀번호 *</string>
+    <string name="chat_logs_channels_more_cd">더 많은 로그 채널 (%1$d)</string>
     <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
     <string name="diagnostics_copy_telemetry">텔레메트리 스냅샷 복사</string>
     <string name="diagnostics_live_telemetry_title">실시간 시뮬레이터 텔레메트리</string>
@@ -540,6 +543,8 @@
     <string name="login_disconnect_chat_empty_groups">이 세션의 그룹 채팅 메시지가 없습니다.</string>
     <string name="login_disconnect_chat_empty_im">이 세션의 IM 메시지가 없습니다.</string>
     <string name="login_disconnect_chat_empty_local">이 세션의 로컬 채팅 메시지가 없습니다.</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">더 많은 그룹 스레드 (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">더 많은 IM 스레드 (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">세션 연결이 끊겼습니다 · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">최근 세션 채팅 닫기</string>
     <string name="login_disconnect_chat_sheet_title">최근 세션 채팅</string>

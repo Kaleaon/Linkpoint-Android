@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">Restablecer valor predeterminado</string>
     <string name="camera_snap_set_angle">Conjunto Angle</string>
     <string name="capture_status_dismiss_cd">Descartar estado de captura</string>
+    <string name="chat_group_switcher_more_cd">Más grupos (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">Más conversaciones (%1$d)</string>
     <string name="chat_keyword_alert_badge">Alerta de palabra clave</string>
     <string name="chat_keyword_alert_state_a11y">Coincidencia de palabra clave</string>
     <string name="chat_link_clipboard_link_label">Enlace</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">Mensaje de copia</string>
     <string name="chat_link_copy_specific_link">Enlace de copia: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Opciones de copia abierta</string>
+    <string name="chat_logs_channels_more_cd">Más canales de registro (%1$d)</string>
     <string name="diagnostics_copy_system_info">Copiar información del sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantánea de telemetría</string>
     <string name="diagnostics_live_telemetry_title">Telemetría en vivo del simulador</string>
@@ -572,6 +575,8 @@
     <string name="login_disconnect_chat_empty_groups">No hay mensajes de chat de grupo de esta sesión.</string>
     <string name="login_disconnect_chat_empty_im">No hay mensajes instantáneos de esta sesión.</string>
     <string name="login_disconnect_chat_empty_local">No hay mensajes de chat local de esta sesión.</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">Más hilos de grupo (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">Más hilos de MI (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">Sesión desconectada · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">Cerrar chat de la sesión reciente</string>
     <string name="login_disconnect_chat_sheet_title">Chat de la sesión reciente</string>
