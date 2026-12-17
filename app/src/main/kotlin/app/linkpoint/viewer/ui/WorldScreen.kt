@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Checkroom
@@ -678,6 +679,24 @@ fun WorldScreen(
     LaunchedEffect(renderer, batterySaver) { renderer.batterySaverEnabled = batterySaver }
     val isInPip by host.isInPictureInPictureMode.collectAsState()
     LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
+    val externalPresentationState by host.externalPresentationState.collectAsState()
+    DisposableEffect(renderer) {
+        host.registerActiveWorldRenderEngine(renderer)
+        onDispose {
+            host.unregisterActiveWorldRenderEngine(renderer)
+        }
+    }
+    LaunchedEffect(
+        renderer,
+        externalPresentationState.isPresentingExternally,
+        externalPresentationState.externalSurfaceReady,
+    ) {
+        renderer.externalDisplayOnlyMode = externalPresentationState.isPresentingExternally &&
+            externalPresentationState.externalSurfaceReady
+    }
+    LaunchedEffect(renderer, externalPresentationState.showWornHudsOnExternalDisplay) {
+        renderer.showWornHudsOnExternalDisplay = externalPresentationState.showWornHudsOnExternalDisplay
+    }
     val vsyncMode by host.vsyncMode.collectAsState()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val frameRateCap by host.frameRateCap.collectAsState()
@@ -2766,6 +2785,9 @@ fun WorldScreen(
     val layout by host.activeLayoutPack.collectAsState()
     val look = LocalLinkpointLook.current
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    val theaterCockpitActive = isActive && !isInPip && externalPresentationState.isPresentingExternally
+    val hidePrimarySurfaceForExternal = theaterCockpitActive && externalPresentationState.externalSurfaceReady
+    val showPrimarySurface = isActive && !hidePrimarySurfaceForExternal
 
     Box(Modifier.fillMaxSize()) {
         key(renderEngineBackend, filamentGraphicsApi) {
@@ -2775,7 +2797,8 @@ fun WorldScreen(
                 AndroidView(
                     factory = { c ->
                         WorldSurfaceView(c).also { sv ->
-                            sv.visibility = if (isActive) View.VISIBLE else View.GONE
+                            val baseVisibility = if (isActive) View.VISIBLE else View.GONE
+                            sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
                             surfaceViewRef = sv
                             sv.onViewportFocusChanged = { gained ->
                                 surfaceHasViewFocus = gained
@@ -2832,7 +2855,7 @@ fun WorldScreen(
                         }
                     },
                     update = { sv ->
-                        val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
+                        val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
                         if (sv.visibility != desiredVisibility) {
                             sv.visibility = desiredVisibility
                             if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
@@ -2843,7 +2866,7 @@ fun WorldScreen(
                                 }
                             }
                         }
-                        if (isActive) {
+                        if (showPrimarySurface) {
                             val currentFocus = hostWindowView.findFocus()
                             if (currentFocus == null || currentFocus === sv) {
                                 surfaceHasViewFocus = true
@@ -2863,7 +2886,8 @@ fun WorldScreen(
             }
         }
 
-        if (isActive && !isInPip) {
+        val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
+        if (showStandardWorldHud) {
             // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
             // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
             ProjectedWorldLabelOverlay(
@@ -3065,6 +3089,24 @@ fun WorldScreen(
                                     .focusRequester(toolsMenuTriggerFocusRequester)
                                     .testTag("world_tools_menu_chip"),
                             )
+                            if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
+                                val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_theater_mode_chip),
+                                    icon = Icons.Filled.Cast,
+                                    checked = externalPresentationState.isPresentingExternally,
+                                    accent = cs.primary,
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.toggleTheaterMode()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = theaterModeCd }
+                                        .testTag("world_theater_mode_chip"),
+                                )
+                            }
                             if (stereoEnabled) {
                                 ThemedHudChip(
                                     label = "Recenter XR",
@@ -6042,6 +6084,97 @@ fun WorldScreen(
                         )
                     }
                 }
+            }
+        }
+        if (isActive && !isInPip) {
+            if (theaterCockpitActive) {
+                WorldTouchCockpit(
+                    host = host,
+                    presentationState = externalPresentationState,
+                    cameraRig = renderer.cameraRig,
+                    lookSensitivity = inputConfig.lookSensitivity,
+                    invertLookY = inputConfig.invertLookY,
+                    phototoolsContent = {
+                        PhototoolsDrawer(
+                            host = host,
+                            cameraRig = renderer.cameraRig,
+                            capturing = capturingPhoto,
+                            captureStatus = captureStatus,
+                            selectedFormat = selectedSnapshotFormat,
+                            selectedResolution = selectedSnapshotResolution,
+                            onSelectFormat = { selectedSnapshotFormat = it },
+                            onSelectResolution = { selectedSnapshotResolution = it },
+                            onCapture2d = { trigger2dSnapshot() },
+                            onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
+                            onCapture360 = { trigger360Panorama() },
+                            onOpenEepEditor = {
+                                if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                                    activeTool = ActiveWorldTool.EEP_EDITOR
+                                }
+                            },
+                            onHideHud = { host.setExternalDisplayShowWornHuds(false) },
+                            onCameraChanged = {},
+                            onClose = {},
+                            embeddedInSheet = true,
+                            gyroViewfinderState = gyroViewfinderState,
+                            onToggleGyroViewfinder = { enabled ->
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                gyroViewfinder.setEnabled(enabled)
+                                if (enabled) {
+                                    renderer.cameraRig.beginGyroViewfinder()
+                                } else {
+                                    renderer.cameraRig.endGyroViewfinder()
+                                }
+                            },
+                            onRecenterGyroViewfinder = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                gyroViewfinder.recenter()
+                            },
+                            onToggleGyroLock = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                val nextLocked = !gyroViewfinderState.locked
+                                if (!nextLocked) {
+                                    renderer.cameraRig.beginGyroViewfinder()
+                                }
+                                gyroViewfinder.setLocked(nextLocked)
+                            },
+                            onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
+                            onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
+                            captureMode = phototoolsCaptureMode,
+                            onSelectCaptureMode = { phototoolsCaptureMode = it },
+                            videoRecordingSupported = renderer.supportsViewportVideoRecording,
+                            videoRecordingState = videoRecordingState,
+                            selectedVideoResolution = selectedVideoResolution,
+                            onSelectVideoResolution = { selectedVideoResolution = it },
+                            onStartVideoRecording = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                val started = renderer.startVideoRecording(
+                                    resolution = selectedVideoResolution,
+                                    metadata = currentSnapshotMetadata(),
+                                )
+                                if (!started) {
+                                    performHaptic(HapticEffect.REJECT)
+                                }
+                            },
+                            onStopVideoRecording = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+                            },
+                            onShareVideoClip = { clip ->
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                ViewportVideoMediaStore.launchVideoShareIntent(
+                                    context = ctx,
+                                    clip = clip,
+                                    chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(hudInsetModifier),
+                )
             }
         }
         if (showSnapshotPreview && !isInPip) {

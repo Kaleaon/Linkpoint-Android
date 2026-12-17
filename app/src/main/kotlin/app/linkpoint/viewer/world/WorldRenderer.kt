@@ -7,8 +7,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.view.Choreographer
+import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.ViewConfiguration
 import androidx.core.view.isVisible
 import app.linkpoint.core.DeviceTier
@@ -1891,7 +1893,12 @@ class WorldRenderer(
                 decision.historySize,
                 decision.vsyncInterval,
             )
-            applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
+            val activeFrameRateSurface = if (externalDisplayOnlyMode && externalSurfaceView?.holder?.surface?.isValid == true) {
+                externalSurfaceView?.holder?.surface
+            } else {
+                attachedSurface?.holder?.surface
+            }
+            applySurfaceFrameRate(activeFrameRateSurface, decision)
             performanceHintController.updateTargetFps(decision.targetFps)
             stats = stats.copy(
                 vsyncStatus = decision.statusBadge,
@@ -2046,6 +2053,294 @@ class WorldRenderer(
         _hoveredWorldTarget.value = null
     }
 
+    override val supportsExternalPresentationDisplay: Boolean = true
+
+    @Volatile override var externalDisplayOnlyMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                val targetDisplay = if (value) {
+                    externalDisplay ?: externalSurfaceView?.display ?: attachedSurface?.display
+                } else {
+                    attachedSurface?.display
+                }
+                displayPowerMonitor.updateDisplay(targetDisplay)
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+                lastAppliedFov = -1.0
+            }
+        }
+
+    @Volatile override var showWornHudsOnExternalDisplay: Boolean = false
+
+    @Volatile private var externalSurfaceView: SurfaceView? = null
+
+    @Volatile private var externalDisplay: Display? = null
+
+    @Volatile private var externalViewportWidth: Int = 0
+
+    @Volatile private var externalViewportHeight: Int = 0
+
+    @Volatile private var onExternalSurfaceReadyChanged: ((ready: Boolean, widthPx: Int, heightPx: Int) -> Unit)? = null
+
+    override fun attachExternalDisplay(
+        surfaceView: SurfaceView,
+        display: Display?,
+        onSurfaceReadyChanged: ((ready: Boolean, widthPx: Int, heightPx: Int) -> Unit)?,
+    ) {
+        if (destroyed) return
+        val previous = externalSurfaceView
+        if (previous != null && previous !== surfaceView) {
+            detachExternalDisplay()
+        }
+        externalSurfaceView = surfaceView
+        externalDisplay = display ?: surfaceView.display
+        onExternalSurfaceReadyChanged = onSurfaceReadyChanged
+        surfaceView.holder.addCallback(externalSurfaceCallback)
+        val holder = surfaceView.holder
+        if (holder.surface?.isValid == true) {
+            val _ = swapChainCoordinator.onExternalSurfaceCreated {
+                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            }
+            if (surfaceView.width > 0 && surfaceView.height > 0) {
+                externalViewportWidth = surfaceView.width
+                externalViewportHeight = surfaceView.height
+            }
+            onExternalSurfaceReadyChanged?.invoke(
+                externalViewportWidth > 0 && externalViewportHeight > 0,
+                externalViewportWidth,
+                externalViewportHeight,
+            )
+        }
+        if (externalDisplayOnlyMode) {
+            displayPowerMonitor.updateDisplay(externalDisplay ?: surfaceView.display)
+        }
+        vsyncDirty = true
+    }
+
+    override fun detachExternalDisplay() {
+        val previous = externalSurfaceView
+        externalSurfaceView = null
+        externalDisplay = null
+        externalViewportWidth = 0
+        externalViewportHeight = 0
+        val readyCallback = onExternalSurfaceReadyChanged
+        onExternalSurfaceReadyChanged = null
+        previous?.holder?.removeCallback(externalSurfaceCallback)
+        val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
+        surfaceFrameRateApplier.reset()
+        displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        vsyncDirty = true
+        lastAppliedFov = -1.0
+        readyCallback?.invoke(false, 0, 0)
+    }
+
+    private fun isExternalSurfaceReady(): Boolean {
+        val sv = externalSurfaceView ?: return false
+        return sv.holder.surface?.isValid == true &&
+            externalViewportWidth > 0 &&
+            externalViewportHeight > 0
+    }
+
+    /**
+     * Renders the 3D scene directly onto the external `Presentation` [SwapChain] while skipping
+     * redundant primary-screen 3D rendering in Touch Cockpit mode.
+     */
+    private fun renderExternalOnlyFrame(
+        extSc: SwapChain,
+        frameTimeNanos: Long,
+    ) {
+        drainPendingDeviceTier()
+        syncVSyncAndDisplayInfo()
+        val decision = currentVSyncDecision
+        val capturingCubemap = cubemapPoseOverride != null
+        if (!framePacing.shouldRenderFrame(
+                frameTimeNanos = frameTimeNanos,
+                capturingCubemap = capturingCubemap,
+            )
+        ) {
+            return
+        }
+        val extW = externalViewportWidth
+        val extH = externalViewportHeight
+        val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
+        val workStartNs = System.nanoTime()
+        if (renderer.beginFrame(extSc, frameTimeNanos)) {
+            if (!firstFrameGate.hasCompleted && firstFrameCallbackSwapChain !== extSc) {
+                clearFirstFrameCallback()
+                extSc.setFrameCompletedCallback(mainHandler, firstFrameCompletedRunnable)
+                firstFrameCallbackSwapChain = extSc
+            }
+            framePacing.lastRenderedFrameNanos = frameTimeNanos
+            val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
+            lastFrame = frameTimeNanos
+            try {
+                update(dt, frameTimeNanos)
+                view.viewport = Viewport(0, 0, extW, extH)
+                camera.setProjection(
+                    fovDegrees.toDouble(),
+                    extAspect,
+                    CAMERA_NEAR.toDouble(),
+                    CAMERA_FAR.toDouble(),
+                    Camera.Fov.VERTICAL,
+                )
+                lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
+                renderer.render(view)
+                if (showWornHudsOnExternalDisplay && !pictureInPictureMode) {
+                    hudRenderer.setViewport(extW, extH)
+                    hudRenderer.render(renderer)
+                    if (viewportWidth > 0 && viewportHeight > 0) {
+                        hudRenderer.setViewport(viewportWidth, viewportHeight)
+                    }
+                }
+            } finally {
+                renderer.endFrame()
+            }
+            val activeRecorder = videoRecorder
+            val currentVideoState = activeRecorder?.state?.value?.state
+            if (activeRecorder != null &&
+                (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)
+            ) {
+                val powerState = displayPowerMonitor.telemetry.value.powerState
+                val liveDecision = evaluateVideoRecordingPolicy()
+                val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
+                val stopTrigger = VideoRecordingPolicy.evaluateActiveStopReason(
+                    decision = liveDecision,
+                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
+                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                )
+                if (stopTrigger != null) {
+                    activeRecorder.stop(stopTrigger.toVideoStopReason())
+                } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
+                    val _ = activeRecorder.renderFrameIfDue(
+                        renderer = renderer,
+                        view = view,
+                        camera = camera,
+                        fovDegrees = fovDegrees,
+                        displayWidth = extW,
+                        displayHeight = extH,
+                        displayAspect = extAspect,
+                        near = CAMERA_NEAR,
+                        far = CAMERA_FAR,
+                        frameTimeNanos = frameTimeNanos,
+                    )
+                }
+            }
+            textureDestroyer.onFrameCompleted()
+            val workNanos = System.nanoTime() - workStartNs
+            val frameResult = framePacing.recordRenderedFrame(
+                frameTimeNanos = frameTimeNanos,
+                workNanos = workNanos,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                capturingCubemap = capturingCubemap,
+                explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
+                targetFps = decision.targetFps,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
+                targetFps = decision.targetFps,
+            )
+            if (frameResult.vsyncDirty) vsyncDirty = true
+            if (frameResult.renderScaleDirty) dynamicResDirty = true
+            if (frameResult.shadowsDirty) sunShadowsDirty = true
+            if (frameResult.postProcessingDirty) qualityPostDirty = true
+            frames++
+        } else {
+            val skippedWorkNanos = System.nanoTime() - workStartNs
+            val frameResult = framePacing.recordSkippedFrame(
+                batterySaverEnabled = batterySaverEnabled,
+                thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                capturingCubemap = capturingCubemap,
+                targetFps = decision.targetFps,
+                workNanos = skippedWorkNanos,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
+                targetFps = decision.targetFps,
+            )
+            if (frameResult.vsyncDirty) vsyncDirty = true
+            if (frameResult.renderScaleDirty) dynamicResDirty = true
+            if (frameResult.shadowsDirty) sunShadowsDirty = true
+            if (frameResult.postProcessingDirty) qualityPostDirty = true
+        }
+        updateFpsStatsWindow(frameTimeNanos)
+    }
+
+    /**
+     * Secondary render pass to [extSc] when mirroring alongside the primary window, following
+     * the same viewport and projection save/restore pattern as `ViewportVideoRecorder`.
+     */
+    private fun renderSecondaryExternalFrame(
+        extSc: SwapChain,
+        frameTimeNanos: Long,
+    ) {
+        val extW = externalViewportWidth
+        val extH = externalViewportHeight
+        if (extW <= 0 || extH <= 0) return
+        val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
+        try {
+            view.viewport = Viewport(0, 0, extW, extH)
+            camera.setProjection(
+                fovDegrees.toDouble(),
+                extAspect,
+                CAMERA_NEAR.toDouble(),
+                CAMERA_FAR.toDouble(),
+                Camera.Fov.VERTICAL,
+            )
+            if (renderer.beginFrame(extSc, frameTimeNanos)) {
+                try {
+                    renderer.render(view)
+                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode) {
+                        hudRenderer.setViewport(extW, extH)
+                        hudRenderer.render(renderer)
+                    }
+                } finally {
+                    renderer.endFrame()
+                }
+            }
+        } finally {
+            if (viewportWidth > 0 && viewportHeight > 0) {
+                view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
+                camera.setProjection(
+                    fovDegrees.toDouble(),
+                    aspect,
+                    CAMERA_NEAR.toDouble(),
+                    CAMERA_FAR.toDouble(),
+                    Camera.Fov.VERTICAL,
+                )
+                hudRenderer.setViewport(viewportWidth, viewportHeight)
+            }
+        }
+    }
+
+    private fun updateFpsStatsWindow(frameTimeNanos: Long) {
+        val windowNanos = frameTimeNanos - fpsClock
+        if (windowNanos > 1_000_000_000L) {
+            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
+                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
+            } else {
+                0f
+            }
+            stats = stats.copy(
+                fps = frames,
+                vramUsedMb = ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed) / (1024L * 1024L)).toInt(),
+                frameTimeMs = avgFrameMs,
+            )
+            frames = 0
+            fpsClock = frameTimeNanos
+        }
+    }
+
     private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
         val prim = session.scene.get(localId)
         val root = session.scene.get(hudRootId)
@@ -2180,6 +2475,11 @@ class WorldRenderer(
         Choreographer.getInstance().postFrameCallback(this)
         if (swapChainCoordinator.hasPendingDestroy) {
             swapChainCoordinator.drainPending()
+        }
+        val extSc = swapChainCoordinator.externalSwapChain
+        if (externalDisplayOnlyMode && extSc != null && isExternalSurfaceReady()) {
+            renderExternalOnlyFrame(extSc, frameTimeNanos)
+            return
         }
         val sc = swapChainCoordinator.windowSwapChain
         if (sc == null) {
@@ -2682,6 +2982,14 @@ class WorldRenderer(
             } finally {
                 renderer.endFrame()
             }
+            if (!externalDisplayOnlyMode &&
+                extSc != null &&
+                isExternalSurfaceReady() &&
+                cubemapPoseOverride == null &&
+                !stereoPreviewEnabled
+            ) {
+                renderSecondaryExternalFrame(extSc, frameTimeNanos)
+            }
             val activeRecorder = videoRecorder
             val currentVideoState = activeRecorder?.state?.value?.state
             if (activeRecorder != null &&
@@ -2808,6 +3116,64 @@ class WorldRenderer(
     }
 
     // ---- per-frame update ---------------------------------------------------------------------
+
+    private val externalSurfaceCallback = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {
+            if (!destroyed && holder.surface.isValid) {
+                lastBackgroundWarmupNanos = 0L
+                framePacing.resetPresentedTimestamp()
+                val _ = swapChainCoordinator.onExternalSurfaceCreated {
+                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                }
+                val sv = externalSurfaceView
+                if (sv != null && sv.width > 0 && sv.height > 0) {
+                    externalViewportWidth = sv.width
+                    externalViewportHeight = sv.height
+                }
+                if (externalDisplayOnlyMode) {
+                    displayPowerMonitor.updateDisplay(externalDisplay ?: sv?.display)
+                }
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+                onExternalSurfaceReadyChanged?.invoke(
+                    externalViewportWidth > 0 && externalViewportHeight > 0,
+                    externalViewportWidth,
+                    externalViewportHeight,
+                )
+            }
+        }
+
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            if (destroyed) return
+            if (width <= 0 || height <= 0) {
+                externalViewportWidth = 0
+                externalViewportHeight = 0
+                onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
+                return
+            }
+            externalViewportWidth = width
+            externalViewportHeight = height
+            if (externalDisplayOnlyMode) {
+                displayPowerMonitor.updateDisplay(externalDisplay ?: externalSurfaceView?.display)
+            }
+            framePacing.resetPresentedTimestamp()
+            vsyncDirty = true
+            onExternalSurfaceReadyChanged?.invoke(true, width, height)
+        }
+
+        override fun surfaceDestroyed(holder: SurfaceHolder) {
+            if (destroyed) return
+            externalViewportWidth = 0
+            externalViewportHeight = 0
+            val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
+            surfaceFrameRateApplier.reset()
+            displayPowerMonitor.updateDisplay(attachedSurface?.display)
+            val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
+            vsyncDirty = true
+            lastAppliedFov = -1.0
+            onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
+        }
+    }
 
     private var targetX = 128f
     private var targetY = 128f
@@ -8538,6 +8904,7 @@ class WorldRenderer(
         videoRecorder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
+        detachExternalDisplay()
         viewportPicker.shutdown()
         bgPrepWorker.shutdown()
         pickingSupport.clearSculptFaceCache()
