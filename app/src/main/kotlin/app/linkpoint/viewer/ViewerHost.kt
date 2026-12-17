@@ -179,6 +179,7 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
@@ -2743,6 +2744,15 @@ class ViewerHost(
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Event reminder SLURL targeting a different grid than the active grid, awaiting explicit user confirmation. */
+    data class CrossGridReminderTeleportPrompt(
+        val slurl: String,
+        val reminderGridScope: String,
+        val activeGridScope: String,
+    )
+
+    val pendingCrossGridReminderTeleport = MutableStateFlow<CrossGridReminderTeleportPrompt?>(null)
+
     /** SLurl destination queued from chat or social cards to prefill and view on the World Map tab. */
     val pendingMapDestination = MutableStateFlow<SlurlDestination?>(null)
 
@@ -2815,14 +2825,16 @@ class ViewerHost(
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
-    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines())
+    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
         BuiltInRoutines.ALL + customRoutinesState.value,
     )
     val allRoutines: StateFlow<List<QuickRoutine>> = allRoutinesState.asStateFlow()
     internal val automationRulesState = MutableStateFlow(
-        prefs.loadAutomationRules() ?: DefaultAutomationRules.STARTER_RULES,
+        (prefs.loadAutomationRules(prefs.activeGridCacheKey) ?: DefaultAutomationRules.STARTER_RULES).map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = prefs.activeGridCacheKey) else rule
+        },
     )
     val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
     internal val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
@@ -3160,7 +3172,8 @@ class ViewerHost(
                 session.parcel,
                 displayPowerMonitor.telemetry,
                 appInForeground,
-            ) { region, parcel, telemetry, inForeground ->
+                activeGridCacheKey,
+            ) { region, parcel, telemetry, inForeground, gridScope ->
                 AutomationContextSnapshot(
                     regionName = region?.name,
                     regionHandle = region?.handle,
@@ -3169,6 +3182,7 @@ class ViewerHost(
                     batterySaverActive = telemetry.powerState.osPowerSaveMode || telemetry.powerState.appBatterySaver,
                     thermalThrottlingActive = telemetry.powerState.isThermalProtectionActive,
                     appInForeground = inForeground,
+                    gridScope = gridScope,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
@@ -3391,6 +3405,7 @@ class ViewerHost(
                     localHoverHeight.value = 0f
                     appearanceDraft.reset(selfId = null, appearance = null)
                     pendingTeleportPrompt.value = null
+                    pendingCrossGridReminderTeleport.value = null
                     pendingMapDestination.value = null
                     pendingChatCommandPrompt.value = null
                     groupInspectorJob?.cancel()
@@ -4700,6 +4715,22 @@ class ViewerHost(
         }
     }
 
+    internal fun reloadAutomationPrefs(
+        gridScope: String,
+        cancelPendingTriggers: Boolean = false,
+    ) {
+        val canonicalScope = prefs.resolveGridScope(gridScope)
+        if (cancelPendingTriggers) {
+            automationRuleEngine.onGridSwitched()
+        }
+        val reloadedRoutines = prefs.loadCustomRoutines(canonicalScope)
+        customRoutinesState.value = reloadedRoutines
+        allRoutinesState.value = BuiltInRoutines.ALL + reloadedRoutines
+        val reloadedRules = (prefs.loadAutomationRules(canonicalScope) ?: DefaultAutomationRules.STARTER_RULES)
+            .map { rule -> if (rule.gridScope.isBlank()) rule.copy(gridScope = canonicalScope) else rule }
+        automationRulesState.value = reloadedRules
+    }
+
     private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
@@ -4713,6 +4744,7 @@ class ViewerHost(
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
+        reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
 
     private fun clearAccountScopedState() {
@@ -5442,6 +5474,7 @@ class ViewerHost(
         groupNoticeTarget.value = null
         peopleHubTab.value = null
         pendingTeleportPrompt.value = null
+        pendingCrossGridReminderTeleport.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
         pendingEepEditorSettingsItem.value = null
@@ -5815,6 +5848,37 @@ class ViewerHost(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /**
+     * Routes a teleport SLURL originating from a scheduled event reminder. If [reminderGridScope]
+     * is non-blank and does not match the active grid scope, queues an explicit cross-grid
+     * confirmation prompt instead of routing onto the wrong grid.
+     */
+    fun handleReminderSlurl(rawUri: String, reminderGridScope: String): Boolean {
+        val trimmedUri = rawUri.trim()
+        if (trimmedUri.isEmpty()) return false
+        val normalizedReminderScope = reminderGridScope.trim().takeIf { it.isNotEmpty() }?.let(prefs::resolveGridScope).orEmpty()
+        val currentScope = prefs.resolveGridScope(activeGridCacheKey.value)
+        if (normalizedReminderScope.isNotEmpty() && !normalizedReminderScope.equals(currentScope, ignoreCase = true)) {
+            pendingCrossGridReminderTeleport.value = CrossGridReminderTeleportPrompt(
+                slurl = trimmedUri,
+                reminderGridScope = normalizedReminderScope,
+                activeGridScope = currentScope,
+            )
+            return true
+        }
+        return handleExternalSlurl(trimmedUri)
+    }
+
+    fun confirmCrossGridReminderTeleport() {
+        val prompt = pendingCrossGridReminderTeleport.value ?: return
+        pendingCrossGridReminderTeleport.value = null
+        val _ = handleExternalSlurl(prompt.slurl)
+    }
+
+    fun dismissCrossGridReminderTeleport() {
+        pendingCrossGridReminderTeleport.value = null
+    }
 
     private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
         when (upload) {
@@ -8002,6 +8066,26 @@ class ViewerHost(
             Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
         if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
+        }
+        if (!removedCacheKeyInUse) {
+            val _ = EventReminderScheduler.cancelRemindersForGrid(
+                context = app,
+                gridScope = removedCacheKey,
+                additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+            )
+        } else {
+            val aliasScopes = buildSet {
+                if (cleanKey != removedCacheKey) add(cleanKey)
+                val keyScope = GridCacheKey.fromIdentity(cleanKey)
+                if (keyScope != removedCacheKey) add(keyScope)
+            }
+            if (aliasScopes.isNotEmpty()) {
+                val _ = EventReminderScheduler.cancelRemindersForGrid(
+                    context = app,
+                    gridScope = aliasScopes.first(),
+                    additionalScopes = aliasScopes.drop(1).toSet(),
+                )
+            }
         }
         customGrids.value = updated
         savedAccounts.value = prefs.loadSavedAccounts()
