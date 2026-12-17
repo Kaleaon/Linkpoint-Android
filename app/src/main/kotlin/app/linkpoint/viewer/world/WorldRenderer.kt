@@ -1272,6 +1272,7 @@ class WorldRenderer(
     private val weatherRenderer = WeatherRenderer(engine, scene, materials)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
+    private var studioLightEntity: Int? = null
     private val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
         .toneMapper(ToneMapper.Generic())
         .build(engine)
@@ -4067,6 +4068,7 @@ class WorldRenderer(
             effectiveGodRaysStrength = effectiveGodRaysStrength,
         )
         syncStudioBackdrop(lookSnap.studioBackdrop)
+        syncStudioLight(lookSnap.studioLight, pose)
 
         val effectsBudget = resolveEffectsBudget()
         val wSettings = weatherSettings
@@ -9376,6 +9378,54 @@ class WorldRenderer(
     }
 
     /**
+     * Synchronize the client-only studio portrait light: one Filament point
+     * light placed in camera space (key/fill/front/overhead), resolved by
+     * [StudioLight] with the thermal intensity cap. The entity is local
+     * render state only — never sent to the grid — and is destroyed as soon
+     * as the light is disabled or resolves to nothing.
+     */
+    private fun syncStudioLight(state: StudioLightState, pose: CameraPose) {
+        val resolved = StudioLight.resolve(
+            state = state,
+            eye = pose.eye,
+            forward = pose.center - pose.eye,
+            up = pose.up,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+        )
+        if (resolved == null) {
+            studioLightEntity?.let { entity ->
+                scene.remove(entity)
+                lm.destroy(entity)
+                engine.destroyEntity(entity)
+                EntityManager.get().destroy(entity)
+            }
+            studioLightEntity = null
+            return
+        }
+        var entity = studioLightEntity
+        if (entity == null) {
+            entity = EntityManager.get().create()
+            LightManager.Builder(LightManager.Type.POINT)
+                .position(resolved.position.x, resolved.position.y, resolved.position.z)
+                .color(resolved.colorR, resolved.colorG, resolved.colorB)
+                .intensityCandela(resolved.intensityCandela)
+                .falloff(resolved.falloffMeters)
+                .castShadows(false)
+                .build(engine, entity)
+            scene.addEntity(entity)
+            studioLightEntity = entity
+            return
+        }
+        val instance = lm.getInstance(entity)
+        if (instance != 0) {
+            lm.setPosition(instance, resolved.position.x, resolved.position.y, resolved.position.z)
+            lm.setColor(instance, resolved.colorR, resolved.colorG, resolved.colorB)
+            lm.setIntensityCandela(instance, resolved.intensityCandela)
+            lm.setFalloff(instance, resolved.falloffMeters)
+        }
+    }
+
+    /**
      * Synchronize Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` for dynamic
      * adaptive exposure, keeping `aperture` fixed to the active DoF f-stop (or `1.0f` default) and
      * skipping redundant JNI calls when within epsilon.
@@ -10741,6 +10791,13 @@ class WorldRenderer(
         localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         cubemapGgxPrefilterPass.destroy()
+        studioLightEntity?.let { entity ->
+            scene.remove(entity)
+            lm.destroy(entity)
+            engine.destroyEntity(entity)
+            EntityManager.get().destroy(entity)
+        }
+        studioLightEntity = null
         scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)

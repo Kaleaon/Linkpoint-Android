@@ -2131,6 +2131,7 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.LoginStartLocationSection(
+    host: ViewerHost,
     start: String,
     customStartMode: Boolean,
     customStartInput: String,
@@ -2438,15 +2439,26 @@ private fun ColumnScope.LoginStartLocationSection(
         },
     )
 
-    if (pendingScannedLocalRegion != null) {
-        val scanned = pendingScannedLocalRegion!!
+    val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsState()
+    val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion
+    if (activeLocalRegionConfirm != null) {
+        val scanned = activeLocalRegionConfirm
+        val fromHost = pendingScannedLocalRegion == null
         ScannedLocalRegionConfirmDialog(
             payload = scanned,
             onConfirm = {
                 onConfirmScannedLocalRegion(scanned)
                 pendingScannedLocalRegion = null
+                if (fromHost) {
+                    host.dismissLocalRegionPairing()
+                }
             },
-            onDismiss = { pendingScannedLocalRegion = null },
+            onDismiss = {
+                pendingScannedLocalRegion = null
+                if (fromHost) {
+                    host.dismissLocalRegionPairing()
+                }
+            },
         )
     }
 
@@ -3788,6 +3800,7 @@ private fun LoginFormCard(
             )
 
             LoginStartLocationSection(
+                host = host,
                 start = state.start,
                 customStartMode = state.customStartMode,
                 customStartInput = state.customStartInput,

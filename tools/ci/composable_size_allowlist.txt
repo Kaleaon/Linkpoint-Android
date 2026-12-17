@@ -34,12 +34,12 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:OutfitsAn
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelAdminScreen 1786
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelBoundsSelectorSection 784
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt:FriendsScreen 815
-app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt:PhototoolsDrawer 1524
+app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt:PhototoolsDrawer 1596
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt:PlacesDrawer 1221
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt:PlanetScreen 713
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt:ProfileExtrasDialog 1785
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:HeaderActionIcons 606
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:Main 1004
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:Main 1005
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt:RoutineBuilderSheet 719
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt:SettingsScreen 1348
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt:SharedMediaSheet 964
