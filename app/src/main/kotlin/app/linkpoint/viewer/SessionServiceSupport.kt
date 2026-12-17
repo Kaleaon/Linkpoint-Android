@@ -323,18 +323,19 @@ class PowerAndWifiLockManager(
         get() = synchronized(lock) { activeWakeReasons.keys.toSet() }
 
     /**
-     * Acquires the Wi-Fi lock iff [sessionActive] is true and either [keepWifiOn] or
-     * [voiceContinuityActive] is enabled; otherwise releases it immediately.
+     * Acquires the Wi-Fi lock iff [sessionActive] is true and either [voiceContinuityActive] is
+     * active or [keepWifiOn] is enabled while the session is not idle-paused (`!agentPaused`) or
+     * actively logging in / reconnecting ([reconnectActive]); otherwise releases it immediately.
      */
     fun syncWifiLock(
         keepWifiOn: Boolean,
         sessionActive: Boolean,
         agentPaused: Boolean = false,
         voiceContinuityActive: Boolean = false,
+        reconnectActive: Boolean = false,
     ) {
-        val _ = agentPaused
         synchronized(lock) {
-            val want = sessionActive && (keepWifiOn || voiceContinuityActive)
+            val want = sessionActive && (voiceContinuityActive || (keepWifiOn && (!agentPaused || reconnectActive)))
             if (want) {
                 val handle = wifiLock ?: runCatching { wifiLockFactory() }.getOrNull()?.also { wifiLock = it }
                 if (handle != null && !handle.isHeld) {

@@ -260,8 +260,15 @@ internal fun CalendarScreen(
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val ctx = LocalContext.current
+    val activeGridScope by remember(host, ctx) {
+        host?.activeGridCacheKey
+            ?: kotlinx.coroutines.flow.MutableStateFlow(app.linkpoint.viewer.data.Prefs(ctx).activeGridCacheKey)
+    }.collectAsState()
     var nowMs by remember(clock) { mutableLongStateOf(clock()) }
-    val reminders by remember(ctx) { EventReminderStore.observe(ctx, nowMs = nowMs) }.collectAsState()
+    val reminders by remember(ctx, activeGridScope) {
+        EventReminderStore.observe(ctx, gridScope = activeGridScope, nowMs = nowMs)
+    }.collectAsState()
+    var pendingCrossGridReminder by remember { mutableStateOf<ScheduledEventReminder?>(null) }
     LaunchedEffect(ctx, clock) {
         while (true) {
             delay(60_000L)
@@ -322,14 +329,27 @@ internal fun CalendarScreen(
                         nowMs = nowMs,
                         onTeleportNow = {
                             if (reminder.slurl.isNotBlank()) {
-                                val routed = host?.handleExternalSlurl(reminder.slurl) ?: false
-                                if (!routed) {
+                                if (host != null) {
+                                    val _ = host.handleReminderSlurl(reminder.slurl, reminder.gridScope)
+                                } else if (
+                                    reminder.gridScope.isNotBlank() &&
+                                    !reminder.gridScope.equals(activeGridScope, ignoreCase = true)
+                                ) {
+                                    pendingCrossGridReminder = reminder
+                                } else {
                                     val viewIntent = Intent(
                                         Intent.ACTION_VIEW,
                                         reminder.slurl.toUri(),
                                         ctx,
                                         app.linkpoint.viewer.MainActivity::class.java,
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                                        if (reminder.gridScope.isNotBlank()) {
+                                            putExtra(
+                                                app.linkpoint.viewer.calendar.EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE,
+                                                reminder.gridScope,
+                                            )
+                                        }
+                                    }
                                     val _ = runCatching { ctx.startActivity(viewIntent) }
                                 }
                             }
@@ -454,6 +474,7 @@ internal fun CalendarScreen(
                 durationMinutes = len,
                 where = where,
                 details = details,
+                gridScope = activeGridScope,
             )
         }
 
@@ -554,6 +575,50 @@ internal fun CalendarScreen(
             },
             onDismiss = { reminderDraft = null },
         )
+    }
+
+    pendingCrossGridReminder?.let { mismatch ->
+        ThemedDialog(
+            title = stringResource(R.string.event_reminder_cross_grid_title),
+            accentColor = MaterialTheme.colorScheme.error,
+            onDismissRequest = { pendingCrossGridReminder = null },
+            modifier = Modifier.testTag("calendar_cross_grid_teleport_dialog"),
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingCrossGridReminder = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.shell_login_cancel))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        pendingCrossGridReminder = null
+                        val viewIntent = Intent(
+                            Intent.ACTION_VIEW,
+                            mismatch.slurl.toUri(),
+                            ctx,
+                            app.linkpoint.viewer.MainActivity::class.java,
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val _ = runCatching { ctx.startActivity(viewIntent) }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.event_reminder_cross_grid_confirm))
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.event_reminder_cross_grid_body,
+                    mismatch.gridScope,
+                    activeGridScope,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 

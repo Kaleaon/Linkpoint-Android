@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">Загрузка устава и списка участников группы…</string>
     <string name="group_filter_role_all">Все роли</string>
     <string name="group_filter_roles_cd">Фильтр участников по роли</string>
+    <string name="group_filter_roles_state_active">Фильтр: %1$s</string>
     <string name="group_invite_candidates_empty">Выберите друга, аватара рядом или найдите по имени.</string>
     <string name="group_invite_role_everyone">Все</string>
     <string name="group_invite_role_label">Назначить роль</string>
