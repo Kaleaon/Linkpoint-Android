@@ -1,10 +1,12 @@
 name: Branch Hygiene
 
-# Scheduled and manual remote branch cleanup using tools/ci/prune_merged_branches.py:
-# - Prunes already-merged remote `origin/stitch/*` branches.
-# - Prunes stale unmerged PR-less `origin/stitch/*` branches at least
-#   `min_commits_behind` commits behind `origin/main` (default: 500), using the
-#   script's fail-closed GitHub open-PR verification.
+# Scheduled and manual daily remote branch reconciliation using tools/ci/prune_merged_branches.py:
+# - Reconciles git-merged, squash-merged, and closed-unmerged PR remote branches across
+#   all non-protected prefixes (`--prefix ""`) while skipping any branch with unmerged
+#   post-merge commits.
+# - Prunes stale unmerged PR-less remote branches across all non-protected prefixes at
+#   least `min_commits_behind` commits behind `origin/main` (default: 500), using the
+#   script's fail-closed GitHub PR-state verification and post-merge commit protection.
 # - Always protects `main`, `master`, `HEAD`, `stitch/pr-assets`, `import-build`,
 #   `tests-only`, and all open pull request branches, and writes candidate counts,
 #   full 40-character SHAs, and recovery commands to `GITHUB_STEP_SUMMARY`.
@@ -15,11 +17,11 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Preview eligible merged and stale branches without deleting any remote branch'
+        description: 'Preview eligible merged/closed and stale branches without deleting any remote branch'
         type: boolean
         default: true
       prune_stale:
-        description: 'Also prune stale unmerged PR-less stitch/* branches behind origin/main'
+        description: 'Also prune stale unmerged PR-less branches behind origin/main'
         type: boolean
         default: true
       min_commits_behind:
@@ -79,6 +81,7 @@ jobs:
 
           MERGED_ARGS=(
             --fetch
+            --prefix ""
             --repo "${GITHUB_REPOSITORY}"
             --protect import-build
             --protect tests-only
@@ -97,6 +100,7 @@ jobs:
             STALE_ARGS=(
               --prune-stale-without-pr
               --min-commits-behind "${MIN_COMMITS_BEHIND}"
+              --prefix ""
               --repo "${GITHUB_REPOSITORY}"
               --protect import-build
               --protect tests-only
@@ -143,6 +147,13 @@ jobs:
           def extract_recovery_commands(log_text: str) -> list[str]:
               return re.findall(r"recover with:\s*(git push [^\s)]+\s+[0-9a-f]{40}:refs/heads/[^\s)]+)", log_text)
 
+          def extract_preserved_post_merge(log_text: str) -> list[str]:
+              return [
+                  line.strip()
+                  for line in log_text.splitlines()
+                  if "post-merge commits beyond" in line
+              ]
+
           merged_summary = parse_counts(merged_text) if merged_exit == 0 else f"failed (exit {merged_exit})"
           if not prune_stale:
               stale_summary = "skipped (`prune_stale: false`)"
@@ -154,6 +165,9 @@ jobs:
               stale_summary = parse_counts(stale_text)
 
           recovery_cmds = extract_recovery_commands(merged_text) + extract_recovery_commands(stale_text)
+          preserved_post_merge = list(dict.fromkeys(
+              extract_preserved_post_merge(merged_text) + extract_preserved_post_merge(stale_text)
+          ))
 
           lines = [
               "### Branch Hygiene Summary",
@@ -161,16 +175,18 @@ jobs:
               f"- **Repository:** `{repo}`",
               f"- **Trigger:** `{event_name}`",
               f"- **Mode:** `{'dry-run' if dry_run else 'live'}`",
+              "- **Scope:** all non-protected remote branches (`--prefix \"\"`)",
               f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`)",
-              f"- **Merged `stitch/*` result:** {merged_summary}",
-              f"- **Stale PR-less `stitch/*` result:** {stale_summary}",
+              f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
+              f"- **Stale PR-less reconciliation result:** {stale_summary}",
+              f"- **Preserved post-merge commit branches:** `{len(preserved_post_merge)}`",
               "",
-              "#### Merged branch pruning output",
+              "#### Merged / closed-PR branch reconciliation output",
               "```text",
               merged_text or "(no output)",
               "```",
               "",
-              "#### Stale PR-less branch pruning output",
+              "#### Stale PR-less branch reconciliation output",
           ]
 
           if not prune_stale:

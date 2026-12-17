@@ -1303,6 +1303,36 @@ internal fun hudChipBorderColor(
     else -> if (active) accent else colorScheme.outlineVariant
 }
 
+/**
+ * Resolves a WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for floating 3D HUD icon buttons
+ * (such as [WorldZenToggleButton]) built on [hudChipBorderColor], ensuring reliable edge
+ * separation against both [colorScheme.surface] and matching bright/dark 3D scene backdrops.
+ */
+internal fun resolveHudFloatingButtonBorderColor(
+    active: Boolean,
+    accent: Color,
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+): Color {
+    val baseBorder = hudChipBorderColor(
+        active = active,
+        accent = accent,
+        navChrome = navChrome,
+        colorScheme = colorScheme,
+    )
+    val matchingExtremeBackdrop = if (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5) {
+        Color.White
+    } else {
+        Color.Black
+    }
+    return ColorContrast.ensureMinContrastAgainstBoth(
+        fg = baseBorder,
+        bg1 = colorScheme.surface,
+        bg2 = matchingExtremeBackdrop,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 @Composable
 fun ThemedHudChip(

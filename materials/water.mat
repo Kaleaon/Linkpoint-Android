@@ -128,7 +128,15 @@ material {
         { type : float,  name : uRefractionOffset, default : 0.0 },
         { type : float,  name : uRefractionEta, default : 0.0 },
         { type : float,  name : uRefractionDispersion, default : 0.0 },
-        { type : float,  name : uRefractionDepth, default : 1.0 }
+        { type : float,  name : uRefractionDepth, default : 1.0 },
+        // Interactive local 2D ripple/wake heightfield slope map (tier-gated).
+        // uRippleBounds = (centerX, centerY, invWorldSize, normalStrength).
+        // uUseRippleMap stays 0 when disabled, asleep, or on water prims.
+        { type : sampler2d, name : uRippleMap },
+        { type : float4, name : uRippleBounds },
+        { type : float,  name : uUseRippleMap, default : 0.0 },
+        // Smooth waterline meniscus transition factor [0..1] peaking as camera crosses uWaterHeight.
+        { type : float,  name : uMeniscusFactor, default : 0.0 }
     ]
 }
 
@@ -304,6 +312,18 @@ fragment {
             reflectance = clamp(f1 * f1 * 4.0, 0.0, 1.0);
             radianceScale = 1.0;
         }
+        // Interactive local 2D ripple/wake slope field (tier-gated, zero-cost when asleep/disabled):
+        // smoothly fades at the sliding-window edge and adds into wakeSlope so surface normals,
+        // IBL reflections, GGX glints, refraction, and surface caustics all respond coherently.
+        if (materialParams.uUseRippleMap > 0.5) {
+            vec2 rippleUv = (vWorld.xy - materialParams.uRippleBounds.xy) * materialParams.uRippleBounds.z + vec2(0.5);
+            if (all(greaterThan(rippleUv, vec2(0.01))) && all(lessThan(rippleUv, vec2(0.99)))) {
+                vec2 localSlope = texture(materialParams_uRippleMap, rippleUv).rg * 2.0 - 1.0;
+                float edgeDist = length(rippleUv - vec2(0.5));
+                float edgeFade = smoothstep(0.5, 0.34, edgeDist);
+                wakeSlope += localSlope * materialParams.uRippleBounds.w * edgeFade;
+            }
+        }
         // Wake ripple from nearby displacers (see displacerCut above):
         // the accumulated slope perturbs both the surface normal and the
         // IBL reflection normal.
@@ -476,6 +496,10 @@ fragment {
         float facing = max(viewDir.z, 0.12);
         float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);
         float alpha = refractionActive ? 1.0 : clamp(max(opacity, reflectance), 0.0, 1.0);
+        if (!refractionActive && materialParams.uMeniscusFactor > 0.001) {
+            float meniscusSoft = clamp(materialParams.uMeniscusFactor, 0.0, 1.0);
+            alpha = mix(alpha, max(alpha * 0.82, 0.38), meniscusSoft * 0.5);
+        }
         // Premultiply RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
         material.baseColor = vec4(color * alpha, alpha);
     }

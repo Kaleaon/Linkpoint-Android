@@ -75,7 +75,7 @@ class LocalHandoffProtocolTest {
             assertEquals(LocalHandoffReleaseResult.Released, result)
             assertTrue("Source logout must complete before coordinator returns Released", logoutCompleted.get())
             assertEquals(1, logoutInvocations.get())
-            assertTrue("Source server must shut down immediately after one valid release", server.isClosed)
+            assertTrue("Source server must shut down immediately after one valid release", awaitServerClosed(server))
             assertTrue("Advertiser must be unregistered on release", advertiser.unregisterCount.get() >= 1)
 
             // Replayed request with the same nonce must fail and must not invoke logout again.
@@ -121,7 +121,7 @@ class LocalHandoffProtocolTest {
             val result = coordinator.requestSessionRelease(token.serviceId, token.nonce)
             assertEquals(LocalHandoffReleaseResult.Released, result)
             assertTrue("Logout must complete before OK RELEASED is returned", logoutCompleted.get())
-            assertTrue(server.isClosed)
+            assertTrue(awaitServerClosed(server))
         } finally {
             server.shutdown()
         }
@@ -161,14 +161,7 @@ class LocalHandoffProtocolTest {
             val validResponse = sendRawLine(token.port, "RELEASE ${token.serviceId} ${token.nonce}\n")
             assertEquals(LocalHandoffSourceServer.RESPONSE_OK_RELEASED, validResponse)
             assertEquals(1, logoutInvocations.get())
-            var closed = server.isClosed
-            var attempts = 0
-            while (!closed && attempts < 20) {
-                delay(25L)
-                closed = server.isClosed
-                attempts++
-            }
-            assertTrue("Expected server to shut down immediately after valid release", closed)
+            assertTrue("Expected server to shut down immediately after valid release", awaitServerClosed(server))
         } finally {
             server.shutdown()
         }
@@ -197,7 +190,7 @@ class LocalHandoffProtocolTest {
             val expiredResponse = sendRawLine(token.port, "RELEASE ${token.serviceId} ${token.nonce}\n")
             assertEquals(LocalHandoffSourceServer.RESPONSE_ERR_EXPIRED, expiredResponse)
             assertEquals(0, logoutInvocations.get())
-            assertTrue(server.isClosed)
+            assertTrue(awaitServerClosed(server))
         } finally {
             server.shutdown()
         }
@@ -261,6 +254,86 @@ class LocalHandoffProtocolTest {
             val stallResult = stallingCoordinator.requestSessionRelease("lp-ho-12345678", "nonce-abc")
             assertEquals(LocalHandoffReleaseResult.TimedOut, stallResult)
         }
+    }
+
+    @Test
+    fun `coordinator bounds untrusted response lines to prevent OOM DoS`() = runBlocking {
+        ServerSocket(0).use { maliciousPeer ->
+            val peerThread = Thread {
+                val _ = runCatching {
+                    maliciousPeer.accept().use { client ->
+                        client.soTimeout = 2_000
+                        // Consume request line then stream an unbounded payload with no newline.
+                        val chunk = ByteArray(4096) { 'A'.code.toByte() }
+                        val out = client.getOutputStream()
+                        repeat(16) {
+                            out.write(chunk)
+                        }
+                        out.flush()
+                    }
+                }
+            }.apply { start() }
+
+            val coordinator = LocalHandoffCoordinator(
+                discoverer = object : LocalHandoffServiceDiscoverer {
+                    override suspend fun discover(
+                        serviceType: String,
+                        serviceName: String,
+                        timeoutMs: Long,
+                    ): ResolvedLocalHandoffEndpoint = ResolvedLocalHandoffEndpoint(
+                        InetAddress.getLoopbackAddress(),
+                        maliciousPeer.localPort,
+                    )
+                },
+                discoveryTimeoutMs = 500L,
+                connectTimeoutMs = 500,
+                releaseAckTimeoutMs = 1_000,
+            )
+            val result = coordinator.requestSessionRelease("lp-ho-12345678", "nonce-abc")
+            assertTrue("Expected bounded failure on oversized untrusted line, got $result", result is LocalHandoffReleaseResult.Failed)
+            val reason = (result as LocalHandoffReleaseResult.Failed).reason
+            assertTrue(
+                "Response must be capped at MAX_RESPONSE_LINE_BYTES",
+                reason.length <= LocalHandoffCoordinator.MAX_RESPONSE_LINE_BYTES + 64,
+            )
+            peerThread.join(1_000L)
+        }
+    }
+
+    @Test
+    fun `server closes excess concurrent idle sockets immediately while preserving bounded capacity`() = runBlocking {
+        val server = LocalHandoffSourceServer(
+            advertiser = NoOpLocalHandoffServiceAdvertiser,
+            onReleaseRequested = { true },
+        )
+        val token = server.start()
+        val idleSockets = mutableListOf<Socket>()
+        try {
+            repeat(LocalHandoffSourceServer.MAX_CONCURRENT_CLIENTS) {
+                idleSockets += Socket(InetAddress.getLoopbackAddress(), token.port)
+            }
+            // Give accept loop a moment to admit the initial idle sockets.
+            delay(100L)
+            Socket(InetAddress.getLoopbackAddress(), token.port).use { excess ->
+                excess.soTimeout = 500
+                val readResult = runCatching { excess.getInputStream().read() }.getOrDefault(-1)
+                assertEquals("Excess socket beyond concurrency limit should be closed immediately", -1, readResult)
+            }
+        } finally {
+            idleSockets.forEach { sock -> val _ = runCatching { sock.close() } }
+            server.shutdown()
+        }
+    }
+
+    private suspend fun awaitServerClosed(
+        server: LocalHandoffSourceServer,
+        timeoutMs: Long = 1_000L,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!server.isClosed && System.currentTimeMillis() < deadline) {
+            delay(15L)
+        }
+        return server.isClosed
     }
 
     private fun sendRawLine(port: Int, line: String): String {

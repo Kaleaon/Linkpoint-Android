@@ -150,9 +150,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D é enviado imediatamente quando o reconhecimento termina</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar mensagens ditadas automaticamente</string>
     <string name="settings_background_battery_opt_badge_optimized">Otimizado.</string>
+    <string name="settings_background_battery_opt_badge_restricted">Restrito</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Sem restrições.</string>
-    <string name="settings_background_battery_opt_restricted">Otimizado, Android pode acelerar ou pausar as sessões de fundo, toque para abrir as configurações da bateria do sistema.</string>
+    <string name="settings_background_battery_opt_optimized">Otimizado — o Android pode limitar ou pausar sessões em segundo plano. Toque para abrir as configurações de bateria do sistema.</string>
+    <string name="settings_background_battery_opt_restricted">Restrito — o Android bloqueia sessões em segundo plano e o reinício do serviço. Toque para abrir as configurações de bateria e escolher Otimizado ou Sem restrições.</string>
     <string name="settings_background_battery_opt_title">Otimização da Bateria Android</string>
+    <string name="settings_background_battery_opt_unavailable">Não foi possível abrir automaticamente as configurações de bateria do sistema. Abra Configurações do Android, vá em Apps, selecione Linkpoint e escolha Bateria.</string>
     <string name="settings_background_battery_opt_unrestricted">Sem restrições, o Android não parará o Linkpoint no fundo.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Off - deixa Android dormir Wi-Fi quando ocioso para economizar bateria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Activo: mantém uma trava Wi-Fi de baixa latência enquanto faz login para reduzir as gotas de fundo.</string>
@@ -266,6 +269,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Conexão e Fundo</string>
     <string name="settings_connection_subtitle_battery_optimized">Bateria otimizada.</string>
+    <string name="settings_connection_subtitle_battery_restricted">Bateria restrita</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Bateria sem restrições.</string>
     <string name="settings_connection_subtitle_reconnect_off">Reconectar automaticamente.</string>
     <string name="settings_connection_subtitle_reconnect_on">Reconectar automaticamente.</string>

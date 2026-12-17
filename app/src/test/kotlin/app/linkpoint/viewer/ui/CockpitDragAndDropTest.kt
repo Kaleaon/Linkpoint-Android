@@ -452,6 +452,82 @@ class CockpitDragAndDropTest {
     }
 
     @Test
+    fun worldDropRezCarriesPrimTerrainOtherAvatarAndSkyCoordinates() {
+        val item = testItem(name = "Campfire", assetType = InventoryActionLogic.ASSET_OBJECT)
+        val inv = testInventory(item)
+        val payload = InventoryDragPayload.fromItem(item, inv)
+
+        // 1. Prim drop populates both targetPosition and rayTargetId.
+        val primId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val primPoint = Vec3(142.5f, 118.25f, 26.75f)
+        val primHit = testPickHit(localId = 77L, fullId = primId, isAvatar = false).copy(worldPoint = primPoint)
+        val primRez = CockpitDropRouter.resolveWorldDropAction(
+            payload = payload,
+            inv = inv,
+            isConnected = true,
+            hit = primHit,
+            hitTargetName = "Deck",
+            hitInspectInfo = null,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+            terrainPoint = Vec3(10f, 20f, 21f),
+        ) as WorldDropAction.RezObject
+        assertEquals(primPoint, primRez.targetPosition)
+        assertEquals(primId, primRez.rayTargetId)
+
+        // 2. Terrain drop (hit == null) populates targetPosition from terrainPoint and leaves rayTargetId null.
+        val terrainPoint = Vec3(95f, 110f, 22.5f)
+        val terrainRez = CockpitDropRouter.resolveWorldDropAction(
+            payload = payload,
+            inv = inv,
+            isConnected = true,
+            hit = null,
+            hitTargetName = null,
+            hitInspectInfo = null,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+            terrainPoint = terrainPoint,
+        ) as WorldDropAction.RezObject
+        assertEquals(terrainPoint, terrainRez.targetPosition)
+        assertNull(terrainRez.rayTargetId)
+
+        // 3. Drop on another resident avatar keeps worldPoint but omits rayTargetId.
+        val avatarPoint = Vec3(131f, 129f, 25f)
+        val otherAvatarHit = testPickHit(localId = 88L, fullId = otherId, isAvatar = true).copy(worldPoint = avatarPoint)
+        val avatarRez = CockpitDropRouter.resolveWorldDropAction(
+            payload = payload,
+            inv = inv,
+            isConnected = true,
+            hit = otherAvatarHit,
+            hitTargetName = "Alice",
+            hitInspectInfo = null,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+        ) as WorldDropAction.RezObject
+        assertEquals(avatarPoint, avatarRez.targetPosition)
+        assertNull(avatarRez.rayTargetId)
+
+        // 4. Empty sky drop (no prim and no terrain hit) leaves targetPosition and rayTargetId null.
+        val skyRez = CockpitDropRouter.resolveWorldDropAction(
+            payload = payload,
+            inv = inv,
+            isConnected = true,
+            hit = null,
+            hitTargetName = null,
+            hitInspectInfo = null,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+            terrainPoint = null,
+        ) as WorldDropAction.RezObject
+        assertNull(skyRez.targetPosition)
+        assertNull(skyRez.rayTargetId)
+    }
+
+    @Test
     fun awaitObjectPropertiesForDropReturnsCachedValueImmediatelyWithoutRequesting() = runTest {
         val targetId = UUID.randomUUID()
         val cachedProps = ObjectPropertiesInfo(
