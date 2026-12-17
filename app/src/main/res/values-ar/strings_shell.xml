@@ -261,19 +261,43 @@
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
     <string name="offline_hub_accounts_label">الحساب</string>
     <string name="offline_hub_chat_all_channel">الكل (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">كل القنوات</string>
     <string name="offline_hub_chat_clear_search_cd">مسح بحث الدردشة</string>
     <string name="offline_hub_chat_empty">لا توجد سجلات دردشة محفوظة لهذا الحساب.</string>
     <string name="offline_hub_chat_empty_search">لا توجد أسطر دردشة تطابق التصفية.</string>
     <string name="offline_hub_chat_export_failed">فشل التصدير: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">تعذّر فتح ملف الوجهة.</string>
     <string name="offline_hub_chat_export_save_cd">حفظ السجلات كملف نصي</string>
-    <string name="offline_hub_chat_export_saved">تم حفظ %1$d سطر من السجلات.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="zero">تم حفظ %1$d سطر من السجلات.</item>
+        <item quantity="one">تم حفظ سطر واحد (%1$d) من السجلات.</item>
+        <item quantity="two">تم حفظ سطرين (%1$d) من السجلات.</item>
+        <item quantity="few">تم حفظ %1$d أسطر من السجلات.</item>
+        <item quantity="many">تم حفظ %1$d سطرًا من السجلات.</item>
+        <item quantity="other">تم حفظ %1$d سطر من السجلات.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">مشاركة سجلات الدردشة</string>
-    <string name="offline_hub_chat_load_more">تحميل المزيد (%1$d متبقٍ)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="zero">تحميل المزيد (%1$d متبقٍ)</item>
+        <item quantity="one">تحميل المزيد (سطر واحد متبقٍ: %1$d)</item>
+        <item quantity="two">تحميل المزيد (سطران متبقيان: %1$d)</item>
+        <item quantity="few">تحميل المزيد (%1$d أسطر متبقية)</item>
+        <item quantity="many">تحميل المزيد (%1$d سطرًا متبقيًا)</item>
+        <item quantity="other">تحميل المزيد (%1$d متبقٍ)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">البحث في النصوص</string>
     <string name="offline_hub_chat_search_placeholder">التصفية حسب المقيم أو القناة أو الرسالة</string>
     <string name="offline_hub_chat_share_failed">فشلت المشاركة: %1$s</string>
+    <string name="offline_hub_chat_share_subject">سجل دردشة Linkpoint — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">المشاركة غير متوفرة على هذا الجهاز.</string>
-    <string name="offline_hub_chat_stored_summary">%1$d سطر محفوظ</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="zero">%1$d سطر محفوظ</item>
+        <item quantity="one">سطر واحد محفوظ (%1$d)</item>
+        <item quantity="two">سطران محفوظان (%1$d)</item>
+        <item quantity="few">%1$d أسطر محفوظة</item>
+        <item quantity="many">%1$d سطرًا محفوظًا</item>
+        <item quantity="other">%1$d سطر محفوظ</item>
+    </plurals>
     <string name="offline_hub_chat_you">أنت</string>
     <string name="offline_hub_landmarks_clear_search_cd">مسح بحث المعالم</string>
     <string name="offline_hub_landmarks_connect_teleport">اتصال وانتقال</string>

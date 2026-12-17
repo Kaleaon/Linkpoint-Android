@@ -28,6 +28,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -43,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -1940,5 +1943,427 @@ class BodyShapeStudioTest {
         assertEquals(controller.state.value.canUndo, controller.canUndo.value)
         assertFalse(controller.canRedo.value)
         assertEquals(controller.state.value.canRedo, controller.canRedo.value)
+    }
+
+    @Test
+    fun savingNoModifyWearableAsCopyPromotesPermissionsAndEnablesInPlaceSaveOnNextEdit() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555581")
+        val originalItemId = UUID.fromString("22222222-2222-3333-4444-555555555581")
+        val copiedItemId = UUID.fromString("33333333-2222-3333-4444-555555555581")
+        val creatorId = UUID.fromString("44444444-2222-3333-4444-555555555581")
+        val jacketSlider = VisualParams.slidersFor(WearableType.JACKET).first()
+
+        val readOnlyJacket =
+            LLWearable(
+                name = "Locked Jacket",
+                typeCode = WearableType.JACKET.code,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_COPY or WearablePermissions.PERM_TRANSFER,
+                    ownerMask = WearablePermissions.PERM_COPY,
+                    creatorId = creatorId,
+                    ownerId = avatarId,
+                ),
+                saleInfo = WearableSaleInfo(saleType = "copy", salePrice = 99),
+            )
+        assertFalse(readOnlyJacket.permissions.isModifiable)
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.JACKET, readOnlyJacket, originalItemId)
+
+        // User edits a slider on the read-only jacket; in-place save must be blocked.
+        val editedJacket = readOnlyJacket.withSliderNormalized(jacketSlider, 0.8f)
+        val editedParams = VisualParams.writeSlider(controller.state.value.params, jacketSlider, 0.8f)
+        controller.onWearableEdited(WearableType.JACKET, editedJacket, editedParams, originalItemId)
+        val beforeSave = controller.state.value
+        val activeBeforeSave = beforeSave.activeWearableFor(WearableType.JACKET, originalItemId)!!
+        assertFalse(activeBeforeSave.permissions.isModifiable)
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = beforeSave.loadStateFor(WearableType.JACKET, originalItemId),
+                isSlotDirty = beforeSave.isSlotDirty(WearableType.JACKET, originalItemId),
+                canModify = activeBeforeSave.permissions.isModifiable,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        // Save as Copy promotes permissions, resets saleInfo, updates name, and moves cache entries to copiedItemId.
+        val savedCopy = activeBeforeSave.asOwnedEditableCopy(newName = "Locked Jacket (Copy)", ownerId = avatarId)
+        controller.onWearableSaved(
+            slot = WearableType.JACKET,
+            savedWearable = savedCopy,
+            itemId = originalItemId,
+            newItemId = copiedItemId,
+        )
+
+        val afterSave = controller.state.value
+        val key = WearableType.JACKET to copiedItemId
+        val loadedAfter = (afterSave.wearableLoadStates[key] as WearableLoadState.Loaded).wearable
+        val savedAfter = afterSave.savedWearables[key]!!
+        val draftAfter = afterSave.draftWearables[key]!!
+        for (wearable in listOf(loadedAfter, savedAfter, draftAfter)) {
+            assertTrue(wearable.permissions.isModifiable)
+            assertEquals("Locked Jacket (Copy)", wearable.name)
+            assertEquals(avatarId, wearable.permissions.ownerId)
+            assertEquals(WearableSaleInfo(), wearable.saleInfo)
+        }
+        assertFalse(afterSave.isSlotDirty(WearableType.JACKET, copiedItemId))
+
+        // On the next edit to the new copy, Read-Only is cleared and in-place Save is enabled.
+        val nextEdited = draftAfter.withSliderNormalized(jacketSlider, 0.4f)
+        val nextParams = VisualParams.writeSlider(afterSave.params, jacketSlider, 0.4f)
+        controller.onWearableEdited(WearableType.JACKET, nextEdited, nextParams, copiedItemId)
+        val afterNextEdit = controller.state.value
+        val activeAfterNextEdit = afterNextEdit.activeWearableFor(WearableType.JACKET, copiedItemId)!!
+        assertTrue(activeAfterNextEdit.permissions.isModifiable)
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = afterNextEdit.loadStateFor(WearableType.JACKET, copiedItemId),
+                isSlotDirty = afterNextEdit.isSlotDirty(WearableType.JACKET, copiedItemId),
+                canModify = activeAfterNextEdit.permissions.isModifiable,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun savingNoModifyShapeAsNewViaSyncStatePromotesPermissionsEvenWhenPreviousItemIdWasNull() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555582")
+        val oldShapeId = UUID.fromString("22222222-2222-3333-4444-555555555582")
+        val newShapeId = UUID.fromString("33333333-2222-3333-4444-555555555582")
+        val creatorId = UUID.fromString("44444444-2222-3333-4444-555555555582")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+
+        val readOnlyShape =
+            LLWearable(
+                name = "Starter Shape",
+                typeCode = WearableType.SHAPE.code,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_COPY,
+                    ownerMask = WearablePermissions.PERM_COPY,
+                    creatorId = creatorId,
+                    ownerId = avatarId,
+                ),
+                saleInfo = WearableSaleInfo(saleType = "original", salePrice = 50),
+            )
+
+        // Case 1: previous shape key had a non-null itemId and sync transitions to newShapeId.
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHAPE, readOnlyShape, oldShapeId)
+        val _ = controller.onSliderCommitted(heightSpec, 0.75f, oldShapeId)
+        controller.onSyncStarted(saveAsNew = true)
+        controller.onSyncStateChanged(
+            syncState = AppearanceSyncState.Succeeded("Saved"),
+            shapeItemId = newShapeId,
+            shapeName = "Starter Shape (Edited)",
+            ownerId = avatarId,
+        )
+
+        val syncedState = controller.state.value
+        val newKey = WearableType.SHAPE to newShapeId
+        assertFalse(syncedState.dirty)
+        assertFalse(syncedState.syncSaveAsNewPending)
+        for (wearable in listOf(
+            (syncedState.wearableLoadStates[newKey] as WearableLoadState.Loaded).wearable,
+            syncedState.savedWearables[newKey]!!,
+            syncedState.draftWearables[newKey]!!,
+        )) {
+            assertTrue(wearable.permissions.isModifiable)
+            assertEquals("Starter Shape (Edited)", wearable.name)
+            assertEquals(avatarId, wearable.permissions.ownerId)
+            assertEquals(WearableSaleInfo(), wearable.saleInfo)
+        }
+
+        val _ = controller.onSliderCommitted(heightSpec, 0.60f, newShapeId)
+        val reEdited = controller.state.value
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = reEdited.loadStateFor(WearableType.SHAPE, newShapeId),
+                isSlotDirty = reEdited.isSlotDirty(WearableType.SHAPE, newShapeId),
+                canModify = reEdited.activeWearableFor(WearableType.SHAPE, newShapeId)?.permissions?.isModifiable == true,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        // Case 2: previous shape key had a null itemId before first save-as-new sync.
+        val nullIdController = AppearanceDraftController(setSessionEditingDirty = {})
+        nullIdController.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        nullIdController.onWearableLoaded(WearableType.SHAPE, readOnlyShape, itemId = null)
+        val _ = nullIdController.onSliderCommitted(heightSpec, 0.7f, itemId = null)
+        nullIdController.onSyncStarted(saveAsNew = true)
+        nullIdController.onSyncStateChanged(
+            syncState = AppearanceSyncState.Succeeded("Saved"),
+            shapeItemId = newShapeId,
+            shapeName = "Starter Shape (Edited)",
+            ownerId = avatarId,
+        )
+
+        val promoted = nullIdController.state.value.activeWearableFor(WearableType.SHAPE, newShapeId)!!
+        assertTrue(promoted.permissions.isModifiable)
+        assertEquals("Starter Shape (Edited)", promoted.name)
+        assertEquals(WearableSaleInfo(), promoted.saleInfo)
+    }
+
+    @Test
+    fun inPlaceShapeSyncPreservesExistingPermissionsSaleInfoAndName() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555583")
+        val shapeId = UUID.fromString("22222222-2222-3333-4444-555555555583")
+        val creatorId = UUID.fromString("44444444-2222-3333-4444-555555555583")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+
+        val customPerms = WearablePermissions(
+            baseMask = WearablePermissions.PERM_ALL,
+            ownerMask = WearablePermissions.PERM_MODIFY or WearablePermissions.PERM_COPY,
+            groupMask = WearablePermissions.PERM_TRANSFER,
+            everyoneMask = 0L,
+            nextOwnerMask = WearablePermissions.PERM_TRANSFER,
+            creatorId = creatorId,
+            ownerId = avatarId,
+            lastOwnerId = creatorId,
+        )
+        val customSaleInfo = WearableSaleInfo(saleType = "copy", salePrice = 75)
+        val editableShape =
+            LLWearable(
+                name = "Original Shape Name",
+                typeCode = WearableType.SHAPE.code,
+                permissions = customPerms,
+                saleInfo = customSaleInfo,
+            )
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHAPE, editableShape, shapeId)
+        val _ = controller.onSliderCommitted(heightSpec, 0.65f, shapeId)
+        controller.onSyncStarted(saveAsNew = false)
+        controller.onSyncStateChanged(
+            syncState = AppearanceSyncState.Succeeded("Saved"),
+            shapeItemId = shapeId,
+            shapeName = "Ignored Different Name",
+            ownerId = avatarId,
+            savedAsNew = false,
+        )
+
+        val afterInPlace = controller.state.value
+        val activeAfter = afterInPlace.activeWearableFor(WearableType.SHAPE, shapeId)!!
+        assertEquals("Original Shape Name", activeAfter.name)
+        assertEquals(customPerms, activeAfter.permissions)
+        assertEquals(customSaleInfo, activeAfter.saleInfo)
+    }
+
+    @Test
+    fun bodyShapeStudioSheetClosesImmediatelyWhenOnlyNonShapeSlotsAreDirty() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val hairSpec = VisualParams.slidersFor(WearableType.HAIR).first { it.paramIndex >= 0 }
+        val shirtSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+
+        val nonShapeCases = listOf(
+            Triple(WearableType.SKIN, skinSpec, UUID.fromString("cccccccc-1111-4111-8111-111111111101")),
+            Triple(WearableType.HAIR, hairSpec, UUID.fromString("cccccccc-1111-4111-8111-111111111102")),
+            Triple(WearableType.SHIRT, shirtSpec, UUID.fromString("cccccccc-1111-4111-8111-111111111103")),
+        )
+
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = VisualParams.defaultParams(),
+                revision = 1L,
+            ),
+        )
+
+        var closeCount = 0
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BodyShapeStudioSheet(
+                    host = host,
+                    onClose = { closeCount += 1 },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        for ((index, triple) in nonShapeCases.withIndex()) {
+            val (slot, spec, itemId) = triple
+            val baseline = VisualParams.defaultParams().also {
+                it[spec.paramIndex] = 80.toByte()
+            }
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = baseline,
+                    revision = (index + 2).toLong(),
+                ),
+            )
+            val baseWearable = LLWearable.createDefault(slot, "Base ${slot.name}")
+                .withSliderNormalized(spec, 80f / 255f)
+            host.appearanceDraft.onWearableLoaded(slot, baseWearable, itemId)
+            val editedWearable = baseWearable.withSliderNormalized(spec, 0.85f)
+            val editedParams = VisualParams.writeSlider(host.appearanceDraft.state.value.params, spec, 0.85f)
+            host.appearanceDraft.onWearableEdited(slot, editedWearable, editedParams, itemId)
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+
+            assertTrue("Expected $slot to be dirty", host.appearanceDraft.state.value.isSlotDirty(slot, itemId))
+            assertFalse("Expected SHAPE to remain clean", host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE))
+
+            val beforeCloseCount = closeCount
+            val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+
+            assertEquals("Closing sheet with only $slot dirty must close immediately", beforeCloseCount + 1, closeCount)
+            composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertDoesNotExist()
+            assertTrue("$slot dirty flag must remain intact after closing sheet", host.appearanceDraft.state.value.isSlotDirty(slot, itemId))
+            assertEquals(editedWearable, host.appearanceDraft.state.value.activeWearableFor(slot, itemId))
+            assertEquals(editedParams[spec.paramIndex], host.appearanceDraft.state.value.previewParams[spec.paramIndex])
+        }
+    }
+
+    @Test
+    fun bodyShapeStudioSheetDiscardConfirmRevertsOnlyShapeAndPreservesDirtySkin() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shapeItemId = UUID.fromString("dddddddd-1111-4111-8111-111111111101")
+        val skinItemId = UUID.fromString("dddddddd-1111-4111-8111-111111111102")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+
+        val baseline = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 110.toByte()
+            it[skinSpec.paramIndex] = 75.toByte()
+        }
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Baseline Shape")
+            .withSliderNormalized(heightSpec, 110f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Baseline Skin")
+            .withSliderNormalized(skinSpec, 75f / 255f)
+        host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+        host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.88f)
+        val skinEditedParams = VisualParams.writeSlider(host.appearanceDraft.state.value.params, skinSpec, 0.88f)
+        host.appearanceDraft.onWearableEdited(WearableType.SKIN, editedSkin, skinEditedParams, skinItemId)
+        val editedSkinByte = host.appearanceDraft.state.value.params[skinSpec.paramIndex]
+
+        val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.90f)
+        assertTrue(host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE))
+        assertTrue(host.appearanceDraft.state.value.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertNotEquals(110.toByte(), host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+
+        var closed = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BodyShapeStudioSheet(
+                    host = host,
+                    onClose = { closed = true },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        ShadowLooper.idleMainLooper()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.mainClock.advanceTimeByFrame()
+        ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+
+        assertFalse("Closing with dirty SHAPE must prompt before closing", closed)
+        val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").performClick()
+        ShadowLooper.idleMainLooper()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.mainClock.advanceTimeByFrame()
+        ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+
+        assertTrue("Confirming discard must invoke onClose", closed)
+        val after = host.appearanceDraft.state.value
+        assertFalse("SHAPE must be clean after discard confirm", after.hasDirtyLayerInSlot(WearableType.SHAPE))
+        assertEquals("SHAPE height must revert to baseline", 110.toByte(), after.previewParams[VisualParams.IDX_HEIGHT])
+        assertEquals(baseShape, after.activeWearableFor(WearableType.SHAPE, shapeItemId))
+
+        assertTrue("SKIN dirty flag must be preserved after shape discard", after.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertTrue("hasAnyDirty must stay true while SKIN is still dirty", after.hasAnyDirty)
+        assertEquals("SKIN draft wearable must be preserved", editedSkin, after.activeWearableFor(WearableType.SKIN, skinItemId))
+        assertEquals("SKIN preview param byte must be preserved", editedSkinByte, after.previewParams[skinSpec.paramIndex])
+    }
+
+    @Test
+    fun appearanceDraftControllerOnRevertPreservesSessionDirtySkinSlot() {
+        val avatarId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111101")
+        val shapeItemId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111102")
+        val skinItemId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111103")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+
+        var reportedSlots: Set<WearableType> = emptySet()
+        val controller = AppearanceDraftController(
+            setSessionEditingDirty = {},
+            setSessionDirtySlots = { reportedSlots = it },
+            getSessionDirtySlots = { reportedSlots },
+        )
+        val baseline = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 120.toByte()
+            it[skinSpec.paramIndex] = 64.toByte()
+        }
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = baseline, revision = 1L))
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Ctrl Shape").withSliderNormalized(heightSpec, 120f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Ctrl Skin").withSliderNormalized(skinSpec, 64f / 255f)
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+        controller.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.80f)
+        val editedParams = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.80f)
+        controller.onWearableEdited(WearableType.SKIN, editedSkin, editedParams, skinItemId)
+        val editedSkinByte = controller.state.value.params[skinSpec.paramIndex]
+        val _ = controller.onSliderCommitted(heightSpec, 0.85f)
+        assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), reportedSlots)
+
+        val reverted = controller.onRevert()
+        assertEquals(setOf(WearableType.SKIN), reportedSlots)
+        assertFalse(reverted.hasDirtyLayerInSlot(WearableType.SHAPE))
+        assertTrue(reverted.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertEquals(120.toByte(), reverted.previewParams[VisualParams.IDX_HEIGHT])
+        assertEquals(editedSkinByte, reverted.previewParams[skinSpec.paramIndex])
+        assertEquals(editedSkin, reverted.activeWearableFor(WearableType.SKIN, skinItemId))
     }
 }

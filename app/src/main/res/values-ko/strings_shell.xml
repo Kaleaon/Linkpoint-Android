@@ -236,19 +236,28 @@
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
     <string name="offline_hub_accounts_label">계정</string>
     <string name="offline_hub_chat_all_channel">전체 (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">모든 채널</string>
     <string name="offline_hub_chat_clear_search_cd">채팅 검색 지우기</string>
     <string name="offline_hub_chat_empty">이 계정에 저장된 채팅 로그가 없습니다.</string>
     <string name="offline_hub_chat_empty_search">필터와 일치하는 채팅 줄이 없습니다.</string>
     <string name="offline_hub_chat_export_failed">내보내기 실패: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">대상 파일을 열 수 없습니다.</string>
     <string name="offline_hub_chat_export_save_cd">로그를 텍스트 파일로 저장</string>
-    <string name="offline_hub_chat_export_saved">%1$d개의 로그 줄을 저장했습니다.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="other">%1$d개의 로그 줄을 저장했습니다.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">채팅 로그 공유</string>
-    <string name="offline_hub_chat_load_more">더 불러오기 (%1$d개 남음)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="other">더 불러오기 (%1$d개 남음)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">대화 기록 검색</string>
     <string name="offline_hub_chat_search_placeholder">주민, 채널 또는 메시지로 필터링</string>
     <string name="offline_hub_chat_share_failed">공유 실패: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Linkpoint 채팅 로그 — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">이 기기에서는 공유를 사용할 수 없습니다.</string>
-    <string name="offline_hub_chat_stored_summary">저장된 %1$d줄</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="other">저장된 %1$d줄</item>
+    </plurals>
     <string name="offline_hub_chat_you">나</string>
     <string name="offline_hub_landmarks_clear_search_cd">랜드마크 검색 지우기</string>
     <string name="offline_hub_landmarks_connect_teleport">연결 및 텔레포트</string>
