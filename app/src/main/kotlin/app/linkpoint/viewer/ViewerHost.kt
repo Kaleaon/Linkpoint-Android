@@ -80,6 +80,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -100,6 +101,7 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.AutoReconnectController
@@ -124,16 +126,22 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
+import app.linkpoint.core.scene.BodyLandmark3D
+import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
+import app.linkpoint.core.scene.PoseRetargetOptions
+import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
@@ -1825,7 +1833,6 @@ class ViewerHost(
     private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
-    private var serverDmHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -3421,6 +3428,9 @@ class ViewerHost(
         voiceEngine.setTelecomRouteSelector { deviceType ->
             voiceTelecomCoordinator.requestEndpointChange(deviceType)
         }
+        voiceEngine.setTelecomResumeRequester {
+            voiceTelecomCoordinator.requestResumeCall()
+        }
         val _ = voiceTelecomCoordinator.registerAppOnStartup()
         session.voice.setPttEnabled(prefs.voicePttEnabled)
         session.voice.setPttToggleMode(prefs.voicePttToggleMode)
@@ -3792,60 +3802,19 @@ class ViewerHost(
                     flushPendingInboundActionsOnConnect()
                     val _ = flushOutboundChatQueueOnConnect()
                     chatHydrationJob?.cancel()
-                    serverDmHydrationJob?.cancel()
                     session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
-                    if ((chatLogsEnabled.value || serverDmHistorySyncEnabled.value) && selfId != null) {
-                        chatHydrationJob = scope.launch(Dispatchers.IO) {
-                            val recent = if (chatLogsEnabled.value) {
-                                chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
-                                chatLogStore.loadRecentByChannel(accountKey)
-                            } else {
-                                emptyMap()
-                            }
-                            fun applyMergedHistory(serverDms: Map<UUID, List<app.linkpoint.core.net.ServerDmMessage>>) {
-                                if (session.state.value != ConnectionState.CONNECTED ||
-                                    session.selfId != selfId ||
-                                    activeAccountKey() != accountKey
-                                ) {
-                                    return
-                                }
-                                val activeServerDms = if (serverDmHistorySyncEnabled.value) serverDms else emptyMap()
-                                if (recent.isEmpty() && activeServerDms.isEmpty()) return
-                                val liveSnapshot = session.chat.value.filterNot { it.isHistorical }
-                                val hydrated = ChatHistoryHydrator.hydrate(
-                                    recordsByChannel = recent,
-                                    selfId = selfId,
-                                    knownNames = session.knownNames.value,
-                                    friends = session.friends.value,
-                                    serverDmByPeer = activeServerDms,
-                                    liveEntries = liveSnapshot,
-                                )
-                                if (hydrated.chatEntries.isNotEmpty()) {
-                                    session.hydrateChatHistory(hydrated.chatEntries)
-                                }
-                                if (hydrated.groupEntries.isNotEmpty()) {
-                                    session.hydrateGroupChatHistory(hydrated.groupEntries)
-                                }
-                            }
-                            applyMergedHistory(session.serverDmHistory.value)
-                            if (serverDmHistorySyncEnabled.value) {
-                                serverDmHydrationJob?.cancel()
-                                serverDmHydrationJob = scope.launch(Dispatchers.IO) {
-                                    session.serverDmHistory.collect { serverDms ->
-                                        if (serverDms.isNotEmpty()) {
-                                            applyMergedHistory(serverDms)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    if (chatLogsEnabled.value && selfId != null) {
+                        launchLocalChatHistoryHydration(
+                            accountKey = accountKey,
+                            legacyAccount = legacyAccount,
+                            selfId = selfId,
+                            includeGroupChat = true,
+                        )
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
-                    serverDmHydrationJob?.cancel()
-                    serverDmHydrationJob = null
                     session.clearHistoricalChat()
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
@@ -8520,6 +8489,44 @@ class ViewerHost(
 
     fun deleteCustomPosePreset(id: String) = avatarPoserController.deleteCustomPosePreset(id)
 
+    fun compileCurrentPoseAnim(
+        options: PoseAnimExportOptions = PoseAnimExportOptions(),
+    ): CompiledPoseAnim = avatarPoserController.compileCurrentPoseAnim(options)
+
+    fun applyCapturedPoseLandmarks(
+        landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
+        options: PoseRetargetOptions = PoseRetargetOptions(),
+    ): PoseRetargetResult = avatarPoserController.applyCapturedPoseLandmarks(landmarks, options)
+
+    suspend fun requestPoseAnimationUploadQuote(
+        name: String,
+        description: String = "Created in Linkpoint Poser Studio",
+    ): AssetUploadQuote = session.requestAnimationUploadQuote(
+        name = name,
+        description = description,
+    )
+
+    suspend fun uploadPoseAnimationAsset(
+        name: String,
+        animBytes: ByteArray,
+        description: String = "Created in Linkpoint Poser Studio",
+        quote: AssetUploadQuote,
+    ): UploadedAssetResult = session.uploadAnimationAsset(
+        name = name,
+        animBytes = animBytes,
+        description = description,
+        quote = quote,
+    )
+
+    fun finishPublishedPoseUpload(
+        assetId: UUID,
+        playInWorld: Boolean,
+    ) = avatarPoserController.completePublishedPoseUpload(
+        assetId = assetId,
+        playInWorld = playInWorld,
+        onPlayAnimation = { id -> session.sendAnimations(listOf(id to true)) },
+    )
+
     // ---- Floating 3D Mini-Map & Compass Waypoint Autopilot ----
     fun setMiniMapVisible(visible: Boolean) {
         prefs.miniMapVisible = visible
@@ -10294,13 +10301,61 @@ class ViewerHost(
         chatLogsEnabled.value = enabled
     }
 
+    private fun launchLocalChatHistoryHydration(
+        accountKey: String,
+        legacyAccount: String?,
+        selfId: UUID,
+        includeGroupChat: Boolean = true,
+    ) {
+        chatHydrationJob?.cancel()
+        chatHydrationJob = scope.launch(Dispatchers.IO) {
+            chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
+            val recent = chatLogStore.loadRecentByChannel(accountKey)
+            if (recent.isEmpty()) return@launch
+            if (session.state.value != ConnectionState.CONNECTED ||
+                session.selfId != selfId ||
+                activeAccountKey() != accountKey
+            ) {
+                return@launch
+            }
+            val liveSnapshot = session.chat.value.filterNot { it.isHistorical }
+            val hydrated = ChatHistoryHydrator.hydrate(
+                recordsByChannel = recent,
+                selfId = selfId,
+                knownNames = session.knownNames.value,
+                friends = session.friends.value,
+                serverDmByPeer = emptyMap(),
+                liveEntries = liveSnapshot,
+            )
+            if (session.state.value != ConnectionState.CONNECTED ||
+                session.selfId != selfId ||
+                activeAccountKey() != accountKey
+            ) {
+                return@launch
+            }
+            if (hydrated.chatEntries.isNotEmpty()) {
+                session.hydrateChatHistory(hydrated.chatEntries)
+            }
+            if (includeGroupChat && hydrated.groupEntries.isNotEmpty()) {
+                session.hydrateGroupChatHistory(hydrated.groupEntries)
+            }
+        }
+    }
+
     fun setServerDmHistorySyncEnabled(enabled: Boolean) {
         prefs.serverDmHistorySyncEnabled = enabled
         serverDmHistorySyncEnabled.value = enabled
         session.setServerDmSyncEnabled(enabled)
-        if (!enabled) {
-            serverDmHydrationJob?.cancel()
-            serverDmHydrationJob = null
+        if (!enabled && chatLogsEnabled.value && session.state.value == ConnectionState.CONNECTED) {
+            val selfId = session.selfId
+            if (selfId != null) {
+                launchLocalChatHistoryHydration(
+                    accountKey = activeAccountKey(),
+                    legacyAccount = legacyActiveAccountKey(),
+                    selfId = selfId,
+                    includeGroupChat = false,
+                )
+            }
         }
     }
 
@@ -10476,8 +10531,6 @@ class ViewerHost(
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
         chatHydrationJob?.cancel()
         chatHydrationJob = null
-        serverDmHydrationJob?.cancel()
-        serverDmHydrationJob = null
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
     }
