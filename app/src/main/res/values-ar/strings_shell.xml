@@ -30,6 +30,9 @@
         <item quantity="other">%1$d مؤقت</item>
     </plurals>
     <string name="blacklist_type_all">جميع الأنواع</string>
+    <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
+    <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
+    <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
     <string name="dest_grid_console_clear">مسح</string>
     <string name="dest_grid_console_cleared_notice">تطهير سجلات القياس عن بعد</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -258,6 +261,7 @@
     <string name="offline_hub_chat_all_channel">الكل (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">كل القنوات</string>
     <string name="offline_hub_chat_clear_search_cd">مسح بحث الدردشة</string>
+    <string name="offline_hub_chat_dismiss_status_cd">تجاهل رسالة الحالة</string>
     <string name="offline_hub_chat_empty">لا توجد سجلات دردشة محفوظة لهذا الحساب.</string>
     <string name="offline_hub_chat_empty_search">لا توجد أسطر دردشة تطابق التصفية.</string>
     <string name="offline_hub_chat_export_failed">فشل التصدير: %1$s</string>
@@ -280,6 +284,7 @@
         <item quantity="many">تحميل المزيد (%1$d سطرًا متبقيًا)</item>
         <item quantity="other">تحميل المزيد (%1$d متبقٍ)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">جارٍ تحميل المزيد…</string>
     <string name="offline_hub_chat_search_label">البحث في النصوص</string>
     <string name="offline_hub_chat_search_placeholder">التصفية حسب المقيم أو القناة أو الرسالة</string>
     <string name="offline_hub_chat_share_failed">فشلت المشاركة: %1$s</string>
@@ -305,9 +310,16 @@
     <string name="offline_hub_landmarks_search_placeholder">تصفية المفضلة والانتقالات الأخيرة</string>
     <string name="offline_hub_landmarks_slurl_copied">تم نسخ SLURL إلى الحافظة.</string>
     <string name="offline_hub_no_account_selected">لم يتم العثور على بيانات حساب محفوظة على هذا الجهاز.</string>
+    <string name="offline_hub_outfits_clear_search_cd">مسح بحث الأزياء</string>
     <string name="offline_hub_outfits_empty">لا توجد كتيبات أزياء مخزنة لهذا الحساب.</string>
+    <string name="offline_hub_outfits_empty_pinned">لا توجد أزياء مثبتة لهذا الحساب.</string>
+    <string name="offline_hub_outfits_empty_search">لا توجد أزياء تطابق بحثك.</string>
     <string name="offline_hub_outfits_fallback_title">زي محفوظ</string>
+    <string name="offline_hub_outfits_filter_all">الكل (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">المثبتة (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">مثبت</string>
+    <string name="offline_hub_outfits_search_label">البحث في الأزياء</string>
+    <string name="offline_hub_outfits_search_placeholder">تصفية حسب اسم الزي</string>
     <string name="offline_hub_read_only_badge">بيانات دون اتصال للقراءة فقط</string>
     <string name="offline_hub_tab_chat_logs">سجلات الدردشة</string>
     <string name="offline_hub_tab_landmarks">المعالم</string>
@@ -344,6 +356,7 @@
     <string name="qr_action_close">إغلاق لوحة رمز QR</string>
     <string name="qr_action_scan">مسح رمز QR</string>
     <string name="qr_action_show">إظهار رمز QR</string>
+    <string name="qr_action_write_nfc">الكتابة إلى علامة NFC</string>
     <string name="qr_code_content_description">رمز QR لـ %1$s</string>
     <string name="qr_copied_notice">تم النسخ!</string>
     <string name="qr_copy_client_config">نسخ إعدادات العميل</string>
@@ -358,6 +371,14 @@
     <string name="qr_mcp_secrets_warning_body">سيحصل أي شخص يمسح رمز QR هذا على رمز حامل MCP (ورمز الترحيل إن كان مفعّلًا) ويمكنه التحكم في هذه الجلسة. سيتم حظر التقاط الشاشة أثناء عرض الأسرار.</string>
     <string name="qr_mcp_secrets_warning_confirm">تضمين الرموز</string>
     <string name="qr_mcp_secrets_warning_title">هل تريد تضمين الرموز السرية في رمز QR؟</string>
+    <string name="qr_nfc_error_disabled">ميزة NFC متوقفة. فعّل NFC في إعدادات الجهاز.</string>
+    <string name="qr_nfc_error_failed">تعذرت الكتابة إلى علامة NFC: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">لا يمكن كتابة بيانات الاقتران هذه إلى علامة NFC.</string>
+    <string name="qr_nfc_error_not_writable">علامة NFC هذه للقراءة فقط أو غير متوافقة مع NDEF.</string>
+    <string name="qr_nfc_error_too_small">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</string>
+    <string name="qr_nfc_waiting_body">قرّب علامة NFC قابلة للكتابة من الجزء الخلفي لجهازك.</string>
+    <string name="qr_nfc_waiting_title">جاهز للكتابة إلى علامة NFC</string>
+    <string name="qr_nfc_write_success">تمت الكتابة إلى علامة NFC.</string>
     <string name="qr_places_share_current_cd">إظهار رمز QR للموقع الحالي</string>
     <string name="qr_places_share_item_cd">إظهار رمز QR لـ %1$s</string>
     <string name="qr_scan_confirm_apply">تعبئة التفاصيل</string>
@@ -596,6 +617,8 @@
     <string name="shell_login_aero_glass_grid_access">Aero Glass · الوصول إلى الشبكة</string>
     <string name="shell_login_agree_tos_checkbox">أوافق على شروط الخدمة الخاصة بالشبكة التي أسجّل الدخول إليها</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 أو secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">قد لا يزال الجهاز السابق يغلق جلسته. انتظر لحظة أو سجّل الخروج هناك ثم أعد محاولة تسجيل الدخول.</string>
+    <string name="shell_login_already_logged_in_retry">إعادة محاولة تسجيل الدخول</string>
     <string name="shell_login_avatar_name">اسم الأفاتار</string>
     <string name="shell_login_back_cd">رجوع</string>
     <string name="shell_login_before_logging_in_read_the">وقبل الدخول، يُقرأ مصطلحات الخدمة التي نشرها %1$s على موقعها الشبكي.</string>
@@ -632,6 +655,9 @@
     <string name="shell_login_grid">الشبكة</string>
     <string name="shell_login_grid_authentication_terminal">// محطة مصادقة الشبكة</string>
     <string name="shell_login_grid_label_optional">بطاقة تعريف (اختيارية)</string>
+    <string name="shell_login_handoff_banner_local">التسليم جاهز — سيطلب تسجيل الدخول من جهازك الآخر على شبكة Wi-Fi هذه تسجيل الخروج بسلاسة أولاً.</string>
+    <string name="shell_login_handoff_banner_region">جارٍ متابعة التسليم إلى %1$s (علامة التبويب %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_home">البيت</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>

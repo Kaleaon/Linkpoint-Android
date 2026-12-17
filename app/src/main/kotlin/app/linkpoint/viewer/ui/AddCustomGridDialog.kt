@@ -1,19 +1,27 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.os.Looper
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +33,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.viewer.DiscoveredLanGrid
+import app.linkpoint.viewer.LanGridDiscoveryClient
+import app.linkpoint.viewer.NsdLanGridDiscoveryClient
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -50,8 +65,10 @@ internal fun AddCustomGridDialog(
     initialUri: String = "",
     initialLabel: String = "",
     onApplyScannedInviteCode: (String) -> Unit = {},
+    discoveryClientFactory: ((Context) -> LanGridDiscoveryClient)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var uriText by rememberSaveable(initialUri) { mutableStateOf(initialUri) }
@@ -59,6 +76,31 @@ internal fun AddCustomGridDialog(
     var probing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
+    var discoveredGrids by remember { mutableStateOf<List<DiscoveredLanGrid>>(emptyList()) }
+    var scanningNearby by remember { mutableStateOf(false) }
+
+    DisposableEffect(context, discoveryClientFactory) {
+        val client = discoveryClientFactory?.invoke(context) ?: NsdLanGridDiscoveryClient(context)
+        client.start(
+            onGridsChanged = { grids ->
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    discoveredGrids = grids
+                } else {
+                    val _ = scope.launch { discoveredGrids = grids }
+                }
+            },
+            onScanningChanged = { scanning ->
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    scanningNearby = scanning
+                } else {
+                    val _ = scope.launch { scanningNearby = scanning }
+                }
+            },
+        )
+        onDispose {
+            client.stop()
+        }
+    }
 
     val launchGridQrScanner = rememberQrScannerLauncher(
         onPayloadScanned = { payload ->
@@ -135,6 +177,92 @@ internal fun AddCustomGridDialog(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
+        if (scanningNearby || discoveredGrids.isNotEmpty()) {
+            Surface(
+                shape = look.panelShape,
+                color = cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("custom_grid_nearby_section"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Wifi,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.custom_grid_nearby_heading),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (discoveredGrids.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.custom_grid_nearby_scanning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("custom_grid_nearby_scanning"),
+                        )
+                    } else {
+                        discoveredGrids.forEachIndexed { index, grid ->
+                            val itemCd = stringResource(
+                                R.string.custom_grid_nearby_item_cd,
+                                grid.displayName,
+                                grid.loginUrl,
+                            )
+                            Surface(
+                                onClick = {
+                                    uriText = grid.loginUrl
+                                    nicknameText = grid.displayName
+                                    errorMessage = null
+                                },
+                                enabled = !probing,
+                                shape = look.panelShape,
+                                color = cs.surface,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .semantics { contentDescription = itemCd }
+                                    .testTag("custom_grid_nearby_item_$index"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = grid.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = cs.onSurface,
+                                    )
+                                    Text(
+                                        text = grid.loginUrl,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                        ),
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         ThemedButton(
             onClick = launchGridQrScanner,
             enabled = !probing,
