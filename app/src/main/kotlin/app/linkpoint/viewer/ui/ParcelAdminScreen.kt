@@ -105,6 +105,7 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -461,13 +462,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
     }
 
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        maxWidth = 760.dp,
+    ) {
         ThemedToolPanel(
             title = p?.name?.ifBlank { "Parcel Admin" } ?: "Land & Parcel",
             subtitle =
             "Region: ${region?.name ?: "—"} · ${p?.areaSqm ?: 0} m² · " +
                 "Prims ${p?.totalPrims ?: "—"}/${p?.maxPrims ?: "—"}",
-            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("parcel_admin_screen"),
+            modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
         ) {
             if (p == null) {
                 Text(
@@ -553,6 +557,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ThemedLinearTrack(
                                     progress = primFraction,
                                     fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                                    contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -1734,6 +1739,7 @@ private fun ParcelObjectsSection(
             ThemedLinearTrack(
                 progress = primFraction,
                 fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )
         }
