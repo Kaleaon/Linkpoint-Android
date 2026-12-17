@@ -348,6 +348,72 @@ class ViewerHostCacheSerializationRobolectricTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
+    fun refreshCacheOverviewSerializesBehindActiveClearAndPublishesPostClearTotals() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val agniPayload = "agni-refresh-serialization-bytes".toByteArray()
+            seedGridData(host, Grid.AGNI, "tex_agni_refresh", agniPayload)
+            backend.profiles.add("grid_agni")
+            backend.clearedProfiles.clear()
+
+            host.refreshCacheOverview()
+            val initialRefreshJob = requireNotNull(host.lastCacheOverviewRefreshJob)
+            runBlocking { withTimeout(10_000L) { initialRefreshJob.join() } }
+            val preClearTexturesBytes = host.cacheOverview.value.buckets
+                .first { it.bucket == CacheBucket.TEXTURES }
+                .bytesUsed
+            assertTrue(
+                "Pre-clear cacheOverview must include seeded AGNI texture bytes",
+                preClearTexturesBytes >= agniPayload.size.toLong(),
+            )
+
+            // Pause clearAllCaches while it holds gridCacheMutex and trigger refreshCacheOverview concurrently.
+            val (clearEntered, releaseClear) = backend.armPauseOnClearProfile("grid_agni")
+            host.clearAllCaches()
+            assertTrue(
+                "clearAllCaches must enter clearProfileData for grid_agni",
+                clearEntered.await(10, TimeUnit.SECONDS),
+            )
+
+            host.refreshCacheOverview()
+            val concurrentRefreshJob = requireNotNull(host.lastCacheOverviewRefreshJob)
+            assertFalse(
+                "refreshCacheOverview must wait on gridCacheMutex while clearAllCaches holds it",
+                concurrentRefreshJob.isCompleted,
+            )
+
+            releaseClear.countDown()
+            runBlocking { withTimeout(10_000L) { concurrentRefreshJob.join() } }
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            val postClearOverview = host.cacheOverview.value
+            val postClearTexturesBytes = postClearOverview.buckets
+                .first { it.bucket == CacheBucket.TEXTURES }
+                .bytesUsed
+            assertEquals(
+                "Post-clear cacheOverview must report 0 bytes in TEXTURES bucket",
+                0L,
+                postClearTexturesBytes,
+            )
+            assertEquals(
+                "Post-clear cacheOverview activeGridBytesUsed must match caches.overview()",
+                host.caches.overview().activeGridBytesUsed,
+                postClearOverview.activeGridBytesUsed,
+            )
+            assertNull("Seeded AGNI texture must be cleared from disk", host.caches.textures.get("tex_agni_refresh"))
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
     fun clearCacheBucketAbortsWhenActiveGridChangesBeforeLock() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

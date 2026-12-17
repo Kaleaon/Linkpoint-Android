@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -12,6 +14,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.drawText
@@ -23,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +49,7 @@ fun ProjectedWorldLabelOverlay(
     visible: Boolean,
     allowAvatarNames: Boolean,
     modifier: Modifier = Modifier,
+    safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
 ) {
     if (!visible) return
 
@@ -51,6 +57,13 @@ fun ProjectedWorldLabelOverlay(
     if (labels.isEmpty()) return
 
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
+    val safeTopPx = safeDrawingInsets.getTop(density).toFloat()
+    val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
+    val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val textMeasurer = rememberTextMeasurer(cacheSize = 64)
 
     val nameplateTitleStyle = MaterialTheme.typography.labelLarge.copy(
@@ -70,11 +83,11 @@ fun ProjectedWorldLabelOverlay(
         textAlign = TextAlign.Center,
     )
 
-    val nameplateFill = cs.surfaceContainer.copy(alpha = 0.78f)
+    val nameplateFill = cs.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA)
     val hoverFill = cs.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
-    val pillBorderColor = cs.outlineVariant.copy(alpha = 0.45f)
-    val nameplateTextColor = cs.onSurface
-    val nameplateDistanceColor = cs.onSurfaceVariant
+    val pillBorderColor = lp.trackOutline.copy(alpha = 0.90f)
+    val nameplateTextColor = resolveNameplateTextColor(cs.onSurface, nameplateFill)
+    val nameplateDistanceColor = resolveNameplateTextColor(cs.onSurfaceVariant, nameplateFill)
 
     Canvas(
         modifier = modifier
@@ -87,7 +100,10 @@ fun ProjectedWorldLabelOverlay(
         val lineGap = 1.dp.toPx()
         val borderWidth = 1.dp.toPx()
         val edgeInset = 8.dp.toPx()
-        val maxPillWidthPx = minOf(260.dp.toPx(), size.width - edgeInset * 2f).coerceAtLeast(48f)
+        val minLeftBound = safeLeftPx + edgeInset
+        val minTopBound = safeTopPx + edgeInset
+        val safeWidth = (size.width - safeLeftPx - safeRightPx - edgeInset * 2f).coerceAtLeast(48f)
+        val maxPillWidthPx = minOf(260.dp.toPx(), safeWidth).coerceAtLeast(48f)
         val maxTextWidthPx = (maxPillWidthPx - padH * 2f).roundToInt().coerceAtLeast(16)
         val maxHoverCornerPx = 16.dp.toPx()
 
@@ -122,9 +138,9 @@ fun ProjectedWorldLabelOverlay(
                 val pillW = contentW + padH * 2f
                 val pillH = contentH + padV * 2f
                 val left = (label.screenX - pillW * 0.5f)
-                    .coerceIn(edgeInset, (size.width - edgeInset - pillW).coerceAtLeast(edgeInset))
+                    .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                 val top = (label.screenY - pillH)
-                    .coerceIn(edgeInset, (size.height - edgeInset - pillH).coerceAtLeast(edgeInset))
+                    .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
                 val corner = CornerRadius(pillH * 0.5f, pillH * 0.5f)
 
                 drawRoundRect(
@@ -172,9 +188,9 @@ fun ProjectedWorldLabelOverlay(
                 val pillW = hoverLayout.size.width.toFloat() + padH * 2f
                 val pillH = hoverLayout.size.height.toFloat() + padV * 2f
                 val left = (label.screenX - pillW * 0.5f)
-                    .coerceIn(edgeInset, (size.width - edgeInset - pillW).coerceAtLeast(edgeInset))
+                    .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                 val top = (label.screenY - pillH)
-                    .coerceIn(edgeInset, (size.height - edgeInset - pillH).coerceAtLeast(edgeInset))
+                    .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
                 val radius = if (hoverLayout.lineCount <= 2) {
                     minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
                 } else {
@@ -209,6 +225,28 @@ fun ProjectedWorldLabelOverlay(
 }
 
 internal const val HOVER_TEXT_PILL_ALPHA: Float = 0.82f
+internal const val NAMEPLATE_PILL_ALPHA: Float = 0.86f
+
+/**
+ * Resolves an avatar nameplate text color so it achieves at least [ColorContrast.WCAG_AA_TEXT]
+ * (4.5:1) contrast against [pillFill] under worst-case pure-black and pure-white 3D scene
+ * bleed-through.
+ */
+internal fun resolveNameplateTextColor(
+    rawColor: Color,
+    pillFill: Color,
+): Color {
+    val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
+    val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
+    val bgOverBlack = compositeOverOpaque(pillFill, darkBackdrop)
+    val bgOverWhite = compositeOverOpaque(pillFill, brightBackdrop)
+    return ColorContrast.ensureMinContrastAgainstBoth(
+        fg = rawColor,
+        bg1 = bgOverBlack,
+        bg2 = bgOverWhite,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
 
 /**
  * Resolves an LSL/HUD hover text ARGB color so that it achieves at least

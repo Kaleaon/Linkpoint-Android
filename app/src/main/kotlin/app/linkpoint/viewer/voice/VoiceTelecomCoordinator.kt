@@ -357,6 +357,28 @@ class VoiceTelecomCoordinator internal constructor(
         return true
     }
 
+    /**
+     * Requests Android Telecom to reactivate the current call (`CallControlScope.setActive()`).
+     * Returns `true` when an active, non-disconnected Telecom session exists and the request was
+     * dispatched. Hold state clears and [onTelecomHoldChanged] (`false`) fires only after Telecom
+     * confirms `setActive()` succeeded.
+     */
+    fun requestResumeCall(): Boolean {
+        val current = synchronized(lock) { activeSession } ?: return false
+        if (current.disconnected.get()) return false
+        scope.launch {
+            val handle = awaitHandleOrNull(current) ?: return@launch
+            if (current.disconnected.get()) return@launch
+            val activated = runCatching { handle.setActive() }.getOrDefault(false)
+            if (activated && !current.disconnected.get() && synchronized(lock) { activeSession === current }) {
+                current.markedActive = true
+                _isCallOnHold.value = false
+                onTelecomHoldChanged(false)
+            }
+        }
+        return true
+    }
+
     /** Disconnects any active Telecom call and releases resources cleanly. */
     fun close() {
         val current = synchronized(lock) { activeSession }
