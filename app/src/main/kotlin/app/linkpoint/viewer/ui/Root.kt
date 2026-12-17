@@ -4630,7 +4630,6 @@ internal fun resolveSubViewKey(
         "GROUPS" -> ScreenSubViewRegistry.SCREEN_GROUPS
         "PARCEL" -> ScreenSubViewRegistry.SCREEN_PARCEL
         "TRANSACTIONS" -> ScreenSubViewRegistry.SCREEN_TRANSACTIONS
-        "TELEPORT" -> ScreenSubViewRegistry.SCREEN_TELEPORT
         "BLOCKED" -> ScreenSubViewRegistry.SCREEN_MUTE_LIST
         "SETTINGS" -> ScreenSubViewRegistry.SCREEN_SETTINGS
         "CACHE" -> ScreenSubViewRegistry.SCREEN_CACHE
