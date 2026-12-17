@@ -987,43 +987,8 @@ class BuildManifestIntegrityTest {
     }
 
     @Test
-    fun daemonHeapsSupportCiLintImportBuildTunesGradleHeapAndTestForksAreCapped() {
+    fun testWorkerMaxParallelForksAreCapped() {
         val root = repoRoot()
-        val gradleProps = Files.readString(File(root, "gradle.properties").toPath())
-
-        fun parseXmxMb(propertyKey: String): Int {
-            val line =
-                gradleProps
-                    .lines()
-                    .firstOrNull { it.trimStart().startsWith("$propertyKey=") }
-                    ?: error("$propertyKey missing from gradle.properties")
-            val match =
-                Regex("""-Xmx(\d+)([mMgG])\b""").find(line)
-                    ?: error("Missing -Xmx flag in $propertyKey: $line")
-            val amount = match.groupValues[1].toInt()
-            return if (match.groupValues[2].equals("g", ignoreCase = true)) amount * 1024 else amount
-        }
-
-        val gradleXmxMb = parseXmxMb("org.gradle.jvmargs")
-        val kotlinXmxMb = parseXmxMb("kotlin.daemon.jvmargs")
-        assertEquals(
-            "main gradle.properties must keep org.gradle.jvmargs at -Xmx5120m for CI Android Lint (commit 86662729b)",
-            5120,
-            gradleXmxMb,
-        )
-        assertEquals(
-            "main gradle.properties must preserve kotlin.daemon.jvmargs at -Xmx4g (4096 MB)",
-            4096,
-            kotlinXmxMb,
-        )
-
-        val exportScript = Files.readString(File(root, "tools/ci/export_sync_branches.py").toPath())
-        assertTrue(
-            "tools/ci/export_sync_branches.py must tune org.gradle.jvmargs down to -Xmx2560m during import-build export",
-            Regex("""2560m""").find(exportScript) != null &&
-                Regex("""org\.gradle\.jvmargs""").find(exportScript) != null,
-        )
-
         for (rel in listOf("app/build.gradle.kts", "core/build.gradle.kts", "mockgrid/build.gradle.kts")) {
             val script = stripGradleComments(Files.readString(File(root, rel).toPath()))
             assertTrue(
@@ -1032,5 +997,50 @@ class BuildManifestIntegrityTest {
                     Regex("""coerceIn\(1, defaultCap\)""").find(script) != null,
             )
         }
+    }
+
+    @Test
+    fun debugBuildConfiguresAbiFiltersConditionalKeystoreAndBalancedJvmHeaps() {
+        val root = repoRoot()
+        val appBuild = Files.readString(File(root, "app/build.gradle.kts").toPath())
+        assertTrue(
+            "app/build.gradle.kts must support -Plinkpoint.debugAbis override for debug native CMake builds",
+            Regex("""gradleProperty\("linkpoint\.debugAbis"\)""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must default debug abiFilters to 64-bit device/emulator ABIs",
+            Regex("""listOf\("arm64-v8a",\s*"x86_64"\)""").find(appBuild) != null &&
+                Regex("""abiFilters\s*\+=\s*debugAbis""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must preserve ARM release abiFilters",
+            Regex("""abiFilters\s*\+=\s*listOf\("arm64-v8a",\s*"armeabi-v7a"\)""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must conditionally configure debug signing only when root debug.keystore exists",
+            Regex("""file\("debug\.keystore"\)""").find(appBuild) != null &&
+                Regex("""if\s*\(localDebugKeystore\.isFile\)""").find(appBuild) != null &&
+                Regex("""keyAlias\s*=\s*"androiddebugkey"""").find(appBuild) != null,
+        )
+
+        val gradleProps = Files.readString(File(root, "gradle.properties").toPath())
+        val gradleXmxMatch = Regex("""(?m)^org\.gradle\.jvmargs=.*?-Xmx(\d+)([mMgG])\b""").find(gradleProps)
+        val kotlinXmxMatch = Regex("""(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx(\d+)([mMgG])\b""").find(gradleProps)
+        assertTrue("gradle.properties must configure org.gradle.jvmargs -Xmx", gradleXmxMatch != null)
+        assertTrue("gradle.properties must configure kotlin.daemon.jvmargs -Xmx", kotlinXmxMatch != null)
+
+        fun toMegabytes(match: MatchResult): Int {
+            val amount = match.groupValues[1].toInt()
+            return if (match.groupValues[2].equals("g", ignoreCase = true)) amount * 1024 else amount
+        }
+
+        val gradleMb = toMegabytes(gradleXmxMatch!!)
+        val kotlinMb = toMegabytes(kotlinXmxMatch!!)
+        assertTrue("Gradle daemon -Xmx ($gradleMb MB) must be <= 2560 MB for 12 GB containers", gradleMb <= 2560)
+        assertTrue("Kotlin daemon -Xmx ($kotlinMb MB) must be <= 4096 MB for 12 GB containers", kotlinMb <= 4096)
+        assertTrue(
+            "Combined Gradle + Kotlin daemon -Xmx (${gradleMb + kotlinMb} MB) must be <= 6656 MB",
+            gradleMb + kotlinMb <= 6656,
+        )
     }
 }

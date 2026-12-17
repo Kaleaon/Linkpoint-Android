@@ -308,16 +308,11 @@ remains strictly isolated from debug signing.
   `RelWithDebInfo`. Pass `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI
   device iteration or `-Plinkpoint.debugAbis=x86_64` for emulator / GMD runs.
   Release builds always package `arm64-v8a` and `armeabi-v7a`.
-- **Daemon & test worker memory budget:** `main`'s `gradle.properties` keeps
-  `-Xmx5120m` for the Gradle daemon (required by CI Android Lint
-  `lintAnalyzeDebug` / `lintVitalAnalyzeRelease`) and `-Xmx4g` for the Kotlin
-  compiler daemon with `768m` metaspace and JDK 21 G1GC idle-heap uncommit
-  tuning. Slim `import-build` exports (where Android Lint is skipped)
-  automatically tune `org.gradle.jvmargs` down to `-Xmx2560m` in
-  `tools/ci/export_sync_branches.py`. Unit test tasks cap `maxParallelForks` at
-  `2` by default. High-RAM workstations can override daemon heaps in
-  `~/.gradle/gradle.properties` and tune test forks or per-module test heaps via
-  `-Plinkpoint.maxTestForks=<N>`, `-Plinkpoint.appTestMaxHeapSize=<size>`,
+- **Test worker parallelism & memory tuning:** Unit test tasks across `:app`,
+  `:core`, and `:mockgrid` cap `maxParallelForks` at `2` by default so parallel
+  JVM test forks do not exhaust container memory. High-RAM workstations can tune
+  test forks or per-module test heaps via `-Plinkpoint.maxTestForks=<N>`,
+  `-Plinkpoint.appTestMaxHeapSize=<size>`,
   `-Plinkpoint.coreTestMaxHeapSize=<size>`, and
   `-Plinkpoint.mockgridTestMaxHeapSize=<size>`.
 

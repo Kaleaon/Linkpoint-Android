@@ -833,33 +833,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("assets/materials/", verify_section)
         self.assertIn(".filamat", verify_section)
 
-    def test_import_build_export_tunes_gradle_xmx_to_2560m_without_mutating_source(self) -> None:
-        _, work, _ = self._create_synthetic_repo()
-        source_gradle_props = (
-            "# Comment mentioning org.gradle.jvmargs=-Xmx5120m stays untouched\n"
-            "org.gradle.jvmargs=-Xmx5120m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8\n"
-            "kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -XX:+UseG1GC\n"
-            "org.gradle.parallel=true\n"
-        )
-        (work / "gradle.properties").write_text(source_gradle_props, encoding="utf-8")
-        self._git(work, "add", "gradle.properties")
-        self._git(work, "commit", "-m", "set 5g gradle heap")
-
-        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging"
-        result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
-
-        exported_props = (result.import_build_dir / "gradle.properties").read_text(encoding="utf-8")
-        self.assertIn("# Comment mentioning org.gradle.jvmargs=-Xmx5120m stays untouched\n", exported_props)
-        self.assertIn(
-            "org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8\n",
-            exported_props,
-        )
-        self.assertIn(
-            "kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -XX:+UseG1GC\n",
-            exported_props,
-        )
-        self.assertEqual((work / "gradle.properties").read_text(encoding="utf-8"), source_gradle_props)
-
     def _extract_verify_import_build_shader_script(self) -> str:
         text = SYNC_WORKFLOW.read_text(encoding="utf-8")
         _, sep, verify_section = text.partition("\n  verify-import-build:")
