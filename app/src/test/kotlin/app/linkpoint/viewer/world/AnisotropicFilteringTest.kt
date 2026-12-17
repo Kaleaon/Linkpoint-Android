@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -10,7 +11,8 @@ import java.util.IdentityHashMap
 /**
  * Behavioral unit tests for preset-scaled hardware anisotropic filtering:
  * - [GraphicsPreset.anisotropyLevel] mapping across all 7 presets,
- * - [WorldRenderOptimization.resolveAnisotropyLevel] Battery Saver and thermal-tier overrides,
+ * - [WorldRenderOptimization.resolveAnisotropyLevel] Battery Saver, thermal-tier, device-tier,
+ *   conserve-mode, and GPU-overload overrides,
  * - [SamplerAnisotropyLogic] clamping, no-op gating, and active slot rebinding,
  * - [rebindTerrainDetailSlots] (`uDetail0`–`uDetail3`) and [rebindWaterNormalMapSlots]
  *   (`uNormalMap`, `uNormalMap2`) sampler rebinding.
@@ -98,6 +100,79 @@ class AnisotropicFilteringTest {
             ),
             0.001f,
         )
+    }
+
+    @Test
+    fun `DeviceTier CONSTRAINED drops anisotropy to zero across all graphics presets`() {
+        for (preset in GraphicsPreset.entries) {
+            assertEquals(
+                "DeviceTier.CONSTRAINED must override ${preset.label} anisotropy to 0f",
+                0f,
+                WorldRenderOptimization.resolveAnisotropyLevel(
+                    preset = preset,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+                0.001f,
+            )
+        }
+    }
+
+    @Test
+    fun `conserveMode and gpuOverloaded drop anisotropy to zero across all graphics presets`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (preset in GraphicsPreset.entries) {
+                assertEquals(
+                    "conserveMode must override ${preset.label} on $tier to 0f",
+                    0f,
+                    WorldRenderOptimization.resolveAnisotropyLevel(
+                        preset = preset,
+                        deviceTier = tier,
+                        conserveMode = true,
+                    ),
+                    0.001f,
+                )
+                assertEquals(
+                    "gpuOverloaded must override ${preset.label} on $tier to 0f",
+                    0f,
+                    WorldRenderOptimization.resolveAnisotropyLevel(
+                        preset = preset,
+                        deviceTier = tier,
+                        gpuOverloaded = true,
+                    ),
+                    0.001f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `STANDARD and HIGH_END preserve preset anisotropy and pre-throttle cap when normal`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (preset in GraphicsPreset.entries) {
+                assertEquals(
+                    "$tier must preserve ${preset.label} anisotropy during normal operation",
+                    preset.anisotropyLevel,
+                    WorldRenderOptimization.resolveAnisotropyLevel(
+                        preset = preset,
+                        deviceTier = tier,
+                        conserveMode = false,
+                        gpuOverloaded = false,
+                    ),
+                    0.001f,
+                )
+            }
+            assertEquals(
+                4f,
+                WorldRenderOptimization.resolveAnisotropyLevel(
+                    preset = GraphicsPreset.ULTRA,
+                    thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+                    deviceTier = tier,
+                    conserveMode = false,
+                    gpuOverloaded = false,
+                ),
+                0.001f,
+            )
+        }
     }
 
     @Test

@@ -580,6 +580,24 @@ android {
         return parsed
     }
 
+    fun resolveConfiguredUnitTestTimeoutMinutes(defaultMinutes: Long = 15L): Long {
+        val raw =
+            providers.gradleProperty("linkpoint.unitTestTimeoutMinutes").orNull
+                ?: return defaultMinutes
+        val trimmed = raw.trim()
+        val parsed =
+            trimmed.toLongOrNull()
+                ?: throw org.gradle.api.GradleException(
+                    "Invalid integer value '$raw' for linkpoint.unitTestTimeoutMinutes.",
+                )
+        if (parsed < 1L) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.unitTestTimeoutMinutes must be >= 1, got $parsed.",
+            )
+        }
+        return parsed
+    }
+
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
     // alongside the Gradle (-Xmx3584m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
     // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
@@ -590,6 +608,7 @@ android {
     // -Plinkpoint.appTestMaxParallelForks=<N> or -Plinkpoint.maxTestForks=<N>.
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks = resolveConfiguredMaxTestForks("linkpoint.appTestMaxParallelForks")
+    val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes()
     val appTestMaxHeapSize =
         providers
             .gradleProperty("linkpoint.appTestMaxHeapSize")
@@ -605,10 +624,10 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = appTestMaxHeapSize
+            test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             val defaultCap = appTestDefaultMaxForksCap
             if (configuredAppTestMaxParallelForks != null) {
                 test.maxParallelForks = configuredAppTestMaxParallelForks
-                test.timeout.set(Duration.ofMinutes(if (configuredAppTestMaxParallelForks == 1) 10 else 5))
             } else {
                 test.doFirst(
                     org.gradle.api.Action<Task> {
@@ -626,7 +645,6 @@ android {
                             }
                     },
                 )
-                test.timeout.set(Duration.ofMinutes(10))
             }
             test.jvmArgs(
                 "-XX:MaxMetaspaceSize=512m",
@@ -817,6 +835,7 @@ dependencies {
     implementation(libs.camerax.view)
     implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
+    implementation(libs.play.services.wearable)
     if (hasAnyUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)

@@ -268,6 +268,7 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
+    val pendingHandoff by host.pendingHandoffSession.collectAsState()
     val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
     val pendingInboundTextShare by host.pendingInboundTextShare.collectAsState()
     val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
@@ -406,9 +407,14 @@ fun LoginScreen(host: ViewerHost) {
         passwordBlank = password.isBlank(),
         working = working,
         pendingLoginDest = pendingLoginDest,
+        pendingHandoffGridKey = pendingHandoff?.gridKey,
         pendingShortcutAction = pendingShortcutAction,
         customGrids = customGrids,
         onRequestSavedCredentialLogin = { requestSavedCredentialManagerLogin(true) },
+        onApplyPendingHandoffGridKey = { handoffGridKey ->
+            gridKey = handoffGridKey
+            host.selectActiveGrid(handoffGridKey)
+        },
         onApplyPendingLoginDest = { resolvedGridKey, dest ->
             if (resolvedGridKey != null) gridKey = resolvedGridKey
             selectedDest = dest
@@ -774,9 +780,11 @@ private fun LoginAutoPromptAndDeepLinkEffects(
     passwordBlank: Boolean,
     working: Boolean,
     pendingLoginDest: SlurlDestination?,
+    pendingHandoffGridKey: String?,
     pendingShortcutAction: PendingShortcutAction?,
     customGrids: List<Grid>,
     onRequestSavedCredentialLogin: () -> Unit,
+    onApplyPendingHandoffGridKey: (String) -> Unit,
     onApplyPendingLoginDest: (resolvedGridKey: String?, dest: SlurlDestination) -> Unit,
     onApplyTeleportHomeShortcut: () -> Unit,
     onTosAcceptedLoaded: (Boolean) -> Unit,
@@ -806,6 +814,14 @@ private fun LoginAutoPromptAndDeepLinkEffects(
         val resolvedGridKey = SlurlParser.resolveGridKey(dest.gridHost, customGrids)
         onApplyPendingLoginDest(resolvedGridKey, dest)
         host.consumePendingLoginDestination()
+    }
+
+    LaunchedEffect(pendingHandoffGridKey, customGrids) {
+        val handoffGridKey = pendingHandoffGridKey?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val known = Grid.ALL.any { it.key == handoffGridKey } || customGrids.any { it.key == handoffGridKey }
+        if (known && gridKey != handoffGridKey) {
+            onApplyPendingHandoffGridKey(handoffGridKey)
+        }
     }
 
     LaunchedEffect(pendingShortcutAction) {
