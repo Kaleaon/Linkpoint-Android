@@ -732,10 +732,11 @@ class EnvironmentRenderer(
     }
 
     /**
-     * Bind the refraction texture into the region water via [WaterMaterialDriver].
+     * Bind the refraction color and optional sampleable depth textures into the region water via
+     * [WaterMaterialDriver].
      */
-    fun bindRefractionMap(texture: Texture?) {
-        waterDriver.bindRefractionMap(texture)
+    fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
+        waterDriver.bindRefractionMap(texture, depthTexture)
     }
 
     /** Rebind region water normal-map samplers after [Materials.sampler] anisotropy changes. */

@@ -37,14 +37,17 @@ import kotlinx.coroutines.withContext
 internal class ViewerHostSettingsBackupController(
     private val host: ViewerHost,
 ) {
-    fun reloadPreferencesFromStore(syncGridCache: Boolean = false) {
+    fun reloadPreferencesFromStore(syncActiveGrid: Boolean = false) {
         val prefs = host.prefs
 
-        // Resolve custom grids and the effective active grid before reading any grid-scoped
-        // preferences (including avatarOverrides) so restored GRIDS_NAVIGATION state applies
-        // consistently when disconnected while active sessions remain bound to their grid.
+        // Resolve custom grids and active grid scope before loading any grid-scoped preferences
+        // (including avatarOverrides, contacts, maturity, translation threads, RLVa, Lovense, and automation).
         host.customGrids.value = prefs.loadCustomGrids()
-        val effectiveActiveGrid = host.syncActiveGridStateForStoreReload(syncActiveGridCacheKey = syncGridCache)
+        val effectiveGridKey = if (syncActiveGrid) {
+            host.syncActiveGridStateInMemory(clearUntilRelogGroupSnoozes = false).key
+        } else {
+            host.activeGrid.value.key
+        }
         val activeGridScope = prefs.activeGridCacheKey
 
         // Appearance & UI
@@ -184,7 +187,7 @@ internal class ViewerHostSettingsBackupController(
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
         host.keepWifiOn.value = prefs.keepWifiOn
-        host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveActiveGrid.key)
+        host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)
 
         // Social & AO
@@ -227,16 +230,7 @@ internal class ViewerHostSettingsBackupController(
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
-        val accountKey = host.activeAccountKey()
-        val legacyAccount = host.legacyActiveAccountKey()
-        host.reloadContactSets()
-        host.refreshOutfitLookbookState()
-        host.aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
-        host.assetBlacklistStore.loadPermanent(
-            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
-            clearTemporary = false,
-            selfAvatarId = host.session.selfId,
-        )
+        host.reloadAccountScopedPreferencesFromStore()
         host.session.updatePresenceConfig(
             host.session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -260,7 +254,6 @@ internal class ViewerHostSettingsBackupController(
         host.biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
         host.biometricSavedAccountUnlockEnabled.value = prefs.biometricSavedAccountUnlockEnabled
-        host.lindenLedger.reloadGuardrails(accountKey)
         host.bugReporter.reloadPreferences()
         val scopePref = prefs.mcpAccessScope
         host.mcpAccessScope.value = scopePref
@@ -279,23 +272,13 @@ internal class ViewerHostSettingsBackupController(
         host.cacheAutoPurgeEnabled.value = targetAutoPurge
         host.cacheMinFreeDiskMb.value = targetMinFreeMb
         val _ = host.launchGridCacheTask {
-            val switchedGridCache = if (syncGridCache && !host.isSessionActiveForGridCache()) {
-                host.switchActiveGridCacheLockedForReload(host.resolveEffectiveActiveGrid())
-            } else {
-                false
-            }
-            if (switchedGridCache) {
-                val reloadedAccountKey = host.activeAccountKey()
-                val reloadedLegacyAccount = host.legacyActiveAccountKey()
-                host.reloadContactSets()
-                host.refreshOutfitLookbookState()
-                host.aoProfile.value = prefs.loadAoProfile(reloadedAccountKey, reloadedLegacyAccount)
-                host.assetBlacklistStore.loadPermanent(
-                    entries = prefs.loadAssetBlacklist(reloadedAccountKey, reloadedLegacyAccount),
-                    clearTemporary = false,
-                    selfAvatarId = host.session.selfId,
+            if (syncActiveGrid) {
+                val switchedGrid = host.switchActiveGridCacheForResolvedGridLocked(
+                    clearUntilRelogGroupSnoozes = false,
                 )
-                host.lindenLedger.reloadGuardrails(reloadedAccountKey)
+                if (switchedGrid) {
+                    host.reloadAccountScopedPreferencesFromStore()
+                }
             }
             val previousStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
             val previousStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
@@ -439,7 +422,9 @@ internal class ViewerHostSettingsBackupController(
             selectedCategories = selectedCategories,
             syncActiveGridCacheKey = !host.isSessionActiveForGridCache(),
         )
-        reloadPreferencesFromStore(syncGridCache = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories)
+        reloadPreferencesFromStore(
+            syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories,
+        )
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Restored ${result.appliedEntryCount} settings across ${result.appliedCategories.size} categories",
@@ -452,7 +437,9 @@ internal class ViewerHostSettingsBackupController(
             categories = categories,
             syncActiveGridCacheKey = !host.isSessionActiveForGridCache(),
         )
-        reloadPreferencesFromStore(syncGridCache = SettingsCategory.GRIDS_NAVIGATION in categories)
+        reloadPreferencesFromStore(
+            syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in categories,
+        )
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Reset ${categories.size} settings categories (${rollback.totalAffectedEntries} stored entries)",
@@ -465,7 +452,9 @@ internal class ViewerHostSettingsBackupController(
             snapshot = snapshot,
             syncActiveGridCacheKey = !host.isSessionActiveForGridCache(),
         )
-        reloadPreferencesFromStore(syncGridCache = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories)
+        reloadPreferencesFromStore(
+            syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories,
+        )
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Undid settings change across ${snapshot.categories.size} categories",

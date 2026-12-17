@@ -2301,7 +2301,10 @@ fun LoginScreen(host: ViewerHost) {
                                 selectedDest = parsed
                                 if (parsed != null) {
                                     start = parsed.toStartLocationUri()
-                                    SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
+                                    SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
                                 }
                                 startMenu = false
                             },
@@ -2324,7 +2327,10 @@ fun LoginScreen(host: ViewerHost) {
                                 selectedDest = dest
                                 if (dest != null) {
                                     start = dest.toStartLocationUri()
-                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { gridKey = it }
+                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { resolvedKey ->
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
                                     qrScanNotice = "Destination set: ${dest.toDisplayLabel()}"
                                 }
                             }
@@ -2406,7 +2412,12 @@ fun LoginScreen(host: ViewerHost) {
                             selectedDest = parsed
                             if (parsed != null) {
                                 start = parsed.toStartLocationUri()
-                                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
+                                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
+                                    if (resolvedKey != gridKey) {
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
+                                }
                             }
                         },
                         label = { Text(stringResource(R.string.shell_login_region_region_x_y_z)) },

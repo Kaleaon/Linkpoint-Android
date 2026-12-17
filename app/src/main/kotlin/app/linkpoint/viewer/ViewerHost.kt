@@ -1651,7 +1651,8 @@ class ViewerHost(
      */
     val worldSession = MutableStateFlow<WorldSession?>(null)
 
-    @Volatile private var activeWorldGrid: Grid? = null
+    @Volatile
+    private var activeWorldGrid: Grid? = null
 
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
@@ -1667,7 +1668,7 @@ class ViewerHost(
             params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
             displayName = displayName.trim().ifEmpty { "Traveller" },
         )
-        scope.launch {
+        lastGridCacheJob = scope.launch {
             switchActiveGridCache(grid, updateLindenSession = false)
         }
     }
@@ -1676,7 +1677,7 @@ class ViewerHost(
         worldSession.value?.leave()
         worldSession.value = null
         activeWorldGrid = null
-        syncActiveGridFromPrefs()
+        syncActiveGridSelection()
     }
     val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
     val contacts = MutableStateFlow(prefs.loadContacts())
@@ -2495,9 +2496,8 @@ class ViewerHost(
     internal fun isSessionActiveForGridCache(): Boolean = isLindenSessionActiveOrReconnecting() || worldSession.value != null
 
     private fun resolveActiveGrid(): Grid {
-        val currentWorldGrid = activeWorldGrid
-        if (worldSession.value != null && currentWorldGrid != null) {
-            return currentWorldGrid
+        if (worldSession.value != null) {
+            activeWorldGrid?.let { return it }
         }
         return resolveActiveGridState(
             retainedGrid = retainedGrid,
@@ -2507,58 +2507,129 @@ class ViewerHost(
         )
     }
 
-    internal fun resolveEffectiveActiveGrid(): Grid = resolveActiveGrid()
-
     private fun refreshActiveGrid() {
         _activeGrid.value = resolveActiveGrid()
     }
 
     /**
-     * Centralized coordinator for changing the selected grid.
-     *
-     * Persists [gridKey] to [prefs], refreshes [_activeGrid] through [resolveActiveGrid] (keeping
-     * active Linden and local world sessions bound to their connected grid), and when disconnected
-     * immediately synchronizes [prefs.activeGridCacheKey], grid-scoped preferences, disk caches,
-     * WebView storage, and sound staging under [gridCacheMutex].
+     * Centralized grid-activation coordinator. Persists [gridKey] to [prefs], resolves the
+     * effective active grid via [resolveActiveGrid] (preserving `retainedGrid` or an active
+     * local world session while connected), refreshes [_activeGrid] and grid-scoped preferences,
+     * and switches disk/in-memory/WebView/sound caches under [gridCacheMutex].
      */
-    fun selectActiveGrid(gridKey: String) {
+    fun selectActiveGrid(
+        gridKey: String,
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
         prefs.gridKey = gridKey
         if (!isSessionActiveForGridCache()) {
             retainedGrid = null
         }
-        syncActiveGridFromPrefs()
+        syncActiveGridSelection(clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes)
     }
 
-    internal fun syncActiveGridStateForStoreReload(syncActiveGridCacheKey: Boolean = true): Grid {
-        val effectiveGrid = resolveActiveGrid()
-        _activeGrid.value = effectiveGrid
-        if (syncActiveGridCacheKey && !isSessionActiveForGridCache()) {
-            val targetKey = GridCacheKey.fromGrid(effectiveGrid)
-            prefs.activeGridCacheKey = targetKey
-            activeGridDisplayLabel.value = effectiveGrid.label
+    /**
+     * Synchronizes [_activeGrid], [Prefs.activeGridCacheKey], grid-scoped preferences, and
+     * (asynchronously under [gridCacheMutex]) disk caches to the current [resolveActiveGrid].
+     */
+    internal fun syncActiveGridSelection(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
+        val _ = syncActiveGridStateInMemory(
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+        val _ = launchGridCacheTask {
+            val _ = switchActiveGridCacheForResolvedGridLocked(
+                clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+            )
         }
-        return effectiveGrid
     }
 
-    private fun syncActiveGridFromPrefs() {
+    /**
+     * Suspend variant of [selectActiveGrid] for coroutine callers that await completion of the
+     * cache transition under [gridCacheMutex].
+     */
+    internal suspend fun activateGrid(
+        gridKey: String? = null,
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
+        if (gridKey != null) {
+            prefs.gridKey = gridKey
+            if (!isSessionActiveForGridCache()) {
+                retainedGrid = null
+            }
+        }
+        val _ = syncActiveGridStateInMemory(
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+        switchActiveGridCacheToResolvedLocked(
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+    }
+
+    /**
+     * Synchronously resolves the effective active grid via [resolveActiveGrid], updates
+     * [_activeGrid], [Prefs.activeGridCacheKey], [activeGridDisplayLabel], and reloads
+     * grid-scoped preferences.
+     */
+    internal fun syncActiveGridStateInMemory(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ): Grid {
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
-        if (isSessionActiveForGridCache()) return
         val targetKey = GridCacheKey.fromGrid(effectiveGrid)
         prefs.activeGridCacheKey = targetKey
         activeGridDisplayLabel.value = effectiveGrid.label
+        val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         reloadGridScopedPrefs(
             targetKey = targetKey,
             gridKey = effectiveGrid.key,
-            clearUntilRelogGroupSnoozes = targetKey != caches.activeGridKey(),
+            clearUntilRelogGroupSnoozes = effectiveClearUntilRelog,
         )
-        val _ = launchGridCacheTask {
-            if (!isSessionActiveForGridCache()) {
-                switchActiveGridCacheLocked(resolveActiveGrid())
-            }
+        return effectiveGrid
+    }
+
+    private suspend fun switchActiveGridCacheToResolvedLocked(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
+        gridCacheMutex.withLock {
+            val _ = switchActiveGridCacheForResolvedGridLocked(
+                clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+            )
         }
     }
 
+    /**
+     * Switches active grid caches to [resolveActiveGrid] while the caller already holds
+     * [gridCacheMutex]. Returns `true` if the active disk cache namespace changed.
+     */
+    internal suspend fun switchActiveGridCacheForResolvedGridLocked(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ): Boolean {
+        val effectiveGrid = resolveActiveGrid()
+        _activeGrid.value = effectiveGrid
+        val previousCacheKey = caches.activeGridKey()
+        switchActiveGridCacheLocked(
+            grid = effectiveGrid,
+            updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+        return caches.activeGridKey() != previousCacheKey
+    }
+
+    internal fun reloadAccountScopedPreferencesFromStore() {
+        val accountKey = activeAccountKey()
+        val legacyAccount = legacyActiveAccountKey()
+        refreshOutfitLookbookState()
+        reloadContactSets()
+        aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
+        assetBlacklistStore.loadPermanent(
+            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
+            clearTemporary = false,
+            selfAvatarId = session.selfId,
+        )
+        lindenLedger.reloadGuardrails(accountKey)
+    }
     private fun activeGridLabel(): String = activeGrid.value.label
 
     @Volatile
@@ -3763,8 +3834,8 @@ class ViewerHost(
                             statusOverride = "Reconnecting…",
                             autoReconnectActive = willAutoReconnect,
                         )
-                    } else if (seenNonDisconnectedState && !willAutoReconnect) {
-                        syncActiveGridFromPrefs()
+                    } else if (!willAutoReconnect && seenNonDisconnectedState) {
+                        syncActiveGridSelection()
                     }
                     wasConnected = false
                 }
@@ -4233,7 +4304,6 @@ class ViewerHost(
 
                     is AutoReconnectState.Exhausted -> {
                         seenActiveAutoReconnect = false
-                        syncActiveGridFromPrefs()
                         if (session.state.value == ConnectionState.DISCONNECTED) {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             if (drainedIds.isNotEmpty()) {
@@ -4242,13 +4312,14 @@ class ViewerHost(
                                 }
                             }
                             stopSessionForegroundService()
+                            syncActiveGridSelection()
                         }
                     }
 
                     AutoReconnectState.Idle -> {
                         if (seenActiveAutoReconnect) {
                             seenActiveAutoReconnect = false
-                            syncActiveGridFromPrefs()
+                            syncActiveGridSelection()
                         } else {
                             refreshActiveGrid()
                         }
@@ -4942,7 +5013,7 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
-        syncActiveGridFromPrefs()
+        syncActiveGridSelection()
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearReconnectSnapshot()
@@ -5063,20 +5134,6 @@ class ViewerHost(
         }
         lastGridCacheJob = job
         return job
-    }
-
-    /**
-     * Switches the active grid cache while the caller already holds [gridCacheMutex] (for example,
-     * inside [ViewerHostSettingsBackupController.reloadPreferencesFromStore]). Returns `true` when
-     * the underlying disk cache namespace changed.
-     */
-    internal suspend fun switchActiveGridCacheLockedForReload(grid: Grid): Boolean {
-        val previousKey = caches.activeGridKey()
-        switchActiveGridCacheLocked(
-            grid = grid,
-            clearUntilRelogGroupSnoozes = false,
-        )
-        return caches.activeGridKey() != previousKey
     }
 
     /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
@@ -5946,7 +6003,9 @@ class ViewerHost(
             }
             session.logout()
             stopSessionForegroundService()
-            syncActiveGridFromPrefs()
+            if (GridCacheKey.fromGrid(resolveActiveGrid()) != caches.activeGridKey()) {
+                activateGrid()
+            }
         }
     }
 
@@ -6194,7 +6253,11 @@ class ViewerHost(
 
             override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
                 retainedGrid = null
-                selectActiveGrid(resolvedGridKey ?: prefs.gridKey)
+                if (resolvedGridKey != null) {
+                    selectActiveGrid(resolvedGridKey)
+                } else {
+                    syncActiveGridSelection()
+                }
                 prefs.startLocation = destination.toStartLocationUri()
                 pendingLoginDestination.value = destination
             }
@@ -8628,6 +8691,9 @@ class ViewerHost(
         val grid = LoginClient.resolveCustomGrid(probeHttp, rawUri, customLabel)
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
+        if (!isLindenSessionActiveOrReconnecting()) {
+            retainedGrid = null
+        }
         selectActiveGrid(grid.key)
         grid
     }
@@ -10076,15 +10142,16 @@ class ViewerHost(
                     if (session.state.value == ConnectionState.DISCONNECTED) return@repeat
                     delay(100L)
                 }
-                retainedGrid = null
-                selectActiveGrid(profile.gridKey)
             }
+            retainedGrid = null
+            prefs.gridKey = profile.gridKey
             prefs.rememberedName = profile.residentName
             prefs.startLocation = profile.startLocation
             prefs.remember = true
             val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
             val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
             if (pwd.isNotEmpty() && prefs.tosAccepted(targetGrid.key)) {
+                val _ = syncActiveGridStateInMemory()
                 login(
                     grid = targetGrid,
                     name = profile.residentName,
@@ -10095,6 +10162,8 @@ class ViewerHost(
                     savePassword = true,
                     tosAccepted = true,
                 )
+            } else {
+                activateGrid(profile.gridKey)
             }
         }
     }

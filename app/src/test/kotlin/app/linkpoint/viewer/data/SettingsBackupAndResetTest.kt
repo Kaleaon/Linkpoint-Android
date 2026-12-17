@@ -885,4 +885,52 @@ class SettingsBackupAndResetTest {
         assertEquals(customGrid.key, targetPrefs.gridKey)
         assertEquals(osgridScope, targetPrefs.activeGridCacheKey)
     }
+
+    @Test
+    fun gridsNavigationRestoreResetAndRollbackSwitchStoredGridAndPreservePerGridBuckets() {
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val customGrid = Grid(
+            key = "custom:grid.example.test",
+            label = "Example Custom Grid",
+            loginUrl = "https://login.grid.example.test/",
+            destinationsUrl = "",
+        )
+        val _ = sourcePrefs.addCustomGrid(customGrid)
+        sourcePrefs.gridKey = Grid.OSGRID.key
+        sourcePrefs.saveLastSyncedMaturityRating("A", osgridScope)
+        sourcePrefs.saveLastSyncedMaturityRating("G", agniScope)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+            now = Instant.parse("2026-12-17T12:00:00Z"),
+        )
+        val decoded = (SettingsBackupCodec.decode(SettingsBackupCodec.encode(exported)) as SettingsBackupParseResult.Success).document
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertEquals(agniScope, targetPrefs.activeGridCacheKey)
+
+        val importResult = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.GRIDS_NAVIGATION))
+        assertEquals(Grid.OSGRID.key, targetPrefs.gridKey)
+        assertEquals(listOf(customGrid), targetPrefs.loadCustomGrids())
+        assertEquals("A", targetPrefs.loadLastSyncedMaturityRating(osgridScope))
+        assertEquals("G", targetPrefs.loadLastSyncedMaturityRating(agniScope))
+
+        val resetRollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.GRIDS_NAVIGATION))
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertTrue(targetPrefs.loadCustomGrids().isEmpty())
+
+        targetPrefs.restoreSettingsRollback(resetRollback)
+        assertEquals(Grid.OSGRID.key, targetPrefs.gridKey)
+        assertEquals(listOf(customGrid), targetPrefs.loadCustomGrids())
+
+        targetPrefs.restoreSettingsRollback(importResult.rollbackSnapshot)
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertTrue(targetPrefs.loadCustomGrids().isEmpty())
+    }
 }
