@@ -2408,7 +2408,12 @@ class ViewerSession(
      */
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null) {
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Environment changes are restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+                ),
+            )
             return
         }
         val fixed = RegionEnvironment.fixed(sky, water, sourceAssetId)
@@ -2421,7 +2426,12 @@ class ViewerSession(
     /** Drop the viewer-local fixed environment and return to the region/parcel environment (the viewer's `clearEnvironment(ENV_LOCAL)` + re-select). */
     fun clearFixedEnvironment() {
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Environment changes are restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+                ),
+            )
             return
         }
         localEnvironment = null
@@ -3961,7 +3971,12 @@ class ViewerSession(
                             "seedConsumed=$seedCapabilityConsumed",
                     )
                     failTeleportSession("The teleport timed out before the simulator responded", attemptId = attempt)
-                    _notices.tryEmit(ViewerNotice.Error("Teleport timed out"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Teleport timed out",
+                            typedReason = SessionNoticeReason.TeleportTimedOut,
+                        ),
+                    )
                     processPendingChildren()
                 }
             }
@@ -4412,7 +4427,12 @@ class ViewerSession(
                         _state.value != ConnectionState.RECONNECTING &&
                         lastRebindStartedAt == 0L
                     ) {
-                        _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+                        _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "The simulator did not answer the circuit request",
+                                typedReason = SessionNoticeReason.CircuitRequestUnanswered,
+                            ),
+                        )
                     }
                 }
             },
@@ -5261,7 +5281,8 @@ class ViewerSession(
                                 teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
-                                        "The region's event queue expired (HTTP 404)",
+                                        reason = "The region's event queue expired (HTTP 404)",
+                                        typedReason = DisconnectReason.EventQueueExpired,
                                     ),
                                 )
                                 return@launch
@@ -5294,7 +5315,8 @@ class ViewerSession(
                                 teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
-                                        "The region's capabilities expired and could not be restored",
+                                        reason = "The region's capabilities expired and could not be restored",
+                                        typedReason = DisconnectReason.CapabilitiesExpired,
                                     ),
                                 )
                                 return@launch
@@ -5320,7 +5342,8 @@ class ViewerSession(
                                                 teardown(preserveVoiceIntent = true)
                                                 _notices.tryEmit(
                                                     ViewerNotice.Disconnected(
-                                                        "The region's capabilities expired and could not be restored",
+                                                        reason = "The region's capabilities expired and could not be restored",
+                                                        typedReason = DisconnectReason.CapabilitiesExpired,
                                                     ),
                                                 )
                                             }
@@ -5399,11 +5422,17 @@ class ViewerSession(
                             teardown(preserveVoiceIntent = true)
                             _notices.tryEmit(
                                 ViewerNotice.Disconnected(
-                                    "The region's capabilities expired and could not be restored",
+                                    reason = "The region's capabilities expired and could not be restored",
+                                    typedReason = DisconnectReason.CapabilitiesExpired,
                                 ),
                             )
                         } else {
-                            _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "The event queue is gone (HTTP 404)",
+                                    typedReason = SessionNoticeReason.EventQueueGone,
+                                ),
+                            )
                         }
                         return@launch
                     }
@@ -5426,7 +5455,8 @@ class ViewerSession(
                         teardown(preserveVoiceIntent = true)
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
-                                "The region's capabilities expired and could not be restored",
+                                reason = "The region's capabilities expired and could not be restored",
+                                typedReason = DisconnectReason.CapabilitiesExpired,
                             ),
                         )
                         return@launch
@@ -5461,7 +5491,8 @@ class ViewerSession(
                         teardown(preserveVoiceIntent = true)
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
-                                "Could not reach the region's capabilities: ${e.message}",
+                                reason = "Could not reach the region's capabilities: ${e.message}",
+                                typedReason = DisconnectReason.CapabilitiesUnreachable(e.message),
                             ),
                         )
                         return@launch
@@ -5491,7 +5522,12 @@ class ViewerSession(
                             0L
                         }
                         if (seedTransientFailures == 1 && errorRecoveryManager == null) {
-                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "Could not reach the region's capabilities: ${e.message}",
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                                ),
+                            )
                         }
                         if (seedTransientFailures == 1 || seedTransientFailures % 5 == 0) {
                             errorRecoveryManager?.logTelemetry(
@@ -5508,7 +5544,12 @@ class ViewerSession(
                             )
                             val _ = appearanceBakeCoordinator.configureRegion(null)
                             _capabilitiesSettled.value = true
-                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "Could not reach the region's capabilities: ${e.message}",
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                                ),
+                            )
                             return@launch
                         }
                         if (backoffMs > 0L) {
@@ -5524,7 +5565,12 @@ class ViewerSession(
                         continue
                     }
                     _capabilitiesSettled.value = true
-                    _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Could not reach the region's capabilities: ${e.message}",
+                            typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                        ),
+                    )
                     return@launch
                 }
             }
@@ -5655,7 +5701,12 @@ class ViewerSession(
                     if (!teleportCancelled && attempt != null) {
                         failTeleportSession(ex.message ?: "Teleport failed", attemptId = attempt)
                     }
-                    _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${ex.message}"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Teleport failed: ${ex.message}",
+                            typedReason = SessionNoticeReason.TeleportFailed(ex.message),
+                        ),
+                    )
                     processPendingChildren()
                 }
             }
@@ -6644,6 +6695,7 @@ class ViewerSession(
                     ViewerNotice.Disconnected(
                         reason = reason,
                         kicked = true,
+                        typedReason = DisconnectReason.KickedByGrid(reason),
                     ),
                 )
                 scope.launch {
@@ -31662,11 +31714,21 @@ class ViewerSession(
      */
     fun setFlying(enabled: Boolean) {
         if (enabled && _isSeated.value) {
-            _notices.tryEmit(ViewerNotice.Error("Stand up before flying"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Stand up before flying",
+                    typedReason = SessionNoticeReason.StandUpBeforeFlying,
+                ),
+            )
             return
         }
         if (enabled && !rlva.canFly()) {
-            _notices.tryEmit(ViewerNotice.Error("Flying is restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Flying is restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaFlyingRestricted,
+                ),
+            )
             return
         }
         pendingFlyState = enabled
@@ -31773,7 +31835,12 @@ class ViewerSession(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
-                _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Crossing into the next region failed: ${ex.message}",
+                        typedReason = SessionNoticeReason.RegionCrossingFailed(ex.message),
+                    ),
+                )
             }
         }
     }
@@ -32839,7 +32906,8 @@ class ViewerSession(
             teardown(preserveVoiceIntent = true)
             _notices.tryEmit(
                 ViewerNotice.Disconnected(
-                    "The region's event queue stopped responding and could not be restored",
+                    reason = "The region's event queue stopped responding and could not be restored",
+                    typedReason = DisconnectReason.EventQueueUnresponsive,
                 ),
             )
             return

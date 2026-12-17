@@ -392,6 +392,75 @@ class TerrainInfo(
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
 
+/**
+ * Pure-JVM typed reason for [ViewerNotice.Disconnected], mapped exhaustively to localized Android
+ * string resources in `:app` while [ViewerNotice.Disconnected.debugMessage] retains raw English.
+ */
+sealed interface DisconnectReason {
+    data object SimulatorUnresponsive : DisconnectReason
+    data object EventQueueExpired : DisconnectReason
+    data object CapabilitiesExpired : DisconnectReason
+    data class CapabilitiesUnreachable(val detail: String? = null) : DisconnectReason
+    data object EventQueueUnresponsive : DisconnectReason
+    data class KickedByGrid(val gridMessage: String) : DisconnectReason
+    data class Other(val detail: String) : DisconnectReason
+
+    companion object {
+        fun fromLegacyReason(reason: String, kicked: Boolean = false): DisconnectReason {
+            if (kicked) return KickedByGrid(reason)
+            val trimmed = reason.trim()
+            return when {
+                trimmed.isEmpty() || trimmed.equals("The simulator stopped responding", ignoreCase = true) ->
+                    SimulatorUnresponsive
+
+                trimmed.equals("The region's event queue expired (HTTP 404)", ignoreCase = true) ->
+                    EventQueueExpired
+
+                trimmed.equals("The region's capabilities expired and could not be restored", ignoreCase = true) ->
+                    CapabilitiesExpired
+
+                trimmed.startsWith("Could not reach the region's capabilities:", ignoreCase = true) ->
+                    CapabilitiesUnreachable(trimmed.substringAfter(':').trim().takeIf { it.isNotEmpty() })
+
+                trimmed.equals("The region's event queue stopped responding and could not be restored", ignoreCase = true) ->
+                    EventQueueUnresponsive
+
+                else -> Other(trimmed)
+            }
+        }
+    }
+}
+
+/**
+ * Pure-JVM typed reason for [ViewerNotice.Error], mapped exhaustively to localized Android
+ * string resources in `:app` while [ViewerNotice.Error.debugMessage] retains raw English.
+ */
+sealed interface SessionNoticeReason {
+    data object RlvaEnvironmentRestricted : SessionNoticeReason
+    data object RlvaPublicChatRestricted : SessionNoticeReason
+    data object RlvaTeleportLocationRestricted : SessionNoticeReason
+    data object RlvaTeleportHomeRestricted : SessionNoticeReason
+    data object RlvaTeleportSeatedRestricted : SessionNoticeReason
+    data object RlvaTeleportLureRestricted : SessionNoticeReason
+    data object RlvaFlyingRestricted : SessionNoticeReason
+    data class RlvaTouchDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
+    data object TeleportTimedOut : SessionNoticeReason
+    data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
+    data object CircuitRequestUnanswered : SessionNoticeReason
+    data object EventQueueGone : SessionNoticeReason
+    data class CapabilitiesUnreachable(val detail: String? = null) : SessionNoticeReason
+    data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
+    data object StandUpBeforeFlying : SessionNoticeReason
+    data object ResidentNotInRegion : SessionNoticeReason
+    data object ResidentNotNearbyToFollow : SessionNoticeReason
+    data object ParcelDetailsUnavailableForTeleport : SessionNoticeReason
+    data class DestinationCoordinatesUnavailable(val destinationName: String) : SessionNoticeReason
+    data object GroupEjectFailed : SessionNoticeReason
+    data object GroupJoinFailed : SessionNoticeReason
+    data object GroupLeaveFailed : SessionNoticeReason
+    data class Generic(val detail: String) : SessionNoticeReason
+}
+
 sealed class ViewerNotice {
     data class Teleport(
         val text: String,
@@ -400,14 +469,22 @@ sealed class ViewerNotice {
     data class Disconnected(
         val reason: String,
         val kicked: Boolean = false,
-    ) : ViewerNotice()
+        val typedReason: DisconnectReason = DisconnectReason.fromLegacyReason(reason, kicked),
+    ) : ViewerNotice() {
+        /** Raw English diagnostic reason preserved for telemetry logs and bug reports. */
+        val debugMessage: String get() = reason
+    }
 
     data class Error(
         val text: String,
         val expectedUserError: Boolean = false,
         val reasonCode: String? = null,
         val transientRecovery: Boolean = false,
-    ) : ViewerNotice()
+        val typedReason: SessionNoticeReason = SessionNoticeReason.Generic(text),
+    ) : ViewerNotice() {
+        /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
+        val debugMessage: String get() = text
+    }
 }
 
 data class InventoryFolder(

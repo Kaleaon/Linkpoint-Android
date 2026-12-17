@@ -495,7 +495,7 @@ private fun Main(
 
                 // Presented in branded TeleportModalSheet
                 is ViewerNotice.Disconnected -> snack.showSnackbar(
-                    context.getString(R.string.shell_root_disconnected_reason, n.reason),
+                    context.getString(R.string.shell_root_disconnected_reason, n.typedReason.formatLocalized(context)),
                 )
 
                 is ViewerNotice.Error -> {
@@ -504,7 +504,7 @@ private fun Main(
                             localizedTeleportFailureNotice(
                                 context = context,
                                 reasonCode = n.reasonCode,
-                                fallbackText = n.text,
+                                fallbackText = n.typedReason.formatLocalized(context),
                             ),
                         )
                     }
