@@ -10,7 +10,8 @@
 # Requires an authenticated GitHub CLI (`gh auth login`) with repository
 # administration permissions for apply and `--verify`.
 # `--verify-effective` is read-only and only requires `GITHUB_TOKEN` (or
-# `gh auth login`) to query `GET /repos/<owner>/<repo>/rules/branches/main`.
+# `gh auth login`) to query `GET /repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}`
+# against `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`.
 
 set -euo pipefail
 
@@ -51,7 +52,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -261,14 +262,36 @@ apply_ruleset() {
     fi
 }
 
-verify_effective_rules() {
-    local branch="main"
+sync_branches_for_file() {
+    ruby -rjson -e '
+        ruleset = JSON.parse(File.read(ARGV[0]))
+        includes = ruleset.dig("conditions", "ref_name", "include")
+        unless includes.is_a?(Array) && !includes.empty?
+            STDERR.puts "apply_main_ruleset error: #{ARGV[0]} has no conditions.ref_name.include entries."
+            exit 1
+        end
+        includes.each do |ref|
+            next unless ref.is_a?(String)
+            branch = ref.sub(%r{\Arefs/heads/}, "")
+            puts branch unless branch.empty?
+        end
+    ' "$1"
+}
+
+verify_effective_branch_rules() {
+    local ruleset_file="$1"
+    local branch="$2"
+    local ruleset_rel="${ruleset_file#"$REPO_ROOT"/}"
     local live_json
-    live_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rules/branches/${branch}")"
+    if ! live_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rules/branches/${branch}")"; then
+        echo "apply_main_ruleset verify-effective error (${branch}): failed to query GET /repos/${REPO}/rules/branches/${branch}." >&2
+        return 1
+    fi
     printf '%s' "$live_json" | ruby -rjson -e '
         expected = JSON.parse(File.read(ARGV[0]))
         repo = ARGV[1]
         branch = ARGV[2]
+        ruleset_rel = ARGV[3]
         live_rules = JSON.parse(STDIN.read)
         errors = []
 
@@ -282,6 +305,12 @@ verify_effective_rules() {
         live_types = live_rules.select { |r| r.is_a?(Hash) }.map { |r| r["type"] }
         exp_types.each do |req_type|
             errors << "missing effective rule type #{req_type}" unless live_types.include?(req_type)
+        end
+
+        %w[deletion pull_request non_fast_forward].each do |forbidden_type|
+            if !exp_types.include?(forbidden_type) && live_types.include?(forbidden_type)
+                errors << "unexpected effective rule type #{forbidden_type} (must be excluded)"
+            end
         end
 
         exp_pr = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "pull_request" }
@@ -323,8 +352,9 @@ verify_effective_rules() {
             end
         end
 
+        exp_rsc = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "required_status_checks" }
         rsc_rules = live_rules.select { |r| r.is_a?(Hash) && r["type"] == "required_status_checks" }
-        unless rsc_rules.empty?
+        if exp_rsc && !rsc_rules.empty?
             strict_ok = rsc_rules.any? do |r|
                 r["parameters"].is_a?(Hash) && r["parameters"]["strict_required_status_checks_policy"] == true
             end
@@ -338,8 +368,7 @@ verify_effective_rules() {
                 checks.is_a?(Array) ? checks : []
             end.select { |c| c.is_a?(Hash) }
 
-            exp_rsc = exp_rules.find { |r| r.is_a?(Hash) && r["type"] == "required_status_checks" }
-            exp_checks = exp_rsc ? (exp_rsc.dig("parameters", "required_status_checks") || []) : []
+            exp_checks = exp_rsc.dig("parameters", "required_status_checks") || []
             exp_checks.each do |exp|
                 exp_ctx = exp["context"]
                 exp_id = exp["integration_id"]
@@ -391,17 +420,50 @@ verify_effective_rules() {
         end
 
         unless errors.empty?
-            errors.each { |e| STDERR.puts "apply_main_ruleset verify-effective error: #{e}" }
+            errors.each { |e| STDERR.puts "apply_main_ruleset verify-effective error (#{branch}): #{e}" }
             STDERR.puts ""
-            STDERR.puts "Remediation: Effective branch rules on #{repo} (#{branch}) have drifted from .github/rulesets/main-protection.json."
-            STDERR.puts "A repository administrator should re-apply and verify the ruleset with:"
+            STDERR.puts "Remediation: Effective branch rules on #{repo} (#{branch}) have drifted from #{ruleset_rel}."
+            STDERR.puts "A repository administrator should run .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:"
             STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo}"
             STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo} --verify"
             exit 1
         end
 
         puts "[apply_main_ruleset] Verified effective branch rules on #{repo} (#{branch})."
-    ' "$MAIN_RULESET_FILE" "$REPO" "$branch"
+    ' "$ruleset_file" "$REPO" "$branch" "$ruleset_rel"
+}
+
+verify_effective_rules() {
+    local verify_failed=0
+
+    if ! verify_effective_branch_rules "$MAIN_RULESET_FILE" "main"; then
+        verify_failed=1
+    fi
+
+    local sync_branches_raw
+    if ! sync_branches_raw="$(sync_branches_for_file "$SYNC_RULESET_FILE")"; then
+        return 1
+    fi
+
+    local sync_branches=()
+    local branch
+    while IFS= read -r branch; do
+        [ -z "$branch" ] && continue
+        sync_branches+=("$branch")
+    done <<< "$sync_branches_raw"
+
+    if [ "${#sync_branches[@]}" -eq 0 ]; then
+        echo "apply_main_ruleset error: no sync branches found in ${SYNC_RULESET_FILE}." >&2
+        return 1
+    fi
+
+    for branch in "${sync_branches[@]}"; do
+        if ! verify_effective_branch_rules "$SYNC_RULESET_FILE" "$branch"; then
+            verify_failed=1
+        fi
+    done
+
+    return "$verify_failed"
 }
 
 if [ "$MODE" = "verify" ]; then
@@ -421,7 +483,9 @@ if [ "$MODE" = "verify" ]; then
 fi
 
 if [ "$MODE" = "verify-effective" ]; then
-    verify_effective_rules
+    if ! verify_effective_rules; then
+        exit 1
+    fi
     exit 0
 fi
 

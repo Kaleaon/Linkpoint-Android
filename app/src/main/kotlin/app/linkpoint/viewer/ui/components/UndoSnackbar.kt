@@ -48,17 +48,13 @@ val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null
 internal fun resolveUndoSnackbarTimeoutMs(
     baseTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     composeAccessibilityManager: ComposeAccessibilityManager? = null,
-): Long {
-    val safeBase = baseTimeoutMs.coerceAtLeast(0L)
-    val recommended =
-        composeAccessibilityManager?.calculateRecommendedTimeoutMillis(
-            originalTimeoutMillis = safeBase,
-            containsIcons = false,
-            containsText = true,
-            containsControls = true,
-        ) ?: safeBase
-    return recommended.coerceAtLeast(safeBase)
-}
+): Long = resolveAccessibleTimeoutMs(
+    baseTimeoutMs = baseTimeoutMs,
+    accessibilityManager = composeAccessibilityManager,
+    containsIcons = false,
+    containsText = true,
+    containsControls = true,
+)
 
 /**
  * Associates mounted [LinkpointSnackbarHost] instances with their live accessibility timeout

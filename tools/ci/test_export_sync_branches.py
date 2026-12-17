@@ -18,7 +18,9 @@ SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-branches.yml"
 LEGACY_SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-import-build.yml"
 
 sys.path.insert(0, str(REPO_ROOT / "tools/ci"))
+import check_import_build_budget  # noqa: E402
 import export_sync_branches  # noqa: E402
+import import_build_manifest  # noqa: E402
 
 
 class ExportSyncBranchesTest(unittest.TestCase):
@@ -290,6 +292,40 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["tests_only_file_count"], result.tests_only_count)
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
+
+    def test_import_build_parity_with_check_import_build_budget(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        # Add previously drifting files to confirm both scripts agree on excluding them.
+        (work / ".editorconfig").write_text("root = true\n", encoding="utf-8")
+        (work / "mockgrid/build.gradle.kts").write_text("// mockgrid build\n", encoding="utf-8")
+        self._git(work, "add", ".editorconfig", "mockgrid/build.gradle.kts")
+        self._git(work, "commit", "-m", "add non-import-build config files")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "synthetic-parity"
+        synthetic_export = export_sync_branches.export_sync_trees(
+            source_dir=work,
+            output_dir=out_dir,
+            max_import_files=999,
+        )
+        synthetic_budget = check_import_build_budget.enumerate_import_build_files(work)
+        self.assertEqual(list(synthetic_export.import_build_files), synthetic_budget)
+        self.assertEqual(synthetic_export.import_build_count, len(synthetic_budget))
+        self.assertIn(".gitattributes", synthetic_budget)
+        self.assertIn("LICENSE", synthetic_budget)
+        self.assertNotIn(".editorconfig", synthetic_budget)
+        self.assertNotIn("mockgrid/build.gradle.kts", synthetic_budget)
+
+        repo_out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-parity"
+        repo_export = export_sync_branches.export_sync_trees(
+            source_dir=REPO_ROOT,
+            output_dir=repo_out_dir,
+            max_import_files=999,
+        )
+        repo_budget = check_import_build_budget.enumerate_import_build_files(REPO_ROOT)
+        repo_manifest = import_build_manifest.enumerate_import_build_files(REPO_ROOT)
+        self.assertEqual(list(repo_export.import_build_files), repo_budget)
+        self.assertEqual(repo_export.import_build_count, len(repo_budget))
+        self.assertEqual(repo_budget, repo_manifest)
 
     def test_sync_workflow_configuration_guardrails(self) -> None:
         self.assertTrue(SYNC_WORKFLOW.is_file(), msg="sync-branches.yml must exist")
