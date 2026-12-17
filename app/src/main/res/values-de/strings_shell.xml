@@ -222,9 +222,9 @@
     <string name="more_places_subtitle">Favoriten, Landmarken, Verlauf, SLurl &amp; Reiseziele</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
-    <string name="more_section_avatar_creation">Avatar &amp; Erstellung</string>
-    <string name="more_section_viewer_system">Viewer &amp; System</string>
-    <string name="more_section_world_social">Welt &amp; Soziales</string>
+    <string name="more_section_social_and_grid">Soziales und Grid</string>
+    <string name="more_section_system_and_account">System und Konto</string>
+    <string name="more_section_world_and_assets">Welt und Assets</string>
     <string name="more_settings_label">Einstellungen und Aussehen</string>
     <string name="more_settings_subtitle">Themen, Layout Packs &amp; Grafiken</string>
     <string name="more_sound_label">Ton, Stimme und Medien</string>
@@ -591,6 +591,7 @@
     <string name="shell_login_tab_sign_in">Anmelden</string>
     <string name="shell_login_tab_splash_destinations">Startbild &amp; Ziele</string>
     <string name="shell_login_unlock_saved_password">Gespeichertes Passwort entsperren</string>
+    <string name="shell_login_use_saved_login">Gespeicherte Anmeldung verwenden</string>
     <string name="shell_login_verify_and_log_in">Bestätigen &amp; anmelden</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT-DECK</string>
     <string name="shell_login_world_display_name">Anzeigename</string>

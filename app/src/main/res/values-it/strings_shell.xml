@@ -227,9 +227,9 @@
     <string name="more_places_subtitle">Preferiti, segnaposto, cronologia, SLurl e destinazioni</string>
     <string name="more_report_abuse_label">Segnala abuso</string>
     <string name="more_report_abuse_subtitle">Segnala molestie, griefing e violazioni dei TdS</string>
-    <string name="more_section_avatar_creation">Avatar e creazione</string>
-    <string name="more_section_viewer_system">Viewer e sistema</string>
-    <string name="more_section_world_social">Mondo e social</string>
+    <string name="more_section_social_and_grid">Social e Grid</string>
+    <string name="more_section_system_and_account">Sistema e account</string>
+    <string name="more_section_world_and_assets">Mondo e risorse</string>
     <string name="more_settings_label">Impostazioni e aspetto</string>
     <string name="more_settings_subtitle">Temi, pacchetti layout e grafica</string>
     <string name="more_sound_label">Audio, voce e media</string>
@@ -602,6 +602,7 @@
     <string name="shell_login_tab_sign_in">Accedi</string>
     <string name="shell_login_tab_splash_destinations">Splash e destinazioni</string>
     <string name="shell_login_unlock_saved_password">Sblocca password salvata</string>
+    <string name="shell_login_use_saved_login">Usa accesso salvato</string>
     <string name="shell_login_verify_and_log_in">Verifica e accedi</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // DECK LINKPOINT</string>
     <string name="shell_login_world_display_name">Nome visualizzato</string>

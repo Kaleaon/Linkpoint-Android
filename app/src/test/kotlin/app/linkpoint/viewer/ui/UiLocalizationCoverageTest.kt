@@ -322,6 +322,7 @@ class UiLocalizationCoverageTest {
 
         for (surfacePath in listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
