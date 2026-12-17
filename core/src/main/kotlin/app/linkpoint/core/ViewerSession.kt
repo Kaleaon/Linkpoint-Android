@@ -822,7 +822,7 @@ class ViewerSession(
     private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
 
     /** Reactive snapshot of learned group names (`UUIDGroupNameReply` / `GroupProfileReply` / `AgentGroupDataUpdate`). */
-    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames
+    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val _displayNameFormat = MutableStateFlow(initialDisplayNameFormat)
 
     /** Active resident name formatting preference reflected in [knownNames]. */
@@ -31267,7 +31267,6 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
-        _knownGroupNames.value = emptyMap()
         clearLandStatState()
         resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
