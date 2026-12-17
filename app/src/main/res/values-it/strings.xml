@@ -796,6 +796,7 @@
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
     <string name="outfits_item_added">Aggiunto %1$s</string>
+    <string name="outfits_item_badge_in_trash">Nel cestino</string>
     <string name="outfits_item_detached">Scollegato %1$s</string>
     <string name="outfits_item_remove_from_outfit">Rimuovi dall\'outfit</string>
     <string name="outfits_item_remove_from_outfit_failed">Impossibile rimuovere %1$s dall\'outfit</string>

@@ -55,10 +55,14 @@ class SoundFetcher(
     private var cachedBytes = 0L
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun peek(id: UUID): Sound? = synchronized(lock) { entries[id] }?.result?.let { if (it.isCompleted) it.getCompleted().getOrNull() else null }
+    fun peek(id: UUID): Sound? = synchronized(lock) { entries[id] }?.result?.let {
+        if (it.isCompleted && !it.isCancelled) it.getCompleted().getOrNull() else null
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun failure(id: UUID): Throwable? = synchronized(lock) { entries[id] }?.result?.let { if (it.isCompleted) it.getCompleted().exceptionOrNull() else null }
+    fun failure(id: UUID): Throwable? = synchronized(lock) { entries[id] }?.result?.let {
+        if (it.isCompleted && !it.isCancelled) it.getCompleted().exceptionOrNull() else null
+    }
 
     override fun isReady(soundId: UUID) = peek(soundId) != null
 
@@ -88,15 +92,17 @@ class SoundFetcher(
         val cacheKey = "sound_$soundId"
         val cap = capability()
         if (cap == null && diskCache?.contains(cacheKey) != true) return null
-        val reqGen = generation.get()
+        val reqGen: Long
         val mine = CompletableDeferred<Result<Sound>>()
         val entry: Entry
         synchronized(lock) {
+            reqGen = generation.get()
             val existing = entries[soundId]
             if (existing != null) {
                 val done = existing.result.isCompleted
-                val failed = done && existing.result.getCompleted().isFailure
-                if (!failed || (!forceRetry && clock() - existing.at < retryAfterMs)) {
+                val cancelled = existing.result.isCancelled
+                val failed = done && !cancelled && existing.result.getCompleted().isFailure
+                if (!cancelled && (!failed || (!forceRetry && clock() - existing.at < retryAfterMs))) {
                     return existing
                 }
             }
@@ -104,10 +110,11 @@ class SoundFetcher(
             entries[soundId] = entry
         }
         val job = scope.async {
-            val result = gate.withPermit {
-                if (generation.get() != reqGen) {
-                    Result.failure(CancellationException("SoundFetcher reset for grid switch"))
-                } else {
+            try {
+                val result = gate.withPermit {
+                    if (generation.get() != reqGen) {
+                        throw CancellationException("SoundFetcher reset for grid switch")
+                    }
                     runCatching {
                         val cached = diskCache?.get(cacheKey)
                         if (cached != null) {
@@ -132,24 +139,62 @@ class SoundFetcher(
                             diskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
                             Sound(soundId, r.body, parsed)
                         }
+                    }.onFailure { err ->
+                        if (err is CancellationException) throw err
                     }
                 }
-            }
-            synchronized(lock) {
-                if (generation.get() == reqGen && entries[soundId] === entry) {
-                    entry.at = clock()
-                    result.getOrNull()?.let {
-                        cachedBytes += it.bytes.size
-                        evict(keep = soundId)
+                var stale = false
+                synchronized(lock) {
+                    if (generation.get() == reqGen && entries[soundId] === entry) {
+                        entry.at = clock()
+                        result.getOrNull()?.let {
+                            cachedBytes += it.bytes.size
+                            evict(keep = soundId)
+                        }
+                    } else {
+                        if (entries[soundId] === entry) {
+                            val _ = entries.remove(soundId)
+                        }
+                        stale = true
                     }
                 }
+                if (stale) {
+                    mine.cancel(CancellationException("SoundFetcher reset for grid switch"))
+                } else {
+                    val _ = mine.complete(result)
+                }
+            } catch (ce: CancellationException) {
+                synchronized(lock) {
+                    if (entries[soundId] === entry) {
+                        val _ = entries.remove(soundId)
+                    }
+                }
+                mine.cancel(ce)
+                throw ce
             }
-            mine.complete(result)
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause != null) {
+                synchronized(lock) {
+                    if (entries[soundId] === entry) {
+                        val _ = entries.remove(soundId)
+                    }
+                }
+                if (!mine.isCompleted) {
+                    mine.cancel(cause as? CancellationException ?: CancellationException("SoundFetcher job cancelled", cause))
+                }
+            }
         }
         synchronized(lock) {
             if (generation.get() == reqGen && entries[soundId] === entry) {
                 entry.job = job
             } else {
+                if (entries[soundId] === entry) {
+                    val _ = entries.remove(soundId)
+                }
+                if (!entry.result.isCompleted) {
+                    entry.result.cancel(CancellationException("SoundFetcher reset for grid switch"))
+                }
                 job.cancel()
             }
         }
@@ -180,7 +225,7 @@ class SoundFetcher(
         val it = entries.entries.iterator()
         while (cachedBytes > limit && it.hasNext()) {
             val (id, e) = it.next()
-            if ((keep != null && id == keep) || !e.result.isCompleted) continue
+            if ((keep != null && id == keep) || !e.result.isCompleted || e.result.isCancelled) continue
             val s = e.result.getCompleted().getOrNull()
             if (s != null) {
                 cachedBytes = (cachedBytes - s.bytes.size).coerceAtLeast(0L)
@@ -195,7 +240,7 @@ class SoundFetcher(
         val it = entries.entries.iterator()
         while (it.hasNext()) {
             val (_, e) = it.next()
-            if (!e.result.isCompleted) continue
+            if (!e.result.isCompleted || e.result.isCancelled) continue
             val s = e.result.getCompleted().getOrNull()
             if (s != null) {
                 cachedBytes = (cachedBytes - s.bytes.size).coerceAtLeast(0L)
@@ -205,9 +250,9 @@ class SoundFetcher(
     }
 
     fun clear() {
-        generation.incrementAndGet()
         val jobsToCancel = ArrayList<Job>()
         synchronized(lock) {
+            val _ = generation.incrementAndGet()
             for (e in entries.values) {
                 e.job?.let { jobsToCancel += it }
                 if (!e.result.isCompleted) e.result.cancel()

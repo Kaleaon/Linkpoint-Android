@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.floor
 
@@ -31,6 +32,14 @@ data class RlvaRestriction(
     val objectName: String,
     val behaviour: String,
     val option: String = "",
+)
+
+/** Pre-sit world position captured for RLVa `@standtp=n` return teleports. */
+data class RlvaStandOrigin(
+    val regionHandle: Long,
+    val localX: Float,
+    val localY: Float,
+    val localZ: Float,
 )
 
 /** Active RLVa `@setsphere` vision-sphere vignette state (matching Firestorm `RlvSphereEffect`). */
@@ -106,6 +115,7 @@ class RlvaEngine(
     private val byObject = ConcurrentHashMap<UUID, MutableSet<String>>()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaVisionSphereState>()
+    private val standOrigin = AtomicReference<RlvaStandOrigin?>(null)
 
     @Volatile private var trustedOwnerIds: Set<UUID> = emptySet()
 
@@ -426,6 +436,53 @@ class RlvaEngine(
         byObject.clear()
         objectNames.clear()
         sphereParamsByObject.clear()
+        standOrigin.set(null)
+    }
+
+    /**
+     * Record the avatar's pre-sit world position for `@standtp=n`.
+     * Preserves any already-stored origin so seat-to-seat switches keep the initial standing spot.
+     */
+    fun recordStandOrigin(
+        regionHandle: Long,
+        localX: Float,
+        localY: Float,
+        localZ: Float,
+    ) {
+        if (regionHandle == 0L) return
+        if (!localX.isFinite() || !localY.isFinite() || !localZ.isFinite()) return
+        val _ = standOrigin.compareAndSet(
+            null,
+            RlvaStandOrigin(
+                regionHandle = regionHandle,
+                localX = localX,
+                localY = localY,
+                localZ = localZ,
+            ),
+        )
+    }
+
+    /** Return the currently stored pre-sit origin, if any. */
+    fun currentStandOrigin(): RlvaStandOrigin? = standOrigin.get()
+
+    /** Clear any stored pre-sit origin without triggering a teleport. */
+    fun clearStandOrigin() {
+        standOrigin.set(null)
+    }
+
+    /**
+     * Atomically consume the stored pre-sit origin and return a [RlvaEffect.ForceTeleport]
+     * if and only if `@standtp=n` is currently active.
+     */
+    fun consumeStandTeleportEffect(): RlvaEffect.ForceTeleport? {
+        val origin = standOrigin.getAndSet(null) ?: return null
+        if (!requiresStandTeleport()) return null
+        return RlvaEffect.ForceTeleport(
+            regionHandle = origin.regionHandle,
+            localX = origin.localX,
+            localY = origin.localY,
+            localZ = origin.localZ,
+        )
     }
 
     /** True if [behaviour] is actively restricted by any object while RLVa is enabled. */
@@ -450,6 +507,7 @@ class RlvaEngine(
     fun canSit(): Boolean = !isRestricted("sit")
     fun canSitGround(): Boolean = !isRestricted("sitground")
     fun canUnsit(): Boolean = !isRestricted("unsit")
+    fun requiresStandTeleport(): Boolean = isRestricted("standtp")
     fun canAlwaysRun(): Boolean = !isRestricted("alwaysrun")
     fun canTempRun(): Boolean = !isRestricted("temprun")
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
@@ -466,6 +524,31 @@ class RlvaEngine(
     fun canShowNames(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
+    fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
+
+    /**
+     * True if worn HUDs may be displayed (`@showhud=n` hides all worn HUDs).
+     * Allocation-free fast path for per-frame render checks.
+     */
+    fun canShowHud(): Boolean {
+        if (!enabled || byObject.isEmpty()) return true
+        for (set in byObject.values) {
+            if ("showhud" in set) return false
+        }
+        return true
+    }
+
+    /**
+     * True if the user may touch/interact with the worn HUD identified by [hudObjectId].
+     * Blocked while `@showhud=n` is active, or while `@touchhud=n` / `@touchall=n` is active
+     * without a matching `@touchhud:<uuid>=add` exception.
+     */
+    fun canTouchHud(hudObjectId: UUID? = null): Boolean {
+        if (!enabled) return true
+        if (!canShowHud()) return false
+        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
+        return hudObjectId != null && hasException("touchhud", hudObjectId.toString())
+    }
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
     fun isObjectDetachLocked(objectId: UUID): Boolean = enabled && byObject[objectId]?.contains("detach") == true

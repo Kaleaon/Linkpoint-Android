@@ -11,9 +11,12 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.ServerDmHistoryClient
+import app.linkpoint.core.net.ServerDmHistoryPage
+import app.linkpoint.core.net.ServerDmMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +33,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -779,6 +783,254 @@ class ServerDmHistoryTest {
             assertTrue(session.chat.value.isEmpty())
             assertTrue(session.serverDmHistory.value.isEmpty())
             assertTrue(session.serverDmHasMore.value.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun serverDmMsg(
+        peer: UUID,
+        msgId: String,
+        fromId: UUID,
+        fromName: String,
+        text: String,
+        timestampMs: Long,
+    ): ServerDmMessage {
+        val convId = ServerDmHistoryClient.directConversationId(agentId, peer)
+        return ServerDmMessage(
+            conversationId = convId,
+            msgId = msgId,
+            fromId = fromId,
+            fromName = fromName,
+            message = text,
+            dialog = 0,
+            createdAtIso = "2026-11-24T18:30:00Z",
+            timestampMs = timestampMs,
+            key = ServerDmHistoryClient.parseTimeUuid(msgId)!!,
+        )
+    }
+
+    @Test
+    fun `applyServerDmHistoryPage scopes merge to affected imSession, handles scrollback, and skips empty terminal pages`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(http = noHttp, scope = scope)
+            val peerASession = Messages.imSessionId(agentId, peerId)
+            val peerBSession = Messages.imSessionId(agentId, secondPeerId)
+
+            val localChat = ChatEntry(
+                id = -1L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Bystander",
+                text = "Local greeting",
+                timestampMs = 1_000_000L,
+                isHistorical = true,
+            )
+            val peerBLocalIm = ChatEntry(
+                id = -2L,
+                kind = ChatKind.IM,
+                fromId = secondPeerId,
+                fromName = "Kaelen Frost",
+                text = "Unrelated peer IM",
+                sessionId = peerBSession,
+                outgoing = false,
+                timestampMs = 2_000_000L,
+                peerName = "Kaelen Frost",
+                isHistorical = true,
+            )
+            val peerALocalOverlap = ChatEntry(
+                id = -3L,
+                kind = ChatKind.IM,
+                fromId = peerId,
+                fromName = "Aria Vance",
+                text = "See you at the sandbox?",
+                sessionId = peerASession,
+                outgoing = false,
+                timestampMs = 3_010_000L, // 10s skew against server msgId2
+                peerName = "Aria Vance",
+                isHistorical = true,
+            )
+            session.hydrateChatHistory(listOf(localChat, peerBLocalIm, peerALocalOverlap))
+
+            val chatEmissions = AtomicInteger(0)
+            val collector = scope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                var first = true
+                session.chat.collect {
+                    if (first) first = false else chatEmissions.incrementAndGet()
+                }
+            }
+            try {
+                // Page 1 (head) for peer A: msgId2 overlaps local IM, msgId3 is desktop-only.
+                val convA = ServerDmHistoryClient.directConversationId(agentId, peerId)
+                session.applyServerDmHistoryPage(
+                    me = agentId,
+                    page = ServerDmHistoryPage(
+                        conversationId = convA,
+                        residentId = peerId,
+                        messages = listOf(
+                            serverDmMsg(peerId, msgId2, peerId, "Aria Vance", "See you at the sandbox?", 3_000_000L),
+                            serverDmMsg(peerId, msgId3, agentId, "Me", "On my way!", 4_000_000L),
+                        ),
+                        nextCursor = msgId2,
+                        terminal = false,
+                    ),
+                )
+                assertEquals(1, chatEmissions.get())
+                val afterPage1 = session.chat.value
+                assertEquals(4, afterPage1.size)
+                assertSame("Local chat entry must stay untouched", localChat, afterPage1[0])
+                assertSame("Unrelated peer B entry must stay untouched", peerBLocalIm, afterPage1[1])
+                assertEquals(msgId2, afterPage1[2].serverMessageId)
+                assertEquals(msgId3, afterPage1[3].serverMessageId)
+
+                // Page 2 (scrollback) for peer A: older msgId1 merges chronologically before peerBLocalIm.
+                session.applyServerDmHistoryPage(
+                    me = agentId,
+                    page = ServerDmHistoryPage(
+                        conversationId = convA,
+                        residentId = peerId,
+                        messages = listOf(
+                            serverDmMsg(peerId, msgId1, peerId, "Aria Vance", "Earlier scrollback msg", 1_500_000L),
+                        ),
+                        nextCursor = msgId1,
+                        terminal = false,
+                    ),
+                )
+                assertEquals(2, chatEmissions.get())
+                val afterPage2 = session.chat.value
+                assertEquals(
+                    listOf("Local greeting", "Earlier scrollback msg", "Unrelated peer IM", "See you at the sandbox?", "On my way!"),
+                    afterPage2.map { it.text },
+                )
+                assertSame(localChat, afterPage2[0])
+                assertSame(peerBLocalIm, afterPage2[2])
+
+                // Terminal empty page must NOT emit a redundant _chat update.
+                session.applyServerDmHistoryPage(
+                    me = agentId,
+                    page = ServerDmHistoryPage(
+                        conversationId = convA,
+                        residentId = peerId,
+                        messages = emptyList(),
+                        nextCursor = null,
+                        terminal = true,
+                    ),
+                )
+                assertEquals(2, chatEmissions.get())
+                assertEquals(false, session.serverDmHasMore.value[peerId])
+            } finally {
+                collector.cancel()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `hydrateChatHistory atomically preserves concurrently arrived server DMs regardless of arrival order`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val peerASession = Messages.imSessionId(agentId, peerId)
+            val peerBSession = Messages.imSessionId(agentId, secondPeerId)
+            val convA = ServerDmHistoryClient.directConversationId(agentId, peerId)
+
+            val localEntries = listOf(
+                ChatEntry(
+                    id = -10L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Bystander",
+                    text = "Local chat line",
+                    timestampMs = 1_000_000L,
+                    isHistorical = true,
+                ),
+                ChatEntry(
+                    id = -11L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = "Aria Vance",
+                    text = "Local-only older IM",
+                    sessionId = peerASession,
+                    outgoing = false,
+                    timestampMs = 1_500_000L,
+                    peerName = "Aria Vance",
+                    isHistorical = true,
+                ),
+                ChatEntry(
+                    id = -12L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = "Aria Vance",
+                    text = "Overlapping IM",
+                    sessionId = peerASession,
+                    outgoing = false,
+                    timestampMs = 2_015_000L, // 15s skew against server msgId1
+                    peerName = "Aria Vance",
+                    isHistorical = true,
+                ),
+                ChatEntry(
+                    id = -13L,
+                    kind = ChatKind.IM,
+                    fromId = secondPeerId,
+                    fromName = "Kaelen Frost",
+                    text = "Other peer local IM",
+                    sessionId = peerBSession,
+                    outgoing = false,
+                    timestampMs = 2_500_000L,
+                    peerName = "Kaelen Frost",
+                    isHistorical = true,
+                ),
+            )
+            val serverPage = ServerDmHistoryPage(
+                conversationId = convA,
+                residentId = peerId,
+                messages = listOf(
+                    serverDmMsg(peerId, msgId1, peerId, "Aria Vance", "Overlapping IM", 2_000_000L),
+                    serverDmMsg(peerId, msgId2, agentId, "Me", "Desktop-only reply", 3_000_000L),
+                ),
+                nextCursor = null,
+                terminal = true,
+            )
+
+            // Order 1: Server DM page arrives FIRST, then hydrateChatHistory completes concurrently.
+            val serverFirst = createTestViewerSession(http = noHttp, scope = scope)
+            serverFirst.applyServerDmHistoryPage(agentId, serverPage)
+            serverFirst.hydrateChatHistory(localEntries)
+
+            // Order 2: hydrateChatHistory completes FIRST, then server DM page arrives.
+            val localFirst = createTestViewerSession(http = noHttp, scope = scope)
+            localFirst.hydrateChatHistory(localEntries)
+            localFirst.applyServerDmHistoryPage(agentId, serverPage)
+
+            assertEquals(
+                listOf("Local chat line", "Local-only older IM", "Overlapping IM", "Other peer local IM", "Desktop-only reply"),
+                serverFirst.chat.value.map { it.text },
+            )
+            assertEquals(
+                localFirst.chat.value.map { Triple(it.kind, it.text, it.serverMessageId) },
+                serverFirst.chat.value.map { Triple(it.kind, it.text, it.serverMessageId) },
+            )
+            // Overlapping IM kept the authoritative server entry (serverMessageId == msgId1).
+            val overlapEntry = serverFirst.chat.value.first { it.text == "Overlapping IM" }
+            assertEquals(msgId1, overlapEntry.serverMessageId)
+
+            // Toggling server DM sync off strips server entries while keeping local entries, and
+            // re-hydrating local logs restores the local copy of "Overlapping IM".
+            serverFirst.setServerDmSyncEnabled(false)
+            assertFalse(serverFirst.chat.value.any { it.serverMessageId != null })
+            assertEquals(
+                listOf("Local chat line", "Local-only older IM", "Other peer local IM"),
+                serverFirst.chat.value.map { it.text },
+            )
+            serverFirst.hydrateChatHistory(localEntries)
+            assertEquals(
+                listOf("Local chat line", "Local-only older IM", "Overlapping IM", "Other peer local IM"),
+                serverFirst.chat.value.map { it.text },
+            )
+            assertNull(serverFirst.chat.value.first { it.text == "Overlapping IM" }.serverMessageId)
         } finally {
             scope.cancel()
         }

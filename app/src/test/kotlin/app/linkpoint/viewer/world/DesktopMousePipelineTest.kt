@@ -978,4 +978,124 @@ class DesktopMousePipelineTest {
         )
         assertEquals(listOf(1.5f), scrolls)
     }
+
+    @Test
+    fun genericMotionEventIgnoresUncapturedMouseScrollAndKeepsJoystickMove() = runTest {
+        val input = WorldInputController(InputConfig.DEFAULT)
+        input.worldActive = true
+        val receivedZooms = ArrayList<Float>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            input.mouseScrollZoom.collect { receivedZooms += it }
+        }
+
+        // Uncaptured mouse ACTION_SCROLL must NOT be intercepted globally by WorldInputController.
+        assertFalse(
+            input.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_MOUSE,
+                action = MotionEvent.ACTION_SCROLL,
+                axisValue = { axis -> if (axis == MotionEvent.AXIS_VSCROLL) 1.0f else 0f },
+            ),
+        )
+        assertFalse(
+            input.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                action = MotionEvent.ACTION_SCROLL,
+                axisValue = { axis -> if (axis == MotionEvent.AXIS_VSCROLL) -2.0f else 0f },
+            ),
+        )
+        assertTrue("Global generic motion handler must not emit mouseScrollZoom", receivedZooms.isEmpty())
+
+        // Joystick/gamepad ACTION_MOVE must continue to be intercepted globally.
+        assertTrue(
+            input.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK,
+                action = MotionEvent.ACTION_MOVE,
+                axisValue = { axis -> if (axis == MotionEvent.AXIS_Y) -1.0f else 0f },
+            ),
+        )
+        assertTrue("Joystick forward stick must update moveForward axis", input.axes.value.moveForward > 0.5f)
+
+        assertTrue(
+            input.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_GAMEPAD,
+                action = MotionEvent.ACTION_MOVE,
+                axisValue = { axis -> if (axis == MotionEvent.AXIS_X) 1.0f else 0f },
+            ),
+        )
+        assertTrue("Gamepad strafe stick must update moveStrafe axis", input.axes.value.moveStrafe < -0.5f)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun viewportMouseScrollCallbackRoutesToMouseScrollZoomAndIgnoresNonMouseEvents() = runTest {
+        val input = WorldInputController(InputConfig.DEFAULT)
+        input.worldActive = true
+        val receivedZooms = ArrayList<Float>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            input.mouseScrollZoom.collect { receivedZooms += it }
+        }
+        val onMouseScroll: (Float) -> Boolean = { vscroll -> input.dispatchMouseScrollDirect(vscroll) }
+
+        // Viewport-originated mouse ACTION_SCROLL routes to mouseScrollZoom.
+        assertTrue(
+            dispatchViewportMouseScroll(
+                source = InputDevice.SOURCE_MOUSE,
+                actionMasked = MotionEvent.ACTION_SCROLL,
+                vscroll = 1.0f,
+                onMouseScroll = onMouseScroll,
+            ),
+        )
+        assertEquals(1, receivedZooms.size)
+        assertTrue("Scroll up must emit negative zoom delta", receivedZooms[0] < 0f)
+
+        // Non-mouse or non-scroll events do not trigger viewport mouse scroll.
+        assertFalse(
+            dispatchViewportMouseScroll(
+                source = InputDevice.SOURCE_STYLUS,
+                actionMasked = MotionEvent.ACTION_BUTTON_PRESS,
+                vscroll = 1.0f,
+                onMouseScroll = onMouseScroll,
+            ),
+        )
+        assertFalse(
+            dispatchViewportMouseScroll(
+                source = InputDevice.SOURCE_MOUSE,
+                actionMasked = MotionEvent.ACTION_HOVER_MOVE,
+                vscroll = 1.0f,
+                onMouseScroll = onMouseScroll,
+            ),
+        )
+        assertFalse(
+            dispatchViewportMouseScroll(
+                source = InputDevice.SOURCE_MOUSE,
+                actionMasked = MotionEvent.ACTION_SCROLL,
+                vscroll = 0f,
+                onMouseScroll = onMouseScroll,
+            ),
+        )
+        assertFalse(
+            dispatchViewportMouseScroll(
+                source = InputDevice.SOURCE_MOUSE,
+                actionMasked = MotionEvent.ACTION_SCROLL,
+                vscroll = Float.NaN,
+                onMouseScroll = onMouseScroll,
+            ),
+        )
+
+        // Guards on dispatchMouseScrollDirect remain enforced.
+        input.overlayOpen = true
+        assertFalse(
+            dispatchViewportMouseScroll(
+                source = InputDevice.SOURCE_MOUSE,
+                actionMasked = MotionEvent.ACTION_SCROLL,
+                vscroll = -1.0f,
+                onMouseScroll = onMouseScroll,
+            ),
+        )
+        input.overlayOpen = false
+        assertEquals(1, receivedZooms.size)
+
+        collectJob.cancel()
+    }
 }

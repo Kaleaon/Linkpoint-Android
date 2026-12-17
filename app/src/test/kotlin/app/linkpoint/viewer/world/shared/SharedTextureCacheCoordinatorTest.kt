@@ -2891,6 +2891,77 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `forced media clear evicts active sRGB and linear media via destroyPrunedMedia while flushCachedTextures preserves media`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = object : FakeBackend() {
+                override fun supportsSrgbMedia(): Boolean = true
+            }
+            val mediaId = UUID.randomUUID()
+            val assetId = UUID.randomUUID()
+            val activeIds = mutableSetOf(mediaId, assetId)
+            var collectActiveCalls = 0
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { 5_000L },
+                    collectActiveTextureIds = {
+                        collectActiveCalls++
+                        activeIds.toSet()
+                    },
+                )
+
+            pool.putTexture(assetId, sampleTexture(16))
+            coordinator.beginFrameBudget()
+            val assetHandle = coordinator.get(assetId, colorSpace = TextureColorSpace.LINEAR)
+            assertNotNull(assetHandle)
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF224466.toInt(), clearFirst = false))
+            val srgbHandle = coordinator.getResidentMedia(mediaId, TextureColorSpace.SRGB)
+            val linearHandle = coordinator.getResidentMedia(mediaId, TextureColorSpace.LINEAR)
+            assertNotNull(srgbHandle)
+            assertNotNull(linearHandle)
+            assertTrue(coordinator.isResidentFull(mediaId))
+            assertTrue(coordinator.mediaTextureBytesUsed > 0L)
+
+            // Standard flushCachedTextures() evicts asset textures but preserves active media textures.
+            coordinator.flushCachedTextures()
+            assertEquals(1, backend.destroyEvents.size)
+            assertEquals("evicted", backend.destroyEvents[0].kind)
+            assertSame(assetHandle, backend.destroyEvents[0].oldHandle)
+            assertSame(srgbHandle, coordinator.getResidentMedia(mediaId, TextureColorSpace.SRGB))
+            assertSame(linearHandle, coordinator.getResidentMedia(mediaId, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(mediaId))
+
+            // Forced media clear (clearMediaTextures -> pruneMediaTextures(nowMs = 0L, forceAll = true))
+            // destroys every media variant via destroyPrunedMedia (triggering onBeforeDestroyTexture)
+            // and clears residency even while the face is still active.
+            backend.destroyEvents.clear()
+            coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
+            assertEquals("Forced media clear must bypass collectActiveTextureIds", 0, collectActiveCalls)
+            assertEquals(2, backend.destroyEvents.size)
+            assertTrue(backend.destroyEvents.all { it.kind == "pruned_media" && it.replacement == null })
+            assertEquals(setOf(srgbHandle, linearHandle), backend.destroyEvents.map { it.oldHandle }.toSet())
+            assertNull(coordinator.getResidentMedia(mediaId, TextureColorSpace.SRGB))
+            assertNull(coordinator.getResidentMedia(mediaId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(mediaId))
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+
+            // Subsequent media frame re-uploads cleanly after forced eviction.
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF224466.toInt(), clearFirst = false))
+            assertNotNull(coordinator.getResidentMedia(mediaId, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.getResidentMedia(mediaId, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(mediaId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `non-compact SRGB lookup does not receive resident compact RGB565 entry and preserves compact handle`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()

@@ -843,4 +843,58 @@ class BomLayerManagerLogicTest {
         assertTrue(bag.isAlreadyWorn)
         assertFalse(hat.isAlreadyWorn)
     }
+
+    @Test
+    fun collectWardrobeCandidatesExcludesLinksTargetingItemsInTrash() {
+        val rootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val trashSubfolderId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        val liveShirtId = UUID.randomUUID()
+        val trashedTatId = UUID.randomUUID()
+        val trashedBagId = UUID.randomUUID()
+        val liveShirtLinkId = UUID.randomUUID()
+        val trashedTatLinkId = UUID.randomUUID()
+        val trashedBagLinkId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                trashSubfolderId to InventoryFolder(trashSubfolderId, trashId, "Old Attachments", -1, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                outfitId to InventoryFolder(outfitId, rootId, "Saved Outfit", 47, 1),
+            ),
+            items = mapOf(
+                clothingId to listOf(
+                    InventoryItem(liveShirtId, clothingId, "Live Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                ),
+                trashId to listOf(
+                    InventoryItem(trashedTatId, trashId, "Trashed Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                ),
+                trashSubfolderId to listOf(
+                    InventoryItem(trashedBagId, trashSubfolderId, "Trashed Bag", 6, 6, "", UUID.randomUUID()),
+                ),
+                outfitId to listOf(
+                    InventoryItem(liveShirtLinkId, outfitId, "Live Shirt Link", 24, 18, "", liveShirtId, flags = WearableType.SHIRT.code),
+                    InventoryItem(trashedTatLinkId, outfitId, "Trashed Tattoo Link", 24, 18, "", trashedTatId, flags = WearableType.TATTOO.code),
+                    InventoryItem(trashedBagLinkId, outfitId, "Trashed Bag Link", 24, 6, "", trashedBagId),
+                ),
+            ),
+            loaded = setOf(rootId, trashId, trashSubfolderId, clothingId, outfitId),
+        )
+
+        val candidates = BomLayerManagerLogic.collectWardrobeCandidates(
+            inv = inv,
+            wornWearableIds = emptySet(),
+            attachedIds = emptySet(),
+        )
+
+        assertEquals(listOf(liveShirtId), candidates.map { it.targetItemId })
+        assertTrue(candidates.none { it.targetItemId == trashedTatId })
+        assertTrue(candidates.none { it.targetItemId == trashedBagId })
+    }
 }

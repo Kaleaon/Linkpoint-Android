@@ -244,7 +244,7 @@ object J2kEncoder {
                     if (m > maxMag) maxMag = m
                 }
             }
-            val neededBits = if (maxMag == 0) 1 else 32 - Integer.numberOfLeadingZeros(maxMag)
+            val neededBits = if (maxMag == 0) 1 else 32 - maxMag.countLeadingZeroBits()
             val eps = max(8 + gain, neededBits - GUARD_BITS + 1).coerceIn(1, 31)
             epsilons[b] = eps
             bandNumbps[b] = GUARD_BITS + eps - 1
@@ -357,7 +357,7 @@ object J2kEncoder {
     ): Int {
         val m = min(width, height)
         if (m < 2) return 0
-        return min(MAX_DWT_LEVELS, 31 - Integer.numberOfLeadingZeros(m))
+        return min(MAX_DWT_LEVELS, 31 - m.countLeadingZeroBits())
     }
 
     private fun defaultLevels(
@@ -380,7 +380,7 @@ object J2kEncoder {
     ): Int {
         if (n <= 1) return 0
         val period = 2 * (n - 1)
-        var m = Math.floorMod(i, period)
+        var m = i.mod(period)
         if (m >= n) m = period - m
         return m
     }
@@ -715,8 +715,8 @@ object J2kEncoder {
                     zbpTree.encode(cx, cy, threshold = cb.zeroBitPlanes + 1, out = bw)
                     writePasses(bw, cb.numPasses)
                     val len = cb.bytes.size
-                    val log2Passes = 31 - Integer.numberOfLeadingZeros(cb.numPasses)
-                    val neededLenBits = if (len == 0) 1 else (32 - Integer.numberOfLeadingZeros(len))
+                    val log2Passes = 31 - cb.numPasses.countLeadingZeroBits()
+                    val neededLenBits = if (len == 0) 1 else (32 - len.countLeadingZeroBits())
                     val lblock = max(3, neededLenBits - log2Passes)
                     repeat(lblock - 3) { bw.bit(1) }
                     bw.bit(0)
@@ -1193,7 +1193,7 @@ object J2kEncoder {
                 return EncodedBlock(included = false, zeroBitPlanes = 0, numPasses = 0, bytes = EMPTY)
             }
 
-            val activePlanes = 32 - Integer.numberOfLeadingZeros(maxMag)
+            val activePlanes = 32 - maxMag.countLeadingZeroBits()
             val zeroBitPlanes = (numbps - activePlanes).coerceAtLeast(0)
             val numPasses = 1 + 3 * (activePlanes - 1)
 

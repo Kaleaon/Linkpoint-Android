@@ -96,6 +96,9 @@ class AdaptiveFrameGovernor(
     @Volatile
     private var activeDeviceTier: DeviceTier = deviceTier
 
+    @Volatile
+    private var latestThermalPressure: ThermalPressure = ThermalPressure.NONE
+
     private val initialTier: BudgetTier
         get() = if (activeDeviceTier == DeviceTier.CONSTRAINED) {
             BudgetTier.BALANCED
@@ -113,6 +116,7 @@ class AdaptiveFrameGovernor(
 
     fun reset() {
         val startTier = initialTier
+        latestThermalPressure = ThermalPressure.NONE
         currentTier = startTier
         emaFrameMs = 16.0f
         overloadedFrames = 0
@@ -149,6 +153,7 @@ class AdaptiveFrameGovernor(
         gpuOverloaded: Boolean = false,
         frameSkipped: Boolean = false,
     ): BudgetSnapshot {
+        latestThermalPressure = thermalPressure
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetMs = 1000f / safeTargetFps
         if (!frameSkipped && frameDurationNanos in 1L..250_000_000L) {
@@ -252,40 +257,44 @@ class AdaptiveFrameGovernor(
             secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
         )
 
-        BudgetTier.BALANCED -> BudgetSnapshot(
-            tier = tier,
-            emaFrameTimeMs = emaMs,
-            targetFrameTimeMs = targetMs,
-            uploadTimeBudgetNs = 1_800_000L,
-            maxUploadsPerFrame = 4,
-            maxPreloadUploadsPerFrame = 2,
-            maxUploadBytesPerFrame = 2L * 1024L * 1024L,
-            maxCreatePerSync = 14,
-            lodScaleMultiplier = 0.84f,
-            maxParticles = 768,
-            particleStepDivisor = 2,
-            distantDiscardBoost = 1,
-            preferCompactOpaqueRgb565 = activeDeviceTier == DeviceTier.CONSTRAINED,
-            predictivePreloadsAllowed = true,
-            dynamicResMaxScale = 0.90f,
-            dynamicResMinScale = 0.60f,
-            drawDistanceScale = 0.80f,
-            sunCascadeReduction = 1,
-            allowSpotShadows = false,
-            allowWaterRefraction = false,
-            allowLocalProbeCapture = false,
-            allowPlanarMirrors = false,
-            localLightScale = 0.5f,
-            allowProjectorPrefetch = true,
-            weatherDropScale = 0.5f,
-            weatherShelterCheckIntervalScale = 2.0f,
-            allowOptionalPostFx = true,
-            allowDynamicIblRebuilds = true,
-            flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
-            allowSecondaryMaterialMaps = true,
-            secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
-            secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
-        )
+        BudgetTier.BALANCED -> {
+            val allowPredictivePreloads =
+                activeDeviceTier != DeviceTier.CONSTRAINED && latestThermalPressure == ThermalPressure.NONE
+            BudgetSnapshot(
+                tier = tier,
+                emaFrameTimeMs = emaMs,
+                targetFrameTimeMs = targetMs,
+                uploadTimeBudgetNs = 1_800_000L,
+                maxUploadsPerFrame = 4,
+                maxPreloadUploadsPerFrame = if (allowPredictivePreloads) 2 else 0,
+                maxUploadBytesPerFrame = 2L * 1024L * 1024L,
+                maxCreatePerSync = 14,
+                lodScaleMultiplier = 0.84f,
+                maxParticles = 768,
+                particleStepDivisor = 2,
+                distantDiscardBoost = 1,
+                preferCompactOpaqueRgb565 = activeDeviceTier == DeviceTier.CONSTRAINED,
+                predictivePreloadsAllowed = allowPredictivePreloads,
+                dynamicResMaxScale = 0.90f,
+                dynamicResMinScale = 0.60f,
+                drawDistanceScale = 0.80f,
+                sunCascadeReduction = 1,
+                allowSpotShadows = false,
+                allowWaterRefraction = false,
+                allowLocalProbeCapture = false,
+                allowPlanarMirrors = false,
+                localLightScale = 0.5f,
+                allowProjectorPrefetch = true,
+                weatherDropScale = 0.5f,
+                weatherShelterCheckIntervalScale = 2.0f,
+                allowOptionalPostFx = true,
+                allowDynamicIblRebuilds = true,
+                flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
+                allowSecondaryMaterialMaps = true,
+                secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
+                secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
+            )
+        }
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
             tier = tier,
