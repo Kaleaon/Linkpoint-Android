@@ -1421,6 +1421,17 @@ class WorldRenderer(
             }
         }
 
+    /** Whether glTF 2.0 PBR materials and PBR terrain layers are active (auto-disabled on Vulkan < 1.2). */
+    @Volatile override var pbrMaterialsEnabled: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    private var lastPbrMaterialsEnabled: Boolean = true
+
     /**
      * Interior bounce-light level (Afterlight study; core/scene/InteriorLight.kt).
      * Preset-driven: 0 through Mid, 1 Mid-High/High, 2 High-Ultra/Ultra.
@@ -1569,7 +1580,8 @@ class WorldRenderer(
 
     private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
         bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool,
-        textureFetcherRef, materialFetcher::peek, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+        textureFetcherRef, { id -> if (pbrMaterialsEnabled) materialFetcher.peek(id) else null },
+        maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         useSrgbForColorTextures = true,
     )
 
@@ -3415,6 +3427,12 @@ class WorldRenderer(
         ) {
             forceSync = true
         }
+        val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+        if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
+            lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
+            staticInstancePool.destroyAll()
+            forceSync = true
+        }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
@@ -3478,6 +3496,7 @@ class WorldRenderer(
             terrain.updateDetail(
                 region.terrain,
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
+                pbrEnabled = pbrMaterialsEnabled,
             )
         }
         val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
@@ -6198,6 +6217,7 @@ class WorldRenderer(
     private fun resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? = resolvePbr(o, f.faceIndex)
 
     private fun resolvePbr(o: SimObject, faceIndex: Int): ResolvedPbr? {
+        if (!pbrMaterialsEnabled) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -6206,6 +6226,7 @@ class WorldRenderer(
     }
 
     private fun resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? {
+        if (!pbrMaterialsEnabled) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -6222,6 +6243,7 @@ class WorldRenderer(
     }
 
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
+        if (!pbrMaterialsEnabled) return null
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null

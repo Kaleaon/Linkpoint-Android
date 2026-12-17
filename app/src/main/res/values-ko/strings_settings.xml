@@ -426,6 +426,7 @@
     <string name="settings_graphics_badge_battery_saver">배터리 절약</string>
     <string name="settings_graphics_badge_constrained_tier">제한 등급</string>
     <string name="settings_graphics_badge_filament_only">Filament 전용</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">제한 기기에서 블룸이 차단되어 비활성화됨</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">블룸 강도를 적용하려면 위에서 글로우 / 블룸을 켜세요</string>
@@ -455,6 +456,10 @@
     <string name="settings_graphics_keep_world_bg">백그라운드에서 3D 월드 준비 상태 유지</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 스테레오 양안 모드</string>
     <string name="settings_graphics_panel_title">그래픽 및 품질</string>
+    <string name="settings_graphics_pbr_materials_summary_off">꺼짐 — 표준 기존 디퓨즈 재질과 지형을 사용합니다</string>
+    <string name="settings_graphics_pbr_materials_summary_on">활성 — glTF 2.0 PBR 재질과 PBR 지형 레이어를 렌더링합니다</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">%1$s에서 자동 비활성화됨(Vulkan 1.2 이상 필요) — 표준 비-PBR 재질 및 지형 사용 중</string>
+    <string name="settings_graphics_pbr_materials_title">PBR 재질 및 지형</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>

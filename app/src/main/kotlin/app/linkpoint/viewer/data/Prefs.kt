@@ -1997,6 +1997,11 @@ class Prefs(
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
+    /** Enable glTF 2.0 PBR materials and PBR terrain layers (default true; auto-disabled on Vulkan < 1.2). */
+    var pbrMaterialsEnabled: Boolean
+        get() = sp.getBoolean("pbr_materials_enabled", true)
+        set(v) = sp.edit { putBoolean("pbr_materials_enabled", v) }
+
     /**
      * Crash-recovery marker for an in-flight Filament engine attempt, encoded by
      * `RenderBackendProbe.encodeRenderAttemptMarker`. Written synchronously (commit)

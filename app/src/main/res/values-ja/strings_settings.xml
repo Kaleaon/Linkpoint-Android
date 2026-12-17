@@ -426,6 +426,7 @@
     <string name="settings_graphics_badge_battery_saver">バッテリーセーバー</string>
     <string name="settings_graphics_badge_constrained_tier">制約ティア</string>
     <string name="settings_graphics_badge_filament_only">Filament のみ</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">ブルーム強度を適用するには上のグロー / ブルームを有効にしてください</string>
@@ -455,6 +456,10 @@
     <string name="settings_graphics_keep_world_bg">バックグラウンドで 3D ワールドを待機維持</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / ステレオ両眼モード</string>
     <string name="settings_graphics_panel_title">グラフィックと品質</string>
+    <string name="settings_graphics_pbr_materials_summary_off">オフ — 標準の従来ディフューズマテリアルと地形を使用します</string>
+    <string name="settings_graphics_pbr_materials_summary_on">有効 — glTF 2.0 PBRマテリアルとPBR地形レイヤーを描画します</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">%1$s で自動無効化（Vulkan 1.2以降が必要）— 標準の非PBRマテリアルと地形を使用中</string>
+    <string name="settings_graphics_pbr_materials_title">PBRマテリアルと地形</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
