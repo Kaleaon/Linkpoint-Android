@@ -28562,7 +28562,8 @@ class ViewerSession(
             ?: names[targetId]
             ?: coarseAv?.name
             ?: "Resident"
-        synchronized(autoPilotLock) {
+        val wasActive = synchronized(autoPilotLock) {
+            val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
             val dist = computeDistanceToAvatar(targetId) ?: 0f
             _autoPilot.value = AutoPilotState.Following(
@@ -28570,8 +28571,10 @@ class ViewerSession(
                 targetName = resolvedName,
                 distanceMeters = dist,
             )
+            previouslyActive
         }
         stepAutoPilot()
+        wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         system("Following $resolvedName")
         return true
     }
@@ -28598,7 +28601,8 @@ class ViewerSession(
         val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
-        synchronized(autoPilotLock) {
+        val wasActive = synchronized(autoPilotLock) {
+            val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
             _autoPilot.value = AutoPilotState.WalkingTo(
                 label = destLabel,
@@ -28607,8 +28611,10 @@ class ViewerSession(
                 targetZ = tz,
                 distanceMeters = dist,
             )
+            previouslyActive
         }
         stepAutoPilot()
+        wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         if (announce && _autoPilot.value !is AutoPilotState.Idle) {
             system("Auto-Pilot walking to $destLabel")
         }
@@ -29599,6 +29605,7 @@ class ViewerSession(
             }
             return
         }
+        val wasActive = hasActiveAgentUpdateInput()
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
             recordUserActivity()
         }
@@ -29720,6 +29727,7 @@ class ViewerSession(
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
+            wakeAgentUpdateOnIdleToActive(wasActive = wasActive, isActive = hasActiveControlFlags(f))
         }
     }
 
@@ -30339,12 +30347,27 @@ class ViewerSession(
         }
     }
 
+    private fun hasActiveControlFlags(flags: Long = controlFlags): Boolean = (flags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L
+
+    private fun hasActiveAgentUpdateInput(
+        flags: Long = controlFlags,
+        autoPilotState: AutoPilotState = _autoPilot.value,
+    ): Boolean = hasActiveControlFlags(flags) || autoPilotState !is AutoPilotState.Idle
+
+    private fun wakeAgentUpdateOnIdleToActive(
+        wasActive: Boolean,
+        isActive: Boolean = hasActiveAgentUpdateInput(),
+    ) {
+        if (!wasActive && isActive && _state.value == ConnectionState.CONNECTED && !_agentPaused.value) {
+            val _ = agentUpdateWake.trySend(Unit)
+        }
+    }
+
     internal fun agentUpdateDelayMs(): Long {
         val now = monotonicClock()
         val standUpUntil = standUpLatchUntilMs
         val sitOnGroundUntil = sitOnGroundLatchUntilMs
-        val hasActiveInput = (controlFlags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L ||
-            _autoPilot.value !is AutoPilotState.Idle
+        val hasActiveInput = hasActiveAgentUpdateInput()
         return if (
             (!_agentPaused.value && hasActiveInput) ||
             (standUpUntil != 0L && now < standUpUntil) ||
