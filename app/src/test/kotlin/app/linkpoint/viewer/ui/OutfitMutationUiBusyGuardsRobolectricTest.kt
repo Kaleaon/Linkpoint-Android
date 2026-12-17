@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -171,6 +172,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
         setWornAttachmentIds(session, emptySet())
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun outfitsAppearanceScreenGatesSaveStripTakeOffRenameAndDeleteOnBusyState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -403,7 +405,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
 
             // The card is a BoM summary + rebake control now; wearable
             // take-off gating lives in the BoM layer manager tab test below.
-            val _ = composeRule.onNodeWithTag("bom_wearable_chip_shirt").assertDoesNotExist()
+            composeRule.onNodeWithTag("bom_wearable_chip_shirt").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("outfits_rebake_button").assertIsEnabled()
 
             composeRule.runOnUiThread {

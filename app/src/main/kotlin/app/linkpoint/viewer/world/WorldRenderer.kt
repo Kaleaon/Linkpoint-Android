@@ -1010,6 +1010,7 @@ class WorldRenderer(
             name = name,
             handler = mainHandler,
             ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            vsmEnabled = appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled) {
@@ -1028,6 +1029,7 @@ class WorldRenderer(
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
             ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            vsmEnabled = appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled > 0) {
