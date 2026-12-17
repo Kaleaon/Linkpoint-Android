@@ -61,6 +61,14 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
+CI_HELPERS_RE = re.compile(
+    r"^("
+    r"tools/ci/"
+    r"|tools/opensim/"
+    r"|\.github/"
+    r")"
+)
+
 CORE_RE = re.compile(
     r"^("
     r"core/"
@@ -132,7 +140,9 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
-    r"|core/src/main/"
+    r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings\.kt$"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager)\.kt$"
@@ -173,10 +183,16 @@ IMPORT_BUILD_RE = re.compile(
     r"|gradle\.properties$"
     r"|core/build\.gradle"
     r"|app/build\.gradle"
+    r"|materials/"
+    r"|tools/compile_materials\.sh$"
+    r"|tools/ci/setup_filament_matc\.sh$"
+    r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/import_build_manifest\.py$"
+    r"|tools/ci/check_import_build_budget\.py$"
     r"|tools/ci/export_sync_branches\.py$"
     r"|\.github/workflows/sync-branches\.yml$"
     r"|\.github/actions/setup-android-sdk/"
+    r"|\.github/actions/setup-filament-matc/"
     r"|\.github/workflows/(ci|reusable-verify)\.yml$"
     r"|tools/ci/detect_ci_changes\.py$"
     r")"
@@ -184,6 +200,7 @@ IMPORT_BUILD_RE = re.compile(
 
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
+    "ci_helpers": True,
     "spotless": True,
     "core": True,
     "mockgrid": True,
@@ -246,6 +263,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         return {key: False for key in ALL_TRUE_FLAGS}
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
+    ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
     spotless = shared_build or any(SPOTLESS_RE.search(path) for path in non_doc_files)
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
@@ -258,6 +276,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
 
     return {
         "code": True,
+        "ci_helpers": ci_helpers,
         "spotless": spotless,
         "core": core,
         "mockgrid": mockgrid,
@@ -535,11 +554,13 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
-                "No import-build manifest, exporter, Gradle build, or Android SDK tooling changes detected; "
-                "skipping slim import-build compile check."
+                "No import-build manifest, budget, exporter, shader source, material tooling, Gradle build, "
+                "or Android SDK tooling changes detected; skipping slim import-build compile check."
             )
         else:
-            lines.append("Exporting slim import-build tree and running Kotlin compile verification.")
+            lines.append(
+                "Exporting slim import-build tree and running Kotlin and Filament material compilation verification."
+            )
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
