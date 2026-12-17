@@ -1326,6 +1326,10 @@
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment edita bloqueado por RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Temperatura de cor da luz de estúdio</string>
     <string name="world_phototools_studio_light_intensity">Intensidade da luz de estúdio</string>
+    <string name="world_phototools_studio_light_placement_fill">Preenchimento</string>
+    <string name="world_phototools_studio_light_placement_front">Frontal</string>
+    <string name="world_phototools_studio_light_placement_key">Principal</string>
+    <string name="world_phototools_studio_light_placement_overhead">Superior</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato apenas local — nunca enviada à grade</string>
     <string name="world_phototools_studio_light_title">Luz de estúdio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato e fundo de estúdio</string>

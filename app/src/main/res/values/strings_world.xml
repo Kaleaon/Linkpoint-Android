@@ -1294,6 +1294,10 @@
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Studio Light Color Temperature</string>
     <string name="world_phototools_studio_light_intensity">Studio Light Intensity</string>
+    <string name="world_phototools_studio_light_placement_fill">Fill</string>
+    <string name="world_phototools_studio_light_placement_front">Front</string>
+    <string name="world_phototools_studio_light_placement_key">Key</string>
+    <string name="world_phototools_studio_light_placement_overhead">Overhead</string>
     <string name="world_phototools_studio_light_summary">Client-only portrait light — never sent to the grid</string>
     <string name="world_phototools_studio_light_title">Studio Light</string>
     <string name="world_phototools_studio_portrait_backdrop">Studio Portrait &amp; Backdrop</string>
