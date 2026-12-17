@@ -30,6 +30,7 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AnimFetcher
@@ -113,6 +114,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
+import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
@@ -171,37 +173,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Pure-JVM coordinator for [SurfaceHolder.Callback] reattach cleanup, duplicate-callback
- * prevention, and holder-identity gating across surface replacement transitions.
- */
-internal object GlesSurfaceCallbackPolicy {
-    inline fun <V : Any, H : Any> attach(
-        previousSurface: V?,
-        newSurface: V,
-        holderOf: (V) -> H,
-        removeCallback: (H) -> Unit,
-        addCallback: (H) -> Unit,
-        onReplaceSurface: () -> Unit,
-        onAttachSurface: (V) -> Unit,
-    ) {
-        if (previousSurface != null && previousSurface !== newSurface) {
-            removeCallback(holderOf(previousSurface))
-            onReplaceSurface()
-        }
-        onAttachSurface(newSurface)
-        val newHolder = holderOf(newSurface)
-        removeCallback(newHolder)
-        addCallback(newHolder)
-    }
-
-    fun <H : Any> shouldHandleCallback(
-        destroyed: Boolean,
-        callbackHolder: H,
-        attachedHolder: H?,
-    ): Boolean = !destroyed && callbackHolder === attachedHolder
-}
-
-/**
  * Clean-room Lumiya-inspired OpenGL ES 3.0 (with automatic ES 2.0 fallback) 3D renderer for
  * Linkpoint. Implements [WorldRenderEngine] with full parity for prims, LLMesh, sculpts,
  * rigged avatars (GPU bone palette on ES 3.0 + CPU fallback), Animesh, ARC JellyDolls,
@@ -235,6 +206,7 @@ class GlesWorldRenderer(
     private val drawShadowState = GlesDrawShadowState()
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
+    private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     private val resolveTerrainMaterialBaseColor: (UUID) -> UUID? = { matId ->
         val _ = materialFetcher?.request(matId)
         materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
@@ -580,6 +552,12 @@ class GlesWorldRenderer(
         set(value) {
             projectedLabels.allowAvatarNameplateLabels = value
         }
+
+    @Volatile override var showPropertyLines: Boolean = false
+
+    @Volatile override var showLandOwners: Boolean = false
+
+    @Volatile override var banLineMode: BanLineMode = BanLineMode.HIDE
 
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         private set
@@ -1013,7 +991,7 @@ class GlesWorldRenderer(
     }
 
     override fun attach(sv: WorldSurfaceView) {
-        GlesSurfaceCallbackPolicy.attach(
+        SurfaceCallbackPolicy.attach(
             previousSurface = attachedSurface,
             newSurface = sv,
             holderOf = { it.holder },
@@ -1122,7 +1100,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         when (glContext.attachWindowSurfaceStatus(holder.surface)) {
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
@@ -1145,7 +1123,7 @@ class GlesWorldRenderer(
         width: Int,
         height: Int,
     ) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (width != appliedFixedSurfaceWidth || height != appliedFixedSurfaceHeight) {
             nativeSurfaceWidth = width.coerceAtLeast(1)
             nativeSurfaceHeight = height.coerceAtLeast(1)
@@ -1162,7 +1140,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         nativeSurfaceWidth = 0
         nativeSurfaceHeight = 0
         appliedFixedSurfaceWidth = 0
@@ -1283,6 +1261,7 @@ class GlesWorldRenderer(
         sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         waterPrimRenderer.resetAfterContextLoss()
         waterPrimSyncCache.markDirty()
+        parcelOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
@@ -3705,6 +3684,23 @@ class GlesWorldRenderer(
             GLES20.glDisable(GLES20.GL_BLEND)
         }
 
+        // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
+        val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
+        val effectiveLandOwners = showLandOwners || effectiveFilter.showLandOwners
+        val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else effectiveFilter.banLineMode
+        parcelOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PARTICLE],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            overlay = session.parcelOverlayState,
+            heightmap = session.heightmap,
+            showPropertyLines = effectivePropertyLines,
+            showLandOwners = effectiveLandOwners,
+            banLineMode = effectiveBanMode,
+            avatarPos = session.agentPosition.value,
+            linearOutput = linearSceneOutput,
+        )
+
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
         val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
@@ -5124,6 +5120,7 @@ class GlesWorldRenderer(
             sculptCache.destroyAll { it.destroy() }
             waterPrimRenderer.destroy()
             waterPrimSyncCache.clear()
+            parcelOverlayRenderer.destroy()
             hudPass?.destroy()
             hudPass = null
             postBloomPass?.destroy()

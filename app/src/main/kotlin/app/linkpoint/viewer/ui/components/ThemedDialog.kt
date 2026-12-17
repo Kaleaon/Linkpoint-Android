@@ -293,6 +293,86 @@ fun ThemedDialog(
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val resolvedCloseCd = closeContentDescription ?: "Close $title"
+    ThemedDialog(
+        onDismissRequest = onDismissRequest,
+        headerContent = { style, focusRequester, handleDismiss ->
+            PanelChromeHeader(
+                title = title,
+                style = style,
+                accentColor = accentColor,
+                titleModifier = Modifier.linkpointFocusableHeader(focusRequester),
+                subtitle = subtitle,
+                onClose = if (showCloseButton) handleDismiss else null,
+                closeTestTag = closeTestTag,
+                closeContentDescription = resolvedCloseCd,
+                playCloseSound = !playTransitionSound,
+                showDividerAndBelowSubtitle = true,
+                headerActions = headerActions,
+            )
+        },
+        modifier = modifier,
+        accentColor = accentColor,
+        scrollableBody = scrollableBody,
+        equalWidthButtons = equalWidthButtons,
+        maxWidth = maxWidth,
+        maxHeight = maxHeight,
+        widthFraction = widthFraction,
+        fillMaxHeight = fillMaxHeight,
+        paneTitleText = paneTitleText,
+        properties = properties,
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+        onDismissBlocked = onDismissBlocked,
+        headerFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = focusKey,
+        dismissButton = dismissButton,
+        confirmButton = confirmButton,
+        content = content,
+    )
+}
+
+/**
+ * Shared internal modal shell backing both [ThemedDialog] and [ThemedAlertDialog].
+ * Applies layout-pack chrome (`modalChromeTokens`, `themedChromeSurfaceDecoration`,
+ * `PanelSpineContainer`), focus lifecycle (`NonModalPanelFocusEffect`), TalkBack pane semantics
+ * (`accessibleOverlayPane`), Escape key handling (`shouldDismissOverlayOnKeyEvent`),
+ * `safeAreaChromePadding()`, `imePadding()`, optional vertical body scrolling, wrapping footer
+ * actions, and single-emission transition audio cues.
+ */
+@Composable
+internal fun ThemedDialog(
+    onDismissRequest: () -> Unit,
+    headerContent: @Composable (
+        style: PanelChromeStyle,
+        headerFocusRequester: FocusRequester,
+        handleDismiss: () -> Unit,
+    ) -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    shape: Shape? = null,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    tonalElevation: Dp = Dp.Unspecified,
+    scrollableBody: Boolean = true,
+    equalWidthButtons: Boolean = false,
+    maxWidth: Dp = 460.dp,
+    maxHeight: Dp = 680.dp,
+    widthFraction: Float = 0.92f,
+    fillMaxHeight: Boolean = false,
+    paneTitleText: String = "",
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    playTransitionSound: Boolean = true,
+    canDismiss: Boolean = true,
+    onDismissBlocked: (() -> Unit)? = null,
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
+    dismissButton: (@Composable RowScope.() -> Unit)? = null,
+    confirmButton: (@Composable RowScope.() -> Unit)? = null,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -322,7 +402,9 @@ fun ThemedDialog(
         resolvedLook = resolvedLook,
     )
     val style = tokens.panelStyle
-    val resolvedCloseCd = closeContentDescription ?: "Close $title"
+    val resolvedShape = shape ?: tokens.dialogShape
+    val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
+    val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
 
     Dialog(
         onDismissRequest = handleDismiss,
@@ -344,8 +426,8 @@ fun ThemedDialog(
             val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
             val baseModifier = modifier
                 .then(if (!properties.decorFitsSystemWindows) Modifier.safeAreaChromePadding() else Modifier)
-                .fillMaxWidth(widthFraction)
                 .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
+                .fillMaxWidth(widthFraction)
                 .then(
                     when {
                         fillMaxHeight -> Modifier.fillMaxHeight()
@@ -377,37 +459,27 @@ fun ThemedDialog(
                         if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
                     ),
                 ) {
-                    PanelChromeHeader(
-                        title = title,
-                        style = style,
-                        accentColor = accentColor,
-                        titleModifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
-                        subtitle = subtitle,
-                        onClose = if (showCloseButton) handleDismiss else null,
-                        closeTestTag = closeTestTag,
-                        closeContentDescription = resolvedCloseCd,
-                        playCloseSound = !playTransitionSound,
-                        showDividerAndBelowSubtitle = true,
-                        headerActions = headerActions,
-                    )
+                    headerContent(style, headerFocusRequester, handleDismiss)
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = fillMaxHeight)
-                            .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                            .padding(
-                                horizontal = dialogPad,
-                                vertical = if (pack.look.head == HeadStyle.SWEEP) {
-                                    (dialogPad + 2.dp).coerceAtMost(18.dp)
-                                } else {
-                                    dialogPad
-                                },
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
-                    ) {
-                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                            content()
+                    if (content != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = fillMaxHeight)
+                                .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                .padding(
+                                    horizontal = dialogPad,
+                                    vertical = if (pack.look.head == HeadStyle.SWEEP) {
+                                        (dialogPad + 2.dp).coerceAtMost(18.dp)
+                                    } else {
+                                        dialogPad
+                                    },
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                        ) {
+                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                                content()
+                            }
                         }
                     }
 
@@ -441,13 +513,18 @@ fun ThemedDialog(
                 elevatedShadow = 12.dp,
                 bevelShadow = 3.dp,
             )
+            val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
+                tonalElevation
+            } else {
+                elevation.tonal
+            }
             Surface(
                 modifier = decoratedModifier,
-                shape = tokens.dialogShape,
-                color = tokens.surfaceColor,
-                contentColor = tokens.contentColor,
+                shape = resolvedShape,
+                color = resolvedSurfaceColor,
+                contentColor = resolvedContentColor,
                 border = tokens.border,
-                tonalElevation = elevation.tonal,
+                tonalElevation = resolvedTonalElevation,
                 shadowElevation = elevation.shadow,
             ) {
                 PanelSpineContainer(

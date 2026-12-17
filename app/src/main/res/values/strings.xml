@@ -232,6 +232,8 @@
         <item quantity="other">Snoozed %1$dm</item>
     </plurals>
     <string name="group_mute_status_until_relog">Until relog</string>
+    <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
+    <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
     <string name="group_post_notice_attachment_label">Inventory Attachment (Optional)</string>
     <string name="group_post_notice_attachment_none">None</string>
     <string name="group_post_notice_body">Message</string>
@@ -493,6 +495,19 @@
     <string name="inventory_settings_use_shared">Use Shared Environment</string>
     <string name="inventory_settings_use_shared_desc">Clear local override and restore region/parcel lighting</string>
     <string name="inventory_share_action_short">Share</string>
+    <string name="inventory_share_blocked_current_outfit_folder">Current Outfit folders cannot be shared.</string>
+    <string name="inventory_share_blocked_current_outfit_item">Items in Current Outfit cannot be shared directly.</string>
+    <string name="inventory_share_blocked_folder_contains_links">Folders containing inventory links cannot be shared directly.</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">Folders containing non-transferable items cannot be shared.</string>
+    <string name="inventory_share_blocked_folder_generic">This folder cannot be shared.</string>
+    <string name="inventory_share_blocked_item_generic">This item cannot be shared.</string>
+    <string name="inventory_share_blocked_library_folder">Library folders cannot be shared directly.</string>
+    <string name="inventory_share_blocked_library_item">Library items cannot be shared directly. Copy the item to your inventory first.</string>
+    <string name="inventory_share_blocked_link_item">Inventory links cannot be shared directly.</string>
+    <string name="inventory_share_blocked_non_transferable_item">This item is not transferable.</string>
+    <string name="inventory_share_blocked_system_folder">System folders cannot be shared.</string>
+    <string name="inventory_share_blocked_trash_folder">Move this folder out of Trash before sharing it.</string>
+    <string name="inventory_share_blocked_trash_item">Move this item out of Trash before sharing it.</string>
     <string name="inventory_share_clear_search_cd">Clear search</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Search directory by name or UUID…</string>
@@ -509,6 +524,7 @@
     <string name="inventory_share_picker_folder_confirm_action">Share Folder</string>
     <string name="inventory_share_picker_folder_confirm_body">Send folder \"%1$s\" and its contents to %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Share folder?</string>
+    <string name="inventory_share_picker_folder_fallback">Folder</string>
     <string name="inventory_share_picker_folder_load_failed">Could not load folder contents. Try again.</string>
     <string name="inventory_share_picker_folder_share_cd">Share folder %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Choose another resident to receive inventory offers.</string>
@@ -659,6 +675,13 @@
     <string name="offline_grid_oar_working">Processing OAR archive…</string>
     <string name="offline_grid_password">Password</string>
     <string name="offline_grid_reset_password_btn">Reset Password</string>
+    <string name="outfits_action_blocked_by_rlva">Action is restricted by RLVa.</string>
+    <string name="outfits_action_failed">Outfit action failed.</string>
+    <string name="outfits_action_mandatory_body_part">Cannot remove required %1$s without a replacement.</string>
+    <string name="outfits_action_mandatory_body_part_generic">Cannot remove required body part without a replacement.</string>
+    <string name="outfits_action_not_connected">Not connected to Second Life. Connect first to make outfit changes.</string>
+    <string name="outfits_action_not_worn">Item is not currently worn.</string>
+    <string name="outfits_action_unsupported_item">This item type cannot be worn, attached, or rezzed.</string>
     <string name="outfits_active_badge">Active</string>
     <string name="outfits_collapse_contents_cd">Hide outfit contents</string>
     <string name="outfits_detach_all">Detach All</string>
@@ -667,9 +690,13 @@
     <string name="outfits_detach_all_fallback_success">Detached attachments</string>
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
+    <string name="outfits_item_added">Added %1$s</string>
+    <string name="outfits_item_detached">Detached %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remove from outfit</string>
     <string name="outfits_item_remove_from_outfit_failed">Could not remove %1$s from outfit</string>
     <string name="outfits_item_removed_from_outfit">Removed %1$s from outfit</string>
+    <string name="outfits_item_took_off">Took off %1$s</string>
+    <string name="outfits_item_wearing">Wearing %1$s</string>
     <string name="outfits_load_contents_failed">Could not load outfit contents.</string>
     <string name="outfits_loading_contents">Loading outfit contents…</string>
     <string name="outfits_no_matching_saved">No saved outfits match your search.</string>

@@ -92,6 +92,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -103,6 +104,8 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
@@ -518,31 +521,79 @@ internal data class OutfitStatusMessage(
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
  * failures surface a clean status message instead of crashing uncaught on the main thread.
  */
+internal suspend fun android.content.Context.executeOutfitWearAction(
+    folderName: String,
+    replace: Boolean,
+    action: suspend () -> Any,
+): OutfitStatusMessage = executeOutfitWearActionInternal(
+    context = this,
+    folderName = folderName,
+    replace = replace,
+    action = action,
+)
+
 internal suspend fun executeOutfitWearAction(
+    folderName: String,
+    replace: Boolean,
+    action: suspend () -> Any,
+): OutfitStatusMessage = executeOutfitWearActionInternal(
+    context = null,
+    folderName = folderName,
+    replace = replace,
+    action = action,
+)
+
+private suspend fun executeOutfitWearActionInternal(
+    context: android.content.Context?,
     folderName: String,
     replace: Boolean,
     action: suspend () -> Any,
 ): OutfitStatusMessage = try {
     when (val res = action()) {
         is OutfitActionResult -> {
+            val successText = if (context != null) {
+                context.getString(
+                    if (replace) R.string.outfits_item_wearing else R.string.outfits_item_added,
+                    folderName,
+                )
+            } else if (replace) {
+                "Wearing $folderName"
+            } else {
+                "Added $folderName"
+            }
+            val text = if (context != null) {
+                InventoryActionLogic.formatOutfitActionResult(context, res) { successText }
+            } else {
+                when (val fb = InventoryActionLogic.resolveOutfitActionResult(res) { OutfitActionFeedback.Text(successText) }) {
+                    is OutfitActionFeedback.Text -> fb.message
+                    is OutfitActionFeedback.Resource -> ""
+                }
+            }
             OutfitStatusMessage(
-                text = InventoryActionLogic.formatOutfitActionResult(res) {
-                    if (replace) "Wearing $folderName" else "Added $folderName"
-                },
+                text = text,
                 isError = !res.isSuccess,
             )
         }
 
         true -> {
             OutfitStatusMessage(
-                text = if (replace) "Wearing $folderName" else "Added $folderName",
+                text = if (context != null) {
+                    context.getString(
+                        if (replace) R.string.outfits_item_wearing else R.string.outfits_item_added,
+                        folderName,
+                    )
+                } else if (replace) {
+                    "Wearing $folderName"
+                } else {
+                    "Added $folderName"
+                },
                 isError = false,
             )
         }
 
         false -> {
             OutfitStatusMessage(
-                text = "Blocked by RLVa",
+                text = context?.getString(R.string.outfits_action_blocked_by_rlva) ?: "Blocked by RLVa",
                 isError = true,
             )
         }
@@ -568,17 +619,53 @@ internal suspend fun executeOutfitWearAction(
  * Runs an outfit folder removal coroutine action at the UI boundary so recoverable inventory or
  * network failures surface a clean status message without crashing the main thread.
  */
+internal suspend fun android.content.Context.executeOutfitRemoveAction(
+    folderName: String,
+    fallbackSuccess: String = "Removed $folderName",
+    fallbackError: String = "Could not remove $folderName",
+    action: suspend () -> OutfitActionResult,
+): OutfitStatusMessage = executeOutfitRemoveActionInternal(
+    context = this,
+    fallbackSuccess = fallbackSuccess,
+    fallbackError = fallbackError,
+    action = action,
+)
+
 internal suspend fun executeOutfitRemoveAction(
     folderName: String,
     fallbackSuccess: String = "Removed $folderName",
     fallbackError: String = "Could not remove $folderName",
     action: suspend () -> OutfitActionResult,
+): OutfitStatusMessage = executeOutfitRemoveActionInternal(
+    context = null,
+    fallbackSuccess = fallbackSuccess,
+    fallbackError = fallbackError,
+    action = action,
+)
+
+private suspend fun executeOutfitRemoveActionInternal(
+    context: android.content.Context?,
+    fallbackSuccess: String,
+    fallbackError: String,
+    action: suspend () -> OutfitActionResult,
 ): OutfitStatusMessage = try {
     val res = action()
-    OutfitStatusMessage(
-        text = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+    val text = if (context != null) {
+        InventoryActionLogic.formatOutfitActionResult(context, res) { ok ->
             ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
-        },
+        }
+    } else {
+        when (
+            val fb = InventoryActionLogic.resolveOutfitActionResult(res) { ok ->
+                OutfitActionFeedback.Text(ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess)
+            }
+        ) {
+            is OutfitActionFeedback.Text -> fb.message
+            is OutfitActionFeedback.Resource -> fallbackError
+        }
+    }
+    OutfitStatusMessage(
+        text = text,
         isError = res !is OutfitActionResult.Success && res !is OutfitActionResult.NotWorn,
     )
 } catch (e: CancellationException) {
@@ -607,14 +694,38 @@ internal suspend fun executeInventoryFolderFetch(
 }
 
 /**
- * Batches the Current Outfit and My Outfits folder fetches into a single `FetchInventoryDescendents2`
- * request. When [loadedFolders] is provided, already-loaded folders are skipped; when `null`, all
- * non-null folders are refreshed.
+ * Selects expanded outfit folders that are not yet loaded, not already in-flight, and not
+ * suppressed by a prior failure so reactive reload effects deduplicate requests and avoid
+ * infinite retry loops.
+ */
+internal fun selectExpandedOutfitFoldersToReload(
+    expandedOutfitIds: Collection<UUID>,
+    loadedFolders: Set<UUID>,
+    loadingOutfitIds: Set<UUID>,
+    failedOutfitIds: Set<UUID> = emptySet(),
+): List<UUID> = buildList {
+    for (folderId in expandedOutfitIds) {
+        if (
+            folderId !in loadedFolders &&
+            folderId !in loadingOutfitIds &&
+            folderId !in failedOutfitIds &&
+            folderId !in this
+        ) {
+            add(folderId)
+        }
+    }
+}
+
+/**
+ * Batches the Current Outfit, My Outfits, and optional expanded outfit folder fetches into a
+ * single `FetchInventoryDescendents2` request. When [loadedFolders] is provided, already-loaded
+ * folders are skipped; when `null`, all non-null folders are refreshed.
  */
 internal suspend fun fetchOutfitScreenFolders(
     cofId: UUID?,
     myOutfitsId: UUID?,
     loadedFolders: Set<UUID>?,
+    expandedOutfitIds: Collection<UUID> = emptyList(),
     fallbackError: String = "Could not load outfit folders.",
     fetchFolders: suspend (List<UUID>) -> Unit,
 ): String? {
@@ -622,6 +733,11 @@ internal suspend fun fetchOutfitScreenFolders(
         buildList {
             if (cofId != null && (loadedFolders == null || cofId !in loadedFolders)) add(cofId)
             if (myOutfitsId != null && (loadedFolders == null || myOutfitsId !in loadedFolders)) add(myOutfitsId)
+            for (outfitId in expandedOutfitIds) {
+                if (outfitId !in this && (loadedFolders == null || outfitId !in loadedFolders)) {
+                    add(outfitId)
+                }
+            }
         }
     if (folderIds.isEmpty()) return null
     return executeInventoryFolderFetch(fallbackError) {
@@ -731,34 +847,40 @@ fun OutfitsAppearanceScreen(
     var focusShapeSlotNonce by remember { mutableIntStateOf(0) }
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        when (activeSubView) {
-            "outfits" -> if (showLayerManager) {
-                PredictiveBackContentHost(
-                    enabled = true,
-                    onBack = { showLayerManager = false },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    BomLayerManagerTab(
+    ResponsiveScreenContainer(
+        modifier = modifier.fillMaxSize(),
+        maxWidth = 840.dp,
+        contentModifier = Modifier.testTag("outfits_screen_content"),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            when (activeSubView) {
+                "outfits" -> if (showLayerManager) {
+                    PredictiveBackContentHost(
+                        enabled = true,
+                        onBack = { showLayerManager = false },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        BomLayerManagerTab(
+                            host = host,
+                            onBackToOutfits = { showLayerManager = false },
+                        )
+                    }
+                } else {
+                    OutfitsAndWornTab(
                         host = host,
-                        onBackToOutfits = { showLayerManager = false },
+                        onOpenBodyShape = {
+                            focusShapeSlotNonce++
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+                        },
+                        onOpenLayerManager = { showLayerManager = true },
                     )
                 }
-            } else {
-                OutfitsAndWornTab(
+
+                else -> AppearanceEditorTab(
                     host = host,
-                    onOpenBodyShape = {
-                        focusShapeSlotNonce++
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
-                    },
-                    onOpenLayerManager = { showLayerManager = true },
+                    focusShapeSlotNonce = focusShapeSlotNonce,
                 )
             }
-
-            else -> AppearanceEditorTab(
-                host = host,
-                focusShapeSlotNonce = focusShapeSlotNonce,
-            )
         }
     }
 }
@@ -800,6 +922,7 @@ private fun OutfitsAndWornTab(
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
@@ -829,6 +952,43 @@ private fun OutfitsAndWornTab(
             if (fetchError != null) status = OutfitStatusMessage(fetchError, isError = true)
         } finally {
             loading = false
+        }
+    }
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            failedOutfitIds = emptySet()
+        }
+    }
+
+    LaunchedEffect(isConnected, expandedOutfitIds, inv.loaded) {
+        val clearedFailed = failedOutfitIds.filter { it in inv.loaded || it !in expandedOutfitIds }
+        if (clearedFailed.isNotEmpty()) {
+            failedOutfitIds = failedOutfitIds - clearedFailed.toSet()
+        }
+        if (!isConnected) return@LaunchedEffect
+        val toReload =
+            selectExpandedOutfitFoldersToReload(
+                expandedOutfitIds = expandedOutfitIds,
+                loadedFolders = inv.loaded,
+                loadingOutfitIds = loadingOutfitIds,
+                failedOutfitIds = failedOutfitIds,
+            )
+        if (toReload.isEmpty()) return@LaunchedEffect
+        loadingOutfitIds = loadingOutfitIds + toReload
+        scope.launch {
+            try {
+                val err =
+                    executeInventoryFolderFetch(loadContentsFailedMsg) {
+                        host.session.fetchInventoryFolders(toReload)
+                    }
+                if (err != null) {
+                    failedOutfitIds = failedOutfitIds + toReload
+                    status = OutfitStatusMessage(err, isError = true)
+                }
+            } finally {
+                loadingOutfitIds = loadingOutfitIds - toReload.toSet()
+            }
         }
     }
 
@@ -922,8 +1082,9 @@ private fun OutfitsAndWornTab(
         }
     val isSearchActive = searchQuery.isNotBlank()
 
-    LazyColumn(
+    ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
+        maxWidth = 840.dp,
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -936,17 +1097,25 @@ private fun OutfitsAndWornTab(
                         onClick = {
                             scope.launch {
                                 loading = true
+                                val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
+                                failedOutfitIds = failedOutfitIds - toRefreshExpanded
+                                loadingOutfitIds = loadingOutfitIds + toRefreshExpanded
                                 try {
                                     val fetchError =
                                         fetchOutfitScreenFolders(
                                             cofId = cofId,
                                             myOutfitsId = myOutfitsId,
                                             loadedFolders = null,
+                                            expandedOutfitIds = toRefreshExpanded,
                                             fallbackError = "Could not refresh outfit folders.",
                                             fetchFolders = host.session::fetchInventoryFolders,
                                         )
-                                    if (fetchError != null) status = OutfitStatusMessage(fetchError, isError = true)
+                                    if (fetchError != null) {
+                                        failedOutfitIds = failedOutfitIds + toRefreshExpanded
+                                        status = OutfitStatusMessage(fetchError, isError = true)
+                                    }
                                 } finally {
+                                    loadingOutfitIds = loadingOutfitIds - toRefreshExpanded
                                     loading = false
                                 }
                             }
@@ -986,7 +1155,7 @@ private fun OutfitsAndWornTab(
                                     val res = host.session.updateCurrentOutfitInPlace(targetId)
                                     status =
                                         OutfitStatusMessage(
-                                            text = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                            text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
                                                 ok.detail?.takeIf { it.isNotBlank() } ?: updateInPlaceFallbackMsg
                                             },
                                             isError = !res.isSuccess,
@@ -1121,7 +1290,9 @@ private fun OutfitsAndWornTab(
                 onTakeOffWearable = { itemId, _, itemName ->
                     val res = host.session.takeOffWearableItemResult(itemId)
                     status = OutfitStatusMessage(
-                        text = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $itemName" },
+                        text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                            ctx.getString(R.string.outfits_item_took_off, itemName)
+                        },
                         isError = !res.isSuccess,
                     )
                 },
@@ -1216,7 +1387,11 @@ private fun OutfitsAndWornTab(
         val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
             if (!isOutfitMutationBusy && isConnected) {
                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                status = executeOutfitItemWearAction(resolvedName, replace = replace) {
+                status = executeOutfitItemWearAction(
+                    context = ctx,
+                    itemName = resolvedName,
+                    replace = replace,
+                ) {
                     host.session.wearItemResult(contentItem, replace = replace)
                 }
             }
@@ -1230,6 +1405,7 @@ private fun OutfitsAndWornTab(
                     wornAttachmentIds = wornAttachmentIds,
                 )
                 status = executeOutfitItemTakeOffOrDetachAction(
+                    context = ctx,
                     itemName = itemState.resolvedName,
                     isAttachment = itemState.isAttachment,
                 ) {
@@ -1242,6 +1418,7 @@ private fun OutfitsAndWornTab(
                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                 scope.launch {
                     status = executeOutfitItemRemoveFromOutfitAction(
+                        context = ctx,
                         linkItem = contentItem,
                         isConnected = isConnected,
                         successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
@@ -1273,8 +1450,10 @@ private fun OutfitsAndWornTab(
                     onToggleExpand = {
                         if (folder.id in expandedOutfitIds) {
                             expandedOutfitIds = expandedOutfitIds - folder.id
+                            failedOutfitIds = failedOutfitIds - folder.id
                         } else {
                             expandedOutfitIds = expandedOutfitIds + folder.id
+                            failedOutfitIds = failedOutfitIds - folder.id
                             if (folder.id !in inv.loaded && folder.id !in loadingOutfitIds) {
                                 loadingOutfitIds = loadingOutfitIds + folder.id
                                 scope.launch {
@@ -1283,7 +1462,10 @@ private fun OutfitsAndWornTab(
                                             executeInventoryFolderFetch(loadContentsFailedMsg) {
                                                 host.session.fetchInventoryFolders(listOf(folder.id))
                                             }
-                                        if (err != null) status = OutfitStatusMessage(err, isError = true)
+                                        if (err != null) {
+                                            failedOutfitIds = failedOutfitIds + folder.id
+                                            status = OutfitStatusMessage(err, isError = true)
+                                        }
                                     } finally {
                                         loadingOutfitIds = loadingOutfitIds - folder.id
                                     }
@@ -1316,7 +1498,7 @@ private fun OutfitsAndWornTab(
                         if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
-                                executeOutfitWearAction(folder.name, replace = true) {
+                                ctx.executeOutfitWearAction(folder.name, replace = true) {
                                     host.session.wearOutfitFolderResult(folder.id, replace = true)
                                 }
                         }
@@ -1325,7 +1507,7 @@ private fun OutfitsAndWornTab(
                         if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
-                                executeOutfitWearAction(folder.name, replace = false) {
+                                ctx.executeOutfitWearAction(folder.name, replace = false) {
                                     host.session.wearOutfitFolderResult(folder.id, replace = false)
                                 }
                         }
@@ -1334,7 +1516,7 @@ private fun OutfitsAndWornTab(
                         if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
-                                executeOutfitRemoveAction(
+                                ctx.executeOutfitRemoveAction(
                                     folderName = folder.name,
                                     fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
                                     fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
@@ -1483,7 +1665,9 @@ private fun OutfitsAndWornTab(
                         onClick = {
                             val res = host.session.takeOffWearableItemResult(worn.itemId)
                             status = OutfitStatusMessage(
-                                text = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $label" },
+                                text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                    ctx.getString(R.string.outfits_item_took_off, label)
+                                },
                                 isError = !res.isSuccess,
                             )
                         },
@@ -1579,7 +1763,9 @@ private fun OutfitsAndWornTab(
                                     }
                                 }
                             status = OutfitStatusMessage(
-                                text = InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${entry.name}" },
+                                text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                    ctx.getString(R.string.outfits_item_detached, entry.name)
+                                },
                                 isError = !res.isSuccess,
                             )
                         },
@@ -1615,7 +1801,7 @@ private fun OutfitsAndWornTab(
                     try {
                         val res = host.session.renameInventoryFolderResult(target.id, newName)
                         status = OutfitStatusMessage(
-                            text = InventoryActionLogic.formatOutfitActionResult(res) { "Renamed outfit to \"$newName\"" },
+                            text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { "Renamed outfit to \"$newName\"" },
                             isError = !res.isSuccess,
                         )
                     } catch (e: CancellationException) {
@@ -1650,6 +1836,7 @@ private fun OutfitsAndWornTab(
                                 status =
                                     OutfitStatusMessage(
                                         text = InventoryActionLogic.formatOutfitActionResult(
+                                            ctx,
                                             res,
                                         ) { "Deleted outfit \"${target.name}\"" },
                                         isError = !res.isSuccess,
@@ -1705,7 +1892,7 @@ private fun OutfitsAndWornTab(
                         val fallback = if (isClothes) removeAllClothesFallbackMsg else detachAllFallbackMsg
                         status =
                             OutfitStatusMessage(
-                                text = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
                                     ok.detail?.takeIf { it.isNotBlank() } ?: fallback
                                 },
                                 isError = !res.isSuccess,
@@ -2115,7 +2302,7 @@ internal fun AppearanceEditorTab(
         statusMessage = null
         errorMessage = null
         savingWearable = true
-        host.appearanceDraft.onSyncStarted()
+        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
         scope.launch {
             try {
                 var syncedOk = false
@@ -2136,14 +2323,24 @@ internal fun AppearanceEditorTab(
                     errorMessage = err
                     host.appearanceDraft.onSyncFinishedWithError()
                 } else if (syncedOk) {
-                    val syncedShapeItemId =
-                        host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId ?: wornItemId
+                    val syncedWornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                    val syncedShapeItemId = syncedWornShape?.itemId ?: wornItemId
+                    val resolvedShapeName =
+                        newName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: syncedWornShape?.name?.takeIf { it.isNotBlank() }
                     val syncedShape =
                         (
                             host.appearanceDraft.state.value.activeWearableFor(WearableType.SHAPE, syncedShapeItemId)
                                 ?: activeWearable
                             )?.let { shape ->
-                            if (saveAsNew && !newName.isNullOrBlank()) shape.copy(name = newName) else shape
+                            if (saveAsNew) {
+                                shape.asOwnedEditableCopy(
+                                    newName = resolvedShapeName,
+                                    ownerId = selfId ?: WearablePermissions.NULL_UUID,
+                                )
+                            } else {
+                                shape
+                            }
                         }
                     host.appearanceDraft.onWearableSaved(
                         slot = WearableType.SHAPE,
@@ -3317,7 +3514,10 @@ internal fun AppearanceEditorTab(
                                 if (latestSync is AppearanceSyncState.Failed) {
                                     errorMessage = latestSync.message
                                 } else {
-                                    val savedCopy = wearableToCopy.copy(name = newWorn.name)
+                                    val savedCopy = wearableToCopy.asOwnedEditableCopy(
+                                        newName = newWorn.name,
+                                        ownerId = selfId ?: WearablePermissions.NULL_UUID,
+                                    )
                                     selectedLayerIds = selectedLayerIds + (selectedSlot to newWorn.itemId)
                                     host.appearanceDraft.onWearableSaved(
                                         slot = selectedSlot,

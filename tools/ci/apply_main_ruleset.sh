@@ -264,16 +264,18 @@ apply_ruleset() {
 
 sync_branches_for_file() {
     ruby -rjson -e '
-        ruleset = JSON.parse(File.read(ARGV[0]))
-        includes = ruleset.dig("conditions", "ref_name", "include")
+        data = JSON.parse(File.read(ARGV[0]))
+        includes = data.dig("conditions", "ref_name", "include")
         unless includes.is_a?(Array) && !includes.empty?
-            STDERR.puts "apply_main_ruleset error: #{ARGV[0]} has no conditions.ref_name.include entries."
+            STDERR.puts "apply_main_ruleset verify-effective error: #{ARGV[0]} has no conditions.ref_name.include entries"
             exit 1
         end
         includes.each do |ref|
-            next unless ref.is_a?(String)
-            branch = ref.sub(%r{\Arefs/heads/}, "")
-            puts branch unless branch.empty?
+            unless ref.is_a?(String) && ref.start_with?("refs/heads/") && ref.length > "refs/heads/".length
+                STDERR.puts "apply_main_ruleset verify-effective error: unsupported branch ref #{ref.inspect} in #{ARGV[0]}"
+                exit 1
+            end
+            puts ref.delete_prefix("refs/heads/")
         end
     ' "$1"
 }
@@ -292,8 +294,13 @@ verify_effective_branch_rules() {
         repo = ARGV[1]
         branch = ARGV[2]
         ruleset_rel = ARGV[3]
-        live_rules = JSON.parse(STDIN.read)
         errors = []
+        begin
+            live_rules = JSON.parse(STDIN.read)
+        rescue JSON::ParserError => e
+            errors << "invalid JSON API response: #{e.message}"
+            live_rules = []
+        end
 
         unless live_rules.is_a?(Array)
             errors << "unexpected API response type #{live_rules.class} (expected JSON array of active rules)"
@@ -423,7 +430,7 @@ verify_effective_branch_rules() {
             errors.each { |e| STDERR.puts "apply_main_ruleset verify-effective error (#{branch}): #{e}" }
             STDERR.puts ""
             STDERR.puts "Remediation: Effective branch rules on #{repo} (#{branch}) have drifted from #{ruleset_rel}."
-            STDERR.puts "A repository administrator should run .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:"
+            STDERR.puts "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:"
             STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo}"
             STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo} --verify"
             exit 1

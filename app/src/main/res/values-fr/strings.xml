@@ -234,6 +234,8 @@
         <item quantity="other">Suspendu %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Jusqu\'à la reconnexion</string>
+    <string name="group_notice_attachment_picker_close_cd">Fermer le sélecteur de pièce jointe</string>
+    <string name="group_notice_attachment_picker_title">Joindre un objet d’inventaire</string>
     <string name="group_post_notice_attachment_label">Pièce jointe à l\'inventaire (facultative)</string>
     <string name="group_post_notice_attachment_none">Aucune</string>
     <string name="group_post_notice_body">Message</string>
@@ -505,6 +507,19 @@
     <string name="inventory_settings_use_shared">Utiliser l\'environnement partagé</string>
     <string name="inventory_settings_use_shared_desc">Effacer le remplacement local et restaurer l\'éclairage de la région ou de la parcelle</string>
     <string name="inventory_share_action_short">Partager</string>
+    <string name="inventory_share_blocked_current_outfit_folder">Les dossiers de la Tenue actuelle ne peuvent pas être partagés.</string>
+    <string name="inventory_share_blocked_current_outfit_item">Les objets de la Tenue actuelle ne peuvent pas être partagés directement.</string>
+    <string name="inventory_share_blocked_folder_contains_links">Les dossiers contenant des liens d\'inventaire ne peuvent pas être partagés directement.</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">Les dossiers contenant des objets non transférables ne peuvent pas être partagés.</string>
+    <string name="inventory_share_blocked_folder_generic">Ce dossier ne peut pas être partagé.</string>
+    <string name="inventory_share_blocked_item_generic">Cet objet ne peut pas être partagé.</string>
+    <string name="inventory_share_blocked_library_folder">Les dossiers de la Bibliothèque ne peuvent pas être partagés directement.</string>
+    <string name="inventory_share_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être partagés directement. Copiez d\'abord l\'objet dans votre inventaire.</string>
+    <string name="inventory_share_blocked_link_item">Les liens d\'inventaire ne peuvent pas être partagés directement.</string>
+    <string name="inventory_share_blocked_non_transferable_item">Cet objet n\'est pas transférable.</string>
+    <string name="inventory_share_blocked_system_folder">Les dossiers système ne peuvent pas être partagés.</string>
+    <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
+    <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>
     <string name="inventory_share_clear_search_cd">Effacer la recherche</string>
     <string name="inventory_share_dialog_title">Partager \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>
@@ -521,6 +536,7 @@
     <string name="inventory_share_picker_folder_confirm_action">Partager le dossier</string>
     <string name="inventory_share_picker_folder_confirm_body">Envoyer le dossier \"%1$s\" et son contenu à %2$s ?</string>
     <string name="inventory_share_picker_folder_confirm_title">Partager le dossier ?</string>
+    <string name="inventory_share_picker_folder_fallback">Dossier</string>
     <string name="inventory_share_picker_folder_load_failed">Impossible de charger le contenu du dossier. Réessayez.</string>
     <string name="inventory_share_picker_folder_share_cd">Partager le dossier %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Choisissez un autre résident pour recevoir les offres d\'inventaire.</string>
@@ -675,6 +691,13 @@
     <string name="offline_grid_oar_working">Traitement de l\'archive OAR…</string>
     <string name="offline_grid_password">Mot de passe</string>
     <string name="offline_grid_reset_password_btn">Réinitialiser le mot de passe</string>
+    <string name="outfits_action_blocked_by_rlva">Action restreinte par RLVa.</string>
+    <string name="outfits_action_failed">Échec de l\'action de tenue.</string>
+    <string name="outfits_action_mandatory_body_part">Impossible de retirer %1$s obligatoire sans remplacement.</string>
+    <string name="outfits_action_mandatory_body_part_generic">Impossible de retirer une partie du corps obligatoire sans remplacement.</string>
+    <string name="outfits_action_not_connected">Non connecté à Second Life. Connectez-vous d\'abord pour modifier votre tenue.</string>
+    <string name="outfits_action_not_worn">Cet objet n\'est pas porté actuellement.</string>
+    <string name="outfits_action_unsupported_item">Ce type d\'objet ne peut pas être porté, attaché ou rezzé.</string>
     <string name="outfits_active_badge">Actif</string>
     <string name="outfits_collapse_contents_cd">Masquer le contenu de la tenue</string>
     <string name="outfits_detach_all">Tout détacher</string>
@@ -683,9 +706,13 @@
     <string name="outfits_detach_all_fallback_success">Attachements détachés</string>
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
+    <string name="outfits_item_added">%1$s ajouté</string>
+    <string name="outfits_item_detached">%1$s détaché</string>
     <string name="outfits_item_remove_from_outfit">Retirer de la tenue</string>
     <string name="outfits_item_remove_from_outfit_failed">Impossible de retirer %1$s de la tenue</string>
     <string name="outfits_item_removed_from_outfit">%1$s retiré de la tenue</string>
+    <string name="outfits_item_took_off">%1$s retiré</string>
+    <string name="outfits_item_wearing">%1$s porté</string>
     <string name="outfits_load_contents_failed">Impossible de charger le contenu de la tenue.</string>
     <string name="outfits_loading_contents">Chargement du contenu de la tenue…</string>
     <string name="outfits_no_matching_saved">Aucune tenue enregistrée ne correspond à votre recherche.</string>
