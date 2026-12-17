@@ -472,6 +472,14 @@ android {
         generateLocaleConfig = true
     }
     packaging {
+        dex {
+            // Release builds intentionally keep R8 minification disabled (see above),
+            // leaving ~98 MiB of raw DEX alongside bundled on-device ML Kit / WebRTC /
+            // Filament native libraries. Compressing DEX keeps the universal ARM APK
+            // well under the 175 MiB release ceiling while leaving jniLibs uncompressed
+            // and 16 KB page-aligned for Android 15+.
+            useLegacyPackaging = true
+        }
         resources {
             excludes +=
                 setOf(
