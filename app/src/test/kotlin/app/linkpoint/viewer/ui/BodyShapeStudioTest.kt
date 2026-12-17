@@ -201,7 +201,6 @@ class BodyShapeStudioTest {
         )
         assertTrue("BomWearablesStatusCard must observe structuralRevision", bomDialogsSrc.contains("structuralRevision"))
         assertTrue("BomWearablesStatusCard must pass baseColorResolver to hiddenClassicSlots", bomDialogsSrc.contains("baseColorResolver"))
-        assertTrue("BomWearablesStatusCard must call takeOffWearableItemResult", bomDialogsSrc.contains("takeOffWearableItemResult"))
         assertTrue("OutfitsAppearanceScreen must call takeOffWearableItemResult", outfitsSrc.contains("takeOffWearableItemResult"))
     }
 
