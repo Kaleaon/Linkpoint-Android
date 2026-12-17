@@ -48,6 +48,8 @@ data class RenderTierPolicy(
     val maxLitMaskedMaterialInstances: Int,
     /** Maximum cached transparent lit `MaterialInstance` slots in `Materials`. */
     val maxLitBlendMaterialInstances: Int,
+    /** Maximum media texture dimension (px) permitted on this tier. */
+    val maxMediaTextureDimension: Int = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
     /** Whether secondary PBR/legacy material maps (normal, metallic-roughness/specular, emissive) are allowed. */
     val allowSecondaryMaterialMaps: Boolean = true,
     /** Integer divisor applied to base-color target dimension when fetching secondary material maps (`1` = full). */
@@ -124,6 +126,10 @@ data class RenderTierPolicy(
         const val STANDARD_MAX_LIT_MASKED_INSTANCES: Int = 256
         const val STANDARD_MAX_LIT_BLEND_INSTANCES: Int = 256
 
+        const val CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION: Int = 256
+        const val STANDARD_MAX_MEDIA_TEXTURE_DIMENSION: Int = 1024
+        const val HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION: Int = 2048
+
         const val CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR: Int = 2
         const val CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION: Int = 256
         const val CONSTRAINED_SECONDARY_MAP_MAX_DISTANCE_METERS: Float = 24f
@@ -155,6 +161,7 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = CONSTRAINED_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = CONSTRAINED_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = CONSTRAINED_MAX_LIT_BLEND_INSTANCES,
+            maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
             allowSecondaryMaterialMaps = true,
             secondaryMapDimensionDivisor = CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
             secondaryMapMaxDimension = CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
@@ -180,6 +187,7 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = STANDARD_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = STANDARD_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = STANDARD_MAX_LIT_BLEND_INSTANCES,
+            maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
             allowSecondaryMaterialMaps = true,
             secondaryMapDimensionDivisor = STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
             secondaryMapMaxDimension = UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
@@ -187,7 +195,10 @@ data class RenderTierPolicy(
             maxCategoryBeacons = STANDARD_MAX_CATEGORY_BEACONS,
         )
 
-        val HIGH_END: RenderTierPolicy = STANDARD.copy(tier = DeviceTier.HIGH_END)
+        val HIGH_END: RenderTierPolicy = STANDARD.copy(
+            tier = DeviceTier.HIGH_END,
+            maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
+        )
 
         fun forTier(tier: DeviceTier): RenderTierPolicy = when (tier) {
             DeviceTier.CONSTRAINED -> CONSTRAINED

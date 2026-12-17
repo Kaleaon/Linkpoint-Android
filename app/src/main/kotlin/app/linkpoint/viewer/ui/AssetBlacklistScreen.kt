@@ -10,10 +10,15 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,6 +88,7 @@ internal fun AssetBlacklistScreen(
     modifier: Modifier = Modifier,
 ) {
     val snapshot by host.assetBlacklist.collectAsState()
+    val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
     var scopeFilter by rememberSaveable { mutableStateOf(BlacklistScopeFilter.ALL) }
     var typeFilter by rememberSaveable { mutableStateOf<AssetBlacklistType?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -258,15 +264,87 @@ internal fun AssetBlacklistScreen(
                             }
                         },
                         trailingContent = {
-                            ThemedButton(
-                                onClick = { host.removeFromAssetBlacklist(entry.id) },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("blacklist_restore_${entry.id}"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.blacklist_restore))
+                            if (entry.type == AssetBlacklistType.SOUND) {
+                                val isPreviewing = previewingSoundId == entry.id
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ThemedButton(
+                                        onClick = {
+                                            if (isPreviewing) {
+                                                host.inventorySoundPreview.stop()
+                                            } else {
+                                                host.sounds.request(entry.id)
+                                                val _ = host.inventorySoundPreview.play(entry.id)
+                                            }
+                                        },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag(
+                                                if (isPreviewing) {
+                                                    "blacklist_stop_sound_${entry.id}"
+                                                } else {
+                                                    "blacklist_play_sound_${entry.id}"
+                                                },
+                                            ),
+                                        variant =
+                                        if (isPreviewing) {
+                                            ThemedButtonVariant.PRIMARY
+                                        } else {
+                                            ThemedButtonVariant.OUTLINED
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector =
+                                            if (isPreviewing) {
+                                                Icons.Filled.Stop
+                                            } else {
+                                                Icons.Filled.PlayArrow
+                                            },
+                                            contentDescription = null,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            stringResource(
+                                                if (isPreviewing) {
+                                                    R.string.blacklist_stop_sound
+                                                } else {
+                                                    R.string.blacklist_play_sound
+                                                },
+                                            ),
+                                        )
+                                    }
+                                    ThemedButton(
+                                        onClick = {
+                                            if (isPreviewing) {
+                                                host.inventorySoundPreview.stop()
+                                            }
+                                            val _ = host.removeFromAssetBlacklist(entry.id)
+                                        },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("blacklist_restore_${entry.id}"),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.blacklist_restore))
+                                    }
+                                }
+                            } else {
+                                ThemedButton(
+                                    onClick = {
+                                        val _ = host.removeFromAssetBlacklist(entry.id)
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("blacklist_restore_${entry.id}"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(stringResource(R.string.blacklist_restore))
+                                }
                             }
                         },
                     )

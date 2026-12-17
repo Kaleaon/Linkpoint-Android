@@ -490,7 +490,7 @@ object InventoryActionLogic {
     /**
      * Gate notecard saving:
      * - New notecards require a non-blank title.
-     * - Existing notecards require actual edits (`body != initialBody`).
+     * - Existing notecards require actual edits (`body != initialBody` or `attachmentsChanged`).
      * - Disabled while a save is already in progress.
      */
     fun canSaveNotecard(
@@ -499,7 +499,8 @@ object InventoryActionLogic {
         body: String,
         initialBody: String,
         saving: Boolean,
-    ): Boolean = !saving && if (isCreate) title.isNotBlank() else body != initialBody
+        attachmentsChanged: Boolean = false,
+    ): Boolean = !saving && if (isCreate) title.isNotBlank() else (body != initialBody || attachmentsChanged)
 
     /** Formats a Second Life permission bitmask as `Copy · Modify · Transfer` / `No ...`. */
     fun permissionMaskSummary(mask: Long): String {

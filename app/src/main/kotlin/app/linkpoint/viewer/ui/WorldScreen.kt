@@ -153,6 +153,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -246,6 +247,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudLayoutTransform
+import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PointerCapturePolicy
@@ -687,7 +689,7 @@ fun WorldScreen(
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val showRenderStats by host.showRenderStats.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
@@ -1242,10 +1244,10 @@ fun WorldScreen(
         }
     }
 
-    LaunchedEffect(renderer, hideSelfMouselook, renderDebugFilter) {
+    LaunchedEffect(renderer, mouselookSelfVisibility, renderDebugFilter) {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
-                hideSelfInMouselook = hideSelfMouselook,
+                mouselookSelfVisibility = mouselookSelfVisibility,
                 showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
                 showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
                 showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,
@@ -1907,11 +1909,16 @@ fun WorldScreen(
     }
 
     val owner = LocalLifecycleOwner.current
+    val windowInfo = LocalWindowInfo.current
     val latestIsInPip by rememberUpdatedState(isInPip)
     var isLifecycleResumed by remember(owner) {
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
+    val isWorldInputActive = shouldDispatchWorldInput(
+        isWorldResumed = isWorldResumed,
+        isWindowFocused = windowInfo.isWindowFocused,
+    )
     val gyroViewfinder = remember(ctx, hostWindowView) {
         HandheldGyroViewfinderController(
             context = ctx,
@@ -2327,8 +2334,8 @@ fun WorldScreen(
     }
 
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
-    LaunchedEffect(isWorldResumed, renderer) {
-        if (!isWorldResumed) {
+    LaunchedEffect(isWorldInputActive, renderer) {
+        if (!isWorldInputActive) {
             haltWorldInputs()
             return@LaunchedEffect
         }
@@ -4389,155 +4396,77 @@ fun WorldScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_hud_button"),
                                 )
-                                DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
-                                    ThemedDropdownMenuItem(
-                                        text = { Text(stringResource(R.string.world_hud_show_all)) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("world_hud_show_all"),
-                                        onClick = {
-                                            performHaptic(HapticEffect.CHIP_TAP)
-                                            renderer.showAllHuds()
-                                            visibleHudIds = renderer.visibleHudIds
-                                            displayedHud = renderer.displayedHudId
-                                            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                        },
-                                    )
-                                    ThemedDropdownMenuItem(
-                                        text = { Text(stringResource(R.string.world_hud_hide_all)) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("world_hud_hide_all"),
-                                        onClick = {
-                                            performHaptic(HapticEffect.CHIP_TAP)
-                                            renderer.hideAllHuds()
-                                            visibleHudIds = renderer.visibleHudIds
-                                            displayedHud = renderer.displayedHudId
-                                            hudEditLayoutMode = false
+                                WorldHudMenuDropdown(
+                                    expanded = hudMenuOpen,
+                                    onDismissRequest = { hudMenuOpen = false },
+                                    scene = host.session.scene,
+                                    wornHuds = wornHuds,
+                                    visibleHudIds = visibleHudIds,
+                                    onShowAll = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        renderer.showAllHuds()
+                                        visibleHudIds = renderer.visibleHudIds
+                                        displayedHud = renderer.displayedHudId
+                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                    },
+                                    onHideAll = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        renderer.hideAllHuds()
+                                        visibleHudIds = renderer.visibleHudIds
+                                        displayedHud = renderer.displayedHudId
+                                        hudEditLayoutMode = false
+                                        hudMenuOpen = false
+                                    },
+                                    onOpenLayoutSettings = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        hudMenuOpen = false
+                                        selectedPick = null
+                                        camControlsExpanded = false
+                                        activeTool = ActiveWorldTool.QUICK_PREFS
+                                    },
+                                    onToggleHud = { option ->
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        renderer.toggleHudVisibility(option.localId)
+                                        visibleHudIds = renderer.visibleHudIds
+                                        displayedHud = renderer.displayedHudId
+                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                        if (displayedHud == null) hudEditLayoutMode = false
+                                    },
+                                    onOpenHudMedia = { mediaObj, faceIndex, hit ->
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.session.requestObjectProperties(mediaObj.localId, mediaObj.fullId)
+                                        quickTouchBanner = null
+                                        selectedPick = null
+                                        quickBuyTarget = null
+                                        hudEditLayoutMode = false
+                                        activeTool = ActiveWorldTool.NONE
+                                        hudMenuOpen = false
+                                        sharedMediaTarget = SharedMediaTarget(
+                                            hit = hit,
+                                            faceIndex = faceIndex,
+                                            isHud = true,
+                                        )
+                                    },
+                                    onAdjustHud = { option ->
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        renderer.startEditingHud(option.localId)
+                                        visibleHudIds = renderer.visibleHudIds
+                                        displayedHud = renderer.displayedHudId
+                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                        hudEditLayoutMode = true
+                                        hudMenuOpen = false
+                                    },
+                                    onDetachHud = { option ->
+                                        val result = host.session.detachWornObjectResult(
+                                            localId = option.localId,
+                                            attachmentPointName = option.pointName,
+                                        )
+                                        performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                        if (result.isSuccess) {
                                             hudMenuOpen = false
-                                        },
-                                    )
-                                    ThemedDropdownMenuItem(
-                                        text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
-                                        leadingIcon = {
-                                            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("world_hud_open_layout_settings"),
-                                        onClick = {
-                                            performHaptic(HapticEffect.CHIP_TAP)
-                                            hudMenuOpen = false
-                                            selectedPick = null
-                                            camControlsExpanded = false
-                                            activeTool = ActiveWorldTool.QUICK_PREFS
-                                        },
-                                    )
-                                    HorizontalDivider()
-                                    for (option in wornHuds) {
-                                        val isShown = option.localId in visibleHudIds
-                                        val statusLabel = stringResource(
-                                            if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
-                                        )
-                                        ThemedDropdownMenuItem(
-                                            text = { Text("${option.label} · $statusLabel") },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_hud_toggle_${option.localId}"),
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.toggleHudVisibility(option.localId)
-                                                visibleHudIds = renderer.visibleHudIds
-                                                displayedHud = renderer.displayedHudId
-                                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                                if (displayedHud == null) hudEditLayoutMode = false
-                                            },
-                                        )
-                                        val hudMediaMatch = SharedMediaLogic.findFirstLinksetMediaFace(
-                                            scene = host.session.scene,
-                                            rootLocalId = option.localId,
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 2.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            if (hudMediaMatch != null) {
-                                                ThemedButton(
-                                                    onClick = {
-                                                        performHaptic(HapticEffect.CHIP_TAP)
-                                                        val (mediaObj, faceIndex) = hudMediaMatch
-                                                        val targetId = mediaObj.fullId
-                                                        host.session.requestObjectProperties(mediaObj.localId, targetId)
-                                                        quickTouchBanner = null
-                                                        selectedPick = null
-                                                        quickBuyTarget = null
-                                                        hudEditLayoutMode = false
-                                                        activeTool = ActiveWorldTool.NONE
-                                                        hudMenuOpen = false
-                                                        sharedMediaTarget = SharedMediaTarget(
-                                                            hit = PickHit(
-                                                                obj = mediaObj,
-                                                                distance = 0f,
-                                                                worldPoint = Vec3.ZERO,
-                                                                localPoint = Vec3.ZERO,
-                                                                faceIndex = faceIndex,
-                                                                uv = Vec3(0.5f, 0.5f, 0f),
-                                                                isAvatar = false,
-                                                                fullId = targetId,
-                                                                st = Vec3(0.5f, 0.5f, 0f),
-                                                            ),
-                                                            faceIndex = faceIndex,
-                                                            isHud = true,
-                                                        )
-                                                    },
-                                                    modifier = Modifier
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("world_hud_media_${option.localId}"),
-                                                    variant = ThemedButtonVariant.TEXT,
-                                                ) {
-                                                    Text(stringResource(R.string.world_shared_media_chip_label))
-                                                }
-                                            }
-                                            ThemedButton(
-                                                onClick = {
-                                                    performHaptic(HapticEffect.CHIP_TAP)
-                                                    renderer.startEditingHud(option.localId)
-                                                    visibleHudIds = renderer.visibleHudIds
-                                                    displayedHud = renderer.displayedHudId
-                                                    hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                                    hudEditLayoutMode = true
-                                                    hudMenuOpen = false
-                                                },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("world_hud_adjust_${option.localId}"),
-                                                variant = ThemedButtonVariant.TEXT,
-                                            ) {
-                                                Text(stringResource(R.string.world_hud_action_adjust))
-                                            }
-                                            ThemedButton(
-                                                onClick = {
-                                                    val result = host.session.detachWornObjectResult(
-                                                        localId = option.localId,
-                                                        attachmentPointName = option.pointName,
-                                                    )
-                                                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                                                    if (result.isSuccess) {
-                                                        hudMenuOpen = false
-                                                    }
-                                                },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("world_hud_detach_${option.localId}"),
-                                                variant = ThemedButtonVariant.TEXT,
-                                            ) {
-                                                Text(stringResource(R.string.world_hud_action_detach))
-                                            }
                                         }
-                                    }
-                                }
+                                    },
+                                )
                             }
                         }
 
@@ -6797,6 +6726,11 @@ internal fun remapHardwareMovementPulseForCameraMode(
     action
 }
 
+internal fun shouldDispatchWorldInput(
+    isWorldResumed: Boolean,
+    isWindowFocused: Boolean,
+): Boolean = isWorldResumed && isWindowFocused
+
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
 
 internal fun shouldShowFireButton(
@@ -7158,6 +7092,113 @@ internal fun DecoupledCameraResetPill(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_cam_reset_pill"),
     )
+}
+
+@Composable
+internal fun WorldHudMenuDropdown(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    scene: SceneStore,
+    wornHuds: List<HudOption>,
+    visibleHudIds: Collection<Long>,
+    onShowAll: () -> Unit,
+    onHideAll: () -> Unit,
+    onOpenLayoutSettings: () -> Unit,
+    onToggleHud: (HudOption) -> Unit,
+    onOpenHudMedia: (mediaObj: SimObject, faceIndex: Int, hit: PickHit) -> Unit,
+    onAdjustHud: (HudOption) -> Unit,
+    onDetachHud: (HudOption) -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
+        val sceneStructuralRevision by scene.structuralRevision.collectAsState()
+        ThemedDropdownMenuItem(
+            text = { Text(stringResource(R.string.world_hud_show_all)) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("world_hud_show_all"),
+            onClick = onShowAll,
+        )
+        ThemedDropdownMenuItem(
+            text = { Text(stringResource(R.string.world_hud_hide_all)) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("world_hud_hide_all"),
+            onClick = onHideAll,
+        )
+        ThemedDropdownMenuItem(
+            text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
+            leadingIcon = {
+                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("world_hud_open_layout_settings"),
+            onClick = onOpenLayoutSettings,
+        )
+        HorizontalDivider()
+        for (option in wornHuds) {
+            val isShown = option.localId in visibleHudIds
+            val statusLabel = stringResource(
+                if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
+            )
+            ThemedDropdownMenuItem(
+                text = { Text("${option.label} · $statusLabel") },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_hud_toggle_${option.localId}"),
+                onClick = { onToggleHud(option) },
+            )
+            val hudMediaMatch = remember(scene, option.localId, sceneStructuralRevision) {
+                SharedMediaLogic.findFirstLinksetMediaFace(
+                    scene = scene,
+                    rootLocalId = option.localId,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (hudMediaMatch != null) {
+                    ThemedButton(
+                        onClick = {
+                            val (mediaObj, faceIndex) = hudMediaMatch
+                            onOpenHudMedia(
+                                mediaObj,
+                                faceIndex,
+                                SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("world_hud_media_${option.localId}"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(stringResource(R.string.world_shared_media_chip_label))
+                    }
+                }
+                ThemedButton(
+                    onClick = { onAdjustHud(option) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_hud_adjust_${option.localId}"),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.world_hud_action_adjust))
+                }
+                ThemedButton(
+                    onClick = { onDetachHud(option) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_hud_detach_${option.localId}"),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.world_hud_action_detach))
+                }
+            }
+        }
+    }
 }
 
 internal fun resolveVideoRecordingErrorReason(
