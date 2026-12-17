@@ -78,8 +78,18 @@ jobs:
           rm -rf "${VERIFY_DIR}"
           cp -a "${STAGE_DIR}/import-build" "${VERIFY_DIR}"
           cd "${VERIFY_DIR}"
+          # Debug and release in separate invocations: one combined run
+          # compiles both variants in parallel inside the single 4 GB
+          # Kotlin daemon and OOMs (896ee84b, 72a653c3 sync failures).
+          # Sequential runs give each variant the full heap; both APKs
+          # are still verified before publishing.
           ./gradlew \
             :app:assembleDebug \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace
+          ./gradlew \
             :app:assembleRelease \
             --dependency-verification=strict \
             --build-cache \
