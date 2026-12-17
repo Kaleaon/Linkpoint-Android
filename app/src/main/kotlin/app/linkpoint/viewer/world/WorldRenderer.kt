@@ -4098,8 +4098,12 @@ class WorldRenderer(
                 lightDirZ = lighting.lightDir[2],
                 outRgb = causticsTintScratch,
             )
+            val hasCausticLight =
+                causticsTintScratch[0] > 1e-4f ||
+                    causticsTintScratch[1] > 1e-4f ||
+                    causticsTintScratch[2] > 1e-4f
             terrain.updateUnderwaterCaustics(
-                strength = causticsConfig.strength,
+                strength = if (hasCausticLight) causticsConfig.strength else 0f,
                 timeSeconds = envTimeSeconds,
                 colorR = causticsTintScratch[0],
                 colorG = causticsTintScratch[1],
