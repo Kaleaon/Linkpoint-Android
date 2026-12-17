@@ -1395,12 +1395,11 @@ class SensitivePathGateTest(unittest.TestCase):
     def test_reusable_verify_sensitive_path_gate_fails_closed_on_non_false_output(self) -> None:
         workflow_path = Path(__file__).resolve().parents[2] / ".github/workflows/reusable-verify.yml"
         workflow_text = workflow_path.read_text(encoding="utf-8")
-        self.assertIn("if: steps.changes.outputs.sensitive == 'false'", workflow_text)
+        self.assertIn("if: needs.preflight.outputs.sensitive == 'false'", workflow_text)
         self.assertIn(
-            "if: steps.changes.outputs.sensitive != 'false' && github.event_name == 'pull_request'",
+            "if: needs.preflight.outputs.sensitive != 'false' && github.event_name == 'pull_request'",
             workflow_text,
         )
-        self.assertNotIn("steps.changes.outputs.sensitive != 'true'", workflow_text)
         self.assertNotIn("needs.preflight.outputs.sensitive != 'true'", workflow_text)
 
 
@@ -1855,9 +1854,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("--no-configuration-cache", core_runs)
 
         self.assertNotIn("ci-helper-tests", jobs, "ci-helper-tests must be consolidated into preflight")
-        self.assertNotIn("sensitive-path-gate", jobs, "sensitive-path-gate must be consolidated into preflight")
+        self.assertIn("sensitive-path-gate", jobs, "sensitive-path-gate must remain a separate leaf job so unapproved sensitive PRs still run downstream verification")
         preflight_job = jobs.get("preflight", {})
-        self.assertEqual(preflight_job.get("name"), "Sensitive Path Gate")
+        self.assertEqual(preflight_job.get("name"), "Preflight & Repo Guardrails")
         self.assertNotIn("if", preflight_job)
         preflight_steps = preflight_job.get("steps", [])
         helper_steps = [
@@ -1870,6 +1869,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             helper_steps[0].get("if"),
             "steps.changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
         )
+        sensitive_gate_job = jobs.get("sensitive-path-gate", {})
+        self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
+        self.assertEqual(sensitive_gate_job.get("needs"), ["preflight"])
 
         self.assertIn("app-lint-release", jobs, "Expected dedicated parallel 'app-lint-release' job in reusable-verify.yml")
         self.assertEqual(
@@ -1886,6 +1888,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertNotIn("ci-helper-tests", verify_gate_needs)
+        self.assertNotIn("sensitive-path-gate", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)

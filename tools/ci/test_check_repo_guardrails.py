@@ -908,20 +908,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_preflight_drifts_from_sensitive_path_gate_contract(self) -> None:
+    def test_fails_when_sensitive_path_gate_omits_preflight_need_or_drifts(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "  preflight:\n    name: Sensitive Path Gate\n"
+        target = "    name: Sensitive Path Gate\n    needs: [preflight]\n"
         self.assertIn(target, content)
-        workflow_path.write_text(
-            content.replace(target, "  preflight:\n    name: Preflight & Repo Guardrails\n", 1),
-            encoding="utf-8",
-        )
+        workflow_path.write_text(content.replace(target, "    name: Sensitive Path Gate\n", 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('display name must be "Sensitive Path Gate"', result.stderr)
+        self.assertIn("job sensitive-path-gate", result.stderr)
+        self.assertIn("must declare needs: [preflight]", result.stderr)
 
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path2 = fixture2 / ".github/workflows/reusable-verify.yml"
@@ -933,6 +931,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result2 = self._run_guardrails(fixture2)
         self.assertNotEqual(result2.returncode, 0)
         self.assertIn("must include the fail-closed Sensitive Path Gate check step", result2.stderr)
+
+        fixture3 = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path3 = fixture3 / ".github/workflows/reusable-verify.yml"
+        content3 = workflow_path3.read_text(encoding="utf-8")
+        preflight_target = "          ./tools/ci/check_repo_guardrails.sh\n"
+        self.assertIn(preflight_target, content3)
+        workflow_path3.write_text(
+            content3.replace(
+                preflight_target,
+                preflight_target + "          python3 tools/ci/detect_ci_changes.py --check-gate\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result3 = self._run_guardrails(fixture3)
+        self.assertNotEqual(result3.returncode, 0)
+        self.assertIn("must not inline tools/ci/detect_ci_changes.py --check-gate", result3.stderr)
 
     def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))

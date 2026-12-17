@@ -1088,9 +1088,6 @@ else
     if preflight_job.key?("if")
       errors << "reusable-verify.yml (job preflight): must not set a job-level \"if\" condition (got #{preflight_job["if"].inspect})"
     end
-    unless preflight_job["name"] == "Sensitive Path Gate"
-      errors << "reusable-verify.yml (job preflight): display name must be \"Sensitive Path Gate\" (got #{preflight_job["name"].inspect})"
-    end
     preflight_steps = preflight_job["steps"].is_a?(Array) ? preflight_job["steps"] : []
     guardrail_steps = preflight_steps.each_with_index.select do |step, _idx|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
@@ -1105,11 +1102,27 @@ else
         end
       end
     end
-    sensitive_gate_steps = preflight_steps.select do |step|
+    preflight_gate_steps = preflight_steps.select do |step|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
     end
-    if sensitive_gate_steps.empty?
-      errors << "reusable-verify.yml (job preflight): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
+    unless preflight_gate_steps.empty?
+      errors << "reusable-verify.yml (job preflight): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
+    end
+  end
+
+  sensitive_gate_job = reusable_jobs["sensitive-path-gate"]
+  if !sensitive_gate_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a separate sensitive-path-gate job"
+  else
+    unless sensitive_gate_job["name"] == "Sensitive Path Gate"
+      errors << "reusable-verify.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
+    end
+    sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
+    has_check_gate = sensitive_gate_steps.any? do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    unless has_check_gate
+      errors << "reusable-verify.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
     end
   end
 
