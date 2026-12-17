@@ -1110,20 +1110,51 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sync_branches_workflow_disables_cancel_in_progress(self) -> None:
+    def test_fails_when_sync_branches_workflow_enables_cancel_in_progress(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         sync_wf = fixture / ".github/workflows/sync-branches.yml"
         content = sync_wf.read_text(encoding="utf-8")
-        self.assertIn("cancel-in-progress: true", content)
+        target = "  cancel-in-progress: false"
+        self.assertIn(target, content)
         sync_wf.write_text(
-            content.replace("cancel-in-progress: true", "cancel-in-progress: false", 1),
+            content.replace(target, "  cancel-in-progress: true", 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true",
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: false",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_workflow_omits_cancel_in_progress(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        target = "  cancel-in-progress: false\n"
+        self.assertIn(target, content)
+        sync_wf.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: false",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_workflow_has_empty_concurrency_group(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        target = "  group: sync-branches-${{ github.workflow }}"
+        self.assertIn(target, content)
+        sync_wf.write_text(content.replace(target, '  group: ""', 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set a non-empty concurrency.group",
             result.stderr,
         )
 

@@ -16,7 +16,7 @@
 #      import-build and tests-only without pull_request or non_fast_forward rules,
 #      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
 #      single-writer non-force sync workflow uniqueness (.github/workflows/sync-branches.yml
-#      with cancel-in-progress: true),
+#      with a non-empty concurrency group and cancel-in-progress: false),
 #      .coderabbit.yaml request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
@@ -761,8 +761,12 @@ sync_workflow_candidates.each do |wf_path|
 
   if wf_rel == ".github/workflows/sync-branches.yml"
     conc = wf_doc["concurrency"]
-    unless conc.is_a?(Hash) && conc["cancel-in-progress"] == true
-      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true"
+    conc_group = conc.is_a?(Hash) ? conc["group"] : nil
+    unless conc_group.is_a?(String) && !conc_group.strip.empty?
+      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set a non-empty concurrency.group"
+    end
+    unless conc.is_a?(Hash) && conc["cancel-in-progress"] == false
+      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: false"
     end
   end
 end
