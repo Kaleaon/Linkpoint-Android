@@ -54,9 +54,13 @@ class WaterUnderwaterMaterialTest {
         assertTrue("uFogDensity", src.contains("{ type : float,  name : uFogDensity }"))
         assertTrue("uFogKS", src.contains("{ type : float,  name : uFogKS }"))
         assertTrue("uWaterHeight", src.contains("{ type : float,  name : uWaterHeight }"))
-        assertTrue("uCameraPos", src.contains("{ type : float3, name : uCameraPos }"))
         assertTrue("uSurfaceAmbient", src.contains("{ type : float3, name : uSurfaceAmbient }"))
         assertTrue("uLightColor", src.contains("{ type : float3, name : uLightColor }"))
+        assertFalse("underwater.mat must not declare mono uCameraPos uniform", src.contains("uCameraPos"))
+        assertTrue(
+            "underwater.mat must use Filament per-view getWorldCameraPosition()",
+            src.contains("getWorldCameraPosition()"),
+        )
     }
 
     @Test fun fogTermPresent() {

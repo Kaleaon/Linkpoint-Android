@@ -127,6 +127,9 @@ class VoiceAudioFocusController internal constructor(
     private var telecomRouteSelector: ((Int) -> Boolean)? = null
 
     @Volatile
+    private var telecomResumeRequester: (() -> Boolean)? = null
+
+    @Volatile
     private var rawFocusActive: Boolean = false
 
     @Volatile
@@ -173,8 +176,12 @@ class VoiceAudioFocusController internal constructor(
             }
         } else {
             val _ = runCatching { bridge.setTelecomVoiceActive(false) }
-            if (acquired.get() && !rawFocusActive && !isFocusMuted) {
-                val _ = acquireRawAudioManagerResources()
+            if (acquired.get() && !rawFocusActive) {
+                val wasFocusMuted = isFocusMuted
+                val granted = acquireRawAudioManagerResources()
+                if (granted && wasFocusMuted) {
+                    onFocusRestored()
+                }
             }
         }
     }
@@ -182,6 +189,11 @@ class VoiceAudioFocusController internal constructor(
     /** Registers the Telecom endpoint-selection delegate used while [isTelecomManaged] is true. */
     fun setTelecomRouteSelector(selector: ((Int) -> Boolean)?) {
         telecomRouteSelector = selector
+    }
+
+    /** Registers the Telecom call-resume delegate used while [isTelecomManaged] is true. */
+    fun setTelecomResumeRequester(requester: (() -> Boolean)?) {
+        telecomResumeRequester = requester
     }
 
     /**
@@ -209,9 +221,11 @@ class VoiceAudioFocusController internal constructor(
         isFocusDucked = false
         if (held) {
             isFocusMuted = true
+            val _ = runCatching { bridge.setTelecomVoiceHeld(true) }
             onFocusSuspended()
         } else {
             isFocusMuted = false
+            val _ = runCatching { bridge.setTelecomVoiceHeld(false) }
             onFocusRestored()
         }
     }
@@ -292,6 +306,9 @@ class VoiceAudioFocusController internal constructor(
             if (!acquired.get()) {
                 return acquire()
             }
+            if (isFocusMuted) {
+                val _ = runCatching { telecomResumeRequester?.invoke() }
+            }
             return !isFocusMuted
         }
         if (!acquired.get()) {
@@ -319,6 +336,7 @@ class VoiceAudioFocusController internal constructor(
 
     /** Refreshes the list of available routes in [routingState] without altering active audio focus. */
     fun refreshAvailableRoutes() {
+        if (telecomManaged) return
         val devices = if (sdkInt >= Build.VERSION_CODES.S) {
             runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList())
         } else {
@@ -332,6 +350,7 @@ class VoiceAudioFocusController internal constructor(
         defaultHandheldSpeaker = speakerDefault
         val current = _routingState.value
         _routingState.value = current.copy(defaultHandheldSpeaker = speakerDefault)
+        if (telecomManaged) return
         if (acquired.get() && userPreferredDeviceType == null) {
             val active = activeCommunicationDeviceType
             if (active == null ||
@@ -728,7 +747,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     internal fun refreshCommunicationRouting() {
-        if (!acquired.get() || isFocusMuted || sdkInt < Build.VERSION_CODES.S) return
+        if (telecomManaged || !acquired.get() || isFocusMuted || sdkInt < Build.VERSION_CODES.S) return
         val devices = queryCommunicationDescriptors()
         val types = devices.map { it.type }
         val availableTypeSet = types.toSet()
@@ -766,7 +785,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     internal fun refreshLegacyRouting() {
-        if (!acquired.get() || isFocusMuted || sdkInt >= Build.VERSION_CODES.S) return
+        if (telecomManaged || !acquired.get() || isFocusMuted || sdkInt >= Build.VERSION_CODES.S) return
         val devices = queryOutputDescriptors()
         val outputs = devices.map { it.type }
         val hasBtSco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO in outputs && bridge.isBluetoothScoAvailableOffCall()
@@ -859,6 +878,7 @@ class VoiceAudioFocusController internal constructor(
         fun abandonAudioFocus()
         fun abandonAudioFocus(externalLoss: Boolean) = abandonAudioFocus()
         fun setTelecomVoiceActive(active: Boolean) = Unit
+        fun setTelecomVoiceHeld(held: Boolean) = Unit
         fun getAvailableCommunicationDeviceTypes(): List<Int>
         fun getAvailableCommunicationDeviceDescriptors(): List<AudioDeviceDescriptor> = getAvailableCommunicationDeviceTypes().map { AudioDeviceDescriptor(it) }
         fun setCommunicationDeviceByType(type: Int): Boolean
@@ -969,6 +989,10 @@ class VoiceAudioFocusController internal constructor(
 
         override fun setTelecomVoiceActive(active: Boolean) {
             coordinator?.setTelecomVoiceActive(active)
+        }
+
+        override fun setTelecomVoiceHeld(held: Boolean) {
+            coordinator?.setTelecomVoiceHeld(held)
         }
 
         override fun getAvailableCommunicationDeviceTypes(): List<Int> = getAvailableCommunicationDeviceDescriptors().map { it.type }

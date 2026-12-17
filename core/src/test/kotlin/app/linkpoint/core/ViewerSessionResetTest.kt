@@ -1109,4 +1109,152 @@ class ViewerSessionResetTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun disconnectedPauseThrottleUpdateAndRebindCallsDoNotThrow() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(noHttp, scope)
+            val sendThrottle = ViewerSession::class.java.getDeclaredMethod("sendActiveThrottleToAllCircuits").apply {
+                isAccessible = true
+            }
+            val sendAgentUpdate = ViewerSession::class.java.getDeclaredMethod("sendAgentUpdate", Boolean::class.javaPrimitiveType).apply {
+                isAccessible = true
+            }
+            val syncPause = ViewerSession::class.java.getDeclaredMethod("syncAgentPauseOnConnected").apply {
+                isAccessible = true
+            }
+
+            // Fully disconnected state.
+            session.setForeground(false)
+            session.setForeground(true)
+            val _ = sendThrottle.invoke(session)
+            val _ = sendAgentUpdate.invoke(session, false)
+            val _ = sendAgentUpdate.invoke(session, true)
+            val _ = syncPause.invoke(session)
+            assertFalse(session.rebindActiveTransport())
+
+            // Simulate the mid-teardown window where _state is still CONNECTED and _agentPaused is true,
+            // but identity backing fields have already been cleared to null.
+            getPrivateField<MutableStateFlow<ConnectionState>>(session, "_state").value = ConnectionState.CONNECTED
+            getPrivateField<MutableStateFlow<Boolean>>(session, "_agentPaused").value = true
+            setPrivateField(session, "agentIdBacking", null)
+            setPrivateField(session, "sessionIdBacking", null)
+
+            session.setForeground(true)
+            session.setForeground(false)
+            val _ = sendThrottle.invoke(session)
+            val _ = sendAgentUpdate.invoke(session, true)
+            val _ = syncPause.invoke(session)
+            assertFalse(session.rebindActiveTransport())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelConnectionRacingWithRebindActiveTransportCompletesWithoutUncaughtExceptions() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            val _ = uncaught.add(throwable)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val sim = FakeSim("TeardownRaceRebindSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            repeat(5) { round ->
+                session.connect(loginResult(sim = sim), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "CONNECTED (round $round)") { it == ConnectionState.CONNECTED }
+
+                val rebindStarted = CompletableDeferred<Unit>()
+                val rebindJob = launch(Dispatchers.Default) {
+                    val _ = rebindStarted.complete(Unit)
+                    while (isActive) {
+                        val _ = session.rebindActiveTransport()
+                        delay(1L)
+                    }
+                }
+                try {
+                    withTimeout(3_000L) { rebindStarted.await() }
+                    delay(5L)
+                    session.cancelConnection()
+                    val _ = session.state.awaitState(what = "DISCONNECTED (round $round)") {
+                        it == ConnectionState.DISCONNECTED
+                    }
+                } finally {
+                    rebindJob.cancelAndJoin()
+                }
+
+                assertNull(session.selfId)
+                assertNull(getPrivateField<UUID?>(session, "agentIdBacking"))
+                assertNull(getPrivateField<UUID?>(session, "sessionIdBacking"))
+            }
+            assertTrue(
+                "Expected no uncaught coroutine exceptions during rebind/teardown race, got: ${uncaught.joinToString { it.stackTraceToString() }}",
+                uncaught.isEmpty(),
+            )
+        } finally {
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelConnectionRacingWithBackgroundPauseAndForegroundResumeCompletesWithoutUncaughtExceptions() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            val _ = uncaught.add(throwable)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val sim = FakeSim("TeardownRacePauseSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                backgroundPauseDelayMs = 1L,
+            )
+            repeat(5) { round ->
+                session.setForeground(true)
+                session.connect(loginResult(sim = sim), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "CONNECTED (round $round)") { it == ConnectionState.CONNECTED }
+
+                val toggled = CompletableDeferred<Unit>()
+                val toggleJob = launch(Dispatchers.Default) {
+                    var inForeground = false
+                    while (isActive) {
+                        session.setForeground(inForeground)
+                        val _ = toggled.complete(Unit)
+                        inForeground = !inForeground
+                        delay(1L)
+                    }
+                }
+                try {
+                    withTimeout(3_000L) { toggled.await() }
+                    delay(5L)
+                    session.cancelConnection()
+                    val _ = session.state.awaitState(what = "DISCONNECTED (round $round)") {
+                        it == ConnectionState.DISCONNECTED
+                    }
+                } finally {
+                    toggleJob.cancelAndJoin()
+                }
+
+                assertNull(session.selfId)
+                assertNull(getPrivateField<UUID?>(session, "agentIdBacking"))
+                assertNull(getPrivateField<UUID?>(session, "sessionIdBacking"))
+            }
+            assertTrue(
+                "Expected no uncaught coroutine exceptions during pause/resume/teardown race, got: ${uncaught.joinToString { it.stackTraceToString() }}",
+                uncaught.isEmpty(),
+            )
+        } finally {
+            sim.close()
+            scope.cancel()
+        }
+    }
 }

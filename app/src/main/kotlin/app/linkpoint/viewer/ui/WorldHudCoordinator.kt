@@ -9,6 +9,8 @@ import kotlin.math.PI
 internal val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
 internal val HUD_SLOT_HORIZONTAL_GUTTER: Dp = 8.dp
 internal val HUD_MIN_TOP_BAR_HEIGHT: Dp = 58.dp
+internal val HUD_MIN_BOTTOM_BAR_HEIGHT: Dp = 62.dp
+internal val HUD_HIDDEN_BOTTOM_CLEARANCE: Dp = 16.dp
 internal val HUD_MIN_TOP_END_WIDTH: Dp = 56.dp
 internal val HUD_MIN_TOP_BANNER_HEIGHT: Dp = 48.dp
 internal val HUD_COMPACT_PHONE_MAX_WIDTH: Dp = 600.dp
@@ -174,6 +176,28 @@ internal fun computeHudTopClearance(
     gutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
     minTopBarHeight: Dp = HUD_MIN_TOP_BAR_HEIGHT,
 ): Dp = maxOf(measuredTopHudHeight, minTopBarHeight) + gutter
+
+/**
+ * Computes the vertical bottom offset for bottom HUD slots directly above the measured bottom
+ * chat and live-caption column with an 8dp vertical gutter.
+ *
+ * When [bottomColumnVisible] is true, enforces [minBottomBarHeight] + [extraBottomPadding]
+ * so the persistent chat bar is cleared even before the first `onSizeChanged` callback.
+ * When [bottomColumnVisible] is false (e.g. Zen mode or active pick), returns
+ * [hiddenClearance] + [extraBottomPadding].
+ */
+internal fun computeHudBottomClearance(
+    measuredBottomHudHeight: Dp,
+    bottomColumnVisible: Boolean,
+    extraBottomPadding: Dp = 0.dp,
+    gutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+    minBottomBarHeight: Dp = HUD_MIN_BOTTOM_BAR_HEIGHT,
+    hiddenClearance: Dp = HUD_HIDDEN_BOTTOM_CLEARANCE,
+): Dp = if (bottomColumnVisible) {
+    maxOf(measuredBottomHudHeight, minBottomBarHeight + extraBottomPadding) + gutter
+} else {
+    hiddenClearance + extraBottomPadding
+}
 
 /**
  * Computes the trailing end padding for the top-start essentials bar so it never collides with

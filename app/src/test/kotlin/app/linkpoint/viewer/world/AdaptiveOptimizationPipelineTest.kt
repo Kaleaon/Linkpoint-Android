@@ -10,6 +10,7 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
@@ -1866,5 +1867,643 @@ class AdaptiveOptimizationPipelineTest {
                 "existing.boundsDirty = true\n                        if (batchIntersectsProjector) {\n                            projectorShadowSceneMotionDirty = true",
             ),
         )
+    }
+
+    private class FakeStaticInstanceDirtyBatch(
+        override val memberCount: Int,
+        override val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+    ) : StaticInstanceDirtyBatch {
+        override val transforms: FloatArray = FloatArray(memberCount * 16)
+        override val memberBoundRadii: FloatArray = FloatArray(memberCount)
+        override var transformsDirty: Boolean = false
+        override var boundsDirty: Boolean = false
+
+        init {
+            val tmp = FloatArray(16)
+            for (idx in 0 until memberCount) {
+                val _ = Geometry.transform(
+                    idx.toFloat() * 2f,
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    1f,
+                    1f,
+                    1f,
+                    1f,
+                    out = tmp,
+                )
+                System.arraycopy(tmp, 0, transforms, idx * 16, 16)
+                memberBoundRadii[idx] = StaticInstancingPolicy.computeBoundRadius(1f, 1f, 1f, localHalfExtents)
+            }
+        }
+    }
+
+    @Test
+    fun `deferred static instance coordinator coalesces multi-member moves into one flush per batch`() {
+        val coordinator = StaticInstanceDirtyBatchCoordinator<FakeStaticInstanceDirtyBatch>()
+        val batchA = FakeStaticInstanceDirtyBatch(memberCount = 64)
+        val batchB = FakeStaticInstanceDirtyBatch(memberCount = 16)
+
+        // Stage 64 moved members in batchA without flushing; no GPU uploads or bounds scans occur yet.
+        for (idx in 0 until 64) {
+            assertTrue(
+                coordinator.stageMemberTransform(
+                    batch = batchA,
+                    memberIndex = idx,
+                    posX = idx.toFloat() * 2f + 10f,
+                    posY = 5f,
+                    posZ = -3f,
+                    rotX = 0f,
+                    rotY = 0f,
+                    rotZ = 0f,
+                    rotW = 1f,
+                    scaleX = 1.5f,
+                    scaleY = 1.5f,
+                    scaleZ = 1.5f,
+                ),
+            )
+        }
+        assertEquals(1, coordinator.dirtyBatchCount)
+        assertTrue(batchA.transformsDirty)
+        assertTrue(batchA.boundsDirty)
+        assertFalse(batchB.transformsDirty)
+        assertFalse(batchB.boundsDirty)
+
+        val uploadedBatches = ArrayList<FakeStaticInstanceDirtyBatch>()
+        val boundsUpdatedBatches = ArrayList<FakeStaticInstanceDirtyBatch>()
+        var lastFlushedBounds: FloatArray? = null
+
+        val flushedCount = coordinator.flushDirtyBatches(
+            onUploadTransforms = { b -> val _ = uploadedBatches.add(b) },
+            onUpdateBounds = { b, bounds ->
+                val _ = boundsUpdatedBatches.add(b)
+                lastFlushedBounds = bounds.copyOf()
+            },
+        )
+
+        assertEquals(1, flushedCount)
+        assertEquals(1, uploadedBatches.size)
+        assertEquals(batchA, uploadedBatches[0])
+        assertEquals(1, boundsUpdatedBatches.size)
+        assertEquals(batchA, boundsUpdatedBatches[0])
+        assertEquals(0, coordinator.dirtyBatchCount)
+        assertFalse(batchA.transformsDirty)
+        assertFalse(batchA.boundsDirty)
+
+        // Verify flushed union bounds exactly match a direct computeUnionBounds scan.
+        val expectedBounds = StaticInstancingPolicy.computeUnionBounds(
+            batchA.transforms,
+            batchA.memberBoundRadii,
+            batchA.memberCount,
+        )
+        val actualBounds = requireNotNull(lastFlushedBounds)
+        for (i in 0 until 6) {
+            assertEquals(expectedBounds[i], actualBounds[i], 1e-4f)
+        }
+
+        // Subsequent flush with no new moves is a complete no-op.
+        val secondFlush = coordinator.flushDirtyBatches(
+            onUploadTransforms = { _ -> error("No upload expected when no batch is dirty") },
+            onUpdateBounds = { _, _ -> error("No bounds update expected when no batch is dirty") },
+        )
+        assertEquals(0, secondFlush)
+    }
+
+    @Test
+    fun `deferred static instance coordinator skips unchanged transforms and clears dirty set on reset`() {
+        val coordinator = StaticInstanceDirtyBatchCoordinator<FakeStaticInstanceDirtyBatch>()
+        val batch = FakeStaticInstanceDirtyBatch(memberCount = 8)
+
+        // Staging an identical transform returns false and leaves the batch clean.
+        assertFalse(
+            coordinator.stageMemberTransform(
+                batch = batch,
+                memberIndex = 0,
+                posX = 0f,
+                posY = 0f,
+                posZ = 0f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                scaleX = 1f,
+                scaleY = 1f,
+                scaleZ = 1f,
+            ),
+        )
+        assertEquals(0, coordinator.dirtyBatchCount)
+        assertFalse(batch.transformsDirty)
+        assertFalse(batch.boundsDirty)
+
+        // Stage a real move, then simulate syncBatches/destroyAll clearing the dirty set.
+        assertTrue(
+            coordinator.stageMemberTransform(
+                batch = batch,
+                memberIndex = 3,
+                posX = 42f,
+                posY = -7f,
+                posZ = 19f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                scaleX = 2f,
+                scaleY = 2f,
+                scaleZ = 2f,
+            ),
+        )
+        assertEquals(1, coordinator.dirtyBatchCount)
+        coordinator.clearDirtyBatches()
+
+        assertEquals(0, coordinator.dirtyBatchCount)
+        assertFalse(batch.transformsDirty)
+        assertFalse(batch.boundsDirty)
+        val flushedAfterClear = coordinator.flushDirtyBatches(
+            onUploadTransforms = { _ -> error("Cleared batch must not be uploaded") },
+            onUpdateBounds = { _, _ -> error("Cleared batch must not have bounds updated") },
+        )
+        assertEquals(0, flushedAfterClear)
+    }
+
+    @Test
+    fun `prepared static candidate cache reuses unchanged entries and invalidates only referencing texture objects`() {
+        val cache = PreparedStaticCandidateCache<String>()
+        val texA = UUID(1L, 10L)
+        val texB = UUID(1L, 20L)
+        val texShared = UUID(1L, 30L)
+        val texUnrelated = UUID(1L, 40L)
+        val fp = StaticCandidateInputFingerprint(
+            sig = 1001,
+            meshLod = "high",
+            castShadows = true,
+            targetDim = 512,
+            allowSecondaryMaps = true,
+            secondaryTargetMaxDimension = 256,
+            allowLitBlend = true,
+            allowTwoPassBlend = true,
+            pbrMaterialVersion = 3L,
+            legacyMaterialVersion = 2L,
+        )
+
+        cache.put(
+            localId = 1L,
+            value = "prepared-1",
+            fingerprint = fp,
+            referencedTextures = setOf(texA, texShared),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+        cache.put(
+            localId = 2L,
+            value = "prepared-2",
+            fingerprint = fp.copy(sig = 1002),
+            referencedTextures = setOf(texB, texShared),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+
+        // Steady-state cache hits.
+        assertEquals("prepared-1", cache.getIfValid(1L, fp))
+        assertEquals("prepared-2", cache.getIfValid(2L, fp.copy(sig = 1002)))
+
+        // Unrelated texture upload must not invalidate any entry.
+        assertEquals(0, cache.markDirtyForTextures(setOf(texUnrelated)))
+        assertFalse(cache.isDirty(1L))
+        assertFalse(cache.isDirty(2L))
+
+        // Targeted upload/eviction of texA marks ONLY object 1 dirty.
+        assertEquals(1, cache.markDirtyForTexture(texA))
+        assertTrue(cache.isDirty(1L))
+        assertFalse(cache.isDirty(2L))
+        assertNull(cache.getIfValid(1L, fp))
+        assertEquals("prepared-2", cache.getIfValid(2L, fp.copy(sig = 1002)))
+
+        // Re-putting object 1 clears its dirty flag.
+        cache.put(
+            localId = 1L,
+            value = "prepared-1-v2",
+            fingerprint = fp,
+            referencedTextures = setOf(texA, texShared),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+        assertFalse(cache.isDirty(1L))
+        assertEquals("prepared-1-v2", cache.getIfValid(1L, fp))
+
+        // Shared texture marks both referencing objects dirty.
+        assertEquals(2, cache.markDirtyForTextures(setOf(texShared)))
+        assertNull(cache.getIfValid(1L, fp))
+        assertNull(cache.getIfValid(2L, fp.copy(sig = 1002)))
+
+        // Pruning invisible objects removes both entries and reverse-index mappings.
+        assertEquals(1, cache.pruneNotIn(setOf(2L)))
+        assertEquals(1, cache.size)
+        assertEquals(2, cache.indexedTextureCount)
+        assertEquals(1, cache.pruneNotIn(emptySet()))
+        assertEquals(0, cache.size)
+        assertEquals(0, cache.indexedTextureCount)
+    }
+
+    @Test
+    fun `prepared static candidate cache enforces material-version policy and preview-mip invalidation`() {
+        val cache = PreparedStaticCandidateCache<String>()
+        val baseFp = StaticCandidateInputFingerprint(
+            sig = 55,
+            meshLod = "medium",
+            castShadows = true,
+            targetDim = 256,
+            allowSecondaryMaps = true,
+            secondaryTargetMaxDimension = 128,
+            allowLitBlend = true,
+            allowTwoPassBlend = false,
+            pbrMaterialVersion = 10L,
+            legacyMaterialVersion = 20L,
+        )
+
+        // Resolved object ignores PBR and legacy material version increments.
+        cache.put(
+            localId = 10L,
+            value = "resolved",
+            fingerprint = baseFp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+        // Object with unresolved PBR material invalidates when PBR version advances.
+        cache.put(
+            localId = 11L,
+            value = "pending-pbr",
+            fingerprint = baseFp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = true,
+            hasUnresolvedLegacyMaterial = false,
+        )
+        // Object with unresolved legacy material invalidates when legacy version advances.
+        cache.put(
+            localId = 12L,
+            value = "pending-legacy",
+            fingerprint = baseFp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = true,
+        )
+        // Object with preview mip must always re-evaluate until full-res replaces it.
+        cache.put(
+            localId = 13L,
+            value = "preview-mip",
+            fingerprint = baseFp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = true,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+
+        assertNull(cache.getIfValid(13L, baseFp))
+        assertEquals("resolved", cache.getIfValid(10L, baseFp.copy(pbrMaterialVersion = 11L, legacyMaterialVersion = 21L)))
+        assertEquals("pending-pbr", cache.getIfValid(11L, baseFp.copy(legacyMaterialVersion = 21L)))
+        assertNull(cache.getIfValid(11L, baseFp.copy(pbrMaterialVersion = 11L)))
+        assertEquals("pending-legacy", cache.getIfValid(12L, baseFp.copy(pbrMaterialVersion = 11L)))
+        assertNull(cache.getIfValid(12L, baseFp.copy(legacyMaterialVersion = 21L)))
+
+        // Changing any policy input invalidates the resolved entry.
+        assertNull(cache.getIfValid(10L, baseFp.copy(allowSecondaryMaps = false)))
+        assertNull(cache.getIfValid(10L, baseFp.copy(secondaryTargetMaxDimension = 64)))
+        assertNull(cache.getIfValid(10L, baseFp.copy(targetDim = 512)))
+        assertNull(cache.getIfValid(10L, baseFp.copy(allowLitBlend = false)))
+        assertNull(cache.getIfValid(10L, baseFp.copy(allowTwoPassBlend = true)))
+        assertNull(cache.getIfValid(10L, baseFp.copy(castShadows = false)))
+        assertNull(cache.getIfValid(10L, baseFp.copy(meshLod = "low")))
+        assertNull(cache.getIfValid(10L, baseFp.copy(sig = 56)))
+
+        // Custom value validation (e.g. evicted GpuFace list) rejects stale entries.
+        assertNull(cache.getIfValid(10L, baseFp) { false })
+
+        // Clearing removes all entries and texture index state.
+        cache.clear()
+        assertEquals(0, cache.size)
+        assertNull(cache.getIfValid(10L, baseFp))
+    }
+
+    @Test
+    fun `static instancing skips transforms on unchanged reused batches and updates when any member moves`() {
+        data class MemberPose(
+            val id: Long,
+            val px: Float,
+            val py: Float,
+            val pz: Float,
+            val rx: Float = 0f,
+            val ry: Float = 0f,
+            val rz: Float = 0f,
+            val rw: Float = 1f,
+            val sx: Float = 1f,
+            val sy: Float = 1f,
+            val sz: Float = 1f,
+        )
+
+        val members = listOf(
+            MemberPose(10L, 10f, 20f, 30f),
+            MemberPose(20L, 15f, 25f, 35f),
+            MemberPose(30L, 20f, 30f, 40f),
+        )
+        val storedInputs = FloatArray(members.size * StaticInstancingPolicy.TRANSFORM_INPUT_STRIDE)
+        val storedTransforms = FloatArray(members.size * 16)
+        val scratchTx = FloatArray(16)
+        for ((idx, m) in members.withIndex()) {
+            StaticInstancingPolicy.writeTransformInputs(
+                storedInputs, idx, m.px, m.py, m.pz, m.rx, m.ry, m.rz, m.rw, m.sx, m.sy, m.sz,
+            )
+            Geometry.transform(m.px, m.py, m.pz, m.rx, m.ry, m.rz, m.rw, m.sx, m.sy, m.sz, out = scratchTx)
+            System.arraycopy(scratchTx, 0, storedTransforms, idx * 16, 16)
+        }
+
+        // Frame 2: unchanged members + clean bounds => zero Geometry.transform and zero transformsDiffer.
+        val unchanged = StaticInstancingPolicy.anyMemberTransformInputChanged(
+            storedInputs = storedInputs,
+            items = members,
+            posX = { it.px },
+            posY = { it.py },
+            posZ = { it.pz },
+            rotX = { it.rx },
+            rotY = { it.ry },
+            rotZ = { it.rz },
+            rotW = { it.rw },
+            scaleX = { it.sx },
+            scaleY = { it.sy },
+            scaleZ = { it.sz },
+        )
+        assertFalse(unchanged)
+        assertFalse(StaticInstancingPolicy.shouldRecomputeReusedBatchTransforms(anyMemberTransformChanged = unchanged, boundsDirty = false))
+
+        // Dirty bounds forces recomputation even if member inputs match.
+        assertTrue(StaticInstancingPolicy.shouldRecomputeReusedBatchTransforms(anyMemberTransformChanged = unchanged, boundsDirty = true))
+
+        // Moving one member immediately triggers transform recomputation.
+        val movedMembers = listOf(
+            members[0],
+            members[1].copy(px = 99f),
+            members[2],
+        )
+        val changed = StaticInstancingPolicy.anyMemberTransformInputChanged(
+            storedInputs = storedInputs,
+            items = movedMembers,
+            posX = { it.px },
+            posY = { it.py },
+            posZ = { it.pz },
+            rotX = { it.rx },
+            rotY = { it.ry },
+            rotZ = { it.rz },
+            rotW = { it.rw },
+            scaleX = { it.sx },
+            scaleY = { it.sy },
+            scaleZ = { it.sz },
+        )
+        assertTrue(changed)
+        assertTrue(StaticInstancingPolicy.shouldRecomputeReusedBatchTransforms(anyMemberTransformChanged = changed, boundsDirty = false))
+    }
+
+    @Test
+    fun `static singleton refresh guard skips refreshTextures only when drawn and candidate are both unchanged`() {
+        assertFalse(
+            StaticInstancingPolicy.shouldRefreshStaticSingletonTextures(
+                reusedExistingDrawn = true,
+                reusedPreparedCandidate = true,
+                singletonSyncedOnce = true,
+                hasPendingPreviewMip = false,
+                highlightTransparentChanged = false,
+            ),
+        )
+        assertTrue(
+            StaticInstancingPolicy.shouldRefreshStaticSingletonTextures(
+                reusedExistingDrawn = false,
+                reusedPreparedCandidate = true,
+                singletonSyncedOnce = true,
+                hasPendingPreviewMip = false,
+                highlightTransparentChanged = false,
+            ),
+        )
+        assertTrue(
+            StaticInstancingPolicy.shouldRefreshStaticSingletonTextures(
+                reusedExistingDrawn = true,
+                reusedPreparedCandidate = false,
+                singletonSyncedOnce = true,
+                hasPendingPreviewMip = false,
+                highlightTransparentChanged = false,
+            ),
+        )
+        assertTrue(
+            StaticInstancingPolicy.shouldRefreshStaticSingletonTextures(
+                reusedExistingDrawn = true,
+                reusedPreparedCandidate = true,
+                singletonSyncedOnce = false,
+                hasPendingPreviewMip = false,
+                highlightTransparentChanged = false,
+            ),
+        )
+        assertTrue(
+            StaticInstancingPolicy.shouldRefreshStaticSingletonTextures(
+                reusedExistingDrawn = true,
+                reusedPreparedCandidate = true,
+                singletonSyncedOnce = true,
+                hasPendingPreviewMip = true,
+                highlightTransparentChanged = false,
+            ),
+        )
+        assertTrue(
+            StaticInstancingPolicy.shouldRefreshStaticSingletonTextures(
+                reusedExistingDrawn = true,
+                reusedPreparedCandidate = true,
+                singletonSyncedOnce = true,
+                hasPendingPreviewMip = false,
+                highlightTransparentChanged = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `thousand static objects with four faces eliminate redundant preparation and batch transforms on steady state and single object update`() {
+        val objectCount = 1000
+        val facesPerObject = 4
+        val cache = PreparedStaticCandidateCache<Int>()
+        val textures = Array(objectCount) { idx -> UUID(77L, idx.toLong() + 1L) }
+        val fingerprints = Array(objectCount) { idx ->
+            StaticCandidateInputFingerprint(
+                sig = 10_000 + idx,
+                meshLod = "high",
+                castShadows = true,
+                targetDim = 512,
+                allowSecondaryMaps = true,
+                secondaryTargetMaxDimension = 256,
+                allowLitBlend = true,
+                allowTwoPassBlend = true,
+                pbrMaterialVersion = 1L,
+                legacyMaterialVersion = 1L,
+            )
+        }
+        val batchStoredInputs = FloatArray(objectCount * StaticInstancingPolicy.TRANSFORM_INPUT_STRIDE)
+        val positions = FloatArray(objectCount) { it.toFloat() }
+        for (i in 0 until objectCount) {
+            StaticInstancingPolicy.writeTransformInputs(
+                batchStoredInputs, i, positions[i], 10f, 20f, 0f, 0f, 0f, 1f, 1f, 1f, 1f,
+            )
+        }
+
+        var prepareCalls = 0
+        var faceLoops = 0
+        var transformCalls = 0
+        var transformsDifferCalls = 0
+
+        fun runSyncPass(changedIndex: Int?) {
+            if (changedIndex != null) {
+                fingerprints[changedIndex] = fingerprints[changedIndex].copy(sig = fingerprints[changedIndex].sig + 1)
+            }
+            for (i in 0 until objectCount) {
+                val id = i.toLong() + 1L
+                val cached = cache.getIfValid(id, fingerprints[i])
+                if (cached == null) {
+                    prepareCalls++
+                    faceLoops += facesPerObject
+                    cache.put(
+                        localId = id,
+                        value = i,
+                        fingerprint = fingerprints[i],
+                        referencedTextures = setOf(textures[i]),
+                        hasPreviewMip = false,
+                        hasUnresolvedPbrMaterial = false,
+                        hasUnresolvedLegacyMaterial = false,
+                    )
+                }
+            }
+            var anyMoved = false
+            for (i in 0 until objectCount) {
+                if (!StaticInstancingPolicy.memberTransformInputMatches(
+                        batchStoredInputs, i, positions[i], 10f, 20f, 0f, 0f, 0f, 1f, 1f, 1f, 1f,
+                    )
+                ) {
+                    anyMoved = true
+                    break
+                }
+            }
+            if (StaticInstancingPolicy.shouldRecomputeReusedBatchTransforms(anyMoved, boundsDirty = false)) {
+                transformCalls += objectCount
+                transformsDifferCalls++
+            }
+        }
+
+        // Initial cold sync prepares all 1,000 objects (4,000 faces).
+        runSyncPass(changedIndex = null)
+        assertEquals(1000, prepareCalls)
+        assertEquals(4000, faceLoops)
+        assertEquals(0, transformCalls)
+        assertEquals(0, transformsDifferCalls)
+
+        // Steady-state sync prepares 0 objects and executes 0 transforms/diffs.
+        prepareCalls = 0
+        faceLoops = 0
+        runSyncPass(changedIndex = null)
+        assertEquals(0, prepareCalls)
+        assertEquals(0, faceLoops)
+        assertEquals(0, transformCalls)
+        assertEquals(0, transformsDifferCalls)
+
+        // Single-object update prepares ONLY the 1 mutated object (4 faces).
+        runSyncPass(changedIndex = 42)
+        assertEquals(1, prepareCalls)
+        assertEquals(4, faceLoops)
+        assertEquals(0, transformCalls)
+        assertEquals(0, transformsDifferCalls)
+
+        // Single-texture upload marks ONLY the 1 referencing object dirty.
+        prepareCalls = 0
+        faceLoops = 0
+        assertEquals(1, cache.markDirtyForTextures(setOf(textures[500])))
+        runSyncPass(changedIndex = null)
+        assertEquals(1, prepareCalls)
+        assertEquals(4, faceLoops)
+    }
+
+    @Test
+    fun `static instancing excludes alpha-blended faces while keeping opaque and alpha-masked copies batched`() {
+        assertEquals(64, StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH)
+
+        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), and hidden faces remain eligible.
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("hidden")))
+        assertTrue(
+            StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(
+                arrayOf("prim_lit", "prim_lit_mask", "prim_mask", "hidden"),
+            ),
+        )
+
+        // Empty or any alpha-blended face disqualifies the candidate from static instancing.
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(emptyArray()))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_2pass")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend_2pass")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_highlight")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend_2pass")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
+
+        // Partitioning eligible candidates keeps opaque and masked copies in batches and excludes blended copies.
+        val prim =
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            )
+        val geomKey = SharedGeometryKey.Prim(prim.params, 0)
+        val opaqueKey = StaticInstanceBatchKey(geomKey, materialSignature = 10, castShadows = true)
+        val maskedLitKey = StaticInstanceBatchKey(geomKey, materialSignature = 20, castShadows = true)
+        val unlitMaskKey = StaticInstanceBatchKey(geomKey, materialSignature = 30, castShadows = false)
+        val blendKey = StaticInstanceBatchKey(geomKey, materialSignature = 40, castShadows = false)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, opaqueKey.renderPriority)
+        assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, maskedLitKey.renderPriority)
+
+        data class Candidate(val localId: Long, val key: StaticInstanceBatchKey, val shaderPaths: Array<String>)
+
+        val sceneCandidates =
+            listOf(
+                Candidate(101L, opaqueKey, arrayOf("prim_lit")),
+                Candidate(102L, opaqueKey, arrayOf("prim_lit")),
+                Candidate(201L, maskedLitKey, arrayOf("prim_lit_mask")),
+                Candidate(202L, maskedLitKey, arrayOf("prim_lit_mask")),
+                Candidate(301L, unlitMaskKey, arrayOf("prim_mask")),
+                Candidate(302L, unlitMaskKey, arrayOf("prim_mask")),
+                Candidate(401L, blendKey, arrayOf("prim_lit_blend")),
+                Candidate(402L, blendKey, arrayOf("prim_lit_blend")),
+                Candidate(403L, blendKey, arrayOf("prim_lit", "prim_blend")),
+            )
+
+        val eligible =
+            sceneCandidates
+                .filter { StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(it.shaderPaths) }
+                .map { it.key to it.localId }
+
+        val (batches, singletons) = StaticInstancingPolicy.partitionBatches(eligible, localIdOf = { it })
+        assertEquals(3, batches.size)
+        assertTrue(singletons.isEmpty())
+        assertEquals(listOf(101L, 102L), batches[0].second)
+        assertEquals(listOf(201L, 202L), batches[1].second)
+        assertEquals(listOf(301L, 302L), batches[2].second)
+        val batchedIds = batches.flatMap { it.second }.toSet()
+        assertFalse(401L in batchedIds)
+        assertFalse(402L in batchedIds)
+        assertFalse(403L in batchedIds)
     }
 }

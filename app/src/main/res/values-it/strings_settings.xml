@@ -256,6 +256,13 @@
     <string name="settings_connection_auto_reconnect_summary_off">Spento — una connessione interrotta resta disconnessa finché non accedi di nuovo</string>
     <string name="settings_connection_auto_reconnect_summary_on">Attivo — se la connessione cade o cambi rete, Linkpoint si riconnette automaticamente all\'ultima posizione</string>
     <string name="settings_connection_auto_reconnect_title">Riconnessione automatica al cambio rete</string>
+    <string name="settings_connection_handoff_enabled_summary_off">Disattivato — Linkpoint non annuncerà la navigazione della sessione attiva ai dispositivi Android 17 vicini</string>
+    <string name="settings_connection_handoff_enabled_summary_on">Attivo — consente ai dispositivi Android 17 vicini di continuare nella tua regione e scheda attiva (o aprire uno SLURL web su desktop)</string>
+    <string name="settings_connection_handoff_enabled_title">Handoff Android 17 (Continua su)</string>
+    <string name="settings_connection_handoff_local_release_summary_off">Disattivato — i dispositivi riceventi accedono normalmente senza richiedere la disconnessione LAN automatica da questo dispositivo</string>
+    <string name="settings_connection_handoff_local_release_summary_on">Attivato — annuncia brevemente un token Wi-Fi locale monouso durante il passaggio affinché questo dispositivo si disconnetta correttamente prima dell\'accesso dell\'altro dispositivo</string>
+    <string name="settings_connection_handoff_local_release_title">Rilascio sessione su rete locale</string>
+    <string name="settings_connection_handoff_section_title">Passaggio tra dispositivi (Android 17)</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Connessione e background</string>
     <string name="settings_connection_subtitle_battery_optimized">Batteria ottimizzata</string>
@@ -448,6 +455,7 @@
     <string name="settings_graphics_badge_battery_saver">Risparmio energetico</string>
     <string name="settings_graphics_badge_constrained_tier">Livello limitato</string>
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">In pausa mentre il risparmio energetico è attivo</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Disattivato sui dispositivi limitati mentre il bloom è bloccato</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Attiva Bagliore / Bloom sopra per applicare l’intensità del bloom</string>
@@ -477,6 +485,10 @@
     <string name="settings_graphics_keep_world_bg">Mantieni pronto il mondo 3D in background</string>
     <string name="settings_graphics_openxr_stereo">Modalità OpenXR / stereo binoculare</string>
     <string name="settings_graphics_panel_title">Grafica e qualità</string>
+    <string name="settings_graphics_pbr_materials_summary_off">Disattivato — usa materiali diffusi e terreno legacy standard</string>
+    <string name="settings_graphics_pbr_materials_summary_on">Attivo — renderizza materiali glTF 2.0 PBR e livelli di terreno PBR</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Disattivato automaticamente su %1$s (richiede Vulkan 1.2+) — usa materiali e terreno standard non-PBR</string>
+    <string name="settings_graphics_pbr_materials_title">Materiali e terreno PBR</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Risparmio energetico attivo — i controlli di raggi solari, aurora e bloom sono in pausa fino alla disattivazione.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Livello dispositivo limitato attivo — i controlli di raggi solari, aurora e bloom sono disattivati per proteggere il framerate.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Livello dispositivo limitato attivo — TAA, 4x MSAA, SSAO e SSR sono disattivati; Nessuno e FXAA restano disponibili su Filament.</string>
@@ -963,6 +975,9 @@
     <string name="settings_parcel_script_info_toggle_show">Info script</string>
     <string name="settings_parcel_script_info_unavailable">Le informazioni sugli script della particella non sono disponibili su questa griglia o offline.</string>
     <string name="settings_parcel_terraform_mode_tab">Pennello terraformazione</string>
+    <string name="settings_privacy_system_search_summary_off">Disattivato. Tutti i punti di riferimento, amici e outfit indicizzati vengono rimossi dalla ricerca Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Indicizza punti di riferimento, amici e outfit salvati per la ricerca Android. Messaggi e credenziali non vengono mai indicizzati.</string>
+    <string name="settings_privacy_system_search_title">Indicizzazione nella ricerca di sistema</string>
     <string name="settings_reduce_motion">Riduci animazioni</string>
     <string name="settings_reduce_motion_disabled_summary">Segue l\'impostazione Rimuovi animazioni di Android; attiva per disabilitare le animazioni non essenziali in Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Attivo — le animazioni decorative e di ripristino passano subito a fotogrammi statici</string>
