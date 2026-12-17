@@ -93,6 +93,9 @@ class StreamingCacheController(
         SimpleCache.delete(dir, dbProvider)
     }
 
+    @Volatile
+    internal var onBeforeSimpleCacheReleaseForTesting: (() -> Unit)? = null
+
     private var okHttpCache: Cache? = null
     private var coilDiskCache: CoilDiskCache? = null
     private var activeCoilImageLoader: ImageLoader? = null
@@ -125,6 +128,33 @@ class StreamingCacheController(
         }
     }
 
+    /**
+     * Returns true when [reconfigure] with these streaming parameters would release the active
+     * Media3 [SimpleCache]. Uses the exact same comparison as [reconfigure].
+     */
+    fun willResetStreamingCache(
+        newRootDir: File,
+        newStreamingLimitBytes: Long,
+        newStreamingEnabled: Boolean,
+    ): Boolean = synchronized(lock) {
+        willResetStreamingCacheLocked(
+            newRootDir = newRootDir,
+            newStreamingLimitBytes = newStreamingLimitBytes,
+            newStreamingEnabled = newStreamingEnabled,
+        )
+    }
+
+    private fun willResetStreamingCacheLocked(
+        newRootDir: File,
+        newStreamingLimitBytes: Long,
+        newStreamingEnabled: Boolean,
+    ): Boolean {
+        val rootChanged = rootDir.absolutePath != newRootDir.absolutePath
+        return rootChanged ||
+            streamingLimitBytes != newStreamingLimitBytes.coerceAtLeast(0L) ||
+            streamingEnabled != newStreamingEnabled
+    }
+
     fun reconfigure(
         newRootDir: File,
         newStreamingLimitBytes: Long,
@@ -134,11 +164,13 @@ class StreamingCacheController(
     ) {
         synchronized(lock) {
             val rootChanged = rootDir.absolutePath != newRootDir.absolutePath
-            val streamingChanged = rootChanged ||
-                streamingLimitBytes != newStreamingLimitBytes ||
-                streamingEnabled != newStreamingEnabled
+            val streamingChanged = willResetStreamingCacheLocked(
+                newRootDir = newRootDir,
+                newStreamingLimitBytes = newStreamingLimitBytes,
+                newStreamingEnabled = newStreamingEnabled,
+            )
             val downloadsChanged = rootChanged ||
-                downloadsLimitBytes != newDownloadsLimitBytes ||
+                downloadsLimitBytes != newDownloadsLimitBytes.coerceAtLeast(0L) ||
                 downloadsEnabled != newDownloadsEnabled
 
             rootDir = newRootDir
@@ -439,6 +471,7 @@ class StreamingCacheController(
     }
 
     private fun releaseSimpleCacheLocked(deleteDir: Boolean) {
+        onBeforeSimpleCacheReleaseForTesting?.invoke()
         val dir = simpleCacheDir ?: File(rootDir, STREAMING_DIR)
         simpleCache?.let { cache ->
             val _ = runCatching { cache.release() }

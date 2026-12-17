@@ -411,16 +411,24 @@ class ParcelAudioPlayer(
         music.reconnect()
     }
 
+    @Volatile
+    internal var onCacheResetReleaseForTesting: (() -> Unit)? = null
+
+    @Volatile
+    internal var onCacheResetReconnectForTesting: (() -> Unit)? = null
+
     fun releaseActivePlayersForCacheReset() {
         suspendedForCacheReset = true
         mediaSessionController.release()
         music.releaseForCacheReset()
         media.releaseForCacheReset()
         val _ = audioFocusCoordinator?.setMediaPlaybackWanted(false)
+        onCacheResetReleaseForTesting?.invoke()
     }
 
     fun reconnectActiveStreams() {
         suspendedForCacheReset = false
+        onCacheResetReconnectForTesting?.invoke()
         if (!music.canReconnect && !media.canReconnect) return
         val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(true) ?: MediaFocusState.GAINED
         if (focusState == MediaFocusState.PAUSED) return

@@ -1732,7 +1732,7 @@ private fun SharedMediaWebViewCanvas(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun SharedMediaExoPlayerCanvas(
+internal fun SharedMediaExoPlayerCanvas(
     host: ViewerHost,
     url: String,
     autoLoop: Boolean,
@@ -1743,7 +1743,9 @@ private fun SharedMediaExoPlayerCanvas(
 ) {
     val ctx = LocalContext.current
     val videoCd = stringResource(R.string.world_shared_media_video_cd)
-    val exo = remember(url) {
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsState()
+    val exo = remember(url, activeGridCacheKey, streamingCacheGeneration) {
         val dsFactory = host.streamingCache.buildMediaDataSourceFactory(SharedMediaProber.USER_AGENT)
         host.mediaPlayerFactory.createPlayer(
             context = ctx,
@@ -1786,9 +1788,11 @@ private fun SharedMediaExoPlayerCanvas(
     DisposableEffect(exo) {
         onPlayerReady(exo)
         onDispose {
-            host.mediaPlayerFactory.unregister(exo)
-            exo.stop()
-            exo.release()
+            if (host.mediaPlayerFactory.unregisterIfActive(exo)) {
+                val _ = runCatching { exo.stop() }
+                val _ = runCatching { exo.clearMediaItems() }
+                val _ = runCatching { exo.release() }
+            }
         }
     }
 
