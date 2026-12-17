@@ -24818,8 +24818,13 @@ class ViewerSession(
             }
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
-            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                val _ = cofCoordinator.ensureCofLoaded(cofId)
+            val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                cofCoordinator.ensureCofLoaded(cofId)
+            }
+            if (!cofLoaded) {
+                val msg = "Could not load Current Outfit Folder before saving outfit."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
             }
         }
 
@@ -25001,8 +25006,13 @@ class ViewerSession(
         }
         try {
             if (cofId != null) {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.ensureCofLoaded(cofId)
+                val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    cofCoordinator.ensureCofLoaded(cofId)
+                }
+                if (!cofLoaded) {
+                    val msg = "Could not load Current Outfit Folder before updating outfit."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
                 }
             }
             if (targetFolderId !in _inventory.value.loaded) {
