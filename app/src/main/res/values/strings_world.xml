@@ -978,6 +978,8 @@
     <string name="world_hud_quick_chip">Quick</string>
     <string name="world_hud_reattach_unavailable">Re-attach unavailable (not in inventory)</string>
     <string name="world_hud_recenter_xr_chip">Recenter XR</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa restriction active: worn HUDs are hidden (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa restriction active: HUD interaction is locked (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Decrease HUD scale</string>
     <string name="world_hud_scale_increase_cd">Increase HUD scale</string>
     <string name="world_hud_scale_reset_cd">Reset HUD scale and position</string>

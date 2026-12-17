@@ -2087,6 +2087,12 @@ class WorldRenderer(
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
 
+    internal val effectiveVisibleHudIds: List<Long> get() = hudControls.effectiveVisibleHudIds
+
+    override fun onRlvaRestrictionsChanged() {
+        val _ = hudControls.syncRlvaHudRestrictions()
+    }
+
     internal val hudStateRevision: Long get() = hudControls.hudStateRevision
 
     /** The HUD currently targeted for Adjust HUD mode, or topmost visible HUD, or null. */
@@ -2737,7 +2743,7 @@ class WorldRenderer(
                 lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
                 setScreenOverlayLayerEnabled(true)
                 renderer.render(view)
-                if (showWornHudsOnExternalDisplay && !pictureInPictureMode) {
+                if (showWornHudsOnExternalDisplay && !pictureInPictureMode && session.rlva.canShowHud()) {
                     hudRenderer.setViewport(extW, extH)
                     hudRenderer.render(renderer)
                     if (viewportWidth > 0 && viewportHeight > 0) {
@@ -2851,7 +2857,7 @@ class WorldRenderer(
             if (renderer.beginFrame(extSc, frameTimeNanos)) {
                 try {
                     renderer.render(view)
-                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode) {
+                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && session.rlva.canShowHud()) {
                         hudRenderer.setViewport(extW, extH)
                         hudRenderer.render(renderer)
                     }
@@ -3558,7 +3564,7 @@ class WorldRenderer(
                         bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
                         renderMainView = { renderer.render(view) },
                     )
-                    if (!pictureInPictureMode) {
+                    if (!pictureInPictureMode && session.rlva.canShowHud()) {
                         hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
                     }
                 }
