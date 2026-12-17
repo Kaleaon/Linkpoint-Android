@@ -70,11 +70,13 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             "gradlew.bat",
             "app/build.gradle.kts",
             "core/build.gradle.kts",
-            "mockgrid/build.gradle.kts",
-            ".editorconfig",
+            "LICENSE",
             ".gitignore",
+            ".gitattributes",
         ]
         excluded = [
+            "mockgrid/build.gradle.kts",
+            ".editorconfig",
             "app/src/test/kotlin/FooTest.kt",
             "app/src/androidTest/kotlin/FooAndroidTest.kt",
             "core/src/test/kotlin/CoreTest.kt",
