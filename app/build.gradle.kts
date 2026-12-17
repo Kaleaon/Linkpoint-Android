@@ -1,3 +1,5 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
@@ -432,13 +434,23 @@ android {
     }
 
     testOptions {
+        val defaultAppTestMaxParallelForks =
+            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        val appTestMaxParallelForks =
+            providers
+                .gradleProperty("linkpoint.appTestMaxParallelForks")
+                .map(String::toInt)
+                .orNull
+                ?.coerceAtLeast(1)
+                ?: defaultAppTestMaxParallelForks
+
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
-            test.maxHeapSize = "2g"
-            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+            test.maxHeapSize = "1536m"
+            test.maxParallelForks = appTestMaxParallelForks
             test.timeout.set(Duration.ofMinutes(5))
             prepareRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
@@ -491,6 +503,17 @@ if (isImportBuild) {
     tasks.matching { it.name.startsWith("lint") }.configureEach {
         enabled = false
     }
+}
+
+abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
+
+val lintAnalysisLimiter =
+    gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
+        maxParallelUsages.set(1)
+    }
+
+tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
+    usesService(lintAnalysisLimiter)
 }
 
 abstract class StampReleaseManifestTask : DefaultTask() {
