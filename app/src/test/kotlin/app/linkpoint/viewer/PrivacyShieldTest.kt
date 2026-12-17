@@ -430,6 +430,111 @@ class PrivacyShieldTest {
     }
 
     @Test
+    fun perWindowRecordingTokensKeepShieldActiveAcrossMainStopAndMultipleBubbles() {
+        val stateChanges = mutableListOf<PrivacyShieldState>()
+        val controller = PrivacyShieldController(
+            initialManualEnabled = false,
+            persistManualEnabled = {},
+            onStateChanged = { stateChanges += it },
+        )
+        val mainToken = Any()
+        val bubbleOneToken = Any()
+        val bubbleTwoToken = Any()
+
+        // MainActivity starts recording -> shield activates once.
+        controller.onScreenRecordingStateChanged(mainToken, true)
+        assertTrue(controller.state.value.screenRecordingActive)
+        assertTrue(controller.state.value.isActive)
+        assertEquals(1, stateChanges.size)
+
+        // Bubble 1 and Bubble 2 also report recording -> no redundant state emissions.
+        controller.onScreenRecordingStateChanged(bubbleOneToken, true)
+        controller.onScreenRecordingStateChanged(bubbleTwoToken, true)
+        assertTrue(controller.state.value.screenRecordingActive)
+        assertEquals(1, stateChanges.size)
+
+        // MainActivity stops and unregisters its bridge -> protection stays active for open bubbles.
+        controller.onScreenRecordingStateChanged(mainToken, false)
+        assertTrue(controller.state.value.screenRecordingActive)
+        assertTrue(controller.state.value.isActive)
+        assertEquals(1, stateChanges.size)
+
+        // Closing Bubble 1 keeps protection active while Bubble 2 remains visible.
+        controller.onScreenRecordingStateChanged(bubbleOneToken, false)
+        assertTrue(controller.state.value.screenRecordingActive)
+        assertTrue(controller.state.value.isActive)
+        assertEquals(1, stateChanges.size)
+
+        // Closing the last active window clears automatic recording protection.
+        controller.onScreenRecordingStateChanged(bubbleTwoToken, false)
+        assertFalse(controller.state.value.screenRecordingActive)
+        assertFalse(controller.state.value.isActive)
+        assertEquals(2, stateChanges.size)
+
+        // Removing an already-removed or unknown token is a no-op.
+        controller.onScreenRecordingStateChanged(bubbleTwoToken, false)
+        controller.onScreenRecordingStateChanged(Any(), false)
+        assertFalse(controller.state.value.screenRecordingActive)
+        assertEquals(2, stateChanges.size)
+    }
+
+    @Test
+    fun lastWindowStopRestoresManualPrivacyShieldPreference() {
+        var persistedManual = true
+        val controller = PrivacyShieldController(
+            initialManualEnabled = persistedManual,
+            persistManualEnabled = { persistedManual = it },
+        )
+        val mainToken = Any()
+        val bubbleToken = Any()
+
+        controller.onScreenRecordingStateChanged(mainToken, true)
+        controller.onScreenRecordingStateChanged(bubbleToken, true)
+        controller.onScreenRecordingStateChanged(mainToken, false)
+        assertTrue(controller.state.value.screenRecordingActive)
+        assertTrue(controller.state.value.isActive)
+
+        // Last window stops recording -> manualEnabled stays true and shield remains active.
+        controller.onScreenRecordingStateChanged(bubbleToken, false)
+        assertFalse(controller.state.value.screenRecordingActive)
+        assertTrue(controller.state.value.manualEnabled)
+        assertTrue(controller.state.value.isActive)
+        assertTrue(persistedManual)
+    }
+
+    @Test
+    fun screenshotNoticeIsSuppressedWhileBubbleRecordingRemainsActive() {
+        val controller = PrivacyShieldController(
+            initialManualEnabled = false,
+            persistManualEnabled = {},
+        )
+        val mainToken = Any()
+        val bubbleToken = Any()
+
+        // Screenshot while inactive shows the reminder banner.
+        controller.onScreenCaptured()
+        assertTrue(controller.state.value.screenshotNoticeVisible)
+
+        // Bubble reporting active recording clears any pending screenshot banner.
+        controller.onScreenRecordingStateChanged(bubbleToken, true)
+        assertTrue(controller.state.value.screenRecordingActive)
+        assertFalse(controller.state.value.screenshotNoticeVisible)
+
+        // MainActivity stopping does not clear bubble recording, so screenshots stay suppressed.
+        controller.onScreenRecordingStateChanged(mainToken, true)
+        controller.onScreenRecordingStateChanged(mainToken, false)
+        controller.onScreenCaptured()
+        assertTrue(controller.state.value.screenRecordingActive)
+        assertFalse(controller.state.value.screenshotNoticeVisible)
+
+        // Once the bubble stops recording, a new screenshot surfaces the notice again.
+        controller.onScreenRecordingStateChanged(bubbleToken, false)
+        assertFalse(controller.state.value.screenRecordingActive)
+        controller.onScreenCaptured()
+        assertTrue(controller.state.value.screenshotNoticeVisible)
+    }
+
+    @Test
     fun privacyShieldManualPrefKeyIsAllowlistedInPrefsKeyRegistry() {
         assertFalse(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED))
         assertNotNull(PrefsKeyRegistry.resolve(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED))

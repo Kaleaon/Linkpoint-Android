@@ -231,6 +231,8 @@
         <item quantity="other">Adiado %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Até reconectar</string>
+    <string name="group_notice_attachment_picker_close_cd">Fechar seletor de anexos</string>
+    <string name="group_notice_attachment_picker_title">Anexar item do inventário</string>
     <string name="group_post_notice_attachment_label">Inventário Anexo (Opcional)</string>
     <string name="group_post_notice_attachment_none">Nenhum.</string>
     <string name="group_post_notice_body">Mensagem</string>
@@ -502,6 +504,19 @@
     <string name="inventory_settings_use_shared">Usar ambiente compartilhado</string>
     <string name="inventory_settings_use_shared_desc">Limpa a substituição local e restaura a iluminação da região/terreno</string>
     <string name="inventory_share_action_short">Compartilhar</string>
+    <string name="inventory_share_blocked_current_outfit_folder">Pastas de Visual atual não podem ser compartilhadas.</string>
+    <string name="inventory_share_blocked_current_outfit_item">Itens em Visual atual não podem ser compartilhados diretamente.</string>
+    <string name="inventory_share_blocked_folder_contains_links">Pastas que contêm links de inventário não podem ser compartilhadas diretamente.</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">Pastas que contêm itens não transferíveis não podem ser compartilhadas.</string>
+    <string name="inventory_share_blocked_folder_generic">Esta pasta não pode ser compartilhada.</string>
+    <string name="inventory_share_blocked_item_generic">Este item não pode ser compartilhado.</string>
+    <string name="inventory_share_blocked_library_folder">Pastas da Biblioteca não podem ser compartilhadas diretamente.</string>
+    <string name="inventory_share_blocked_library_item">Itens da Biblioteca não podem ser compartilhados diretamente. Copie o item para seu inventário primeiro.</string>
+    <string name="inventory_share_blocked_link_item">Links de inventário não podem ser compartilhados diretamente.</string>
+    <string name="inventory_share_blocked_non_transferable_item">Este item não é transferível.</string>
+    <string name="inventory_share_blocked_system_folder">Pastas do sistema não podem ser compartilhadas.</string>
+    <string name="inventory_share_blocked_trash_folder">Mova esta pasta para fora da Lixeira antes de compartilhá-la.</string>
+    <string name="inventory_share_blocked_trash_item">Mova este item para fora da Lixeira antes de compartilhá-lo.</string>
     <string name="inventory_share_clear_search_cd">Limpar busca</string>
     <string name="inventory_share_dialog_title">Compartilhe \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Pesquisar diretório por nome ou UUID…</string>
@@ -518,6 +533,7 @@
     <string name="inventory_share_picker_folder_confirm_action">Compartilhar pasta</string>
     <string name="inventory_share_picker_folder_confirm_body">Enviar a pasta \"%1$s\" e seu conteúdo para %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Compartilhar pasta?</string>
+    <string name="inventory_share_picker_folder_fallback">Pasta</string>
     <string name="inventory_share_picker_folder_load_failed">Não foi possível carregar o conteúdo da pasta. Tente novamente.</string>
     <string name="inventory_share_picker_folder_share_cd">Compartilhar pasta %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Escolha outro residente para receber ofertas de inventário.</string>
@@ -670,6 +686,13 @@
     <string name="offline_grid_oar_working">Processando arquivo OAR…</string>
     <string name="offline_grid_password">Senha</string>
     <string name="offline_grid_reset_password_btn">Redefinir senha</string>
+    <string name="outfits_action_blocked_by_rlva">Ação restrita por RLVa.</string>
+    <string name="outfits_action_failed">Falha na ação de visual.</string>
+    <string name="outfits_action_mandatory_body_part">Não é possível remover %1$s obrigatório sem uma substituição.</string>
+    <string name="outfits_action_mandatory_body_part_generic">Não é possível remover uma parte do corpo obrigatória sem uma substituição.</string>
+    <string name="outfits_action_not_connected">Não conectado ao Second Life. Conecte-se primeiro para fazer alterações no visual.</string>
+    <string name="outfits_action_not_worn">O item não está sendo usado no momento.</string>
+    <string name="outfits_action_unsupported_item">Este tipo de item não pode ser vestido, anexado ou criado no mundo.</string>
     <string name="outfits_active_badge">Ativo</string>
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
@@ -678,9 +701,13 @@
     <string name="outfits_detach_all_fallback_success">Anexos desanexados</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <string name="outfits_item_added">Adicionado %1$s</string>
+    <string name="outfits_item_detached">Desanexado %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remover do traje</string>
     <string name="outfits_item_remove_from_outfit_failed">Não foi possível remover %1$s do traje</string>
     <string name="outfits_item_removed_from_outfit">%1$s removido do traje</string>
+    <string name="outfits_item_took_off">Removido %1$s</string>
+    <string name="outfits_item_wearing">Vestindo %1$s</string>
     <string name="outfits_load_contents_failed">Não foi possível carregar o conteúdo do visual.</string>
     <string name="outfits_loading_contents">Carregando conteúdo do visual…</string>
     <string name="outfits_no_matching_saved">Nenhum visual salvo corresponde à sua busca.</string>
@@ -733,6 +760,8 @@
     <string name="phototools_status_saved_2d">Salvado %1$s para imagens / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">O snapshot falhou</string>
     <string name="phototools_status_upload_failed">O carregamento falhou: %1$s</string>
+    <string name="phototools_video_audio_mute">Mudo</string>
+    <string name="phototools_video_audio_world">Áudio do mundo</string>
     <string name="phototools_video_block_battery_saver">A gravação de vídeo está desativada enquanto a Economia de bateria está ativa</string>
     <string name="phototools_video_block_conserve_budget">A gravação de vídeo está desativada enquanto o renderizador está no modo de economia</string>
     <string name="phototools_video_block_constrained_device">A gravação de vídeo está desativada em dispositivos com recursos limitados</string>
@@ -740,7 +769,8 @@
     <string name="phototools_video_block_insufficient_storage">Espaço livre insuficiente no cache para iniciar a gravação de vídeo</string>
     <string name="phototools_video_block_low_graphics_preset">A gravação de vídeo está desativada na predefinição gráfica Baixa</string>
     <string name="phototools_video_block_thermal_throttling">A gravação de vídeo está desativada enquanto o dispositivo limita o desempenho por calor</string>
-    <string name="phototools_video_fps_note">MP4 H.264 sem HUD · máx. 30 fps</string>
+    <string name="phototools_video_fps_note">MP4 H.264 sem HUD · máx. 30 fps · Áudio do mundo</string>
+    <string name="phototools_video_fps_note_muted">MP4 H.264 sem HUD · máx. 30 fps · Sem áudio</string>
     <string name="phototools_video_record">Gravar clipe</string>
     <string name="phototools_video_share_chooser">Compartilhar clipe de vídeo</string>
     <string name="phototools_video_share_clip">Compartilhar clipe</string>

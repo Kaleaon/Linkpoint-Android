@@ -11,7 +11,9 @@ import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirLandResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.EstateAccessListFlags
 import app.linkpoint.core.model.EstateCovenantInfo
+import app.linkpoint.core.model.EstateOwnerReply
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupAccountDetailEntry
 import app.linkpoint.core.model.GroupAccountDetails
@@ -50,6 +52,9 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
+
+/** Maximum bytes accepted for a single `ParcelOverlay` chunk payload (clamps malformed/varregion packets). */
+private const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
 
 /** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
 object ImDialog {
@@ -146,7 +151,37 @@ sealed class Incoming {
         val terrainMaterialIds: List<UUID?> = emptyList(),
         /** Optional per-layer UV transforms for PBR terrain layers (identity when absent). */
         val terrainMaterialTransforms: List<TextureTransform> = emptyList(),
+        /** Optional 64-bit extended region flags from `RegionInfo4`. */
+        val regionFlagsExtended: Long = 0L,
     ) : Incoming()
+
+    /** RegionInfo (Low 142): live simulator region & estate metadata reply. */
+    data class RegionInfo(
+        val simName: String,
+        val estateId: Long,
+        val parentEstateId: Long,
+        val regionFlags: Long,
+        val simAccess: Int,
+        val maxAgents: Int,
+        val billableFactor: Float,
+        val objectBonusFactor: Float,
+        val waterHeight: Float,
+        val terrainRaiseLimit: Float,
+        val terrainLowerLimit: Float,
+        val pricePerMeter: Int,
+        val redirectGridX: Int,
+        val redirectGridY: Int,
+        val useEstateSun: Boolean,
+        val sunHour: Float,
+        val productSku: String = "",
+        val productName: String = "",
+        val maxAgents32: Int = 0,
+        val hardMaxAgents: Int = 0,
+        val hardMaxObjects: Int = 0,
+        val regionFlagsExtended: Long = 0L,
+    ) : Incoming() {
+        val effectiveMaxAgents: Int get() = if (maxAgents32 > 0) maxAgents32 else maxAgents
+    }
     data class TerrainLayer(val type: Int, val data: ByteArray) : Incoming()
     data class AvatarProperties(
         val avatarId: UUID,
@@ -624,6 +659,15 @@ sealed class Incoming {
     data class AvatarClassifiedReply(val targetId: UUID, val classifieds: List<AvatarClassifiedSummary>) : Incoming()
     data class ClassifiedInfoReply(val detail: AvatarClassifiedDetail) : Incoming()
     data class EstateCovenantReply(val info: EstateCovenantInfo) : Incoming()
+    data class EstateOwnerMessage(
+        val agentId: UUID,
+        val sessionId: UUID,
+        val transactionId: UUID,
+        val method: String,
+        val invoice: UUID,
+        val params: List<String>,
+        val reply: EstateOwnerReply,
+    ) : Incoming()
     data class LandStatReply(
         val reportType: LandStatReportType,
         val requestFlags: Long,
@@ -3666,6 +3710,12 @@ object Messages {
         true,
     )
 
+    fun requestRegionInfo(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.RequestRegionInfo,
+        agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
     fun estateCovenantRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
         Msg.EstateCovenantRequest,
         agentData(agentId, sessionId).toByteArray(),
@@ -4118,6 +4168,7 @@ object Messages {
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     var regionId: UUID? = null
+                    var regionFlagsExtended = 0L
                     var materialIds: List<UUID?> = emptyList()
                     var materialTransforms: List<TextureTransform> = emptyList()
                     try {
@@ -4136,9 +4187,10 @@ object Messages {
                         if (r.remaining >= 1) {
                             // RegionInfo4 (Variable): RegionFlagsExtended, RegionProtocols
                             val info4Count = r.u8()
-                            repeat(info4Count) {
+                            repeat(info4Count) { idx ->
+                                val extFlags = r.u64()
                                 val _ = r.u64()
-                                val _ = r.u64()
+                                if (idx == 0) regionFlagsExtended = extFlags
                             }
                         }
                         if (r.remaining >= 1) {
@@ -4180,6 +4232,7 @@ object Messages {
                         isEstateManager = isEstateManager,
                         terrainMaterialIds = materialIds,
                         terrainMaterialTransforms = materialTransforms,
+                        regionFlagsExtended = regionFlagsExtended,
                     )
                 } catch (_: IllegalArgumentException) {
                     Incoming.RegionHandshake(name, access, flags, water, null, simOwner = simOwner, isEstateManager = isEstateManager)
@@ -4424,7 +4477,13 @@ object Messages {
 
             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
 
-            Msg.ParcelOverlay -> Incoming.ParcelOverlay(sequenceId = r.s32(), data = r.bin2())
+            Msg.ParcelOverlay -> {
+                val sequenceId = if (r.remaining >= 4) r.s32() else 0
+                val declaredLen = if (r.remaining >= 2) r.u16() else 0
+                val safeLen = declaredLen.coerceIn(0, minOf(r.remaining, MAX_PARCEL_OVERLAY_CHUNK_BYTES))
+                val data = if (safeLen > 0) r.bytes(safeLen) else ByteArray(0)
+                Incoming.ParcelOverlay(sequenceId = sequenceId, data = data)
+            }
 
             Msg.ScriptDialog -> {
                 // Data block, then the variable Buttons block (one Variable 1 label each).
@@ -5638,6 +5697,102 @@ object Messages {
                 )
             }
 
+            Msg.RegionInfo -> {
+                val _ = r.uuid() // AgentID
+                val _ = r.uuid() // SessionID
+                val simName = r.str1()
+                val estateId = r.u32()
+                val parentEstateId = r.u32()
+                val regionFlags = r.u32()
+                val simAccess = r.u8()
+                val maxAgents = r.u8()
+                val billableFactor = r.f32()
+                val objectBonusFactor = r.f32()
+                val waterHeight = r.f32()
+                val terrainRaiseLimit = r.f32()
+                val terrainLowerLimit = r.f32()
+                val pricePerMeter = r.s32()
+                val redirectGridX = r.s32()
+                val redirectGridY = r.s32()
+                val useEstateSun = r.bool()
+                val sunHour = r.f32()
+                var productSku = ""
+                var productName = ""
+                var maxAgents32 = 0
+                var hardMaxAgents = 0
+                var hardMaxObjects = 0
+                var regionFlagsExtended = 0L
+                try {
+                    if (r.remaining >= 2) {
+                        productSku = r.str1()
+                        productName = r.str1()
+                        if (r.remaining >= 12) {
+                            maxAgents32 = r.u32().toInt().coerceAtLeast(0)
+                            hardMaxAgents = r.u32().toInt().coerceAtLeast(0)
+                            hardMaxObjects = r.u32().toInt().coerceAtLeast(0)
+                        }
+                    }
+                    if (r.remaining >= 1) {
+                        val info3Count = r.u8()
+                        repeat(info3Count) { idx ->
+                            if (r.remaining >= 8) {
+                                val ext = r.u64()
+                                if (idx == 0) regionFlagsExtended = ext
+                            }
+                        }
+                    }
+                } catch (_: IllegalArgumentException) {
+                    // RegionInfo2 / RegionInfo3 trailing blocks are optional on older OpenSim simulators.
+                }
+                Incoming.RegionInfo(
+                    simName = simName,
+                    estateId = estateId,
+                    parentEstateId = parentEstateId,
+                    regionFlags = regionFlags,
+                    simAccess = simAccess,
+                    maxAgents = maxAgents,
+                    billableFactor = billableFactor,
+                    objectBonusFactor = objectBonusFactor,
+                    waterHeight = waterHeight,
+                    terrainRaiseLimit = terrainRaiseLimit,
+                    terrainLowerLimit = terrainLowerLimit,
+                    pricePerMeter = pricePerMeter,
+                    redirectGridX = redirectGridX,
+                    redirectGridY = redirectGridY,
+                    useEstateSun = useEstateSun,
+                    sunHour = sunHour,
+                    productSku = productSku,
+                    productName = productName,
+                    maxAgents32 = maxAgents32,
+                    hardMaxAgents = hardMaxAgents,
+                    hardMaxObjects = hardMaxObjects,
+                    regionFlagsExtended = regionFlagsExtended,
+                )
+            }
+
+            Msg.EstateOwnerMessage -> {
+                val agentId = r.uuid()
+                val sessionId = r.uuid()
+                val transactionId = r.uuid()
+                val method = r.str1()
+                val invoice = r.uuid()
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val params = ArrayList<String>(count)
+                for (i in 0 until count) {
+                    if (r.remaining < 1) break
+                    params += r.str1()
+                }
+                Incoming.EstateOwnerMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    transactionId = transactionId,
+                    method = method,
+                    invoice = invoice,
+                    params = params,
+                    reply = decodeEstateOwnerReply(method, params),
+                )
+            }
+
             Msg.EstateCovenantReply -> Incoming.EstateCovenantReply(
                 EstateCovenantInfo(
                     covenantId = r.uuid(),
@@ -6032,5 +6187,122 @@ object Messages {
             w.f32(statValue)
         }
         return Outgoing(Msg.SimStats, w.toByteArray(), reliable = false)
+    }
+
+    /**
+     * Decodes the payload of an incoming `EstateOwnerMessage` (Low 260) reply into a typed
+     * [EstateOwnerReply] for `estateupdateinfo`, `setaccess`, `setmanagers`, `setallowedgroups`,
+     * and `setbanned`.
+     */
+    fun decodeEstateOwnerReply(method: String, params: List<String>): EstateOwnerReply {
+        fun parseUuidOrNull(raw: String?): UUID? {
+            if (raw.isNullOrBlank()) return null
+            return try {
+                UUID.fromString(raw.trim()).takeIf { it != NULL_UUID }
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+
+        fun extractUuids(values: List<String>): List<UUID> = values.mapNotNull(::parseUuidOrNull).distinct()
+
+        return when (method.lowercase()) {
+            "estateupdateinfo" -> {
+                val estateName = params.getOrNull(0).orEmpty()
+                val estateOwnerId = parseUuidOrNull(params.getOrNull(1))
+                val estateId = params.getOrNull(2)?.trim()?.toLongOrNull() ?: 0L
+                val estateFlags = params.getOrNull(3)?.trim()?.toLongOrNull() ?: 0L
+                val rawSun = params.getOrNull(4)?.trim()?.toFloatOrNull() ?: 0f
+                val sunHour = if (rawSun > 24f) rawSun / 1024f else rawSun
+                val parentEstateId = params.getOrNull(5)?.trim()?.toLongOrNull() ?: 0L
+                val covenantId = parseUuidOrNull(params.getOrNull(6))
+                val covenantTimestamp = params.getOrNull(7)?.trim()?.toLongOrNull() ?: 0L
+                val abuseEmail = params.getOrNull(9).orEmpty()
+                EstateOwnerReply.EstateUpdateInfo(
+                    estateName = estateName,
+                    estateOwnerId = estateOwnerId,
+                    estateId = estateId,
+                    estateFlags = estateFlags,
+                    sunHour = sunHour,
+                    parentEstateId = parentEstateId,
+                    covenantId = covenantId,
+                    covenantTimestamp = covenantTimestamp,
+                    abuseEmail = abuseEmail,
+                )
+            }
+
+            "setaccess" -> {
+                val estateId = params.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L
+                val flags = params.getOrNull(1)?.trim()?.toIntOrNull()
+                val numAllowed = params.getOrNull(2)?.trim()?.toIntOrNull()
+                val numGroups = params.getOrNull(3)?.trim()?.toIntOrNull()
+                val numBanned = params.getOrNull(4)?.trim()?.toIntOrNull()
+                val numManagers = params.getOrNull(5)?.trim()?.toIntOrNull()
+                if (params.size >= 6 && flags != null && numAllowed != null && numGroups != null && numBanned != null && numManagers != null) {
+                    val uuids = extractUuids(params.drop(6))
+                    val hasAllowed = (flags and EstateAccessListFlags.ALLOWED_AGENTS) != 0
+                    val hasGroups = (flags and EstateAccessListFlags.ALLOWED_GROUPS) != 0
+                    val hasBanned = (flags and EstateAccessListFlags.BANNED_AGENTS) != 0
+                    val hasManagers = (flags and EstateAccessListFlags.MANAGERS) != 0
+                    val setBits = listOf(hasAllowed, hasGroups, hasBanned, hasManagers).count { it }
+                    if (setBits == 1) {
+                        EstateOwnerReply.SetAccess(
+                            estateId = estateId,
+                            flags = flags,
+                            allowedAgents = if (hasAllowed) uuids else null,
+                            allowedGroups = if (hasGroups) uuids else null,
+                            bannedAgents = if (hasBanned) uuids else null,
+                            managers = if (hasManagers) uuids else null,
+                        )
+                    } else if (setBits > 1) {
+                        var cursor = 0
+                        fun takeSlice(enabled: Boolean, count: Int): List<UUID>? {
+                            if (!enabled) return null
+                            val end = (cursor + count.coerceAtLeast(0)).coerceAtMost(uuids.size)
+                            val slice = uuids.subList(cursor, end).toList()
+                            cursor = end
+                            return slice
+                        }
+                        EstateOwnerReply.SetAccess(
+                            estateId = estateId,
+                            flags = flags,
+                            allowedAgents = takeSlice(hasAllowed, numAllowed),
+                            allowedGroups = takeSlice(hasGroups, numGroups),
+                            bannedAgents = takeSlice(hasBanned, numBanned),
+                            managers = takeSlice(hasManagers, numManagers),
+                        )
+                    } else {
+                        EstateOwnerReply.SetAccess(
+                            estateId = estateId,
+                            flags = flags,
+                            allowedAgents = uuids,
+                        )
+                    }
+                } else {
+                    EstateOwnerReply.SetAccess(
+                        estateId = estateId,
+                        flags = flags ?: EstateAccessListFlags.ALLOWED_AGENTS,
+                        allowedAgents = extractUuids(params),
+                    )
+                }
+            }
+
+            "setmanagers" -> EstateOwnerReply.SetManagers(
+                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
+                managers = extractUuids(params),
+            )
+
+            "setallowedgroups" -> EstateOwnerReply.SetAllowedGroups(
+                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
+                allowedGroups = extractUuids(params),
+            )
+
+            "setbanned" -> EstateOwnerReply.SetBanned(
+                estateId = params.getOrNull(0)?.trim()?.toLongOrNull(),
+                bannedAgents = extractUuids(params),
+            )
+
+            else -> EstateOwnerReply.Unknown(method = method, params = params)
+        }
     }
 }

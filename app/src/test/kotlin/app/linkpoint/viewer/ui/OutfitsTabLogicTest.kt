@@ -599,4 +599,125 @@ class OutfitsTabLogicTest {
         assertEquals(502L, tempHudEntry.localId)
         assertEquals("Experience Temp HUD", tempHudEntry.name)
     }
+
+    @Test
+    fun hasDetachableBodyAttachmentsReturnsFalseWhenEmptyOrOnlyHudsAreWorn() {
+        val sceneHudId = UUID.randomUUID()
+        val cofHudLinkId = UUID.randomUUID()
+        val cofHudTargetId = UUID.randomUUID()
+        val reconcilerHudId = UUID.randomUUID()
+
+        assertFalse(hasDetachableBodyAttachments(emptyList(), emptySet()))
+
+        val cofHudLink =
+            testItem(
+                id = cofHudLinkId,
+                parentId = cofId,
+                name = "AO HUD",
+                assetType = InventoryActionLogic.ASSET_LINK,
+                invType = 6,
+                assetId = cofHudTargetId,
+            )
+        val sceneHudEntry =
+            MergedWornAttachment(
+                key = "worn_$sceneHudId",
+                name = "Radar HUD",
+                detachItemId = sceneHudId,
+                localId = 601L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                testTagId = sceneHudId.toString(),
+            )
+        val cofHudEntry =
+            MergedWornAttachment(
+                key = "worn_$cofHudLinkId",
+                name = "AO HUD",
+                inventoryItem = cofHudLink,
+                detachItemId = cofHudTargetId,
+                localId = null,
+                attachmentPoint = 0, // Not in scene yet; resolved via tracker
+                testTagId = cofHudLinkId.toString(),
+            )
+        val trackedPoints =
+            mapOf(
+                cofHudTargetId to AttachmentPoint.HUD_CENTER,
+                reconcilerHudId to AttachmentPoint.HUD_BOTTOM_LEFT,
+            )
+
+        assertFalse(
+            "HUD-only scene, COF, and wornAttachmentIds must disable Detach All",
+            hasDetachableBodyAttachments(
+                wornAttachments = listOf(sceneHudEntry, cofHudEntry),
+                wornAttachmentIds = setOf(sceneHudId, cofHudTargetId, reconcilerHudId),
+                resolveTrackedPointId = { trackedPoints[it] },
+            ),
+        )
+        assertFalse(
+            "Scene HUD already represented in wornAttachments must remain non-detachable even without tracker",
+            hasDetachableBodyAttachments(
+                wornAttachments = listOf(sceneHudEntry),
+                wornAttachmentIds = setOf(sceneHudId),
+                resolveTrackedPointId = null,
+            ),
+        )
+    }
+
+    @Test
+    fun hasDetachableBodyAttachmentsReturnsTrueForBodyOrUnknownPointAttachments() {
+        val hudId = UUID.randomUUID()
+        val bodyId = UUID.randomUUID()
+        val pendingUnknownEntryId = UUID.randomUUID()
+        val pendingUnknownTrackedId = UUID.randomUUID()
+
+        val hudEntry =
+            MergedWornAttachment(
+                key = "worn_$hudId",
+                name = "Dance HUD",
+                detachItemId = hudId,
+                localId = 701L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                testTagId = hudId.toString(),
+            )
+        val bodyEntry =
+            MergedWornAttachment(
+                key = "worn_$bodyId",
+                name = "Mesh Hair",
+                detachItemId = bodyId,
+                localId = 702L,
+                attachmentPoint = 2, // Skull
+                testTagId = bodyId.toString(),
+            )
+        val unknownPointEntry =
+            MergedWornAttachment(
+                key = "worn_$pendingUnknownEntryId",
+                name = "Pending Attachment",
+                detachItemId = pendingUnknownEntryId,
+                localId = null,
+                attachmentPoint = 0,
+                testTagId = pendingUnknownEntryId.toString(),
+            )
+
+        assertTrue(
+            "Body attachment alongside HUD must enable Detach All",
+            hasDetachableBodyAttachments(
+                wornAttachments = listOf(hudEntry, bodyEntry),
+                wornAttachmentIds = setOf(hudId, bodyId),
+            ),
+        )
+        assertTrue(
+            "Unknown-point (0/null) merged attachment alongside HUD must enable Detach All",
+            hasDetachableBodyAttachments(
+                wornAttachments = listOf(hudEntry, unknownPointEntry),
+                wornAttachmentIds = setOf(hudId, pendingUnknownEntryId),
+                resolveTrackedPointId = { null },
+            ),
+        )
+        assertTrue(
+            "Unknown-point (null) ID in wornAttachmentIds alongside HUD must enable Detach All",
+            hasDetachableBodyAttachments(
+                wornAttachments = listOf(hudEntry),
+                wornAttachmentIds = setOf(hudId, pendingUnknownTrackedId),
+                resolveTrackedPointId = { if (it == hudId) AttachmentPoint.HUD_CENTER else null },
+            ),
+        )
+    }
 }

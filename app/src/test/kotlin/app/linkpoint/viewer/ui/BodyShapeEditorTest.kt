@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.LLWearable
@@ -373,6 +375,40 @@ class BodyShapeEditorTest {
         assertEquals("\u22121,25", AccessibleControlsDefaults.filterSliderNumericInput(" \u22121,25 m ", SliderNumericInputMode.SIGNED_METERS_2M, Locale.GERMANY))
         assertEquals("٧٥٥", AccessibleControlsDefaults.filterSliderNumericInput("\u200F٧٥٫٥\u200E", SliderNumericInputMode.INTEGER_0_TO_100, arLocale))
         assertEquals("\u2212٧٥", AccessibleControlsDefaults.filterSliderNumericInput("\u200F\u200F\u2212٧٥\u200E", SliderNumericInputMode.INTEGER_0_TO_100, arLocale))
+    }
+
+    @Test
+    fun sliderNumericKeyboardOptionsSelectsTextForSignedAndNumericForNonNegative() {
+        val signedInline = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+            allowsNegative = true,
+            allowsDecimal = true,
+            imeAction = ImeAction.Done,
+        )
+        assertEquals(KeyboardType.Text, signedInline.keyboardType)
+        assertEquals(false, signedInline.autoCorrectEnabled)
+        assertEquals(ImeAction.Done, signedInline.imeAction)
+
+        val signedDialog = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+            allowsNegative = true,
+        )
+        assertEquals(KeyboardType.Text, signedDialog.keyboardType)
+        assertEquals(false, signedDialog.autoCorrectEnabled)
+        assertEquals(ImeAction.Unspecified, signedDialog.imeAction)
+
+        val nonNegativeDecimal = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+            allowsNegative = false,
+            allowsDecimal = true,
+        )
+        assertEquals(KeyboardType.Decimal, nonNegativeDecimal.keyboardType)
+        assertEquals(ImeAction.Unspecified, nonNegativeDecimal.imeAction)
+
+        val nonNegativeInteger = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+            allowsNegative = false,
+            allowsDecimal = false,
+            imeAction = ImeAction.Done,
+        )
+        assertEquals(KeyboardType.Number, nonNegativeInteger.keyboardType)
+        assertEquals(ImeAction.Done, nonNegativeInteger.imeAction)
     }
 
     @Test

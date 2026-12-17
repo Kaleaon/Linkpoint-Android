@@ -207,6 +207,12 @@ object Msg {
 
     /** SimStats: Low 140, Trusted, Unencoded (message_template.msg). Periodic simulator FPS, time dilation, and workload metrics. */
     val SimStats = low(140)
+
+    /** RequestRegionInfo: Low 141, NotTrusted, Unencoded (message_template.msg). Request full region and estate metadata. */
+    val RequestRegionInfo = low(141)
+
+    /** RegionInfo: Low 142, Trusted, Zerocoded (message_template.msg). Simulator reply with region flags, estate ID, agent limit, and object bonus. */
+    val RegionInfo = low(142)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)
 
