@@ -136,8 +136,12 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -211,26 +215,86 @@ internal fun nudgeAxisDecimal(
 internal fun filterAddToTaskInventoryCandidates(
     inventoryState: InventoryState,
     query: String,
+    limit: Int = 80,
 ): List<InventoryItem> {
-    val all =
-        inventoryState.items.values
-            .flatten()
-            .filterNot {
-                it.isLink ||
-                    inventoryState.isItemInTrash(it) ||
-                    inventoryState.isLibraryItem(it)
-            }
+    if (limit <= 0 || inventoryState.items.isEmpty()) return emptyList()
     val q = query.trim()
-    val filtered =
-        if (q.isEmpty()) {
-            all
-        } else {
-            all.filter {
-                it.name.contains(q, ignoreCase = true) ||
-                    InventoryActionLogic.assetTypeLabel(it.assetType).contains(q, ignoreCase = true)
+    val hasQuery = q.isNotEmpty()
+    val trashId = inventoryState.trashFolderId()
+    val heap = PriorityQueue(limit, InventoryActionLogic.REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+    var heapSize = 0
+    var worst: InventoryItem? = null
+    var worstFirstAsciiLower = -1
+
+    for ((folderId, folderItems) in inventoryState.items.entries) {
+        if (folderId == trashId ||
+            inventoryState.isFolderInTrash(folderId) ||
+            inventoryState.isLibraryFolder(folderId)
+        ) {
+            continue
+        }
+        val isKnownPersonalFolder = folderId in inventoryState.folders
+        val folderSize = folderItems.size
+        for (i in 0 until folderSize) {
+            val item = folderItems[i]
+            if (item.isLink) continue
+            if (!isKnownPersonalFolder || item.parentId != folderId) {
+                if (inventoryState.isItemInTrash(item) || inventoryState.isLibraryItem(item)) continue
+            }
+            val itemName = item.name
+            if (hasQuery &&
+                !itemName.contains(q, ignoreCase = true) &&
+                !InventoryActionLogic.assetTypeLabel(item.assetType).contains(q, ignoreCase = true)
+            ) {
+                continue
+            }
+            if (heapSize < limit) {
+                val _ = heap.add(item)
+                heapSize++
+                if (heapSize == limit) {
+                    val root = heap.peek()
+                    worst = root
+                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                }
+            } else {
+                val currentWorst = worst ?: continue
+                if (worstFirstAsciiLower >= 0 && itemName.isNotEmpty()) {
+                    val c0 = itemName[0].code
+                    if (c0 < 128) {
+                        val itemLower0 = if (c0 in 65..90) c0 + 32 else c0
+                        if (itemLower0 > worstFirstAsciiLower) continue
+                    }
+                }
+                if (InventoryActionLogic.compareCaseInsensitive(itemName, currentWorst.name) < 0) {
+                    val _ = heap.poll()
+                    val _ = heap.add(item)
+                    val root = heap.peek()
+                    worst = root
+                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                }
             }
         }
-    return filtered.sortedBy { it.name.lowercase() }.take(80)
+    }
+    if (heapSize == 0) return emptyList()
+    val result = ArrayList<InventoryItem>(heapSize)
+    val _ = result.addAll(heap)
+    if (result.size > 1) {
+        result.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+    }
+    return result
+}
+
+internal suspend fun filterAddToTaskInventoryCandidatesOffMainThread(
+    inventoryState: InventoryState,
+    query: String,
+    limit: Int = 80,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+): List<InventoryItem> = withContext(dispatcher) {
+    filterAddToTaskInventoryCandidates(
+        inventoryState = inventoryState,
+        query = query,
+        limit = limit,
+    )
 }
 
 internal fun canMutateTaskContents(
@@ -328,8 +392,27 @@ fun BuildStudioSheet(
     val taskInventoryStates by session.taskInventoryStates.collectAsState()
     val scriptStatusMap by session.scriptRunningStates.collectAsState()
     val inventoryState by session.inventory.collectAsState()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val capabilities by session.capabilities.collectAsState()
     val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+
+    var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
+    var hasLoadedAssetNames by remember { mutableStateOf(false) }
+    LaunchedEffect(inventoryState) {
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedAssetNames,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        assetDisplayNames = BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
+            state = inventoryState,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedAssetNames = true
+    }
 
     val liveSelectedObject =
         remember(selectedObject, sceneStructuralRevision) {
@@ -2198,10 +2281,10 @@ fun BuildStudioSheet(
                                     }
                                 }
                                 val resolvedLegacyName =
-                                    remember(inventoryState, texUuidStr, pickedLegacyTexName) {
+                                    remember(assetDisplayNames, texUuidStr, pickedLegacyTexName) {
                                         pickedLegacyTexName
                                             ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                                                inventoryState,
+                                                assetDisplayNames,
                                                 BuildStudioTextureLogic.parseRequiredUuid(texUuidStr),
                                             )
                                     }
@@ -2526,7 +2609,7 @@ fun BuildStudioSheet(
                                     faceCount = faceCount,
                                     sceneVersion = sceneVersion,
                                     capabilities = capabilities,
-                                    inventoryState = inventoryState,
+                                    assetDisplayNames = assetDisplayNames,
                                     isConnected = isConnected,
                                     disconnectedMsg = disconnectedMsg,
                                     onOpenAssetPicker = { assetType, title, onPicked ->
@@ -2546,7 +2629,7 @@ fun BuildStudioSheet(
                             host = host,
                             selectedObject = selectedObject,
                             inspectInfo = inspectInfo,
-                            inventoryState = inventoryState,
+                            assetDisplayNames = assetDisplayNames,
                             capabilities = capabilities,
                             isConnected = isConnected,
                             disconnectedMsg = disconnectedMsg,
@@ -2713,10 +2796,27 @@ fun BuildStudioSheet(
     if (showAddItemDialog && selectedObject != null) {
         var filter by remember { mutableStateOf("") }
         val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
-        val candidates =
-            remember(inventoryState, filter) {
-                filterAddToTaskInventoryCandidates(inventoryState, filter)
+        var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+        var hasLoadedCandidates by remember { mutableStateOf(false) }
+        var lastCandidatesQuery by remember { mutableStateOf(filter) }
+        LaunchedEffect(inventoryState, filter) {
+            val queryChanged = filter != lastCandidatesQuery
+            lastCandidatesQuery = filter
+            val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+                queryChanged = queryChanged,
+                isCrawling = crawlProgress.isCrawling,
+                hasPreviousResult = hasLoadedCandidates,
+            )
+            if (debounceMs > 0L) {
+                delay(debounceMs)
             }
+            candidates = filterAddToTaskInventoryCandidatesOffMainThread(
+                inventoryState = inventoryState,
+                query = filter,
+                dispatcher = Dispatchers.Default,
+            )
+            hasLoadedCandidates = true
+        }
         ThemedDialog(
             title = stringResource(R.string.world_build_studio_add_item_title),
             onDismissRequest = { showAddItemDialog = false },
@@ -4068,7 +4168,7 @@ private fun BuildStudioPbrSection(
     faceCount: Int,
     sceneVersion: Long,
     capabilities: Map<String, String>,
-    inventoryState: InventoryState,
+    assetDisplayNames: Map<UUID, String>,
     isConnected: Boolean,
     disconnectedMsg: String,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
@@ -4386,10 +4486,10 @@ private fun BuildStudioPbrSection(
             }
 
             val resolvedBaseName =
-                remember(inventoryState, baseMatUuidStr, pickedBaseMatName) {
+                remember(assetDisplayNames, baseMatUuidStr, pickedBaseMatName) {
                     pickedBaseMatName
                         ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                            inventoryState,
+                            assetDisplayNames,
                             BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr),
                         )
                 }
@@ -4702,7 +4802,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texBaseColorStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texBaseColorStr = assetId.toString()
@@ -4729,7 +4829,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texMetallicRoughnessStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texMetallicRoughnessStr = assetId.toString()
@@ -4756,7 +4856,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texNormalStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texNormalStr = assetId.toString()
@@ -4783,7 +4883,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { texEmissiveStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
-        inventoryState = inventoryState,
+        assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
                 texEmissiveStr = assetId.toString()
@@ -4904,7 +5004,7 @@ private fun PbrTextureSlotRow(
     onValueChange: (String) -> Unit,
     enabled: Boolean,
     host: ViewerHost,
-    inventoryState: InventoryState,
+    assetDisplayNames: Map<UUID, String>,
     onBrowse: (onPickedName: (String) -> Unit) -> Unit,
     onApply: () -> Unit,
     onClear: () -> Unit,
@@ -4917,10 +5017,10 @@ private fun PbrTextureSlotRow(
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
 
     val displayName =
-        remember(inventoryState, value, pickedName) {
+        remember(assetDisplayNames, value, pickedName) {
             pickedName
                 ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                    inventoryState,
+                    assetDisplayNames,
                     BuildStudioTextureLogic.parseRequiredUuid(value),
                 )
         }

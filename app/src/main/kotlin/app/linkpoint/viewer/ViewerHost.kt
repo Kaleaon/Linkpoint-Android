@@ -104,6 +104,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -227,7 +228,12 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.LoginCredentialCodec
+import app.linkpoint.viewer.security.LoginCredentialGateway
+import app.linkpoint.viewer.security.LoginCredentialPolicy
+import app.linkpoint.viewer.security.PendingCredentialSave
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.DeviceHardwareTier
@@ -276,6 +282,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.VideoAudioPcmTapProvider
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
@@ -747,6 +754,7 @@ class ViewerHost(
     private val httpOverride: Http? = null,
     initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    credentialGatewayOverride: LoginCredentialGateway? = null,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -1307,6 +1315,11 @@ class ViewerHost(
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
     ).also { soundControllerRef = it }
 
+    /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
+    val worldAudioPcmTapProvider: VideoAudioPcmTapProvider = VideoAudioPcmTapProvider {
+        soundController.openWorldAudioPcmTap()
+    }
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -1491,6 +1504,38 @@ class ViewerHost(
         notificationPresentation.dismissWebLinkCaution(markRead = markRead)
     }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+
+    /** Testable Jetpack Credential Manager gateway; overridable in JVM/Robolectric tests. */
+    @Volatile
+    var credentialGateway: LoginCredentialGateway = credentialGatewayOverride ?: AndroidLoginCredentialGateway()
+
+    @Volatile
+    internal var credentialAutoPromptAttemptedThisSession: Boolean = false
+        private set
+
+    @Volatile
+    internal var credentialPromptDismissedThisSession: Boolean = false
+        private set
+
+    internal fun markCredentialAutoPromptAttempted() {
+        credentialAutoPromptAttemptedThisSession = true
+    }
+
+    internal fun markCredentialPromptDismissed() {
+        credentialAutoPromptAttemptedThisSession = true
+        credentialPromptDismissedThisSession = true
+    }
+
+    private val _pendingCredentialSave = MutableStateFlow<PendingCredentialSave?>(null)
+
+    /** One-shot request emitted after a successful remote login with a manually entered/edited password. */
+    val pendingCredentialSave: StateFlow<PendingCredentialSave?> = _pendingCredentialSave.asStateFlow()
+
+    fun consumePendingCredentialSave(id: String? = null) {
+        if (id == null || _pendingCredentialSave.value?.id == id) {
+            _pendingCredentialSave.value = null
+        }
+    }
 
     /**
      * In-memory login credential draft preserved across Activity recreation (e.g. locale changes).
@@ -1725,6 +1770,15 @@ class ViewerHost(
 
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
+
+    /** 3D and minimap parcel property lines overlay toggle (default off). */
+    val showPropertyLines = MutableStateFlow(prefs.showPropertyLines)
+
+    /** 3D and minimap land ownership tint overlay toggle (default off). */
+    val showLandOwners = MutableStateFlow(prefs.showLandOwners)
+
+    /** 3D parcel ban-line fence visibility mode (default hidden). */
+    val banLineMode = MutableStateFlow(prefs.banLineMode)
 
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     val antiAliasingMode = MutableStateFlow(prefs.antiAliasingMode)
@@ -2216,6 +2270,14 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
+    internal fun isReconnectOrLoginActive(): Boolean {
+        val state = session.state.value
+        return state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginUi.value is LoginUi.Working ||
+            isAutoReconnectActive()
+    }
+
     private fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
@@ -2229,11 +2291,16 @@ class ViewerHost(
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
         )
+        val reconnectActive = state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginInProgress ||
+            autoReconnectActive
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
             agentPaused = agentPaused,
             voiceContinuityActive = voiceContinuityActive,
+            reconnectActive = reconnectActive,
         )
     }
 
@@ -2610,7 +2677,12 @@ class ViewerHost(
 
     /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
     val renderDebugFilter = MutableStateFlow(
-        RenderDebugFilter(mouselookSelfVisibility = prefs.mouselookSelfVisibility),
+        RenderDebugFilter(
+            mouselookSelfVisibility = prefs.mouselookSelfVisibility,
+            showPropertyLines = prefs.showPropertyLines,
+            showLandOwners = prefs.showLandOwners,
+            banLineMode = prefs.banLineMode,
+        ),
     )
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
@@ -3256,8 +3328,13 @@ class ViewerHost(
         }
         scope.launch {
             session.appearanceSyncState.collect { syncState ->
-                val currentShapeItemId = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-                appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
+                val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                appearanceDraft.onSyncStateChanged(
+                    syncState = syncState,
+                    shapeItemId = wornShape?.itemId,
+                    shapeName = wornShape?.name,
+                    ownerId = session.selfId,
+                )
             }
         }
         scope.launch {
@@ -3798,6 +3875,9 @@ class ViewerHost(
                         bugReporter.recordBreadcrumb("region", "Entered region $name")
                         if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
                             syncForegroundService()
+                        }
+                        if (session.state.value == ConnectionState.CONNECTED) {
+                            val _ = flushOutboundChatQueueOnConnect()
                         }
                     }
                 }
@@ -4414,6 +4494,7 @@ class ViewerHost(
         savePassword: Boolean = prefs.savePasswordEnabled,
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
         isAutoReconnect: Boolean = false,
+        passwordEditedManually: Boolean = false,
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
@@ -4532,6 +4613,22 @@ class ViewerHost(
                         prefs.savePassword(grid.key, name, password)
                     } else {
                         prefs.clearSavedPassword(grid.key, name)
+                    }
+                    if (LoginCredentialPolicy.shouldOfferSave(
+                            gridKey = grid.key,
+                            residentName = name,
+                            password = password,
+                            passwordEditedManually = passwordEditedManually,
+                            isAutoReconnect = isAutoReconnect,
+                        )
+                    ) {
+                        val trimmedName = name.trim()
+                        _pendingCredentialSave.value = PendingCredentialSave(
+                            id = LoginCredentialCodec.formatIdentifier(trimmedName, grid.key),
+                            gridKey = LoginCredentialCodec.normalizeGridKey(grid.key),
+                            residentName = trimmedName,
+                            password = password,
+                        )
                     }
                 }
                 if (remember && name.trim().isNotEmpty()) {
@@ -6299,7 +6396,11 @@ class ViewerHost(
             currentAccountId = currentAccountId,
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
             isItemReady = { queued ->
-                queued.target !is OutboundChatTarget.GroupChat || session.capabilitiesSettled.value
+                when (val target = queued.target) {
+                    is OutboundChatTarget.GroupChat -> session.capabilitiesSettled.value
+                    is OutboundChatTarget.LocalChat -> target.regionName.isNullOrBlank() || currentRegionName != null
+                    is OutboundChatTarget.PrivateIm -> true
+                }
             },
         ) { queued ->
             when (val target = queued.target) {
@@ -6578,11 +6679,36 @@ class ViewerHost(
         showAvatarNameplates.value = enabled
     }
 
+    fun setShowPropertyLines(enabled: Boolean) {
+        prefs.showPropertyLines = enabled
+        showPropertyLines.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(showPropertyLines = enabled)
+    }
+
+    fun setShowLandOwners(enabled: Boolean) {
+        prefs.showLandOwners = enabled
+        showLandOwners.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(showLandOwners = enabled)
+    }
+
+    fun setBanLineMode(mode: BanLineMode) {
+        prefs.banLineMode = mode
+        banLineMode.value = mode
+        renderDebugFilter.value = renderDebugFilter.value.copy(banLineMode = mode)
+    }
+
     fun setPrivacyShieldManualEnabled(enabled: Boolean) {
         privacyShieldController.setManualEnabled(enabled)
     }
 
     fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
+
+    fun onScreenRecordingStateChanged(
+        sourceToken: Any,
+        recordingVisible: Boolean,
+    ) {
+        privacyShieldController.onScreenRecordingStateChanged(sourceToken, recordingVisible)
+    }
 
     fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
         privacyShieldController.onScreenRecordingStateChanged(recordingVisible)

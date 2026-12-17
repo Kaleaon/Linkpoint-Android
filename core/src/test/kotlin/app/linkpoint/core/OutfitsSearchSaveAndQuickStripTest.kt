@@ -1278,6 +1278,203 @@ class OutfitsSearchSaveAndQuickStripTest {
         }
     }
 
+    @Test
+    fun detachAllAttachmentsResultDetachesReconcilerOnlyNonHudAttachments(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val reconcilerBodyId = UUID.randomUUID()
+                val reconcilerUnknownPointId = UUID.randomUUID()
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+
+                session.attachmentStateReconciler.recordAttach(listOf(reconcilerBodyId), attachmentPt = 2) // Skull
+                session.attachmentStateReconciler.recordAttach(listOf(reconcilerUnknownPointId), attachmentPt = 0) // Unknown / pending default
+
+                val res = session.detachAllAttachmentsResult(includeHuds = false)
+
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+
+                val fallbackPackets = sim.awaitState(what = "2 DetachAttachmentIntoInv packets") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 2 }
+                }
+                val detachedItemIds = fallbackPackets.map { pkt ->
+                    val r = WireReader(pkt.second)
+                    assertEquals(sim.agent, r.uuid())
+                    r.uuid()
+                }.toSet()
+                assertEquals(setOf(reconcilerBodyId, reconcilerUnknownPointId), detachedItemIds)
+                assertFalse(reconcilerBodyId in session.wornAttachmentIds.value)
+                assertFalse(reconcilerUnknownPointId in session.wornAttachmentIds.value)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllAttachmentsResultBlocksReconcilerOnlyRlvaLockedAttachment(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val lockedChestId = UUID.randomUUID()
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+
+                session.attachmentStateReconciler.recordAttach(listOf(lockedChestId), attachmentPt = 1) // Chest
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "RLVa Lock", "@detach:chest=n")
+
+                val res = session.detachAllAttachmentsResult(includeHuds = false)
+
+                assertTrue("Expected BlockedByRlva, got $res", res is OutfitActionResult.BlockedByRlva)
+                assertTrue(
+                    "Must not send DetachAttachmentIntoInv for RLVa-locked reconciler item",
+                    sim.packets.none { it.first == Msg.DetachAttachmentIntoInv },
+                )
+                assertTrue("RLVa-locked item must remain in wornAttachmentIds", lockedChestId in session.wornAttachmentIds.value)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllAttachmentsResultReturnsHudSpecificNotWornWhenOnlyHudsAreWorn(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val cofHudTargetId = UUID.randomUUID()
+                val cofHudLink = testItem(
+                    parentId = cofId,
+                    name = "COF HUD",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = cofHudTargetId,
+                )
+                val http = testHttp(calls, folderItems = mapOf(cofId to listOf(cofHudLink)))
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                // 0) Nothing worn -> standard NotWorn message.
+                val emptyRes = session.detachAllAttachmentsResult(includeHuds = false)
+                assertEquals(OutfitActionResult.NotWorn("No attachments are currently worn."), emptyRes)
+
+                // 1) Reconciler-only HUD -> HUD-specific NotWorn, no packets, HUD stays tracked.
+                val reconcilerHudId = UUID.randomUUID()
+                session.attachmentStateReconciler.recordAttach(listOf(reconcilerHudId), attachmentPt = AttachmentPoint.HUD_CENTER)
+
+                val reconcilerOnlyRes = session.detachAllAttachmentsResult(includeHuds = false)
+                assertEquals(OutfitActionResult.NotWorn("Only HUD attachments are currently worn."), reconcilerOnlyRes)
+                assertTrue(reconcilerHudId in session.wornAttachmentIds.value)
+
+                // 2) Add COF HUD (tracked as HUD point) and scene HUD -> still HUD-specific NotWorn, zero detach packets.
+                session.fetchInventoryFolders(listOf(cofId))
+                session.attachmentStateReconciler.recordAttach(listOf(cofHudTargetId), attachmentPt = AttachmentPoint.HUD_TOP_LEFT)
+                val selfLocalId = 100L
+                val sceneHudItemId = UUID.randomUUID()
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3100L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                        attachItemId = sceneHudItemId,
+                    ),
+                )
+
+                val allHudsRes = session.detachAllAttachmentsResult(includeHuds = false)
+                assertEquals(OutfitActionResult.NotWorn("Only HUD attachments are currently worn."), allHudsRes)
+                assertTrue("Must not send ObjectDetach for HUDs", sim.packets.none { it.first == Msg.ObjectDetach })
+                assertTrue("Must not send DetachAttachmentIntoInv for HUDs", sim.packets.none { it.first == Msg.DetachAttachmentIntoInv })
+                assertTrue(reconcilerHudId in session.wornAttachmentIds.value)
+                assertTrue(cofHudTargetId in session.wornAttachmentIds.value)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllAttachmentsResultDeduplicatesReconcilerAgainstSceneTempAndWearables(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val sessionId = UUID.randomUUID()
+                val sceneAttachId = UUID.randomUUID()
+                val tempAttachId = UUID.randomUUID()
+                val wornShirtId = UUID.randomUUID()
+
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim, sessionId = sessionId))
+
+                // Mark a wearable as worn.
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        buildAgentWearablesUpdate(
+                            agentId = sim.agent,
+                            sessionId = sessionId,
+                            wearables = listOf(Triple(wornShirtId, UUID.randomUUID(), WearableType.SHIRT.code)),
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "worn SHIRT") { it[WearableType.SHIRT]?.isNotEmpty() == true }
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 1001L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2, // Skull
+                        attachItemId = sceneAttachId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 1002L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 6, // Right Hand
+                        attachItemId = tempAttachId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+
+                // Mirror all three IDs into attachmentStateReconciler.
+                session.attachmentStateReconciler.recordAttach(listOf(sceneAttachId, tempAttachId, wornShirtId), attachmentPt = 2)
+
+                val res = session.detachAllAttachmentsResult(includeHuds = false)
+
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+                val detachPackets = sim.awaitState(what = "1 ObjectDetach packet") {
+                    it.packets.filter { p -> p.first == Msg.ObjectDetach }.takeIf { list -> list.isNotEmpty() }
+                }
+                assertEquals(setOf(1001L, 1002L), decodeObjectDetachLocalIds(detachPackets.single().second).toSet())
+                assertTrue(
+                    "Must not send DetachAttachmentIntoInv for scene, temp, or wearable items",
+                    sim.packets.none { it.first == Msg.DetachAttachmentIntoInv },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     private fun decodeObjectDetachLocalIds(body: ByteArray): List<Long> {
         val r = WireReader(body)
         r.uuid() // agentId

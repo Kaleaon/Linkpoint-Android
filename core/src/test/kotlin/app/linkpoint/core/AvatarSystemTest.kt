@@ -2622,4 +2622,150 @@ class AvatarSystemTest {
         assertEquals(Vec3.ZERO, unknownPos)
         assertEquals(Quat.IDENTITY, unknownRot)
     }
+
+    @Test
+    fun nonAuthoritativePreviewDoesNotBlockAuthoritativeCofVersionZeroAndPreservesMonotonicGuard() {
+        val store = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val bakedUpper = UUID.randomUUID()
+        val attachmentId = UUID.randomUUID()
+        val teBytes = simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, bakedUpper)
+
+        // Pre-login non-authoritative preview with cofVersion = 1 must NOT mark authoritativeAppearanceReceived.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = byteArrayOf(128.toByte(), 64),
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = Vec3.ZERO,
+                authoritative = false,
+            ),
+        )
+        val afterPreview = store.avatarAppearance(avatarId)!!
+        assertFalse(afterPreview.authoritativeAppearanceReceived)
+        assertEquals(1, afterPreview.cofVersion)
+
+        // Authoritative server AvatarAppearance with cofVersion = 0 (OpenSim / non-SSA) must apply.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = teBytes,
+                visualParams = byteArrayOf(140.toByte(), 72),
+                appearanceVersion = 0,
+                cofVersion = 0,
+                hoverHeight = Vec3(0f, 0f, 0.12f),
+                authoritative = true,
+                enforceMonotonicCofVersion = true,
+                attachments = listOf(attachmentId to 5),
+            ),
+        )
+        val afterAuthZero = store.avatarAppearance(avatarId)!!
+        assertTrue(afterAuthZero.authoritativeAppearanceReceived)
+        assertEquals(0, afterAuthZero.cofVersion)
+        assertEquals(bakedUpper, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, afterAuthZero, null))
+        assertEquals(0.12f, afterAuthZero.hoverHeight.z, 1e-5f)
+        assertEquals(listOf(attachmentId to 5), afterAuthZero.attachments)
+
+        // Advance to authoritative cofVersion = 5.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = ByteArray(0),
+                appearanceVersion = 2,
+                cofVersion = 5,
+                hoverHeight = Vec3(0f, 0f, 0.15f),
+                authoritative = true,
+                enforceMonotonicCofVersion = true,
+            ),
+        )
+        assertEquals(5, store.avatarAppearance(avatarId)!!.cofVersion)
+        assertTrue(store.avatarAppearance(avatarId)!!.authoritativeAppearanceReceived)
+
+        // Non-authoritative update after authoritative state must preserve prev.cofVersion (5).
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = byteArrayOf(155.toByte(), 80),
+                appearanceVersion = 2,
+                cofVersion = 0,
+                hoverHeight = Vec3(0f, 0f, 0.15f),
+                authoritative = false,
+            ),
+        )
+        assertEquals(5, store.avatarAppearance(avatarId)!!.cofVersion)
+        assertTrue(store.avatarAppearance(avatarId)!!.authoritativeAppearanceReceived)
+
+        // Stale authoritative packet with lower cofVersion (3 < 5) must still be rejected.
+        val revBeforeStale = store.avatarAppearance(avatarId)!!.revision
+        assertFalse(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = byteArrayOf(10.toByte(), 10),
+                appearanceVersion = 1,
+                cofVersion = 3,
+                hoverHeight = Vec3.ZERO,
+                authoritative = true,
+                enforceMonotonicCofVersion = true,
+            ),
+        )
+        assertEquals(5, store.avatarAppearance(avatarId)!!.cofVersion)
+        assertEquals(revBeforeStale, store.avatarAppearance(avatarId)!!.revision)
+
+        // Authoritative packet with empty textures and empty visualParams still sets authoritativeAppearanceReceived.
+        val emptyAuthAvatar = UUID.randomUUID()
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = emptyAuthAvatar,
+                textureEntryBytes = ByteArray(0),
+                visualParams = ByteArray(0),
+                appearanceVersion = 0,
+                cofVersion = 4,
+                hoverHeight = Vec3(0f, 0f, 0.05f),
+                authoritative = true,
+                enforceMonotonicCofVersion = true,
+            ),
+        )
+        assertTrue(store.avatarAppearance(emptyAuthAvatar)!!.authoritativeAppearanceReceived)
+        assertFalse(
+            store.applyAvatarAppearance(
+                avatarId = emptyAuthAvatar,
+                textureEntryBytes = ByteArray(0),
+                visualParams = ByteArray(0),
+                appearanceVersion = 0,
+                cofVersion = 2,
+                hoverHeight = Vec3.ZERO,
+                authoritative = true,
+                enforceMonotonicCofVersion = true,
+            ),
+        )
+
+        // Clearing SceneStore resets authoritativeAppearanceReceived for a new session.
+        store.clear()
+        assertNull(store.avatarAppearance(avatarId))
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = avatarId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = ByteArray(0),
+                appearanceVersion = 0,
+                cofVersion = 0,
+                hoverHeight = Vec3.ZERO,
+                authoritative = true,
+                enforceMonotonicCofVersion = true,
+            ),
+        )
+        assertTrue(store.avatarAppearance(avatarId)!!.authoritativeAppearanceReceived)
+
+        // AvatarAppearanceState equals/hashCode includes authoritativeAppearanceReceived.
+        val stateFalse = AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = false)
+        val stateTrue = AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = true)
+        assertNotEquals(stateFalse, stateTrue)
+        assertEquals(stateTrue, AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = true))
+        assertEquals(stateTrue.hashCode(), AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = true).hashCode())
+    }
 }
