@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import androidx.annotation.VisibleForTesting
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.SoundAssets
 import app.linkpoint.core.audio.SoundFetcher
@@ -74,6 +75,9 @@ class InventorySoundPreviewController internal constructor(
     )
 
     private val lock = Any()
+
+    @Volatile
+    private var activeBridge: SoundPreviewPlayerBridge = bridge
     private var previewGeneration: Long = 0L
     private var activeFocusOwner: Any? = null
     private var activePlaybackToken: Long? = null
@@ -151,8 +155,9 @@ class InventorySoundPreviewController internal constructor(
         }
 
         val initialVolume = settings.value.effectiveSoundVolume.coerceIn(0f, 1f)
+        val currentBridge = activeBridge
         val started = runCatching {
-            bridge.play(gen, soundId, initialVolume) {
+            currentBridge.play(gen, soundId, initialVolume) {
                 stopIfGeneration(gen, externalLoss = false)
             }
         }.getOrDefault(false)
@@ -184,7 +189,7 @@ class InventorySoundPreviewController internal constructor(
             }
         }
         if (stopOrphan) {
-            val _ = runCatching { bridge.stop(gen) }
+            val _ = runCatching { currentBridge.stop(gen) }
             audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
             return false
         }
@@ -206,7 +211,7 @@ class InventorySoundPreviewController internal constructor(
             _playingSoundId.value = null
         }
         if (tokenToStop != null) {
-            val _ = runCatching { bridge.stop(tokenToStop) }
+            val _ = runCatching { activeBridge.stop(tokenToStop) }
         }
         if (ownerToAbandon != null) {
             audioFocusCoordinator.abandonTonePreviewFocus(ownerToAbandon, externalLoss = false)
@@ -223,13 +228,19 @@ class InventorySoundPreviewController internal constructor(
             if (_playingSoundId.value != null) activePlaybackToken else null
         } ?: return
         val vol = cfg.effectiveSoundVolume.coerceIn(0f, 1f)
-        val _ = runCatching { bridge.setVolume(token, vol) }
+        val _ = runCatching { activeBridge.setVolume(token, vol) }
     }
 
     /** Stops active playback, releases focus, and cancels internal observers on host shutdown. */
     fun release() {
         settingsJob.cancel()
         stop()
+    }
+
+    @VisibleForTesting
+    internal fun setBridgeForTest(testBridge: SoundPreviewPlayerBridge?) {
+        stop()
+        activeBridge = testBridge ?: bridge
     }
 
     private fun isAssetReady(soundId: UUID): Boolean {
@@ -257,7 +268,7 @@ class InventorySoundPreviewController internal constructor(
             _playingSoundId.value = null
         }
         if (tokenToStop != null) {
-            val _ = runCatching { bridge.stop(tokenToStop) }
+            val _ = runCatching { activeBridge.stop(tokenToStop) }
         }
         if (ownerToAbandon != null) {
             audioFocusCoordinator.abandonTonePreviewFocus(
