@@ -509,7 +509,7 @@ object BomLayerManagerLogic {
         category: LayerManagerCategory = LayerManagerCategory.ALL,
         query: String = "",
     ): List<InventoryWardrobeCandidate> {
-        val cofId = inv.folders.values.firstOrNull { it.typeDefault == 46 && !inv.isLibraryFolder(it.id) }?.id
+        val cofId = inv.currentOutfitFolderId()
         val normalizedQuery = query.trim()
         val seenTargets = HashSet<UUID>()
         val out = ArrayList<InventoryWardrobeCandidate>()
@@ -569,7 +569,7 @@ object BomLayerManagerLogic {
         val targets = listOf(5, 13, 48, 6, 46, 50)
         val ids = LinkedHashSet<UUID>()
         for (td in targets) {
-            inv.folders.values.filter { it.typeDefault == td && !inv.isLibraryFolder(it.id) }.forEach { folder ->
+            inv.personalSystemFolders(td).forEach { folder ->
                 if (folder.id !in inv.loaded) {
                     val _ = ids.add(folder.id)
                 }
