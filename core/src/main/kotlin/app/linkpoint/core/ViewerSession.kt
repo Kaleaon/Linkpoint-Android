@@ -1988,10 +1988,6 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
-    private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
-
-    /** Reactive map of resolved group names from `UUIDGroupNameReply` and agent group lists. */
-    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -24652,11 +24648,21 @@ class ViewerSession(
             diff.descriptionUpdates.isNotEmpty() ||
             staleLinkIdsToDelete.isNotEmpty()
         if (hasMutations) {
-            updateInventoryState { st, index ->
-                st.items[targetFolderId]?.forEach { item ->
-                    if (index[item.id] == targetFolderId) index.remove(item.id)
+            try {
+                fetchInventoryFolders(listOf(targetFolderId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateInventoryState { st, _ ->
+                    st.copy(loaded = st.loaded - targetFolderId)
                 }
-                st.copy(items = st.items - targetFolderId, loaded = st.loaded - targetFolderId)
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: "could not refresh folder contents"
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Updated \"${targetFolder.name}\", but $reason.",
+                        transientRecovery = true,
+                    ),
+                )
             }
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {
@@ -29696,9 +29702,6 @@ class ViewerSession(
     fun requestAvatarNames(ids: Collection<UUID>) {
         ensureNamesRequested(ids.toList())
     }
-
-    /** Return the cached group name for [id], if learned via `UUIDGroupNameReply` or agent group lists. */
-    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
 
     /** Request group names for a batch of group UUIDs via `UUIDGroupNameRequest` without blocking. */
     fun requestGroupNamesForUi(ids: Collection<UUID>) {
