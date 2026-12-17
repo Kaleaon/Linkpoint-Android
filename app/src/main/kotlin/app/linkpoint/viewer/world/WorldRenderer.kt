@@ -2696,9 +2696,14 @@ class WorldRenderer(
                         cubemap.center.x.toDouble(), cubemap.center.y.toDouble(), cubemap.center.z.toDouble(),
                         cubemap.up.x.toDouble(), cubemap.up.y.toDouble(), cubemap.up.z.toDouble(),
                     )
-                    WaterRefractionPassScope.renderPanoramaPass(
-                        unbindRefraction = { bindWaterRefractionMap(null) },
-                        renderPanoramaView = { renderer.render(view) },
+                    PlanarMirrorPassScope.renderPanoramaPass(
+                        unbindPlanarMirror = { unbindPlanarMirrorForNonMonoPass() },
+                        renderPanoramaView = {
+                            WaterRefractionPassScope.renderPanoramaPass(
+                                unbindRefraction = { bindWaterRefractionMap(null) },
+                                renderPanoramaView = { renderer.render(view) },
+                            )
+                        },
                     )
                     lastAppliedFov = -1.0 // force restore after cubemap capture finishes
                 } else if (stereoPreviewEnabled && viewportWidth >= 2) {
@@ -2766,80 +2771,86 @@ class WorldRenderer(
                             eyeInsideWaterPrim = eyeInsideWaterPrim,
                             near = CAMERA_NEAR,
                         )
-                    view.viewport = Viewport(0, 0, halfW, viewportHeight)
-                    camera.lookAt(
-                        leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
-                        leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
-                        leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
+                    var runRightRefraction = false
+                    PlanarMirrorPassScope.renderStereoPass(
+                        unbindPlanarMirror = { unbindPlanarMirrorForNonMonoPass() },
+                        renderStereoEyes = {
+                            view.viewport = Viewport(0, 0, halfW, viewportHeight)
+                            camera.lookAt(
+                                leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
+                                leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
+                                leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
+                            )
+                            if (runLeftRefraction) {
+                                val redrawLeft = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                                    hasValidTarget = leftRefractionTargetValid && leftPass.isReady,
+                                    wasActivePreviousFrame = leftRefractionWasActive,
+                                    framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
+                                    previousPose = leftRefractionLastPose,
+                                    currentPose = leftEye,
+                                    moderateLoad = moderateLoad,
+                                )
+                                if (redrawLeft) {
+                                    leftPass.render(renderer)
+                                    leftRefractionTargetValid = leftPass.isReady
+                                    leftRefractionLastPose = leftEye
+                                    leftRefractionFramesSinceRedraw = 0
+                                } else {
+                                    leftRefractionFramesSinceRedraw++
+                                }
+                                bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
+                                leftRefractionWasActive = true
+                            } else {
+                                bindWaterRefractionMap(null)
+                                leftRefractionWasActive = false
+                                leftRefractionFramesSinceRedraw = 0
+                            }
+                            renderer.render(view)
+                            runRightRefraction = runStereoRefractionBase &&
+                                rightPass.hasViewportSize &&
+                                FilamentRenderPolicy.isWaterVisibleInFrustum(
+                                    pose = rightEye,
+                                    aspect = stereoAspect.toFloat(),
+                                    fovDegrees = fovDegrees,
+                                    drawDistanceMeters = effectiveWaterDrawDist,
+                                    waterHeight = waterHeight,
+                                    waterPrimBounds = waterPrimBounds,
+                                    eyeInsideWaterPrim = eyeInsideWaterPrim,
+                                    near = CAMERA_NEAR,
+                                )
+                            view.viewport = Viewport(halfW, 0, viewportWidth - halfW, viewportHeight)
+                            camera.lookAt(
+                                rightEye.eye.x.toDouble(), rightEye.eye.y.toDouble(), rightEye.eye.z.toDouble(),
+                                rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
+                                rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
+                            )
+                            if (runRightRefraction) {
+                                val redrawRight = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                                    hasValidTarget = rightRefractionTargetValid && rightPass.isReady,
+                                    wasActivePreviousFrame = rightRefractionWasActive,
+                                    framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
+                                    previousPose = rightRefractionLastPose,
+                                    currentPose = rightEye,
+                                    moderateLoad = moderateLoad,
+                                )
+                                if (redrawRight) {
+                                    rightPass.render(renderer)
+                                    rightRefractionTargetValid = rightPass.isReady
+                                    rightRefractionLastPose = rightEye
+                                    rightRefractionFramesSinceRedraw = 0
+                                } else {
+                                    rightRefractionFramesSinceRedraw++
+                                }
+                                bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
+                                rightRefractionWasActive = true
+                            } else {
+                                bindWaterRefractionMap(null)
+                                rightRefractionWasActive = false
+                                rightRefractionFramesSinceRedraw = 0
+                            }
+                            renderer.render(view)
+                        },
                     )
-                    if (runLeftRefraction) {
-                        val redrawLeft = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                            hasValidTarget = leftRefractionTargetValid && leftPass.isReady,
-                            wasActivePreviousFrame = leftRefractionWasActive,
-                            framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
-                            previousPose = leftRefractionLastPose,
-                            currentPose = leftEye,
-                            moderateLoad = moderateLoad,
-                        )
-                        if (redrawLeft) {
-                            leftPass.render(renderer)
-                            leftRefractionTargetValid = leftPass.isReady
-                            leftRefractionLastPose = leftEye
-                            leftRefractionFramesSinceRedraw = 0
-                        } else {
-                            leftRefractionFramesSinceRedraw++
-                        }
-                        bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
-                        leftRefractionWasActive = true
-                    } else {
-                        bindWaterRefractionMap(null)
-                        leftRefractionWasActive = false
-                        leftRefractionFramesSinceRedraw = 0
-                    }
-                    renderer.render(view)
-                    val runRightRefraction = runStereoRefractionBase &&
-                        rightPass.hasViewportSize &&
-                        FilamentRenderPolicy.isWaterVisibleInFrustum(
-                            pose = rightEye,
-                            aspect = stereoAspect.toFloat(),
-                            fovDegrees = fovDegrees,
-                            drawDistanceMeters = effectiveWaterDrawDist,
-                            waterHeight = waterHeight,
-                            waterPrimBounds = waterPrimBounds,
-                            eyeInsideWaterPrim = eyeInsideWaterPrim,
-                            near = CAMERA_NEAR,
-                        )
-                    view.viewport = Viewport(halfW, 0, viewportWidth - halfW, viewportHeight)
-                    camera.lookAt(
-                        rightEye.eye.x.toDouble(), rightEye.eye.y.toDouble(), rightEye.eye.z.toDouble(),
-                        rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
-                        rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
-                    )
-                    if (runRightRefraction) {
-                        val redrawRight = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                            hasValidTarget = rightRefractionTargetValid && rightPass.isReady,
-                            wasActivePreviousFrame = rightRefractionWasActive,
-                            framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
-                            previousPose = rightRefractionLastPose,
-                            currentPose = rightEye,
-                            moderateLoad = moderateLoad,
-                        )
-                        if (redrawRight) {
-                            rightPass.render(renderer)
-                            rightRefractionTargetValid = rightPass.isReady
-                            rightRefractionLastPose = rightEye
-                            rightRefractionFramesSinceRedraw = 0
-                        } else {
-                            rightRefractionFramesSinceRedraw++
-                        }
-                        bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
-                        rightRefractionWasActive = true
-                    } else {
-                        bindWaterRefractionMap(null)
-                        rightRefractionWasActive = false
-                        rightRefractionFramesSinceRedraw = 0
-                    }
-                    renderer.render(view)
                     refractionPassActiveNow = runLeftRefraction || runRightRefraction
                     lastStereoApplied = true
                 } else {
@@ -8243,6 +8254,20 @@ class WorldRenderer(
     private fun bindWaterRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
         environmentRenderer.bindRefractionMap(texture, depthTexture)
         waterPrimRenderer.bindRefractionMap(texture, depthTexture)
+    }
+
+    /**
+     * Unbind the mono planar mirror reflection map and reset frame-tracking state before
+     * non-mono renders (360° panorama cubemap captures and stereoscopic dual-eye previews) so
+     * mirror prims fall back to glossy metallic IBL instead of projecting a frozen mono frame.
+     * Preserves the allocated [planarMirrorPass] render target so returning to mono mode
+     * redraws immediately without reallocating GPU textures.
+     */
+    private fun unbindPlanarMirrorForNonMonoPass() {
+        materials.bindPlanarMirrorMap(null, null)
+        planarMirrorWasActive = false
+        planarMirrorLastLocalId = null
+        planarMirrorFramesSinceRedraw = 0
     }
 
     private fun applyReadyReflections() {
