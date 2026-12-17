@@ -236,7 +236,7 @@ class BuildManifestIntegrityTest {
                 val inSourceSet =
                     Regex("""^[\w-]+/src/(main|test|testFixtures|androidTest|benchmarkTest)/(kotlin|java)/""")
                         .containsMatchIn(rel) ||
-                        Regex("""^core/src/liveTest/(kotlin|java)/""")
+                        Regex("""^core/src/(liveTest|settingsTest)/(kotlin|java)/""")
                             .containsMatchIn(rel)
                 if (!inSourceSet) {
                     stray += rel
