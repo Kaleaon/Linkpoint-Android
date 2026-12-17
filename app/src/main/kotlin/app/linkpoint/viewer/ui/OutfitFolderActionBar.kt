@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -151,7 +151,7 @@ internal fun OutfitFolderActionBar(
                                 },
                             ),
                     )
-                    DropdownMenu(
+                    ThemedDropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
                     ) {
@@ -278,7 +278,7 @@ internal fun OutfitFolderActionBar(
                                     },
                                 ),
                         )
-                        DropdownMenu(
+                        ThemedDropdownMenu(
                             expanded = overflowExpanded,
                             onDismissRequest = { overflowExpanded = false },
                         ) {

@@ -3179,7 +3179,7 @@ fun WorldScreen(
                                 },
                             )
                             ThemedHudChip(
-                                label = "Quick",
+                                label = stringResource(R.string.world_hud_quick_chip),
                                 icon = Icons.Filled.Tune,
                                 checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 accent = cs.primary,
@@ -3196,7 +3196,7 @@ fun WorldScreen(
                                     .testTag("world_quick_prefs_chip"),
                             )
                             ThemedHudChip(
-                                label = "Tools",
+                                label = stringResource(R.string.shell_root_split_cockpit_tools),
                                 icon = Icons.Filled.Apps,
                                 checked = secondaryToolActive,
                                 accent = cs.tertiary,
@@ -3232,7 +3232,7 @@ fun WorldScreen(
                             }
                             if (stereoEnabled) {
                                 ThemedHudChip(
-                                    label = "Recenter XR",
+                                    label = stringResource(R.string.world_hud_recenter_xr_chip),
                                     active = true,
                                     accent = cs.tertiary,
                                     onClick = { xrManager.recenter() },
@@ -3259,7 +3259,7 @@ fun WorldScreen(
                                         .testTag("world_xr_head_tracking_toggle"),
                                 )
                                 ThemedHudChip(
-                                    label = "Exit Stereo",
+                                    label = stringResource(R.string.world_hud_exit_stereo_chip),
                                     active = false,
                                     onClick = { host.setStereoPreviewEnabled(false) },
                                     modifier = Modifier
@@ -3378,7 +3378,7 @@ fun WorldScreen(
                             }
                             if (activeBeacon != null) {
                                 ThemedHudChip(
-                                    label = "Beacon",
+                                    label = stringResource(R.string.world_world_action_beacon),
                                     icon = Icons.Filled.Clear,
                                     active = true,
                                     accent = cs.tertiary,
@@ -4273,7 +4273,7 @@ fun WorldScreen(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_scale_down"),
                                 ) {
-                                    Icon(Icons.Filled.Remove, contentDescription = "Decrease HUD scale")
+                                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
                                 }
                             }
                             val renderHudScaleUp: @Composable () -> Unit = {
@@ -4290,7 +4290,7 @@ fun WorldScreen(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_scale_up"),
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Increase HUD scale")
+                                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
                                 }
                             }
                             val renderHudResetLayout: @Composable () -> Unit = {
@@ -4307,7 +4307,7 @@ fun WorldScreen(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_reset_layout"),
                                 ) {
-                                    Icon(Icons.Filled.CenterFocusWeak, contentDescription = "Reset HUD scale and position")
+                                    Icon(Icons.Filled.CenterFocusWeak, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
                                 }
                             }
                             if (isNarrowActionStack) {
@@ -4994,7 +4994,7 @@ fun WorldScreen(
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                                     .testTag("world_zoom_out"),
                                                             ) {
-                                                                Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out")
+                                                                Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.world_map_action_zoom_out))
                                                             }
                                                             ThemedFilledTonalIconButton(
                                                                 onClick = {
@@ -5006,7 +5006,7 @@ fun WorldScreen(
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                                     .testTag("world_zoom_in"),
                                                             ) {
-                                                                Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in")
+                                                                Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.world_map_action_zoom_in))
                                                             }
                                                         }
 

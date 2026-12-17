@@ -245,7 +245,7 @@ fun SearchableTeleportHistoryDropdown(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Clear,
-                                            contentDescription = "Clear teleport search",
+                                            contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
@@ -264,7 +264,7 @@ fun SearchableTeleportHistoryDropdown(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.DeleteSweep,
-                                    contentDescription = "Clear recent teleport history",
+                                    contentDescription = stringResource(R.string.world_tp_history_clear_recent_cd),
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -280,7 +280,7 @@ fun SearchableTeleportHistoryDropdown(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
-                                    contentDescription = "Close recent teleport history",
+                                    contentDescription = stringResource(R.string.world_tp_history_close_recent_cd),
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -401,7 +401,7 @@ fun SearchableTeleportHistoryDropdown(
                                         }
                                         Icon(
                                             imageVector = Icons.Filled.NorthEast,
-                                            contentDescription = "Teleport to ${entry.displayLabel}",
+                                            contentDescription = stringResource(R.string.world_tp_history_teleport_to_cd, entry.displayLabel),
                                             tint = cs.primary,
                                             modifier = Modifier.size(16.dp),
                                         )

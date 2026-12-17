@@ -59,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -535,6 +536,7 @@ internal class MapTileBitmapLruCache<V>(val maxEntries: Int = 64) {
 
 @Composable
 fun MapScreen(host: ViewerHost) {
+    val context = LocalContext.current
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val worldMapLocked = remember(rlvaEnabled, rlvaRestrictions) {
@@ -913,7 +915,7 @@ fun MapScreen(host: ViewerHost) {
                 is MapTapResult.OfflineWater -> {
                     selectedTarget = null
                     scope.launch {
-                        snack.showSnackbar("Offline / Water (${hit.gridX}, ${hit.gridY}) — teleport unavailable")
+                        snack.showSnackbar(context.getString(R.string.world_map_offline_water_unavailable, hit.gridX, hit.gridY))
                     }
                 }
             }
@@ -1255,7 +1257,7 @@ fun MapScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_in"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Zoom in")
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
                     }
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     ThemedIconButton(
@@ -1264,7 +1266,7 @@ fun MapScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_out"),
                     ) {
-                        Icon(Icons.Filled.Remove, contentDescription = "Zoom out")
+                        Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_map_action_zoom_out))
                     }
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     ThemedIconButton(
@@ -1281,11 +1283,12 @@ fun MapScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_recenter"),
                     ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = "Recenter map", tint = cs.primary)
+                        Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
                     }
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     ThemedIconButton(
                         onClick = { showLegendSheet = true },
+                        checked = showLegendSheet,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_legend_button"),
@@ -1324,7 +1327,7 @@ fun MapScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_west"),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan west")
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.world_map_pan_west_cd))
                     }
                     ThemedIconButton(
                         onClick = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
@@ -1332,7 +1335,7 @@ fun MapScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_north"),
                     ) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan north")
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.world_map_pan_north_cd))
                     }
                     ThemedIconButton(
                         onClick = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
@@ -1340,7 +1343,7 @@ fun MapScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_south"),
                     ) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan south")
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.world_map_pan_south_cd))
                     }
                     ThemedIconButton(
                         onClick = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
@@ -1348,7 +1351,7 @@ fun MapScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_east"),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Pan east")
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.world_map_pan_east_cd))
                     }
                 }
             }
@@ -1360,7 +1363,7 @@ fun MapScreen(host: ViewerHost) {
         scope.launch {
             val dest = SlurlParser.parse(destination)
             if (dest == null) {
-                snack.showSnackbar("Enter a valid region name, Region/x/y/z, or SLurl")
+                snack.showSnackbar(context.getString(R.string.world_map_enter_valid_destination))
                 return@launch
             }
             try {
@@ -1593,7 +1596,7 @@ fun MapScreen(host: ViewerHost) {
                                                         )
                                                     }
                                                 ) {
-                                                    scope.launch { snack.showSnackbar("Teleporting to $friendDisplayName at $label") }
+                                                    scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to_friend, friendDisplayName, label)) }
                                                 }
                                             },
                                             modifier = Modifier
@@ -1647,14 +1650,14 @@ fun MapScreen(host: ViewerHost) {
                                     destination = dest?.toCoordinatePath() ?: payload.rawUrl
                                     scope.launch {
                                         snack.showSnackbar(
-                                            "Scanned SLurl: ${dest?.toDisplayLabel() ?: payload.rawUrl}",
+                                            context.getString(R.string.world_map_scanned_slurl, dest?.toDisplayLabel() ?: payload.rawUrl),
                                         )
                                     }
                                 }
 
                                 else -> {
                                     scope.launch {
-                                        snack.showSnackbar("Scan a SLurl QR code to populate a map destination.")
+                                        snack.showSnackbar(context.getString(R.string.world_map_scan_qr_prompt))
                                     }
                                 }
                             }
@@ -1712,12 +1715,12 @@ fun MapScreen(host: ViewerHost) {
                                             clipboard.setClipEntry(
                                                 ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
                                             )
-                                            snack.showSnackbar("Copied SLurl: $slurlToCopy")
+                                            snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
                                         }
                                     },
                                     modifier = Modifier.testTag("map_copy_slurl"),
                                 ) {
-                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy SLurl", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.world_places_action_copy_slurl), modifier = Modifier.size(18.dp))
                                 }
                             },
                         )
@@ -1780,7 +1783,7 @@ fun MapScreen(host: ViewerHost) {
                                     clipboard.setClipEntry(
                                         ClipData.newPlainText("SLurl", slurl).toClipEntry(),
                                     )
-                                    snack.showSnackbar("Copied SLurl: $slurl")
+                                    snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurl))
                                 }
                             },
                             onDismiss = { showSlurlQrSheet = false },
@@ -1869,7 +1872,7 @@ fun MapScreen(host: ViewerHost) {
                                         if (isSelected) {
                                             Icon(
                                                 imageVector = Icons.Filled.CheckCircle,
-                                                contentDescription = "Selected region",
+                                                contentDescription = stringResource(R.string.world_map_selected_region_cd),
                                                 tint = cs.primary,
                                                 modifier = Modifier.size(20.dp),
                                             )
@@ -2021,7 +2024,7 @@ fun MapScreen(host: ViewerHost) {
                                         )
                                     }
                                 ) {
-                                    scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                    scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to, label)) }
                                 }
                             },
                             modifier = Modifier
@@ -2090,14 +2093,14 @@ fun MapScreen(host: ViewerHost) {
                                         )
                                     }
                                 ) {
-                                    scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                    scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to, label)) }
                                 }
                             },
                             onToggleBeacon = { simInfoSnapshot, isBeaconHere ->
                                 if (isBeaconHere) {
                                     host.setActiveBeacon(null)
                                     mapDestinationBeacon = null
-                                    scope.launch { snack.showSnackbar("Beacon cleared") }
+                                    scope.launch { snack.showSnackbar(context.getString(R.string.world_map_beacon_cleared)) }
                                 } else {
                                     val targetPin = MapTapResult.OnlineRegion(
                                         gridX = simInfoSnapshot.gridX,
@@ -2124,7 +2127,7 @@ fun MapScreen(host: ViewerHost) {
                                         )
                                     }
                                     scope.launch {
-                                        snack.showSnackbar("Beacon set at ${simInfoSnapshot.regionName} (${simInfoSnapshot.localX.toInt()}, ${simInfoSnapshot.localY.toInt()})")
+                                        snack.showSnackbar(context.getString(R.string.world_map_beacon_set_at, simInfoSnapshot.regionName, simInfoSnapshot.localX.toInt(), simInfoSnapshot.localY.toInt()))
                                     }
                                 }
                             },
@@ -2134,7 +2137,7 @@ fun MapScreen(host: ViewerHost) {
                                     clipboard.setClipEntry(
                                         ClipData.newPlainText("SLurl", slurl).toClipEntry(),
                                     )
-                                    snack.showSnackbar("Copied SLurl: $slurl")
+                                    snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurl))
                                 }
                             },
                             onRefreshInfo = { simInfoSnapshot ->
@@ -2218,7 +2221,7 @@ fun MapScreen(host: ViewerHost) {
                                                 host.session.teleportToLandmark(lm.assetId!!, lm.name)
                                             }
                                         ) {
-                                            scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                            scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to, lm.name)) }
                                         }
                                     }
 
@@ -2237,7 +2240,7 @@ fun MapScreen(host: ViewerHost) {
                                                 )
                                             }
                                         ) {
-                                            scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                            scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to, lm.name)) }
                                         }
                                     }
                                 }
@@ -2629,7 +2632,7 @@ fun MapScreen(host: ViewerHost) {
                     clipboard.setClipEntry(
                         ClipData.newPlainText("SLurl", slurl).toClipEntry(),
                     )
-                    snack.showSnackbar("Copied SLurl: $slurl")
+                    snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurl))
                 }
             },
             onDismiss = { landmarkQrToShare = null },

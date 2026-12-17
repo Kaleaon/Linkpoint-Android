@@ -418,7 +418,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Land Type",
+                                text = stringResource(R.string.commerce_grid_search_land_type),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -468,7 +468,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Sort",
+                                text = stringResource(R.string.commerce_grid_search_sort),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -10,18 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.EstateAccessDeltaFlags
@@ -45,9 +43,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
@@ -128,7 +129,7 @@ fun EstateAdminTabs(
         mutableStateOf((region?.maxAgents ?: 40).coerceAtLeast(1).toString())
     }
     var objectBonusText by remember(region?.objectBonusFactor) {
-        mutableStateOf(String.format(Locale.US, "%.2f", region?.objectBonusFactor ?: 1.0f))
+        mutableStateOf(String.format(Locale.ROOT, "%.2f", region?.objectBonusFactor ?: 1.0f))
     }
 
     // Debug tab draft state synced to live RegionInfo.
@@ -148,7 +149,7 @@ fun EstateAdminTabs(
         if (!canManageEstate) {
             Surface(
                 color = cs.surfaceContainerHigh,
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -163,7 +164,7 @@ fun EstateAdminTabs(
             }
         }
 
-        PrimaryTabRow(
+        ThemedTabRow(
             selectedTabIndex = activeTab.ordinal,
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.primary,
@@ -198,7 +199,7 @@ fun EstateAdminTabs(
                         EstateAccessListKind.MANAGERS to stringResource(R.string.settings_estate_admin_list_managers, estateAccess.managers.size),
                     )
                     for ((kind, label) in chips) {
-                        FilterChip(
+                        ThemedChip(
                             selected = activeListKind == kind,
                             onClick = { activeListKind = kind },
                             label = { Text(label) },
@@ -305,7 +306,7 @@ fun EstateAdminTabs(
 
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -369,7 +370,7 @@ fun EstateAdminTabs(
                 // Quick Region Actions card (matches Stitch mockup)
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -426,7 +427,7 @@ fun EstateAdminTabs(
             EstateAdminTab.REGION -> {
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -541,7 +542,7 @@ fun EstateAdminTabs(
             EstateAdminTab.DEBUG -> {
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -597,7 +598,7 @@ fun EstateAdminTabs(
             EstateAdminTab.ESTATE -> {
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -858,11 +859,13 @@ private fun EstateSwitchRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        Switch(
+        ThemedSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
-            modifier = Modifier.testTag(testTag),
+            modifier = Modifier
+                .semantics { contentDescription = label }
+                .testTag(testTag),
         )
     }
 }

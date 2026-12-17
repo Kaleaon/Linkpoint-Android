@@ -53,7 +53,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -122,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -321,7 +321,7 @@ fun PresenceQuickStatusMenu(
                     )
                 },
                 trailingIcon = {
-                    Switch(
+                    ThemedSwitch(
                         checked = presence.autoResponseEnabled,
                         onCheckedChange = null,
                     )
@@ -882,7 +882,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_save_button"),
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = "Save logs as text file")
+                    Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
                 }
                 ThemedIconButton(
                     onClick = {
@@ -945,7 +945,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_share_button"),
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = "Share chat logs")
+                    Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
                 }
                 ThemedIconButton(
                     onClick = { confirmClear = true },
@@ -955,21 +955,21 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_clear_button"),
                 ) {
-                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Clear chat logs", tint = cs.error)
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = cs.error)
                 }
             }
 
             ThemedSwitchRow(
-                title = "Record Local Chat, IMs & Group Chat",
-                summary = "Saved privately on this device per resident account",
+                title = stringResource(R.string.social_logs_record_title),
+                summary = stringResource(R.string.social_logs_record_summary),
                 checked = logsEnabled,
                 onCheckedChange = { host.setChatLogsEnabled(it) },
                 modifier = Modifier.testTag("chat_logs_enable_switch"),
             )
 
             ThemedSwitchRow(
-                title = "Sync Server Direct Message History",
-                summary = "Merge recent Second Life 1-to-1 IMs in session memory without writing to local logs",
+                title = stringResource(R.string.social_logs_sync_dm_title),
+                summary = stringResource(R.string.social_logs_sync_dm_summary),
                 checked = serverDmSyncEnabled,
                 onCheckedChange = { host.setServerDmHistorySyncEnabled(it) },
                 modifier = Modifier.testTag("server_dm_history_sync_switch"),
@@ -984,7 +984,7 @@ fun ChatLogHistorySheet(
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear log search")
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
                         }
                     }
                 },
@@ -1206,7 +1206,12 @@ fun ChatLogHistorySheet(
                                         variant = ThemedButtonVariant.TEXT,
                                         modifier = Modifier.testTag("chat_logs_load_more_button"),
                                     ) {
-                                        Text("Load older entries (${window.totalMatchingCount - filtered.size} more)")
+                                        Text(
+                                            stringResource(
+                                                R.string.social_logs_load_older_entries,
+                                                window.totalMatchingCount - filtered.size,
+                                            ),
+                                        )
                                     }
                                 }
                             }
@@ -1315,7 +1320,7 @@ fun AltAccountSwitcherDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                ThemedSectionTitle("Presence Status")
+                ThemedSectionTitle(stringResource(R.string.social_presence_status_section))
                 ThemedButton(
                     onClick = {
                         onDismiss()
@@ -1350,7 +1355,7 @@ fun AltAccountSwitcherDialog(
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Saved Accounts")
+            ThemedSectionTitle(stringResource(R.string.shell_login_saved_accounts))
 
             biometricSwitchError?.let { errText ->
                 Text(
@@ -1520,7 +1525,7 @@ private fun SavedAccountRow(
                     if (hasSavedPassword) {
                         Icon(
                             imageVector = Icons.Filled.Key,
-                            contentDescription = "Saved password",
+                            contentDescription = stringResource(R.string.social_accounts_saved_password_cd),
                             tint = cs.primary,
                             modifier = Modifier.size(12.dp),
                         )
@@ -1546,7 +1551,7 @@ private fun SavedAccountRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
-                    contentDescription = "Remove ${profile.residentName}",
+                    contentDescription = stringResource(R.string.social_accounts_remove_resident_cd, profile.residentName),
                     tint = cs.onSurfaceVariant,
                 )
             }

@@ -129,6 +129,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
@@ -476,10 +477,13 @@ object AccessibleControlsDefaults {
     fun buildMilestoneSemantics(
         label: String,
         state: String,
+        description: String = formatMilestoneDescription(label),
     ): SemanticsPropertyReceiver.() -> Unit = {
-        contentDescription = "Milestone $label"
+        contentDescription = description
         stateDescription = state
     }
+
+    private fun formatMilestoneDescription(label: String): String = "Milestone $label"
 
     /**
      * Formats an entity-qualified accessible name that ALWAYS begins with the exact visible
@@ -806,6 +810,32 @@ object AccessibleControlsDefaults {
     }
 
     /**
+     * Formats one or more newly arrived [ConferenceChatEntry] messages coalesced within a single
+     * throttle window (WCAG 2.2 SC 4.1.3 / Technique ARIA23).
+     */
+    fun formatCoalescedConferenceChatAnnouncement(
+        entries: List<ConferenceChatEntry>,
+        conferenceTitles: Map<UUID, String> = emptyMap(),
+    ): String {
+        if (entries.isEmpty()) return ""
+        val latest = entries.last()
+        val sender = latest.fromName.ifBlank { "Unknown" }
+        val conferenceLabel = conferenceTitles[latest.sessionId]?.takeIf { it.isNotBlank() }
+        if (entries.size == 1) {
+            return if (conferenceLabel != null) {
+                "Incoming in $conferenceLabel from $sender: ${latest.text}"
+            } else {
+                "Incoming conference message from $sender: ${latest.text}"
+            }
+        }
+        return if (conferenceLabel != null) {
+            "${entries.size} new conference messages. Latest in $conferenceLabel from $sender: ${latest.text}"
+        } else {
+            "${entries.size} new conference messages. Latest from $sender: ${latest.text}"
+        }
+    }
+
+    /**
      * Pure reduced-motion gate combining Android's [Settings.Global.ANIMATOR_DURATION_SCALE]
      * with the in-app `"Reduce motion"` preference (WCAG 2.2 SC 2.2.2 / SC 2.3.3).
      */
@@ -952,12 +982,15 @@ class ChatAnnouncementCoalescer(
     private sealed class PendingItem {
         data class Chat(val entry: ChatEntry) : PendingItem()
         data class Group(val entry: GroupChatEntry, val groupName: String?) : PendingItem()
+        data class Conference(val entry: ConferenceChatEntry, val conferenceTitle: String?) : PendingItem()
     }
 
     private var initialized = false
     private var lastSeenId: Long = Long.MIN_VALUE
     private var initializedGroup = false
     private val lastSeenGroupIds = HashMap<UUID, Long>()
+    private var initializedConference = false
+    private val lastSeenConferenceIds = HashMap<UUID, Long>()
     private var lastEmitMs: Long = Long.MIN_VALUE
     private val pending = ArrayList<PendingItem>()
 
@@ -1044,6 +1077,43 @@ class ChatAnnouncementCoalescer(
     }
 
     /**
+     * Ingests a conference-chat transcript snapshot ([ConferenceChatEntry] list). On the first
+     * call, establishes per-conference high-water marks so scrollback is not re-announced.
+     */
+    fun ingestConferenceChat(
+        entries: List<ConferenceChatEntry>,
+        conferenceTitles: Map<UUID, String> = emptyMap(),
+        mutedIds: Set<UUID> = emptySet(),
+        suppress: Boolean = false,
+    ): Boolean {
+        if (!initializedConference) {
+            initializedConference = true
+            for (entry in entries) {
+                val prev = lastSeenConferenceIds[entry.sessionId] ?: Long.MIN_VALUE
+                if (entry.id > prev) lastSeenConferenceIds[entry.sessionId] = entry.id
+            }
+            return false
+        }
+        var added = false
+        for (entry in entries) {
+            val prev = lastSeenConferenceIds[entry.sessionId] ?: Long.MIN_VALUE
+            if (entry.id <= prev) continue
+            lastSeenConferenceIds[entry.sessionId] = entry.id
+            if (suppress) continue
+            if (entry.outgoing) continue
+            if (entry.fromId != null && entry.fromId in mutedIds) continue
+            if (entry.text.isBlank()) continue
+            pending += PendingItem.Conference(entry, conferenceTitles[entry.sessionId])
+            added = true
+        }
+        if (suppress) {
+            pending.clear()
+            return false
+        }
+        return added
+    }
+
+    /**
      * Remaining delay in milliseconds before the next announcement may be emitted at [nowMs].
      */
     fun remainingDelayMs(nowMs: Long): Long {
@@ -1079,6 +1149,16 @@ class ChatAnnouncementCoalescer(
             }
             return AccessibleControlsDefaults.formatCoalescedGroupChatAnnouncement(groupEntries, names)
         }
+        if (snapshot.all { it is PendingItem.Conference }) {
+            val conferenceEntries = snapshot.map { (it as PendingItem.Conference).entry }
+            val titles = buildMap {
+                for (item in snapshot) {
+                    val conf = item as PendingItem.Conference
+                    if (!conf.conferenceTitle.isNullOrBlank()) put(conf.entry.sessionId, conf.conferenceTitle)
+                }
+            }
+            return AccessibleControlsDefaults.formatCoalescedConferenceChatAnnouncement(conferenceEntries, titles)
+        }
         return when (val latest = snapshot.last()) {
             is PendingItem.Chat -> {
                 val sender = latest.entry.fromName.ifBlank { "Unknown" }
@@ -1087,6 +1167,11 @@ class ChatAnnouncementCoalescer(
             }
 
             is PendingItem.Group -> {
+                val sender = latest.entry.fromName.ifBlank { "Unknown" }
+                "${snapshot.size} new messages. Latest from $sender: ${latest.entry.text}"
+            }
+
+            is PendingItem.Conference -> {
                 val sender = latest.entry.fromName.ifBlank { "Unknown" }
                 "${snapshot.size} new messages. Latest from $sender: ${latest.entry.text}"
             }
@@ -1363,6 +1448,20 @@ internal fun shouldDismissOverlayOnKeyEvent(
     type: KeyEventType,
     canDismiss: Boolean,
 ): Boolean = canDismiss && type == KeyEventType.KeyDown && key == Key.Escape
+
+/**
+ * Pure key-event predicate for routing a hardware Escape press to a dialog's dismiss handler.
+ * Escape routes when Back dismissal is enabled (the handler then dismisses or reports blocked),
+ * and also whenever dismissal is currently locked ([canDismiss] false) so the handler can surface
+ * blocked feedback instead of swallowing the key silently. A dialog that disables Back dismissal
+ * while dismissal is otherwise allowed keeps Escape unrouted, exactly as before.
+ */
+internal fun shouldRouteOverlayEscapeToDismissHandler(
+    key: Key,
+    type: KeyEventType,
+    dismissOnBackPress: Boolean,
+    canDismiss: Boolean,
+): Boolean = type == KeyEventType.KeyDown && key == Key.Escape && (dismissOnBackPress || !canDismiss)
 
 /**
  * Shared modal overlay host backed by Compose [Dialog] so Android isolates keyboard, D-pad,

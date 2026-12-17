@@ -484,7 +484,7 @@ fun WorldActionSheet(
                     if (targetId != null) {
                         add {
                             ThemedHudChip(
-                                label = "Profile",
+                                label = stringResource(R.string.social_people_profile),
                                 icon = Icons.Filled.Person,
                                 onClick = { showProfile = true },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_profile"),
@@ -492,7 +492,7 @@ fun WorldActionSheet(
                         }
                         add {
                             ThemedHudChip(
-                                label = "IM",
+                                label = stringResource(R.string.world_minimap_callout_im),
                                 icon = Icons.AutoMirrored.Filled.Chat,
                                 onClick = {
                                     host.imTarget.value = targetId to displayName
@@ -503,7 +503,7 @@ fun WorldActionSheet(
                         }
                         add {
                             ThemedHudChip(
-                                label = "Offer TP",
+                                label = stringResource(R.string.social_profile_extras_offer_tp),
                                 icon = Icons.Filled.TravelExplore,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -518,7 +518,7 @@ fun WorldActionSheet(
                         }
                         add {
                             ThemedHudChip(
-                                label = "Add Friend",
+                                label = stringResource(R.string.social_profile_extras_add_friend),
                                 icon = Icons.Filled.PersonAdd,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -534,7 +534,7 @@ fun WorldActionSheet(
                         if (targetId != session.selfId) {
                             add {
                                 ThemedHudChip(
-                                    label = "Pay L$",
+                                    label = stringResource(R.string.world_area_search_action_pay),
                                     icon = Icons.Filled.AttachMoney,
                                     onClick = {
                                         host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
@@ -546,7 +546,7 @@ fun WorldActionSheet(
                     }
                     add {
                         ThemedHudChip(
-                            label = "Focus",
+                            label = stringResource(R.string.world_shared_media_action_focus),
                             icon = Icons.Filled.CenterFocusStrong,
                             onClick = {
                                 onFocusCamera(
@@ -563,7 +563,7 @@ fun WorldActionSheet(
                     }
                     add {
                         ThemedHudChip(
-                            label = "Beacon",
+                            label = stringResource(R.string.world_world_action_beacon),
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
@@ -576,7 +576,7 @@ fun WorldActionSheet(
                 val topAvatarActions = avatarPrimaryActions.take(MAX_PRIMARY_ACTIONS)
                 val overflowAvatarActions = avatarPrimaryActions.drop(MAX_PRIMARY_ACTIONS)
 
-                ThemedSectionTitle("Interact")
+                ThemedSectionTitle(stringResource(R.string.world_action_section_interact))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -850,7 +850,7 @@ fun WorldActionSheet(
                     if (props?.isForSale == true) {
                         add {
                             ThemedHudChip(
-                                label = "Buy L$${props.salePrice}",
+                                label = stringResource(R.string.world_action_buy_linden_price, props.salePrice),
                                 icon = Icons.Filled.ShoppingCart,
                                 accent = cs.secondary,
                                 checked = showBuyConfirm,
@@ -866,7 +866,7 @@ fun WorldActionSheet(
                     if (targetId != null) {
                         add {
                             ThemedHudChip(
-                                label = "Pay L$",
+                                label = stringResource(R.string.world_area_search_action_pay),
                                 icon = Icons.Filled.AttachMoney,
                                 onClick = {
                                     showDetails = false
@@ -888,7 +888,7 @@ fun WorldActionSheet(
                     }
                     add {
                         ThemedHudChip(
-                            label = "Focus",
+                            label = stringResource(R.string.world_shared_media_action_focus),
                             icon = Icons.Filled.CenterFocusStrong,
                             onClick = {
                                 onFocusCamera(
@@ -905,7 +905,7 @@ fun WorldActionSheet(
                     }
                     add {
                         ThemedHudChip(
-                            label = "Beacon",
+                            label = stringResource(R.string.world_world_action_beacon),
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
@@ -918,7 +918,7 @@ fun WorldActionSheet(
                 val topObjectActions = objectPrimaryActions.take(MAX_PRIMARY_ACTIONS)
                 val overflowObjectActions = objectPrimaryActions.drop(MAX_PRIMARY_ACTIONS)
 
-                ThemedSectionTitle("Primary")
+                ThemedSectionTitle(stringResource(R.string.theme_studio_token_pri))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -991,7 +991,7 @@ fun WorldActionSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedHudChip(
-                            label = "Edit",
+                            label = stringResource(R.string.world_places_action_edit),
                             icon = Icons.Filled.Edit,
                             checked = showEdit,
                             onClick = {
@@ -1003,20 +1003,20 @@ fun WorldActionSheet(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
                         )
                         ThemedHudChip(
-                            label = "Build",
+                            label = stringResource(R.string.world_action_build_chip),
                             icon = Icons.Filled.Build,
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.OBJECT) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_build"),
                         )
                         ThemedHudChip(
-                            label = "Contents",
+                            label = stringResource(R.string.world_build_studio_tab_contents),
                             icon = Icons.Filled.Code,
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                         )
                         if (isWornAttachment) {
                             ThemedHudChip(
-                                label = "Detach",
+                                label = stringResource(R.string.world_hud_action_detach),
                                 icon = Icons.Filled.RemoveCircleOutline,
                                 accent = cs.secondary,
                                 onClick = {
@@ -1036,7 +1036,7 @@ fun WorldActionSheet(
                             )
                         } else if (canAttach) {
                             ThemedHudChip(
-                                label = "Attach",
+                                label = stringResource(R.string.notecard_attach_picker_attach),
                                 icon = Icons.Filled.Checkroom,
                                 onClick = {
                                     var ok = false
@@ -1052,7 +1052,7 @@ fun WorldActionSheet(
                         }
                         if (showWorldInventoryActions) {
                             ThemedHudChip(
-                                label = "Unpack",
+                                label = stringResource(R.string.world_action_unpack_chip),
                                 icon = Icons.Filled.Unarchive,
                                 enabled = !unpackRunning,
                                 onClick = {
@@ -1076,7 +1076,7 @@ fun WorldActionSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
                             )
                             ThemedHudChip(
-                                label = "Take",
+                                label = stringResource(R.string.world_action_take_chip),
                                 icon = Icons.Filled.Inventory2,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -1089,7 +1089,7 @@ fun WorldActionSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
                             )
                             ThemedHudChip(
-                                label = "Take Copy",
+                                label = stringResource(R.string.world_action_take_copy_chip),
                                 icon = Icons.Filled.ContentCopy,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -1130,7 +1130,7 @@ fun WorldActionSheet(
                     ) {
                         if (showWorldInventoryActions) {
                             ThemedHudChip(
-                                label = "Return",
+                                label = stringResource(R.string.world_confirm_return_action),
                                 icon = Icons.AutoMirrored.Filled.Undo,
                                 accent = cs.error,
                                 onClick = {
@@ -1143,7 +1143,7 @@ fun WorldActionSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
                             )
                             ThemedHudChip(
-                                label = "Delete",
+                                label = stringResource(R.string.world_places_action_delete),
                                 icon = Icons.Filled.Delete,
                                 checked = showDeleteConfirm,
                                 accent = cs.error,
@@ -1442,7 +1442,7 @@ fun WorldActionSheet(
             // Inline Object Name & Description edit section
             if (showEdit && !hit.isAvatar) {
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                ThemedSectionTitle("Object Name & Description")
+                ThemedSectionTitle(stringResource(R.string.world_action_section_name_description))
                 ThemedTextField(
                     value = editName,
                     onValueChange = { editName = it.take(63) },

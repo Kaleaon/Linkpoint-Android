@@ -131,7 +131,7 @@ fun EstateToolsSection(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "estate_reconnecting_banner")
         }
-        ThemedSectionTitle("Parcel Ownership & Deed")
+        ThemedSectionTitle(stringResource(R.string.world_estate_section_parcel_ownership))
         val buyAvailability = ParcelPurchaseValidator.checkAvailability(parcel, host.session.selfId)
         val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
         val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
@@ -263,7 +263,7 @@ fun EstateToolsSection(
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ThemedSectionTitle("Region Estate & Covenant")
+        ThemedSectionTitle(stringResource(R.string.world_estate_section_region_covenant))
         val cov = covenant
         if (cov != null) {
             Text(stringResource(R.string.settings_estate_tools_estate, cov.estateName.ifBlank { "Unnamed Estate" }), style = MaterialTheme.typography.bodyMedium)
@@ -313,7 +313,7 @@ fun EstateToolsSection(
         ) { Text(stringResource(R.string.settings_estate_tools_refresh_estate_covenant)) }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ThemedSectionTitle("Estate & Region Administration")
+        ThemedSectionTitle(stringResource(R.string.world_estate_section_admin))
         EstateAdminTabs(
             host = host,
             isConnected = isConnected,
@@ -331,7 +331,7 @@ fun EstateToolsSection(
         )
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ThemedSectionTitle("Estate Manager Actions")
+        ThemedSectionTitle(stringResource(R.string.world_estate_section_manager_actions))
         ThemedTextField(
             value = broadcastMsg,
             onValueChange = { broadcastMsg = it.take(254) },

@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -679,7 +679,7 @@ fun AreaSearchPanel(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "No object selected yet. Choose an object from Nearby or inspect the closest object.",
+                        text = stringResource(R.string.world_area_search_empty_selection),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -690,7 +690,7 @@ fun AreaSearchPanel(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Text("Browse Nearby")
+                            Text(stringResource(R.string.world_area_search_browse_nearby))
                         }
                         if (nearestObject != null) {
                             ThemedButton(
@@ -710,7 +710,7 @@ fun AreaSearchPanel(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
-                                Text("Inspect Nearest")
+                                Text(stringResource(R.string.world_area_search_inspect_nearest))
                             }
                         }
                     }
@@ -824,14 +824,14 @@ fun AreaSearchPanel(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Text("Focus")
+                            Text(stringResource(R.string.world_area_search_action_focus))
                         }
                         ThemedButton(
                             onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Text("Back to Nearby")
+                            Text(stringResource(R.string.world_area_search_back_to_nearby))
                         }
                     }
                     sitStandStatus?.let { status ->
@@ -864,7 +864,7 @@ fun AreaSearchPanel(
                         trailingIcon = {
                             if (queryText.isNotEmpty()) {
                                 ThemedIconButton(onClick = { queryText = "" }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.radar_search_clear_cd))
                                 }
                             }
                         },
@@ -1058,7 +1058,7 @@ fun AreaSearchPanel(
                 if (activeBeacon != null) {
                     item(key = "area_search_beacon_banner") {
                         ThemedHudChip(
-                            label = "Clear Active Beacon (${activeBeacon!!.label})",
+                            label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon!!.label),
                             icon = Icons.Filled.Clear,
                             active = true,
                             accent = cs.tertiary,
@@ -2082,6 +2082,7 @@ private fun AreaSearchResultRow(
         if (item.isAvatar) R.string.world_area_search_action_resident_profile else R.string.world_area_search_action_owner_profile,
     )
     val payLabel = stringResource(R.string.world_area_search_action_pay)
+    val buyUnavailableLabel = stringResource(R.string.shell_reconnecting_action_unavailable)
 
     Surface(
         modifier = Modifier
@@ -2118,7 +2119,7 @@ private fun AreaSearchResultRow(
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Checkbox(
+                        ThemedCheckbox(
                             checked = isSelected,
                             onCheckedChange = { onToggleSelect() },
                             modifier = Modifier
@@ -2313,6 +2314,7 @@ private fun AreaSearchResultRow(
                         icon = Icons.Filled.ShoppingCart,
                         active = buyEnabled,
                         enabled = buyEnabled,
+                        stateDescription = if (buyEnabled) null else buyUnavailableLabel,
                         accent = cs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, item.name),
                         onClick = { if (buyEnabled) onBuy() },

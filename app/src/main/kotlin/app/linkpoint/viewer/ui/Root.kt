@@ -494,7 +494,9 @@ private fun Main(
                 is ViewerNotice.Teleport -> Unit
 
                 // Presented in branded TeleportModalSheet
-                is ViewerNotice.Disconnected -> snack.showSnackbar("Disconnected: ${n.reason}")
+                is ViewerNotice.Disconnected -> snack.showSnackbar(
+                    context.getString(R.string.shell_root_disconnected_reason, n.reason),
+                )
 
                 is ViewerNotice.Error -> {
                     if (session.teleportSession.value == null) {
@@ -2144,7 +2146,7 @@ internal fun HeaderActionIcons(
             }
         ThemedOverflowActionMenu(
             actions = overflowActions,
-            contentDescription = "More actions",
+            contentDescription = stringResource(R.string.inventory_preview_more_actions),
             triggerTestTag = "topbar_more_actions_button",
         )
     } else {

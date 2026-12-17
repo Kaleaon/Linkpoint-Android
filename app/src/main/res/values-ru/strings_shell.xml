@@ -6,10 +6,12 @@
     <string name="blacklist_filter_all">Все</string>
     <string name="blacklist_filter_permanent">Постоянные</string>
     <string name="blacklist_filter_temporary">Временные</string>
+    <string name="blacklist_play_sound">Воспроизвести звук</string>
     <string name="blacklist_restore">Восстановить</string>
     <string name="blacklist_scope_permanent">Постоянно</string>
     <string name="blacklist_scope_temporary">Временно</string>
     <string name="blacklist_search_label">Поиск по имени, UUID или региону</string>
+    <string name="blacklist_stop_sound">Остановить</string>
     <string name="blacklist_summary_counts">%1$s · %2$s</string>
     <plurals name="blacklist_summary_permanent_count">
         <item quantity="one">%1$d постоянная</item>
@@ -413,12 +415,24 @@
         <item quantity="other">Получение %1$d имён объектов…</item>
     </plurals>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Очищенный отчёт о сбое готов. Отправьте его на сервер отчётов, в GitHub Issues, сохраните в Загрузки или просмотрите детали.</string>
+    <string name="shell_bug_report_all_count">Все (%1$d)</string>
+    <string name="shell_bug_report_attach_scene_summary">Включает все объекты региона, аттачменты, грани, активные фильтры рендера, шейдеры и аномалии мешей.</string>
+    <string name="shell_bug_report_attach_scene_title">Прикрепить полный отчёт 3D-сцены</string>
+    <string name="shell_bug_report_attach_snapshot_title">Прикрепить снимок экрана / фото</string>
+    <string name="shell_bug_report_auto_capture_summary">Автоматически фиксирует неперехваченные исключения, сбои и ANR в Android 11+, ошибки корутин и шейдеров.</string>
+    <string name="shell_bug_report_auto_capture_title">Автосбор сбоев, ANR и ошибок</string>
+    <string name="shell_bug_report_auto_save_summary">Автоматически сохраняет очищенные Markdown-копии в Downloads/Linkpoint при фиксации сбоев и ошибок (Android 10+).</string>
+    <string name="shell_bug_report_auto_save_title">Автосохранение отчётов в «Загрузки»</string>
+    <string name="shell_bug_report_auto_upload_summary">Автоматически отправляет очищенные JSON-отчёты Schema v1 в фоне при запуске, после захвата, при входе и восстановлении сети.</string>
+    <string name="shell_bug_report_auto_upload_title">Автоотправка на сервер логов / отчётов</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">HTTPS-адрес сборщика отчётов</string>
     <string name="shell_bug_report_capabilities">Возможности (%1$s): %2$s</string>
+    <string name="shell_bug_report_captured_section">Собранные отчёты (%1$d)</string>
     <string name="shell_bug_report_circuit">Соединение: %1$s</string>
     <string name="shell_bug_report_clear">Очистить</string>
     <string name="shell_bug_report_clear_all">Очистить все</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
+    <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Очищен %1$d сохранённый отчёт</item>
         <item quantity="few">Очищены %1$d сохранённых отчёта</item>
@@ -432,9 +446,18 @@
     <string name="shell_bug_report_copy_report">Копировать отчёт</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Пользовательские шейдеры .mat компилируются на устройстве в мобильные бинарники OpenGL ES .filamat и сохраняются в кэше.</string>
     <string name="shell_bug_report_details">Подробности</string>
+    <string name="shell_bug_report_device_summary">Устройство: %1$s · Android %2$s · %3$s
+Регион: %4$s · Тема: %5$s/%6$s · Материалы: %7$d</string>
+    <string name="shell_bug_report_dismiss_crash_prompt_cd">Закрыть окно отчёта о сбое</string>
     <string name="shell_bug_report_downloads">Загрузки: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">Адрес должен быть корректным URL https:// (или http://localhost для локального тестирования).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Откройте вкладку «3D-мир», чтобы инициализировать Filament и собрать метрики материалов.</string>
+    <plurals name="shell_bug_report_env_profile_matches">
+        <item quantity="few">Профиль окружения: %1$s · %2$d подходящих отчёта</item>
+        <item quantity="many">Профиль окружения: %1$s · %2$d подходящих отчётов</item>
+        <item quantity="one">Профиль окружения: %1$s · %2$d подходящий отчёт</item>
+        <item quantity="other">Профиль окружения: %1$s · %2$d подходящих отчёта</item>
+    </plurals>
     <string name="shell_bug_report_full_3d_scene_report_scene">Полный отчёт 3D-сцены (%1$s об. сцены · %2$s отрисовано):</string>
     <string name="shell_bug_report_included_diagnostics">Включённая диагностика: %1$s</string>
     <string name="shell_bug_report_includes">Включает: %1$s</string>
@@ -444,23 +467,41 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">В прошлом сеансе Linkpoint аварийно завершился. Пароли, токены, ID сеанса, URL возможностей и публичные IP были автоматически удалены.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s гран. · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Длинная трассировка стека будет сокращена под ограничения URL GitHub; полный очищенный отчёт также автоматически скопируется в буфер обмена.</string>
+    <string name="shell_bug_report_mesh_anomaly_counts">• Инвертированные нормали / обход: %1$d
+• Инвертированные UV-координаты: %2$d
+• Отрицательный масштаб / определитель Bind-Shape: %3$d</string>
+    <string name="shell_bug_report_mesh_asset_detail">ID ресурса: %1$s
+Масштаб: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">Нет 3D-ресурсов, соответствующих фильтру (%1$s).</string>
     <string name="shell_bug_report_no_bug_reports_captured_yet">Отчётов об ошибках пока нет. Сбои, ANR, ошибки шейдеров или сети появятся здесь автоматически.</string>
     <string name="shell_bug_report_not_now">Не сейчас</string>
     <string name="shell_bug_report_notes">Заметки: %1$s</string>
+    <string name="shell_bug_report_pick_snapshot_cd">Выбрать снимок из галереи устройства</string>
+    <string name="shell_bug_report_preview_of_cd">Предпросмотр: %1$s</string>
     <string name="shell_bug_report_recent_breadcrumbs">Последние события:</string>
     <string name="shell_bug_report_region_handle">Регион: %1$s (дескриптор %2$s)</string>
     <string name="shell_bug_report_reporting">Отправка: %1$s</string>
     <string name="shell_bug_report_save">Сохранить</string>
     <string name="shell_bug_report_save_all">Сохранить все</string>
+    <string name="shell_bug_report_save_all_downloads_cd">Сохранить все собранные отчёты в папку «Загрузки»</string>
+    <string name="shell_bug_report_save_crash_downloads_cd">Сохранить отчёт о сбое в папку «Загрузки»</string>
     <string name="shell_bug_report_save_endpoint">Сохранить адрес</string>
+    <string name="shell_bug_report_save_manual_downloads_cd">Сохранить ручной отчёт об ошибке в папку «Загрузки»</string>
     <string name="shell_bug_report_save_snapshot">Сохранить снимок</string>
     <string name="shell_bug_report_save_to_downloads">Сохранить в Загрузки</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Проверяет загруженные 3D-меши, скульпт-карты, процедурные примы и матрицы привязки скелета на перевёрнутые нормали, инвертированные UV и отрицательный масштаб.</string>
     <string name="shell_bug_report_send_bug_report">Отправить отчёт об ошибке</string>
     <string name="shell_bug_report_send_bug_report_2">Отправить отчёт об ошибке</string>
+    <string name="shell_bug_report_send_crash_endpoint_cd">Отправить отчёт о сбое на сервер отчётов</string>
+    <string name="shell_bug_report_send_endpoint_cd">Отправить отчёт об ошибке на сервер отчётов</string>
+    <string name="shell_bug_report_send_github_cd">Отправить отчёт об ошибке на GitHub</string>
+    <string name="shell_bug_report_send_mesh_diag_cd">Отправить отчёт диагностики 3D-мешей на сервер отчётов</string>
+    <string name="shell_bug_report_send_named_endpoint_cd">Отправить отчёт %1$s на сервер отчётов</string>
+    <string name="shell_bug_report_send_named_github_cd">Отправить отчёт %1$s на GitHub</string>
+    <string name="shell_bug_report_send_pending_now_cd">Отправить ожидающие отчёты на настроенный сервер логов сейчас</string>
     <string name="shell_bug_report_share">Поделиться</string>
     <string name="shell_bug_report_short_summary">Краткое описание</string>
+    <string name="shell_bug_report_snapshot_attached_cd">Снимок, прикреплённый к %1$s</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Шаги воспроизведения и что произошло</string>
     <string name="shell_bug_report_test_capture">Тест захвата</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Проверено: %1$s   ·   Исправно: %2$s   ·   Отмечено: %3$s</string>
@@ -483,6 +524,7 @@
     <string name="shell_error_recovery_retry">Повторить</string>
     <string name="shell_error_recovery_return_to_login">Вернуться ко входу</string>
     <string name="shell_error_recovery_safe_home">Безопасный дом</string>
+    <string name="shell_error_recovery_send_report_cd">Отправить отчёт об ошибке восстановления на сервер отчётов</string>
     <string name="shell_error_recovery_share_bug_report">Поделиться отчётом об ошибке</string>
     <string name="shell_error_recovery_tried_of_3_times">Попытка %1$s из 3</string>
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
@@ -490,12 +532,14 @@
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
     <string name="shell_grid_splash_endpoint_reset_password">Сбросить пароль</string>
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
+    <string name="shell_grid_splash_endpoints">Конечные точки</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">URL путеводителя мест для %1$s не настроен.</string>
     <string name="shell_grid_splash_note">Примечание: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Открыть путеводитель мест</string>
     <string name="shell_grid_splash_open_in_browser">Открыть в браузере</string>
     <string name="shell_grid_splash_open_splash_page">Открыть страницу заставки</string>
     <string name="shell_grid_splash_querying_live_grid_status">Запрос статуса грида…</string>
+    <string name="shell_grid_splash_refresh_info_cd">Обновить сведения о гриде</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Обновить сведения о гриде</string>
     <string name="shell_grid_splash_reload">Обновить</string>
     <string name="shell_grid_splash_start_destination_selected">Выбрано стартовое место</string>
@@ -632,6 +676,9 @@
     <string name="shell_login_world_offline_planet_desc">Ваша собственная офлайн-планета, созданная из сида %1$d. Пройдите её вокруг — через оба полюса. Аккаунт не нужен.</string>
     <string name="shell_login_world_seed">Мир · сид %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Доступ к гриду</string>
+    <string name="shell_mcp_enable_server">Включить сервер MCP</string>
+    <string name="shell_mcp_live_audit_trail">Журнал аудита (%1$d)</string>
+    <string name="shell_mcp_per_tool_permissions">Права по инструментам (%1$d)</string>
     <string name="shell_more_a_compact_single_region_opensim">Компактная песочница из одного региона, совместимая с OpenSim: рельеф, объекты, локальный чат и стартовый инвентарь. Имена жителей и данные инвентаря сохраняются на устройстве. После запуска выберите «Локальный регион на устройстве» на экране входа. Публичный интернет-хостинг, скрипты и физика недоступны в этой версии.</string>
     <string name="shell_more_access">Доступ</string>
     <string name="shell_more_add_block">Заблокировать</string>
@@ -711,6 +758,7 @@
     <string name="shell_root_confirm_logout_title">Выйти из аккаунта?</string>
     <string name="shell_root_connecting">Подключение…</string>
     <string name="shell_root_contents">СОДЕРЖИМОЕ</string>
+    <string name="shell_root_disconnected_reason">Отключено: %1$s</string>
     <string name="shell_root_external_link">Внешняя ссылка</string>
     <string name="shell_root_external_link_host">Внешняя ссылка · %1$s</string>
     <string name="shell_root_grid_host">Хост грида: %1$s</string>
@@ -752,6 +800,12 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
     <string name="shell_root_voice_status_cd">Управление голосом</string>
+    <string name="shell_skin_switch_metro_off">Выкл</string>
+    <string name="shell_skin_switch_metro_on">Вкл</string>
+    <string name="shell_skin_switch_off">ВЫКЛ</string>
+    <string name="shell_skin_switch_on">ВКЛ</string>
+    <string name="shell_skin_switch_terminal_off">[ВЫКЛ]</string>
+    <string name="shell_skin_switch_terminal_on">[ ВКЛ ]</string>
     <string name="shell_slider_decrease_cd">Уменьшить %1$s</string>
     <string name="shell_slider_increase_cd">Увеличить %1$s</string>
     <string name="shell_slider_numeric_dialog_label">Значение</string>

@@ -357,7 +357,9 @@ internal fun NotecardAttachmentPickerSheetContent(
                             ThemedButton(
                                 onClick = { onSelectItem(item) },
                                 enabled = eval.canAttach,
-                                variant = if (eval.canAttach) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                                // Emphasis is constant; enabled=canAttach already
+                                // conveys attachability (disabled styling + semantics).
+                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("notecard_attach_picker_item_${item.id}"),

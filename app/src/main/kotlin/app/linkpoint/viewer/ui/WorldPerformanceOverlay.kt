@@ -110,7 +110,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Hide Performance Monitor Overlay",
+                        contentDescription = stringResource(R.string.world_perf_overlay_hide_cd),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )

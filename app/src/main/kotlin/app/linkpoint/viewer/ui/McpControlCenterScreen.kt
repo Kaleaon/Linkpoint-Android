@@ -361,7 +361,7 @@ fun McpControlCenterScreen(
                     }
 
                     ThemedSwitchRow(
-                        title = "Enable MCP Server",
+                        title = stringResource(R.string.shell_mcp_enable_server),
                         summary =
                         "Runs in a foreground service so agents can control & test the entire app " +
                             "(including before login).",
@@ -997,7 +997,7 @@ fun McpControlCenterScreen(
 
         // ---- Per-Tool Permission Matrix ----
         item {
-            ThemedSectionTitle("Per-Tool Permissions (${McpCatalog.TOOLS.size} Tools)")
+            ThemedSectionTitle(stringResource(R.string.shell_mcp_per_tool_permissions, McpCatalog.TOOLS.size))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -1097,7 +1097,7 @@ fun McpControlCenterScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedSectionTitle("Live Audit Trail (${auditLog.size})")
+                ThemedSectionTitle(stringResource(R.string.shell_mcp_live_audit_trail, auditLog.size))
                 if (auditLog.isNotEmpty()) {
                     ThemedButton(
                         onClick = { showClearAuditConfirm = true },

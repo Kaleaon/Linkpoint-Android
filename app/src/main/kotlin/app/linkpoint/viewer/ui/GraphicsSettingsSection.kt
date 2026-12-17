@@ -443,7 +443,7 @@ internal fun GraphicsSettingsPanel(
     ) {
         // ---- 0. Mobile Power Efficiency & Adaptive V-Sync ----
         ThemedSwitchRow(
-            title = "Battery Saver",
+            title = stringResource(R.string.settings_graphics_badge_battery_saver),
             summary = if (batterySaver) {
                 "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life"
             } else {
@@ -455,7 +455,7 @@ internal fun GraphicsSettingsPanel(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ThemedSectionTitle("V-Sync & Frame Pacing")
+            ThemedSectionTitle(stringResource(R.string.settings_graphics_section_vsync))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -547,7 +547,7 @@ internal fun GraphicsSettingsPanel(
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
 
         // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
-        ThemedSectionTitle("Quality and Speed (Low to Ultra)")
+        ThemedSectionTitle(stringResource(R.string.settings_graphics_section_quality_speed))
         Text(
             text = stringResource(
                 R.string.settings_graphics_settings_detected_tier,
@@ -602,11 +602,15 @@ internal fun GraphicsSettingsPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             ThemedSectionTitle(
-                title = "Saved Graphics Presets (${savedPresets.size}/${SavedGraphicsPresetCodec.MAX_SAVED_PRESETS})",
+                title = stringResource(
+                    R.string.settings_graphics_section_saved_presets,
+                    savedPresets.size,
+                    SavedGraphicsPresetCodec.MAX_SAVED_PRESETS,
+                ),
                 modifier = Modifier.weight(1f),
             )
             ThemedHudChip(
-                label = "Save",
+                label = stringResource(R.string.settings_graphics_settings_save),
                 icon = Icons.Filled.BookmarkAdd,
                 accent = cs.secondary,
                 onClick = {
@@ -658,7 +662,7 @@ internal fun GraphicsSettingsPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
-                                    contentDescription = "Delete saved preset ${preset.name}",
+                                    contentDescription = stringResource(R.string.settings_graphics_delete_preset_cd, preset.name),
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -671,7 +675,7 @@ internal fun GraphicsSettingsPanel(
 
         // ---- 3. Categorized Custom Graphics Tuning Tabs ----
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-        ThemedSectionTitle("Custom Graphics Settings")
+        ThemedSectionTitle(stringResource(R.string.settings_graphics_section_custom))
 
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -692,7 +696,7 @@ internal fun GraphicsSettingsPanel(
 
         when (selectedTab) {
             GraphicsSettingsTab.GENERAL -> {
-                ThemedSectionTitle("3D Render Engine")
+                ThemedSectionTitle(stringResource(R.string.settings_graphics_section_render_engine))
                 Text(
                     text = stringResource(R.string.settings_graphics_settings_switch_between_filament_pbr_and),
                     style = MaterialTheme.typography.bodySmall,
@@ -814,7 +818,7 @@ internal fun GraphicsSettingsPanel(
                 val dynamicResBadgeLabel = backendCap.dynamicResolutionBadge
                     ?: controlCap.dynamicResolutionBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = "Dynamic resolution scaling",
+                    title = stringResource(R.string.settings_graphics_dynamic_res_scaling),
                     summary = when (controlCap.dynamicResolutionSummaryKey(dynamicResolution)) {
                         DynamicResolutionSummaryKey.UNSUPPORTED_ES2 -> backendCap.dynamicResolutionUnsupportedSummary
 
@@ -845,7 +849,7 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_dynamic_res_toggle"),
                 )
                 ThemedSwitchRow(
-                    title = "Predictive Texture Preloading",
+                    title = stringResource(R.string.settings_graphics_predictive_preload),
                     summary = if (predictivePreloading) {
                         val statsSuffix = if (predictiveTelemetry.totalMipsDecoded > 0L || predictiveTelemetry.totalMipsUpgraded > 0L) {
                             " · ${predictiveTelemetry.totalMipsDecoded} preview mips preloaded, ${predictiveTelemetry.totalMipsUpgraded} upgraded"
@@ -861,7 +865,7 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_predictive_preload_toggle"),
                 )
                 ThemedSwitchRow(
-                    title = "Keep 3D World Ready in Background",
+                    title = stringResource(R.string.settings_graphics_keep_world_bg),
                     summary = if (keepWorldInBackground) {
                         "Active — pauses GPU drawing when swapping to IMs, Chat, Map, or More without rebuilding the 3D scene"
                     } else {
@@ -905,7 +909,7 @@ internal fun GraphicsSettingsPanel(
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
                 ThemedSwitchRow(
-                    title = "Hardware Bone Skinning (GPU)",
+                    title = stringResource(R.string.settings_graphics_hw_bone_skinning),
                     summary = if (gpuSkinning) {
                         "Rigged avatars & Animesh skin on GPU via Filament's core prim materials"
                     } else {
@@ -916,8 +920,8 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
                 )
                 ThemedSwitchRow(
-                    title = "Progressive Avatar Load-In",
-                    summary = "Streams your avatar, nearby residents, and worn attachments ahead of world scenery",
+                    title = stringResource(R.string.settings_graphics_progressive_avatar_title),
+                    summary = stringResource(R.string.settings_graphics_progressive_avatar_summary),
                     checked = auroraSettings.progressiveAvatarStreaming,
                     onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
                     modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
@@ -945,7 +949,7 @@ internal fun GraphicsSettingsPanel(
                     }
                 }
                 ThemedSwitchRow(
-                    title = "Atmospheric / Dynamic Sky Lighting",
+                    title = stringResource(R.string.settings_graphics_atmospheric_sky),
                     summary = when {
                         !backendCap.dynamicSkyIblEnabled -> backendCap.dynamicSkyIblUnsupportedSummary
                         skyIbl -> "Sky, reflections and IBL lighting follow the region's EEP day cycle"
@@ -1014,7 +1018,7 @@ internal fun GraphicsSettingsPanel(
                 }
                 val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = "Glow / Bloom",
+                    title = stringResource(R.string.settings_graphics_glow_bloom),
                     summary = stringResource(
                         when (controlCap.glowBloomSummaryKey(glowOn)) {
                             GlowBloomSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_glow_summary_battery_saver
@@ -1136,11 +1140,11 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_ssr_toggle"),
                 )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                ThemedSectionTitle("Aurora Atmosphere & Shaders")
+                ThemedSectionTitle(stringResource(R.string.settings_graphics_section_aurora_shaders))
                 val godRaysChecked = controlCap.effectiveGodRaysChecked(auroraSettings.godRaysEnabled)
                 val godRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = "Sun & Moon God Rays",
+                    title = stringResource(R.string.settings_graphics_god_rays),
                     summary = stringResource(
                         when (controlCap.godRaysSummaryKey) {
                             OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_god_rays_summary_battery_saver
@@ -1169,7 +1173,7 @@ internal fun GraphicsSettingsPanel(
                 val skyAuroraChecked = controlCap.effectiveSkyAuroraChecked(auroraSettings.skyAuroraEnabled)
                 val skyAuroraBadgeLabel = controlCap.skyAuroraBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
-                    title = "Night & Twilight Sky Aurora",
+                    title = stringResource(R.string.settings_graphics_sky_aurora),
                     summary = stringResource(
                         when (controlCap.skyAuroraSummaryKey) {
                             OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_sky_aurora_summary_battery_saver
@@ -1261,7 +1265,7 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
                 ThemedSwitchRow(
-                    title = "OpenXR / Stereo Dual-Eye Mode",
+                    title = stringResource(R.string.settings_graphics_openxr_stereo),
                     summary = "Runtime: ${xrStatus.runtimeName}" +
                         if (stereoPreview) " · Active (%.0f mm IPD)".format(xrIpdMm) else " · Off",
                     checked = stereoPreview,
@@ -1278,7 +1282,7 @@ internal fun GraphicsSettingsPanel(
                         sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
                     )
                     ThemedSwitchRow(
-                        title = "Hardware IMU Head Tracking",
+                        title = stringResource(R.string.settings_graphics_imu_head_tracking),
                         summary = if (xrStatus.hasRotationSensor) {
                             "Uses device rotation sensor to steer stereo view"
                         } else {
