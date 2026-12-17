@@ -150,6 +150,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sqrt
 import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
@@ -337,7 +340,7 @@ internal class SynchronizedLruSet<E>(
 
     val size: Int get() = synchronized(lock) { map.size }
 
-    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, true) == null }
 
     fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
 
@@ -374,7 +377,7 @@ data class ViewerTime(
     companion object {
         /** Sun phase (radians) as a clock hour, from the viewer's debug formula (llviewermessage.cpp:3751): 0 rad = 06:00, pi/2 = 12:00, pi = 18:00, 3pi/2 = 00:00. */
         fun sunPhaseToHours(phase: Float): Double {
-            val twoPi = 2.0 * Math.PI
+            val twoPi = 2.0 * PI
             return (((phase / twoPi + 0.25) % 1.0 + 1.0) % 1.0) * 24.0
         }
     }
@@ -1329,6 +1332,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
+    internal val wearablesSynced: StateFlow<Boolean> = _wearablesSynced.asStateFlow()
     private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val pendingLayerOrderMutations: MutableSet<Any> = ConcurrentHashMap.newKeySet()
@@ -8157,7 +8161,7 @@ class ViewerSession(
             val id = c.ids.getOrNull(i) ?: continue
             if (id == agentId) continue
             val z = loc[2] * 4
-            val dist = me?.let { Math.sqrt(Math.pow((loc[0] - it[0]).toDouble(), 2.0) + Math.pow((loc[1] - it[1]).toDouble(), 2.0) + Math.pow((z - it[2] * 4).toDouble(), 2.0)) }
+            val dist = me?.let { sqrt((loc[0] - it[0]).toDouble().pow(2.0) + (loc[1] - it[1]).toDouble().pow(2.0) + (z - it[2] * 4).toDouble().pow(2.0)) }
             out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
             if (!names.containsKey(id)) missing += id
         }
@@ -12927,15 +12931,22 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            renameInventoryFolderAsync(folderId, newName)
-            OutfitActionResult.Success(detail = "Renamed folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not rename folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                renameInventoryFolderAsync(folderId, newName)
+                OutfitActionResult.Success(detail = "Renamed folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -12945,22 +12956,62 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
-            purgeInventoryFolderAsync(folderId)
-            removeInventoryFolderAsync(folderId)
-            if (currentOutfitFolderId() != null) {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
-                }
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
-            OutfitActionResult.Success(detail = "Deleted folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not delete folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+            try {
+                val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
+                purgeInventoryFolderAsync(folderId)
+                removeInventoryFolderAsync(folderId)
+                if (currentOutfitFolderId() != null) {
+                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
+                    }
+                }
+                OutfitActionResult.Success(detail = "Deleted folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
+        }
+    }
+
+    /**
+     * Remove a single item link from a saved outfit folder while holding [outfitMutationMutex],
+     * serializing the deletion with outfit wears, renames, and folder deletions without blocking
+     * concurrent bulk non-outfit deletes in [removeInventoryItemAsync].
+     */
+    suspend fun removeOutfitItemLinkResult(
+        itemId: UUID,
+        folderId: UUID? = null,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        val source = _inventory.value.findItem(itemId)
+        return withOutfitMutationLock(folderId = folderId ?: source?.parentId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                removeInventoryItemAsync(itemId)
+                OutfitActionResult.Success(itemCount = 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove item from outfit"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -20859,6 +20910,69 @@ class ViewerSession(
     fun stopAnimationsAndRevokePermissions(
         permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
     ): AvatarHealthActionResult = avatarHealthCoordinator.stopAnimationsAndRevokePermissions(permissionsMask)
+
+    /** Stop a single active animation on the self avatar via `AgentAnimation` without touching unrelated animations. */
+    fun stopSingleAnimation(animationId: UUID): AvatarHealthActionResult = avatarHealthCoordinator.stopSingleAnimation(animationId)
+
+    /** Stop a single animation and send `RevokePermissions` only for its paired [sourceObjectId]. */
+    fun stopAndRevokeAnimationSource(
+        animationId: UUID,
+        sourceObjectId: UUID?,
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult = avatarHealthCoordinator.stopAndRevokeAnimationSource(
+        animationId = animationId,
+        sourceObjectId = sourceObjectId,
+        permissionsMask = permissionsMask,
+    )
+
+    /** Bounded recent animation history (up to 100 entries, newest-first) for the self avatar. */
+    fun recentSelfAnimations(): List<SceneStore.RecentAnimationEntry> {
+        val id = agentIdBacking ?: return emptyList()
+        return if (id != Messages.NULL_UUID) scene.recentAvatarAnimations(id) else emptyList()
+    }
+
+    /**
+     * Request object properties and avatar names for animation source UUIDs that do not yet have
+     * cached human-readable names. Safe to call while offline (no-op).
+     */
+    fun requestAnimationSourceMetadata(sourceIds: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED || sourceIds.isEmpty()) return
+        val c = circuit ?: return
+        val avatarNameIds = ArrayList<UUID>()
+        for (sourceId in sourceIds) {
+            if (sourceId == Messages.NULL_UUID) continue
+            val sceneObj = scene.findByFullId(sourceId)
+            if (sceneObj != null) {
+                if (sceneObj.isAvatar) {
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    if (objectPropertiesBacking[sourceId]?.name.isNullOrBlank()) {
+                        requestObjectProperties(sceneObj.localId, sourceId)
+                    }
+                    sceneObj.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            } else {
+                val cachedProps = objectPropertiesBacking[sourceId]
+                if (cachedProps == null) {
+                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, sourceId))
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    cachedProps.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            }
+        }
+        if (avatarNameIds.isNotEmpty()) {
+            requestAvatarNames(avatarNameIds)
+        }
+    }
 
     /** Request fresh object updates for all worn attachments on the self avatar. */
     fun refreshWornAttachments(): AvatarHealthActionResult = avatarHealthCoordinator.refreshAttachments()
@@ -29221,29 +29335,31 @@ class ViewerSession(
             )
             return
         }
-        pendingFlyState = enabled
-        pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-        controlFlags = if (enabled) {
-            controlFlags or AgentControl.FLY
-        } else {
-            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+        synchronized(autoPilotLock) {
+            pendingFlyState = enabled
+            pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+            controlFlags = if (enabled) {
+                controlFlags or AgentControl.FLY
+            } else {
+                controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            }
+            _locomotion.update { cur ->
+                cur.copy(
+                    isFlying = enabled,
+                    up = if (enabled) cur.up else 0,
+                    isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
+                    isFalling = if (enabled) false else cur.isFalling,
+                    isPreJumping = if (enabled) false else cur.isPreJumping,
+                    isJumping = if (enabled) false else cur.isJumping,
+                    isLanding = if (enabled) false else cur.isLanding,
+                    isSoftLanding = if (enabled) false else cur.isSoftLanding,
+                    isCrouching = if (enabled) false else cur.isCrouching,
+                    isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
+                )
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = enabled
         }
-        _locomotion.update { cur ->
-            cur.copy(
-                isFlying = enabled,
-                up = if (enabled) cur.up else 0,
-                isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
-                isFalling = if (enabled) false else cur.isFalling,
-                isPreJumping = if (enabled) false else cur.isPreJumping,
-                isJumping = if (enabled) false else cur.isJumping,
-                isLanding = if (enabled) false else cur.isLanding,
-                isSoftLanding = if (enabled) false else cur.isSoftLanding,
-                isCrouching = if (enabled) false else cur.isCrouching,
-                isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
-            )
-        }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = enabled
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -29445,30 +29561,23 @@ class ViewerSession(
     }
 
     private fun clearFlightState(clearPending: Boolean = true) {
-        if (clearPending) {
-            pendingFlyState = null
-            pendingFlyUntilMs = 0L
-        }
-        controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
-        val seated = _isSeated.value
-        _locomotion.update { cur ->
-            if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
-                cur
-            } else {
-                cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+        synchronized(autoPilotLock) {
+            if (clearPending) {
+                pendingFlyState = null
+                pendingFlyUntilMs = 0L
             }
+            controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            val seated = _isSeated.value
+            _locomotion.update { cur ->
+                if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                    cur
+                } else {
+                    cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+                }
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = false
         }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = false
-    }
-
-    private fun applyReconciledFlightState(flying: Boolean) {
-        // Serialize against stepAutoPilot: a step that read wasFlying=true
-        // before a simulator force-land must not re-engage flight (via
-        // setMovement) after the reconcile clears it, e.g. on a no-fly
-        // parcel where Auto-Pilot may preserve airborne flight but must
-        // never re-initiate it.
-        synchronized(autoPilotLock) { applyReconciledFlightStateLocked(flying) }
     }
 
     private fun applyReconciledFlightStateLocked(flying: Boolean) {
@@ -29516,20 +29625,39 @@ class ViewerSession(
         }
     }
 
+    private fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
+        synchronized(autoPilotLock) {
+            val now = monotonicClock()
+            val pending = pendingFlyState
+            if (pending != null) {
+                if (onlyIfPendingExpired) {
+                    if (now >= pendingFlyUntilMs) {
+                        pendingFlyState = null
+                        pendingFlyUntilMs = 0L
+                        applyReconciledFlightStateLocked(simFlying)
+                    }
+                } else if (simFlying == pending || now >= pendingFlyUntilMs) {
+                    pendingFlyState = null
+                    pendingFlyUntilMs = 0L
+                    applyReconciledFlightStateLocked(simFlying)
+                }
+            } else if (!onlyIfPendingExpired) {
+                applyReconciledFlightStateLocked(simFlying)
+            }
+        }
+    }
+
+    private fun reconcileExpiredPendingFlight(selfId: UUID) {
+        if (pendingFlyState == null) return
+        val cachedAnimations = scene.avatarAppearance(selfId)?.animations ?: return
+        val simFlying = AvatarAnimations.inferFlightState(cachedAnimations) ?: return
+        reconcileFlightState(simFlying, onlyIfPendingExpired = true)
+    }
+
     private fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
         val simFlying = AvatarAnimations.inferFlightState(animations)
         if (simFlying != null) {
-            val now = clock()
-            val pending = pendingFlyState
-            if (pending != null) {
-                if (simFlying == pending || now >= pendingFlyUntilMs) {
-                    pendingFlyState = null
-                    pendingFlyUntilMs = 0L
-                    applyReconciledFlightState(simFlying)
-                }
-            } else {
-                applyReconciledFlightState(simFlying)
-            }
+            reconcileFlightState(simFlying, onlyIfPendingExpired = false)
         }
 
         val nextSwimming = computeIsSwimming(
@@ -29638,17 +29766,19 @@ class ViewerSession(
         }
         val scriptCtrl = _scriptControls.value
         val effectiveFly = fly && !_isSeated.value && rlva.canFly()
-        val prevFlying = _isFlying.value
-        if (effectiveFly != prevFlying) {
-            pendingFlyState = effectiveFly
-            pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-            // Locomotion first, isFlying last (see
-            // applyReconciledFlightStateLocked); the full locomotion
-            // snapshot below overwrites this with the same isFlying.
-            _locomotion.update { cur ->
-                if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+        synchronized(autoPilotLock) {
+            val prevFlying = _isFlying.value
+            if (effectiveFly != prevFlying) {
+                pendingFlyState = effectiveFly
+                pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+                // Locomotion first, isFlying last (see
+                // applyReconciledFlightStateLocked); the full locomotion
+                // snapshot below overwrites this with the same isFlying.
+                _locomotion.update { cur ->
+                    if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+                }
+                _isFlying.value = effectiveFly
             }
-            _isFlying.value = effectiveFly
         }
         var f = 0L
         if (forward > 0) {
@@ -29944,6 +30074,8 @@ class ViewerSession(
             if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
                 clearFlightState(clearPending = true)
             }
+        } else {
+            reconcileExpiredPendingFlight(selfId)
         }
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value

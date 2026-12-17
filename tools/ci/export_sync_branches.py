@@ -41,6 +41,9 @@ IMPORT_BUILD_BRANCH = "import-build"
 TESTS_ONLY_BRANCH = "tests-only"
 SYNC_MANIFEST_FILENAME = "SYNC_MANIFEST.json"
 DEFAULT_MAX_IMPORT_FILES = 999
+IMPORT_BUILD_GRADLE_XMX = "-Xmx2560m"
+_GRADLE_JVMARGS_LINE_RE = re.compile(r"^(org\.gradle\.jvmargs\s*=\s*)(.*)$")
+_XMX_FLAG_RE = re.compile(r"-Xmx\d+[kKmMgG]\b")
 EXTERNAL_TESTS_REPO_ENV = "LINKPOINT_TESTS_REPO"
 EXTERNAL_TESTS_TOKEN_ENV = "TESTS_REPO_TOKEN"
 EXTERNAL_TESTS_BRANCH = "main"
@@ -204,6 +207,57 @@ def _copy_selected_files(source_dir: Path, dest_dir: Path, rel_paths: Sequence[s
             shutil.copy2(src, dst)
 
 
+def tune_import_build_gradle_properties(text: str) -> str:
+    """Tune `org.gradle.jvmargs` down to `-Xmx2560m` for 12 GB `import-build` containers.
+
+    `main` keeps `-Xmx5120m` so Android Lint (`lintAnalyzeDebug` / `lintVitalAnalyzeRelease`)
+    does not OOM in CI. Because `import-build` skips Android Lint, lowering the Gradle daemon
+    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx4g`) leaves headroom for parallel
+    native CMake/clang and AAPT2 builds.
+    """
+    updated_lines: list[str] = []
+    found_gradle_jvmargs = False
+    for raw_line in text.splitlines(keepends=True):
+        line_ending = ""
+        if raw_line.endswith("\r\n"):
+            line_body, line_ending = raw_line[:-2], "\r\n"
+        elif raw_line.endswith("\n"):
+            line_body, line_ending = raw_line[:-1], "\n"
+        else:
+            line_body = raw_line
+
+        match = _GRADLE_JVMARGS_LINE_RE.match(line_body)
+        if match:
+            found_gradle_jvmargs = True
+            prefix, value = match.group(1), match.group(2)
+            if _XMX_FLAG_RE.search(value):
+                new_value = _XMX_FLAG_RE.sub(IMPORT_BUILD_GRADLE_XMX, value, count=1)
+            elif value.strip():
+                new_value = f"{IMPORT_BUILD_GRADLE_XMX} {value.lstrip()}"
+            else:
+                new_value = IMPORT_BUILD_GRADLE_XMX
+            updated_lines.append(f"{prefix}{new_value}{line_ending}")
+        else:
+            updated_lines.append(raw_line)
+
+    if not found_gradle_jvmargs:
+        if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
+            updated_lines.append("\n")
+        updated_lines.append(f"org.gradle.jvmargs={IMPORT_BUILD_GRADLE_XMX}\n")
+
+    return "".join(updated_lines)
+
+
+def _tune_import_build_gradle_properties(import_dir: Path) -> None:
+    props_path = import_dir / "gradle.properties"
+    if not props_path.is_file():
+        raise ExportError(f"{IMPORT_BUILD_BRANCH} export: missing required gradle.properties")
+    original = props_path.read_text(encoding="utf-8")
+    tuned = tune_import_build_gradle_properties(original)
+    if tuned != original:
+        props_path.write_text(tuned, encoding="utf-8")
+
+
 def _validate_required_import_files(rel_paths: Sequence[str], context: str) -> None:
     present = set(rel_paths)
     missing = [req for req in REQUIRED_IMPORT_BUILD_FILES if req not in present]
@@ -250,6 +304,7 @@ def export_sync_trees(
     tests_dir = resolved_output / TESTS_ONLY_BRANCH
 
     _copy_selected_files(resolved_source, import_dir, import_files)
+    _tune_import_build_gradle_properties(import_dir)
     _copy_selected_files(resolved_source, tests_dir, tests_files)
 
     manifest_payload = {

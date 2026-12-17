@@ -160,7 +160,11 @@ APP_INSTRUMENTATION_RE = re.compile(
 
 OPENSIM_RE = re.compile(
     r"^("
-    r"core/"
+    r"core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|chat|env|group|image|inventory|llsd|login|model|net|parcel|scene|sim|util|worlds)/"
+    r"|core/src/liveTest/"
+    r"|core/src/testFixtures/"
+    r"|core/build\.gradle(\.kts)?$"
     r"|mockgrid/"
     r"|tools/opensim/"
     r"|tools/ci/report_junit\.py$"
@@ -216,6 +220,9 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
 
 ALL_FALSE_FLAGS: dict[str, bool] = {key: False for key in ALL_TRUE_FLAGS}
 
+PULL_REQUEST_EVENTS: frozenset[str] = frozenset({"pull_request", "pull_request_review"})
+
+
 def detect_sensitive_classification(
     event_name: str,
     repo_root: str = ".",
@@ -223,7 +230,7 @@ def detect_sensitive_classification(
     changed_files: list[str] | None = None,
 ) -> tuple[dict[str, object], str]:
     """Compute sensitive-path classification and reason (fail-closed when diff is unavailable)."""
-    if event_name != "pull_request":
+    if event_name not in PULL_REQUEST_EVENTS:
         return (
             {
                 "sensitive": True,
@@ -481,7 +488,7 @@ def detect_flags(
     files_fetcher: Callable[[str, str, str | None], list[str] | None] | None = None,
 ) -> tuple[dict[str, bool], str]:
     """Compute CI flags and a human-readable reason for the current event."""
-    if event_name == "pull_request":
+    if event_name in PULL_REQUEST_EVENTS:
         changed_files, source = resolve_pr_changed_files(
             repo_root=repo_root,
             use_github_api=use_github_api,
@@ -602,9 +609,16 @@ def _format_sensitive_outputs(classification: dict[str, object]) -> dict[str, st
     }
 
 
-def _fetch_pr_reviews(repo: str, pr_number: str, token: str | None) -> list[dict[str, object]]:
+def _fetch_pr_reviews(
+    repo: str,
+    pr_number: str,
+    token: str | None,
+    *,
+    api_url: str = "https://api.github.com",
+) -> list[dict[str, object]]:
     """Fetch pull request reviews from the GitHub REST API."""
-    url = f"https://api.github.com/repos/{repo}/pulls/{pr_number}/reviews?per_page=100"
+    base_url = (api_url or "https://api.github.com").rstrip("/")
+    url = f"{base_url}/repos/{repo}/pulls/{pr_number}/reviews?per_page=100"
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -639,6 +653,7 @@ def evaluate_sensitive_gate(
     reviews_fetcher: Callable[[str, str, str | None], list[dict[str, object]]] | None = None,
     repo_root: str = ".",
     policy_path: str | Path | None = None,
+    api_url: str = "https://api.github.com",
 ) -> tuple[bool, str]:
     """Evaluate the Sensitive Path Gate status check (fail-closed on PRs)."""
     if not sensitive:
@@ -653,7 +668,7 @@ def evaluate_sensitive_gate(
     if event_name in ("push", "workflow_dispatch"):
         return True, f"Sensitive Path Gate passed on non-PR event ({event_name})."
 
-    if event_name != "pull_request":
+    if event_name not in PULL_REQUEST_EVENTS:
         return False, f"Sensitive Path Gate failed closed: unsupported event '{event_name or 'unknown'}'."
 
     repo = repo.strip()
@@ -701,9 +716,11 @@ def evaluate_sensitive_gate(
             f"for sensitive categories ({sensitive_categories or 'unspecified'})."
         )
 
-    fetcher = reviews_fetcher or _fetch_pr_reviews
     try:
-        reviews = fetcher(repo, pr_number, token)
+        if reviews_fetcher is not None:
+            reviews = reviews_fetcher(repo, pr_number, token)
+        else:
+            reviews = _fetch_pr_reviews(repo, pr_number, token, api_url=api_url)
     except Exception as exc:
         return False, (
             f"Sensitive Path Gate failed closed: unable to query PR #{pr_number} reviews "
@@ -846,7 +863,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--api-url",
-        default=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+        default=os.environ.get("GITHUB_API_URL") or "https://api.github.com",
         help="GitHub REST API base URL (default: $GITHUB_API_URL or https://api.github.com).",
     )
     args = parser.parse_args(argv)
@@ -863,13 +880,14 @@ def main(argv: list[str] | None = None) -> int:
             token=os.environ.get("GITHUB_TOKEN") or None,
             repo_root=args.repo_root,
             policy_path=args.policy or None,
+            api_url=args.api_url,
         )
         print(message, file=sys.stdout if passed else sys.stderr)
         return 0 if passed else 1
 
     policy_arg = args.policy or None
     token = os.environ.get("GITHUB_TOKEN") or None
-    if args.event == "pull_request":
+    if args.event in PULL_REQUEST_EVENTS:
         pr_files, pr_source = resolve_pr_changed_files(
             repo_root=args.repo_root,
             use_github_api=args.use_pr_files_api,

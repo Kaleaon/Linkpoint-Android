@@ -68,7 +68,7 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
-    "verify / Sensitive Path Gate",
+    "Sensitive Path Gate",
     "verify / Verify Gate",
     "OpenSim Live Gate",
 )

@@ -109,7 +109,7 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
     isConnected: Boolean,
     successMessage: String,
     failureMessage: String,
-    removeItem: suspend (UUID) -> Unit,
+    removeItem: suspend (UUID) -> OutfitActionResult,
 ): OutfitStatusMessage {
     if (linkItem.assetType != InventoryActionLogic.ASSET_LINK) {
         return OutfitStatusMessage(
@@ -130,13 +130,12 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
         )
     }
     return try {
-        removeItem(linkItem.id)
-        val result = OutfitActionResult.Success(itemCount = 1, detail = successMessage)
+        val result = removeItem(linkItem.id)
         OutfitStatusMessage(
             text = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                 ok.detail?.takeIf { it.isNotBlank() } ?: successMessage
             },
-            isError = false,
+            isError = !result.isSuccess,
         )
     } catch (e: CancellationException) {
         throw e

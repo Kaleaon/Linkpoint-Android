@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
@@ -158,14 +159,50 @@ internal class ViewerHostMcpController(
         }
     }
 
+    fun startAppFunctionsSync() {
+        syncAppFunctions(forcePushAll = true)
+        val _ = host.scope.launch {
+            combine(
+                host.mcpAppFunctionsEnabled,
+                host.mcpPolicy.permissions,
+                host.mcpPolicy.killSwitchEngaged,
+            ) { masterEnabled, permissions, killEngaged ->
+                Triple(masterEnabled, permissions, killEngaged)
+            }.collect { (masterEnabled, permissions, killEngaged) ->
+                val _ = host.appFunctionsSync.sync(
+                    masterEnabled = masterEnabled,
+                    permissions = permissions,
+                    killSwitchEngaged = killEngaged,
+                )
+            }
+        }
+    }
+
+    fun setAppFunctionsEnabled(enabled: Boolean) {
+        host.prefs.mcpAppFunctionsEnabled = enabled
+        host.mcpAppFunctionsEnabled.value = enabled
+        syncAppFunctions(forcePushAll = true)
+    }
+
+    fun syncAppFunctions(forcePushAll: Boolean = false) {
+        val _ = host.appFunctionsSync.sync(
+            masterEnabled = host.mcpAppFunctionsEnabled.value,
+            permissions = host.mcpPolicy.permissions.value,
+            killSwitchEngaged = host.mcpPolicy.killSwitchEngaged.value,
+            forcePushAll = forcePushAll,
+        )
+    }
+
     fun setMcpToolPermission(toolName: String, perm: McpToolPermission) {
         host.mcpPolicy.setPermission(toolName, perm)
         host.prefs.saveMcpToolPermissions(host.mcpPolicy.exportPermissions())
+        syncAppFunctions()
     }
 
     fun applyMcpPermissionProfile(profile: McpPermissionProfile) {
         host.mcpPolicy.applyPermissionProfile(profile)
         host.prefs.saveMcpToolPermissions(host.mcpPolicy.exportPermissions())
+        syncAppFunctions()
     }
 
     fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice) {
@@ -185,6 +222,7 @@ internal class ViewerHostMcpController(
         host.automationRuleEngine.onKillSwitchTriggered()
         host.quickRoutineRunner.onKillSwitchTriggered()
         host.mcpPolicy.triggerKillSwitch(source) { host.mcpBridge.onKillSwitchTriggered() }
+        syncAppFunctions()
     }
 
     suspend fun executeLocalMcpTool(
@@ -219,6 +257,7 @@ internal class ViewerHostMcpController(
 
     fun resetMcpKillSwitch() {
         host.mcpPolicy.resetKillSwitch()
+        syncAppFunctions()
     }
 
     fun clearMcpAuditLog() {

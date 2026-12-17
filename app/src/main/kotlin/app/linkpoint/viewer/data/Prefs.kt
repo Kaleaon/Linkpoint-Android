@@ -1254,6 +1254,11 @@ class Prefs(
         get() = sp.getBoolean("handheld_gyro_enabled", false)
         set(v) = sp.edit { putBoolean("handheld_gyro_enabled", v) }
 
+    /** Expand camera zoom range up to 496m and bypass simulator constraint planes while keeping RLVa limits (default off). */
+    var disableCameraConstraints: Boolean
+        get() = sp.getBoolean("disable_camera_constraints", false)
+        set(v) = sp.edit { putBoolean("disable_camera_constraints", v) }
+
     /** Serialized editable keyboard & game controller InputConfig. */
     var inputConfigRaw: String?
         get() = sp.getString("input_config_v1", null)
@@ -2582,6 +2587,10 @@ class Prefs(
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
         val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
+        val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
+        val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
+        val assetBlacklistKey = assetBlacklistStorageKey(gridKey, residentName)
+        val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -2602,8 +2611,50 @@ class Prefs(
             if (spendGuardrailsKey != null) {
                 remove(spendGuardrailsKey)
             }
+            if (aoProfileKey != null) {
+                remove(aoProfileKey)
+            }
+            if (legacyAoProfileKey != null && legacyAoProfileKey != aoProfileKey) {
+                remove(legacyAoProfileKey)
+            }
+            if (assetBlacklistKey != null) {
+                remove(assetBlacklistKey)
+            }
+            if (legacyAssetBlacklistKey != null && legacyAssetBlacklistKey != assetBlacklistKey) {
+                remove(legacyAssetBlacklistKey)
+            }
         }
         return updated
+    }
+
+    private fun aoProfileStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "ao_profile_${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun legacyAoProfileStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        return "ao_profile_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
+    }
+
+    private fun assetBlacklistStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "asset_blacklist_v1_${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun legacyAssetBlacklistStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        return "asset_blacklist_v1_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
     }
 
     private fun lindenSpendGuardrailsStorageKey(gridKey: String, residentName: String): String? {
@@ -2803,6 +2854,10 @@ class Prefs(
     var mcpEnabled: Boolean
         get() = readMcpEnabled()
         set(v) = writeMcpEnabled(v)
+
+    var mcpAppFunctionsEnabled: Boolean
+        get() = readMcpAppFunctionsEnabled()
+        set(v) = writeMcpAppFunctionsEnabled(v)
 
     var mcpLanEnabled: Boolean
         get() = readMcpLanEnabled()
