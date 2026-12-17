@@ -4807,9 +4807,12 @@ fun GroupsScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
-    var groupSearchQuery by remember { mutableStateOf("") }
-    var groupSortMode by remember { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
-    var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
+    var groupSearchQuery by rememberSaveable { mutableStateOf("") }
+    var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
+    var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedGroupFilter = remember(selectedGroupFilterId) {
+        selectedGroupFilterId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+    }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
     var showPostNoticeFor by remember { mutableStateOf<GroupInfo?>(null) }
     var showInviteFor by remember { mutableStateOf<GroupInfo?>(null) }
@@ -6047,7 +6050,7 @@ fun GroupsScreen(host: ViewerHost) {
                         ) {
                             ThemedChip(
                                 selected = selectedGroupFilter == null,
-                                onClick = { selectedGroupFilter = null },
+                                onClick = { selectedGroupFilterId = null },
                                 label = { Text(stringResource(R.string.social_info_all)) },
                             )
                             groups.forEach { g ->
@@ -6055,7 +6058,9 @@ fun GroupsScreen(host: ViewerHost) {
                                 if (count > 0 || selectedGroupFilter == g.id) {
                                     ThemedChip(
                                         selected = selectedGroupFilter == g.id,
-                                        onClick = { selectedGroupFilter = if (selectedGroupFilter == g.id) null else g.id },
+                                        onClick = {
+                                            selectedGroupFilterId = if (selectedGroupFilter == g.id) null else g.id.toString()
+                                        },
                                         label = { Text("${g.name} ($count)") },
                                     )
                                 }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -241,12 +240,12 @@ fun AreaSearchPanel(
     }
     val cs = MaterialTheme.colorScheme
 
-    var queryText by remember { mutableStateOf("") }
-    var includeObjects by remember { mutableStateOf(true) }
-    var includeAvatars by remember { mutableStateOf(true) }
-    var onlyScripted by remember { mutableStateOf(false) }
-    var onlyHoverText by remember { mutableStateOf(false) }
-    var onlyLights by remember { mutableStateOf(false) }
+    var queryText by rememberSaveable { mutableStateOf("") }
+    var includeObjects by rememberSaveable { mutableStateOf(true) }
+    var includeAvatars by rememberSaveable { mutableStateOf(true) }
+    var onlyScripted by rememberSaveable { mutableStateOf(false) }
+    var onlyHoverText by rememberSaveable { mutableStateOf(false) }
+    var onlyLights by rememberSaveable { mutableStateOf(false) }
     var selectedRange by rememberSaveable { mutableStateOf(AreaSearchRange.REGION) }
     var freezeOrder by rememberSaveable { mutableStateOf(false) }
     var listHasFocus by remember { mutableStateOf(false) }
@@ -336,6 +335,7 @@ fun AreaSearchPanel(
         },
         accentColor = cs.primary,
         onClose = onClose,
+        fillHeight = true,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
@@ -642,20 +642,27 @@ fun AreaSearchPanel(
             }
 
             if (displayedResults.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                Box(
                     modifier = Modifier
-                        .padding(vertical = 8.dp)
-                        .linkpointPoliteStatus(),
-                )
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("area_search_empty_state"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(vertical = 8.dp)
+                            .linkpointPoliteStatus(),
+                    )
+                }
             } else {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
+                        .weight(1f)
                         .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
                         .testTag("area_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
