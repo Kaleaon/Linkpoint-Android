@@ -251,6 +251,7 @@
     <string name="offline_hub_chat_all_channel">Все (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Все каналы</string>
     <string name="offline_hub_chat_clear_search_cd">Очистить поиск по чату</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Скрыть сообщение о статусе</string>
     <string name="offline_hub_chat_empty">Нет сохранённых журналов чата для этого аккаунта.</string>
     <string name="offline_hub_chat_empty_search">Нет строк чата, соответствующих фильтру.</string>
     <string name="offline_hub_chat_export_failed">Ошибка экспорта: %1$s</string>
@@ -269,6 +270,7 @@
         <item quantity="many">Загрузить ещё (осталось %1$d)</item>
         <item quantity="other">Загрузить ещё (осталось %1$d)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Загрузка…</string>
     <string name="offline_hub_chat_search_label">Поиск по журналам</string>
     <string name="offline_hub_chat_search_placeholder">Фильтр по резиденту, каналу или сообщению</string>
     <string name="offline_hub_chat_share_failed">Ошибка при отправке: %1$s</string>
@@ -292,9 +294,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Фильтр избранного и недавних телепортов</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL скопирован в буфер обмена.</string>
     <string name="offline_hub_no_account_selected">На этом устройстве не найдено сохранённых данных аккаунта.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Очистить поиск образов</string>
     <string name="offline_hub_outfits_empty">Нет кэшированных образов для этого аккаунта.</string>
+    <string name="offline_hub_outfits_empty_pinned">Для этой учётной записи нет закреплённых образов.</string>
+    <string name="offline_hub_outfits_empty_search">Нет образов, соответствующих запросу.</string>
     <string name="offline_hub_outfits_fallback_title">Сохранённый наряд</string>
+    <string name="offline_hub_outfits_filter_all">Все (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Закреплённые (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Закреплено</string>
+    <string name="offline_hub_outfits_search_label">Поиск образов</string>
+    <string name="offline_hub_outfits_search_placeholder">Фильтр по названию образа</string>
     <string name="offline_hub_read_only_badge">Офлайн-данные только для чтения</string>
     <string name="offline_hub_tab_chat_logs">Журналы чата</string>
     <string name="offline_hub_tab_landmarks">Закладки</string>
@@ -328,6 +337,13 @@
     <string name="privacy_shield_screenshot_banner_body">Щит приватности выключен. Включите его, чтобы скрыть баланс, названия регионов и предпросмотр чата.</string>
     <string name="privacy_shield_screenshot_banner_enable">Включить</string>
     <string name="privacy_shield_screenshot_banner_title">Обнаружен снимок экрана</string>
+    <string name="privacy_shield_topbar_pill_cd">Щит приватности</string>
+    <string name="privacy_shield_topbar_pill_label">Щит</string>
+    <string name="privacy_shield_topbar_recording_action">Показать статус защиты при записи экрана</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Щит приватности автоматически остаётся активным во время записи экрана.</string>
+    <string name="privacy_shield_topbar_state_active">Активен</string>
+    <string name="privacy_shield_topbar_state_recording">Активен при записи экрана</string>
+    <string name="privacy_shield_topbar_turn_off_action">Выключить Щит приватности</string>
     <string name="qr_action_close">Закрыть панель QR</string>
     <string name="qr_action_scan">Сканировать QR</string>
     <string name="qr_action_show">Показать QR</string>

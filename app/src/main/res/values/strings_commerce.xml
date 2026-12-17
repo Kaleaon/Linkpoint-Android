@@ -116,9 +116,9 @@
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s bytes UTF-8</string>
+    <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>
     <string name="commerce_inventory_shopping_too_close">Close</string>
-    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notecard body (UTF-8)</string>
+    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notecard body</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Notecard title</string>
     <string name="commerce_inventory_shopping_too_retry">Retry</string>
     <string name="commerce_inventory_shopping_too_saving">Saving…</string>
@@ -162,13 +162,17 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner Permissions</string>
     <string name="commerce_mesh_upload_photo_picker">Photo Picker</string>
+    <string name="commerce_notecard_body_too_large" tools:ignore="PluralsCandidate">Notecard exceeds the %1$d-byte limit by %2$d bytes.</string>
     <string name="commerce_notecard_create_action">Create</string>
     <string name="commerce_notecard_discard_body">Your edits to \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_notecard_discard_title">Discard unsaved changes?</string>
     <string name="commerce_notecard_edit_title">Edit: %1$s</string>
+    <string name="commerce_notecard_loading_label">Loading notecard…</string>
     <string name="commerce_notecard_new_title">New Notecard</string>
     <string name="commerce_notecard_ready_to_create">Ready to create</string>
     <string name="commerce_notecard_save_action">Save</string>
+    <string name="commerce_notecard_save_failed">Failed to save notecard.</string>
+    <string name="commerce_notecard_saving_label">Saving notecard…</string>
     <string name="commerce_notecard_unsaved_changes">Unsaved changes</string>
     <string name="commerce_object_buy_cancel">Cancel</string>
     <string name="commerce_object_buy_close_preview">Close purchase preview</string>

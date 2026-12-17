@@ -174,6 +174,19 @@
         <item quantity="other">읽지 않은 알림 %1$d개</item>
     </plurals>
     <string name="notif_world_alert_fallback">월드 알림</string>
+    <string name="outfits_attachment_actions_cd">부착물 옵션</string>
+    <string name="outfits_worn_attachment_attach_to">다른 위치에 부착…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">다른 신체 또는 HUD 부착 지점으로 이동합니다</string>
+    <string name="outfits_worn_attachment_edit">빌드 스튜디오에서 편집</string>
+    <string name="outfits_worn_attachment_edit_desc">3D 월드 화면에서 위치와 크기를 조정합니다</string>
+    <string name="outfits_worn_attachment_find_original_desc">인벤토리에서 원본 항목 보기</string>
+    <string name="outfits_worn_attachment_scene_unavailable">부착물이 아직 현재 장면에 로드되지 않았습니다.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">%1$s에 착용 중</string>
+    <string name="outfits_worn_attachment_take_off_desc">아바타에서 분리합니다</string>
+    <string name="outfits_worn_attachment_touch">터치</string>
+    <string name="outfits_worn_attachment_touch_desc">부착물 스크립트 또는 크기 조절 메뉴를 실행합니다</string>
+    <string name="outfits_worn_attachment_touch_failed">%1$s을(를) 터치할 수 없습니다.</string>
+    <string name="outfits_worn_attachment_touched">%1$s을(를) 터치했습니다.</string>
     <string name="radar_action_derender">렌더링 숨김</string>
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>

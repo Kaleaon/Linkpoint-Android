@@ -261,6 +261,7 @@
     <string name="offline_hub_chat_all_channel">الكل (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">كل القنوات</string>
     <string name="offline_hub_chat_clear_search_cd">مسح بحث الدردشة</string>
+    <string name="offline_hub_chat_dismiss_status_cd">تجاهل رسالة الحالة</string>
     <string name="offline_hub_chat_empty">لا توجد سجلات دردشة محفوظة لهذا الحساب.</string>
     <string name="offline_hub_chat_empty_search">لا توجد أسطر دردشة تطابق التصفية.</string>
     <string name="offline_hub_chat_export_failed">فشل التصدير: %1$s</string>
@@ -283,6 +284,7 @@
         <item quantity="many">تحميل المزيد (%1$d سطرًا متبقيًا)</item>
         <item quantity="other">تحميل المزيد (%1$d متبقٍ)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">جارٍ تحميل المزيد…</string>
     <string name="offline_hub_chat_search_label">البحث في النصوص</string>
     <string name="offline_hub_chat_search_placeholder">التصفية حسب المقيم أو القناة أو الرسالة</string>
     <string name="offline_hub_chat_share_failed">فشلت المشاركة: %1$s</string>
@@ -308,9 +310,16 @@
     <string name="offline_hub_landmarks_search_placeholder">تصفية المفضلة والانتقالات الأخيرة</string>
     <string name="offline_hub_landmarks_slurl_copied">تم نسخ SLURL إلى الحافظة.</string>
     <string name="offline_hub_no_account_selected">لم يتم العثور على بيانات حساب محفوظة على هذا الجهاز.</string>
+    <string name="offline_hub_outfits_clear_search_cd">مسح بحث الأزياء</string>
     <string name="offline_hub_outfits_empty">لا توجد كتيبات أزياء مخزنة لهذا الحساب.</string>
+    <string name="offline_hub_outfits_empty_pinned">لا توجد أزياء مثبتة لهذا الحساب.</string>
+    <string name="offline_hub_outfits_empty_search">لا توجد أزياء تطابق بحثك.</string>
     <string name="offline_hub_outfits_fallback_title">زي محفوظ</string>
+    <string name="offline_hub_outfits_filter_all">الكل (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">المثبتة (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">مثبت</string>
+    <string name="offline_hub_outfits_search_label">البحث في الأزياء</string>
+    <string name="offline_hub_outfits_search_placeholder">تصفية حسب اسم الزي</string>
     <string name="offline_hub_read_only_badge">بيانات دون اتصال للقراءة فقط</string>
     <string name="offline_hub_tab_chat_logs">سجلات الدردشة</string>
     <string name="offline_hub_tab_landmarks">المعالم</string>
@@ -344,6 +353,13 @@
     <string name="privacy_shield_screenshot_banner_body">درع الخصوصية متوقف. فعّله لإخفاء الرصيد وأسماء المناطق ومعاينات الدردشة.</string>
     <string name="privacy_shield_screenshot_banner_enable">تفعيل</string>
     <string name="privacy_shield_screenshot_banner_title">تم اكتشاف لقطة شاشة</string>
+    <string name="privacy_shield_topbar_pill_cd">درع الخصوصية</string>
+    <string name="privacy_shield_topbar_pill_label">الدرع</string>
+    <string name="privacy_shield_topbar_recording_action">عرض حالة حماية تسجيل الشاشة</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">يبقى درع الخصوصية نشطاً تلقائياً أثناء تسجيل الشاشة.</string>
+    <string name="privacy_shield_topbar_state_active">نشط</string>
+    <string name="privacy_shield_topbar_state_recording">نشط أثناء تسجيل الشاشة</string>
+    <string name="privacy_shield_topbar_turn_off_action">إيقاف درع الخصوصية</string>
     <string name="qr_action_close">إغلاق لوحة رمز QR</string>
     <string name="qr_action_scan">مسح رمز QR</string>
     <string name="qr_action_show">إظهار رمز QR</string>

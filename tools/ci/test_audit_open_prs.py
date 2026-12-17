@@ -382,7 +382,7 @@ class ClassificationTest(unittest.TestCase):
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
-            "name": "verify / Sensitive Path Gate",
+            "name": "Sensitive Path Gate",
             "status": "IN_PROGRESS",
             "conclusion": None,
             "startedAt": "2026-12-14T10:30:00Z",
@@ -399,7 +399,7 @@ class ClassificationTest(unittest.TestCase):
         self.assertFalse(decision.should_direct_merge)
         self.assertEqual(
             set(decision.pending_checks),
-            {"verify / Sensitive Path Gate", "OpenSim Live Gate"},
+            {"Sensitive Path Gate", "OpenSim Live Gate"},
         )
 
     def test_eager_auto_merge_blocked_when_clean_draft_excluded_conflicting_or_incomplete(self) -> None:
@@ -719,6 +719,104 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(decision.classification, "excluded")
         self.assertFalse(decision.should_enable_auto_merge)
         self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+
+    def test_truncated_empty_files_still_fail_closed_as_excluded(self) -> None:
+        pr = make_pr(changed_files=(), files_complete=False)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertFalse(decision.is_empty_diff)
+        self.assertTrue(decision.is_excluded)
+        self.assertEqual(decision.classification, "excluded")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+
+    def test_empty_diff_pr_stays_waiting_disables_auto_merge_and_posts_triage_comment(self) -> None:
+        pr = make_pr(
+            changed_files=(),
+            files_complete=True,
+            behind_by=2,
+            auto_merge_enabled=False,
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertTrue(decision.is_empty_diff)
+        self.assertFalse(decision.is_excluded)
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_disable_auto_merge)
+        self.assertTrue(
+            any("0 changed files" in reason for reason in decision.waiting_reasons),
+            decision.waiting_reasons,
+        )
+
+        plan = audit.plan_actions(pr, decision)
+        self.assertEqual(plan.comment_action, "create")
+        self.assertIsNotNone(plan.comment_body)
+        assert plan.comment_body is not None
+        self.assertIn("#### Empty Diff Detected", plan.comment_body)
+        self.assertIn("0 changed files", plan.comment_body)
+        self.assertIn("already landed", plan.comment_body)
+        self.assertFalse(plan.enable_auto_merge)
+        self.assertFalse(plan.disable_auto_merge)
+
+        pr_with_automerge = make_pr(
+            changed_files=(),
+            files_complete=True,
+            behind_by=2,
+            auto_merge_enabled=True,
+        )
+        decision_am = audit.classify_pr(pr_with_automerge, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertTrue(decision_am.is_empty_diff)
+        self.assertEqual(decision_am.classification, "waiting")
+        self.assertFalse(decision_am.should_enable_auto_merge)
+        self.assertTrue(decision_am.should_disable_auto_merge)
+
+        client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_with_automerge],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+        self.assertEqual(results[0]["classification"], "waiting")
+        self.assertEqual(results[0]["auto_merge_action"], "disable")
+        self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertTrue(results[0]["disable_auto_merge"])
+        self.assertFalse(results[0]["direct_merge"])
+        self.assertIn(("disable_auto_merge", pr_with_automerge.node_id), client.calls)
+        self.assertTrue(
+            any(call[0] == "create_comment" and "Empty Diff Detected" in call[2] for call in client.calls),
+            client.calls,
+        )
+
+    def test_empty_diff_pr_with_pending_checks_does_not_enable_eager_auto_merge(self) -> None:
+        pr = make_pr(
+            changed_files=(),
+            files_complete=True,
+            merge_state_status="BLOCKED",
+            check_contexts=(),
+            auto_merge_enabled=False,
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertTrue(decision.is_empty_diff)
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_direct_merge)
+
+        pr_am = make_pr(
+            changed_files=(),
+            files_complete=True,
+            merge_state_status="BLOCKED",
+            check_contexts=(),
+            auto_merge_enabled=True,
+        )
+        decision_am = audit.classify_pr(pr_am, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertTrue(decision_am.is_empty_diff)
+        self.assertEqual(decision_am.classification, "waiting")
+        self.assertFalse(decision_am.should_enable_auto_merge)
+        self.assertTrue(decision_am.should_disable_auto_merge)
+        self.assertFalse(decision_am.should_direct_merge)
 
     def test_unknown_mergeability_waits_without_auto_merge(self) -> None:
         pr = make_pr(mergeable="UNKNOWN", merge_state_status="UNKNOWN")

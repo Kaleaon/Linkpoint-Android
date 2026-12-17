@@ -219,6 +219,7 @@ fun RenameOutfitDialog(
     initialName: String,
     onDismiss: () -> Unit,
     onRename: (String) -> Unit,
+    confirmEnabled: Boolean = true,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     ThemedDialog(
@@ -226,8 +227,13 @@ fun RenameOutfitDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
-                enabled = name.trim().isNotEmpty(),
-                onClick = { onRename(name.trim()) },
+                enabled = confirmEnabled && name.trim().isNotEmpty(),
+                onClick = {
+                    val trimmed = name.trim()
+                    if (confirmEnabled && trimmed.isNotEmpty()) {
+                        onRename(trimmed)
+                    }
+                },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rename_outfit_confirm"),
             ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_rename)) }
         },

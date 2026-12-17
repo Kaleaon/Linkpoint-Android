@@ -204,6 +204,19 @@
         <item quantity="other">%1$d непрочитанного уведомления</item>
     </plurals>
     <string name="notif_world_alert_fallback">Оповещение мира</string>
+    <string name="outfits_attachment_actions_cd">Параметры крепления</string>
+    <string name="outfits_worn_attachment_attach_to">Прикрепить к…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">Переместить на другую точку тела или HUD</string>
+    <string name="outfits_worn_attachment_edit">Изменить в Build Studio</string>
+    <string name="outfits_worn_attachment_edit_desc">Открыть в 3D-окне мира для настройки позиции и размера</string>
+    <string name="outfits_worn_attachment_find_original_desc">Показать исходный предмет в инвентаре</string>
+    <string name="outfits_worn_attachment_scene_unavailable">Прикреплённый объект ещё не загружен в текущей сцене.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">Надето на: %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">Снять с аватара</string>
+    <string name="outfits_worn_attachment_touch">Коснуться</string>
+    <string name="outfits_worn_attachment_touch_desc">Запустить скрипты объекта или меню изменения размера</string>
+    <string name="outfits_worn_attachment_touch_failed">Не удалось коснуться %1$s.</string>
+    <string name="outfits_worn_attachment_touched">Коснулись %1$s.</string>
     <string name="radar_action_derender">Скрыть</string>
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>

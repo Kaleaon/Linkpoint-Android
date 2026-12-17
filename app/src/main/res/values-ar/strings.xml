@@ -168,8 +168,10 @@
     <string name="group_action_unban">إلغاء الحظر</string>
     <string name="group_active_role_label">الدور النشط</string>
     <string name="group_assign_roles_empty">جارٍ تحميل أدوار المجموعة…</string>
+    <string name="group_assign_roles_failed">تعذر تحديث أدوار العضو.</string>
     <string name="group_assign_roles_locked_everyone">الدور الافتراضي لجميع الأعضاء</string>
     <string name="group_assign_roles_locked_owner">لا يمكن إزالة دور المالكين من هنا</string>
+    <string name="group_assign_roles_rejected">تعذر تطبيق تغييرات الأدوار.</string>
     <string name="group_assign_roles_save">حفظ الأدوار</string>
     <string name="group_assign_roles_subtitle">بدّل الأدوار المعينة لهذا العضو.</string>
     <string name="group_assign_roles_title">تعيين الأدوار · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">مراجعة وإنشاء</string>
     <string name="group_create_title">إنشاء مجموعة</string>
     <string name="group_edit_info_save">حفظ المعلومات</string>
+    <string name="group_edit_info_save_failed">تعذر حفظ معلومات المجموعة.</string>
     <string name="group_edit_info_title">تعديل %1$s</string>
     <string name="group_eject_confirm_action">عضو مطروح</string>
     <string name="group_eject_confirm_body">سيؤدي هذا إلى إزالة %1$s من %2$s فوراً.</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">الأعضاء المصورون حسب الدور</string>
     <string name="group_filter_roles_state_active">مصفّى حسب %1$s</string>
     <string name="group_invite_candidates_empty">نختار صديقاً أو نقيباً أو نبحث بالاسم</string>
+    <string name="group_invite_failed">تعذر إرسال دعوة المجموعة.</string>
     <string name="group_invite_role_everyone">الجميع</string>
     <string name="group_invite_role_label">تعيين دور</string>
     <string name="group_invite_search_action">البحث</string>
@@ -293,7 +297,6 @@
     <string name="group_members_loading">قائمة أعضاء تحديد الموقع</string>
     <string name="group_membership_default_title">العضوية</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">كتم أو تأجيل دردشة المجموعة</string>
     <string name="group_mute_chip_label">كتم</string>
     <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
     <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
@@ -312,6 +315,8 @@
     <string name="group_mute_status_until_relog">حتى إعادة الدخول</string>
     <string name="group_notice_attachment_picker_close_cd">إغلاق منتقي المرفقات</string>
     <string name="group_notice_attachment_picker_title">إرفاق عنصر من المخزون</string>
+    <string name="group_notice_load_failed">تعذر تحميل نص الإشعار.</string>
+    <string name="group_notice_load_timeout">انتهت مهلة تحميل الإشعار.</string>
     <string name="group_post_notice_attachment_label">ملحق المخزون (اختياري)</string>
     <string name="group_post_notice_attachment_none">لا شيء</string>
     <string name="group_post_notice_body">الرسالة</string>
@@ -340,6 +345,7 @@
     <string name="group_pref_receive_notices_desc">تقديم إشعارات وملحقات واردة من هذه المجموعة</string>
     <string name="group_pref_show_in_profile">عرض في الصورة العامة</string>
     <string name="group_pref_show_in_profile_desc">ضع هذه المجموعة على الملأ في ملفك الشخصي</string>
+    <string name="group_preference_update_failed">تعذر تحديث تفضيلات المجموعة.</string>
     <string name="group_preferences_subtitle">الإخطارات المتعلقة بالضوابط وقائمة البيانات الخاصة بهذه المجموعة</string>
     <string name="group_preferences_title">الأفضليات</string>
     <string name="group_role_abilities_heading">الصلاحيات</string>
@@ -356,6 +362,8 @@
     <string name="group_role_delete_confirm_action">حذف الدور</string>
     <string name="group_role_delete_confirm_body">سيؤدي هذا إلى إزالة الدور %1$s نهائياً من %2$s.</string>
     <string name="group_role_delete_confirm_title">حذف %1$s؟</string>
+    <string name="group_role_delete_failed">تعذر حذف دور المجموعة.</string>
+    <string name="group_role_delete_rejected">لا يمكن حذف هذا الدور.</string>
     <string name="group_role_description_label">الوصف</string>
     <string name="group_role_editor_create_title">دور جديد</string>
     <string name="group_role_editor_edit_title">تعديل الدور</string>
@@ -371,12 +379,17 @@
     <string name="group_role_name_required">أدخل اسم دور قبل الحفظ.</string>
     <string name="group_role_owners_locked_hint">تُدار صلاحيات دور المالكين بواسطة Second Life ولا يمكن إزالتها.</string>
     <string name="group_role_save">حفظ الدور</string>
+    <string name="group_role_save_failed">تعذر حفظ دور المجموعة.</string>
     <string name="group_role_title_label">لقب الدور</string>
+    <string name="group_role_title_load_failed">تعذر تحميل ألقاب الأدوار.</string>
+    <string name="group_role_title_load_timeout">انتهت مهلة تحميل ألقاب الأدوار.</string>
     <string name="group_role_title_loading">وضع ألقاب الدور المتاحة</string>
     <string name="group_role_title_prefix">اللقب: %1$s</string>
     <string name="group_role_title_section">عنوان الدور النشط</string>
     <string name="group_roles_empty">لم يتم تحميل أي أدوار لهذه المجموعة بعد.</string>
     <string name="group_roles_empty_hint">انضم إلى مجموعة لفحص أدوار وألقاب المجموعة النشطة.</string>
+    <string name="group_roles_load_failed">تعذر تحميل أدوار المجموعة.</string>
+    <string name="group_roles_load_timeout">انتهت مهلة تحميل أدوار المجموعة.</string>
     <string name="group_roles_loading_hint">لم يتم تحميل أي أدوار بعد لـ %1$s.</string>
     <string name="group_roles_panel_subtitle">إدارة ألقاب الأدوار والأوصاف وصلاحيات الأعضاء</string>
     <string name="group_roles_panel_title">أدوار المجموعة</string>
@@ -403,6 +416,7 @@
     <string name="group_tab_notices">الإشعارات</string>
     <string name="group_tab_overview">لمحة عامة</string>
     <string name="group_tab_roles">الأدوار</string>
+    <string name="group_title_update_failed">تعذر تحديث لقب المجموعة.</string>
     <string name="group_unban_failed">تعذّرت إزالة المقيم من قائمة حظر المجموعة.</string>
     <string name="hover_height_decrease_cd">ارتفاع أقل من القفزة بمقدار 0.01 متر</string>
     <string name="hover_height_increase_cd">ارتفاع مرفأ الرفع عند 0.01 متر</string>
@@ -856,6 +870,7 @@
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
     <string name="outfits_item_added">تمت إضافة %1$s</string>
+    <string name="outfits_item_badge_in_trash">في سلة المهملات</string>
     <string name="outfits_item_detached">تم فصل %1$s</string>
     <string name="outfits_item_remove_from_outfit">إزالة من الزي</string>
     <string name="outfits_item_remove_from_outfit_failed">تعذرت إزالة %1$s من الزي</string>

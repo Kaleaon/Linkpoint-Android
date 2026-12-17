@@ -242,6 +242,7 @@
     <string name="offline_hub_chat_all_channel">All (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">All Channels</string>
     <string name="offline_hub_chat_clear_search_cd">Clear chat search</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Dismiss status message</string>
     <string name="offline_hub_chat_empty">No saved chat logs for this account.</string>
     <string name="offline_hub_chat_empty_search">No chat lines match your filter.</string>
     <string name="offline_hub_chat_export_failed">Export failed: %1$s</string>
@@ -256,6 +257,7 @@
         <item quantity="one">Load more (%1$d remaining)</item>
         <item quantity="other">Load more (%1$d remaining)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Loading more…</string>
     <string name="offline_hub_chat_search_label">Search transcripts</string>
     <string name="offline_hub_chat_search_placeholder">Filter by resident, channel, or message</string>
     <string name="offline_hub_chat_share_failed">Share failed: %1$s</string>
@@ -277,9 +279,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Filter favorites and recent teleports</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL copied to clipboard.</string>
     <string name="offline_hub_no_account_selected">No saved account data found on this device.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Clear outfit search</string>
     <string name="offline_hub_outfits_empty">No cached outfit lookbooks for this account.</string>
+    <string name="offline_hub_outfits_empty_pinned">No pinned outfits for this account.</string>
+    <string name="offline_hub_outfits_empty_search">No outfits match your search.</string>
     <string name="offline_hub_outfits_fallback_title">Saved Outfit</string>
+    <string name="offline_hub_outfits_filter_all">All (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Pinned (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Pinned</string>
+    <string name="offline_hub_outfits_search_label">Search outfits</string>
+    <string name="offline_hub_outfits_search_placeholder">Filter by outfit name</string>
     <string name="offline_hub_read_only_badge">Read-only offline data</string>
     <string name="offline_hub_tab_chat_logs">Chat Logs</string>
     <string name="offline_hub_tab_landmarks">Landmarks</string>
@@ -314,6 +323,13 @@
     <string name="privacy_shield_screenshot_banner_body">Privacy Shield is off. Enable it to mask balances, region names, and chat previews.</string>
     <string name="privacy_shield_screenshot_banner_enable">Enable</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot detected</string>
+    <string name="privacy_shield_topbar_pill_cd">Privacy Shield</string>
+    <string name="privacy_shield_topbar_pill_label">Shield</string>
+    <string name="privacy_shield_topbar_recording_action">Show screen recording protection status</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Privacy Shield stays active automatically while screen recording is in progress.</string>
+    <string name="privacy_shield_topbar_state_active">Active</string>
+    <string name="privacy_shield_topbar_state_recording">Active while screen recording</string>
+    <string name="privacy_shield_topbar_turn_off_action">Turn off Privacy Shield</string>
     <string name="qr_action_close">Close QR sheet</string>
     <string name="qr_action_scan">Scan QR</string>
     <string name="qr_action_show">Show QR</string>

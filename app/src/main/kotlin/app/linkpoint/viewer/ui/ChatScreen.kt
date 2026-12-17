@@ -520,18 +520,23 @@ fun ChatScreen(host: ViewerHost) {
                                 scope = scope,
                             )
                         } else {
-                            val ok = host.session.shareInventoryItem(
-                                shareAction.item.id,
-                                shareAction.recipientId,
-                                shareAction.recipientName,
-                            ) != Messages.NULL_UUID
+                            val outcome = CockpitDropRouter.executeConfirmedShare(
+                                successMessage = shareAction.label,
+                                shareFailedMessage = shareFailedMsg,
+                            ) {
+                                host.session.shareInventoryItem(
+                                    shareAction.item.id,
+                                    shareAction.recipientId,
+                                    shareAction.recipientName,
+                                )
+                            }
                             host.reportInventoryShareFeedback(
                                 recipientId = shareAction.recipientId,
-                                message = if (ok) shareAction.label else shareFailedMsg,
-                                isError = !ok,
+                                message = outcome.message,
+                                isError = outcome.isError,
                             )
                             dragDropState.showChatDropFeedback(
-                                message = if (ok) shareAction.label else shareFailedMsg,
+                                message = outcome.message,
                                 chatSnackbarHost = chatSnackbarHost,
                                 scope = scope,
                             )
@@ -4664,100 +4669,6 @@ private fun Composer(
                     Icon(Icons.AutoMirrored.Filled.Send, "Send")
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun GroupMuteSnoozeHeaderChip(
-    activeRule: GroupSilenceRule?,
-    nowMs: Long,
-    onSilence: (GroupSilenceDuration) -> Unit,
-    onUnmute: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val label = when (activeRule) {
-        null -> stringResource(R.string.group_mute_chip_label)
-
-        GroupSilenceRule.Indefinite -> stringResource(R.string.group_mute_status_indefinite)
-
-        GroupSilenceRule.UntilRelog -> stringResource(R.string.group_mute_status_until_relog)
-
-        is GroupSilenceRule.SnoozedUntil -> {
-            val mins = GroupChatSilenceState.remainingMinutes(activeRule.expiresAtMs, nowMs)
-            pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
-        }
-    }
-    val chipCd = stringResource(R.string.group_mute_chip_cd)
-    Box(modifier = modifier) {
-        ThemedHudChip(
-            label = label,
-            icon = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
-            active = activeRule != null,
-            contentDescription = "$chipCd, $label",
-            stateDescription = label,
-            onClick = { menuExpanded = true },
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("group_mute_snooze_chip"),
-        )
-        ThemedDropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            if (activeRule != null) {
-                ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.group_mute_option_unmute)) },
-                    onClick = {
-                        menuExpanded = false
-                        onUnmute()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_mute_option_unmute"),
-                )
-            }
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_15m)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_15m"),
-            )
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_1h)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.ONE_HOUR)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_1h"),
-            )
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.UNTIL_RELOG)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_until_relog"),
-            )
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.INDEFINITE)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_indefinite"),
-            )
         }
     }
 }

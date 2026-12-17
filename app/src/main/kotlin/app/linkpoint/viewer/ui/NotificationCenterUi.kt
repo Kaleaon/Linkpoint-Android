@@ -380,6 +380,7 @@ object AlertToastAccessibility {
 fun AlertToastHost(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    applyTopInsetPadding: Boolean = true,
 ) {
     val toasts by host.activeAlertToasts.collectAsState()
     val privacyShield by host.privacyShieldState.collectAsState()
@@ -390,10 +391,22 @@ fun AlertToastHost(
 
     Column(
         modifier = modifier
-            .safeTopBarPadding()
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.safeTopBarPadding()
+                } else {
+                    Modifier
+                },
+            )
             .widthIn(max = 460.dp)
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("alert_toast_host"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

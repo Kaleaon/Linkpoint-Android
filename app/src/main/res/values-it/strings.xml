@@ -168,8 +168,10 @@
     <string name="group_action_unban">Rimuovi ban</string>
     <string name="group_active_role_label">Ruolo attivo</string>
     <string name="group_assign_roles_empty">Caricamento ruoli del gruppo…</string>
+    <string name="group_assign_roles_failed">Impossibile aggiornare i ruoli del membro.</string>
     <string name="group_assign_roles_locked_everyone">Ruolo predefinito per tutti i membri</string>
     <string name="group_assign_roles_locked_owner">Il ruolo Proprietari non può essere rimosso qui</string>
+    <string name="group_assign_roles_rejected">Impossibile applicare le modifiche ai ruoli.</string>
     <string name="group_assign_roles_save">Salva ruoli</string>
     <string name="group_assign_roles_subtitle">Attiva o disattiva i ruoli assegnati a questo membro.</string>
     <string name="group_assign_roles_title">Assegna ruoli · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">Rivedi e crea</string>
     <string name="group_create_title">Crea gruppo</string>
     <string name="group_edit_info_save">Salva info</string>
+    <string name="group_edit_info_save_failed">Impossibile salvare le informazioni del gruppo.</string>
     <string name="group_edit_info_title">Modifica %1$s</string>
     <string name="group_eject_confirm_action">Espelli membro</string>
     <string name="group_eject_confirm_body">Questa azione rimuoverà immediatamente %1$s da %2$s.</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">Filtra membri per ruolo</string>
     <string name="group_filter_roles_state_active">Filtrato per %1$s</string>
     <string name="group_invite_candidates_empty">Seleziona un amico, un avatar vicino o cerca per nome.</string>
+    <string name="group_invite_failed">Impossibile inviare l’invito al gruppo.</string>
     <string name="group_invite_role_everyone">Tutti</string>
     <string name="group_invite_role_label">Assegna ruolo</string>
     <string name="group_invite_search_action">Cerca</string>
@@ -290,7 +294,6 @@
     <string name="group_members_loading">Caricamento elenco membri…</string>
     <string name="group_membership_default_title">Appartenenza al gruppo</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Silenzia o sospendi la chat di gruppo</string>
     <string name="group_mute_chip_label">Silenzia</string>
     <string name="group_mute_option_15m">Sospendi per 15 min</string>
     <string name="group_mute_option_1h">Sospendi per 1 ora</string>
@@ -306,6 +309,8 @@
     <string name="group_mute_status_until_relog">Fino al riaccesso</string>
     <string name="group_notice_attachment_picker_close_cd">Chiudi selettore allegato</string>
     <string name="group_notice_attachment_picker_title">Allega elemento dell’inventario</string>
+    <string name="group_notice_load_failed">Impossibile caricare il testo dell’avviso.</string>
+    <string name="group_notice_load_timeout">Tempo scaduto durante il caricamento dell’avviso.</string>
     <string name="group_post_notice_attachment_label">Allegato inventario (facoltativo)</string>
     <string name="group_post_notice_attachment_none">Nessuno</string>
     <string name="group_post_notice_body">Messaggio</string>
@@ -331,6 +336,7 @@
     <string name="group_pref_receive_notices_desc">Recapita avvisi e allegati in arrivo da questo gruppo</string>
     <string name="group_pref_show_in_profile">Mostra nel profilo</string>
     <string name="group_pref_show_in_profile_desc">Elenca pubblicamente questo gruppo sul tuo profilo residente</string>
+    <string name="group_preference_update_failed">Impossibile aggiornare la preferenza del gruppo.</string>
     <string name="group_preferences_subtitle">Controlla notifiche e visibilità nel profilo per questo gruppo</string>
     <string name="group_preferences_title">Preferenze</string>
     <string name="group_role_abilities_heading">Abilità</string>
@@ -344,6 +350,8 @@
     <string name="group_role_delete_confirm_action">Elimina ruolo</string>
     <string name="group_role_delete_confirm_body">Questa azione rimuoverà definitivamente il ruolo %1$s da %2$s.</string>
     <string name="group_role_delete_confirm_title">Eliminare %1$s?</string>
+    <string name="group_role_delete_failed">Impossibile eliminare il ruolo del gruppo.</string>
+    <string name="group_role_delete_rejected">Questo ruolo non può essere eliminato.</string>
     <string name="group_role_description_label">Descrizione</string>
     <string name="group_role_editor_create_title">Nuovo ruolo</string>
     <string name="group_role_editor_edit_title">Modifica ruolo</string>
@@ -356,12 +364,17 @@
     <string name="group_role_name_required">Inserisci un nome ruolo prima di salvare.</string>
     <string name="group_role_owners_locked_hint">Le abilità del ruolo Proprietari sono gestite da Second Life e non possono essere rimosse.</string>
     <string name="group_role_save">Salva ruolo</string>
+    <string name="group_role_save_failed">Impossibile salvare il ruolo del gruppo.</string>
     <string name="group_role_title_label">Titolo ruolo</string>
+    <string name="group_role_title_load_failed">Impossibile caricare i titoli dei ruoli.</string>
+    <string name="group_role_title_load_timeout">Tempo scaduto durante il caricamento dei titoli dei ruoli.</string>
     <string name="group_role_title_loading">Caricamento titoli ruolo disponibili…</string>
     <string name="group_role_title_prefix">Titolo: %1$s</string>
     <string name="group_role_title_section">Titolo ruolo attivo</string>
     <string name="group_roles_empty">Nessun ruolo ancora caricato per questo gruppo.</string>
     <string name="group_roles_empty_hint">Unisciti a un gruppo per vedere ruoli e titoli attivi.</string>
+    <string name="group_roles_load_failed">Impossibile caricare i ruoli del gruppo.</string>
+    <string name="group_roles_load_timeout">Tempo scaduto durante il caricamento dei ruoli del gruppo.</string>
     <string name="group_roles_loading_hint">Nessun ruolo ancora caricato per %1$s.</string>
     <string name="group_roles_panel_subtitle">Gestisci titoli di ruolo, descrizioni e abilità dei membri</string>
     <string name="group_roles_panel_title">Ruoli del gruppo</string>
@@ -385,6 +398,7 @@
     <string name="group_tab_notices">Avvisi</string>
     <string name="group_tab_overview">Panoramica</string>
     <string name="group_tab_roles">Ruoli</string>
+    <string name="group_title_update_failed">Impossibile aggiornare il titolo del gruppo.</string>
     <string name="group_unban_failed">Impossibile rimuovere il residente dalla lista ban.</string>
     <string name="hover_height_decrease_cd">Abbassa altezza sospensione di 0,01 metri</string>
     <string name="hover_height_increase_cd">Alza altezza sospensione di 0,01 metri</string>
@@ -796,6 +810,7 @@
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
     <string name="outfits_item_added">Aggiunto %1$s</string>
+    <string name="outfits_item_badge_in_trash">Nel cestino</string>
     <string name="outfits_item_detached">Scollegato %1$s</string>
     <string name="outfits_item_remove_from_outfit">Rimuovi dall\'outfit</string>
     <string name="outfits_item_remove_from_outfit_failed">Impossibile rimuovere %1$s dall\'outfit</string>

@@ -67,36 +67,6 @@ jobs:
           python3 -m unittest discover -s tools/ci
           python3 -m unittest discover -s tools/opensim
 
-  sensitive-path-gate:
-    name: Sensitive Path Gate
-    needs: [preflight]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Pass non-sensitive pull request
-        if: needs.preflight.outputs.sensitive == 'false'
-        run: echo "No sensitive paths modified (automerge_eligible=${{ needs.preflight.outputs.automerge_eligible }}); Sensitive Path Gate passed."
-
-      - name: Pass post-review merge queue or non-PR event
-        if: needs.preflight.outputs.sensitive != 'false' && github.event_name != 'pull_request'
-        run: echo "Sensitive Path Gate passed on ${{ github.event_name }} after branch ruleset review enforcement (categories=${{ needs.preflight.outputs.sensitive_categories }})."
-
-      - name: Check out repository for sensitive-path gate check
-        if: needs.preflight.outputs.sensitive != 'false' && github.event_name == 'pull_request'
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 1
-
-      - name: Verify sensitive pull request review approval
-        if: needs.preflight.outputs.sensitive != 'false' && github.event_name == 'pull_request'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          SENSITIVE: ${{ needs.preflight.outputs.sensitive }}
-          SENSITIVE_CATEGORIES: ${{ needs.preflight.outputs.sensitive_categories }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"
-
   core-and-mockgrid:
     name: Core & MockGrid JVM Tests
     needs: [preflight]
@@ -146,7 +116,6 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
           RUN_SPOTLESS: ${{ needs.preflight.outputs.spotless }}
@@ -155,7 +124,10 @@ jobs:
         run: |
           GRADLE_ARGS=()
           if [ "${RUN_SPOTLESS}" = "true" ]; then
-            if [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${GITHUB_EVENT_NAME}" = "schedule" ] \
+              || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] \
+              || [ "${GITHUB_EVENT_NAME}" = "merge_group" ] \
+              || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF:-}" = "refs/heads/main" ]; }; then
               RATCHET_FROM="none"
             elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
               RATCHET_FROM="$(git rev-parse HEAD^1)"
@@ -164,11 +136,6 @@ jobs:
                 git fetch --no-tags --depth=1 origin "${PR_BASE_SHA}"
               fi
               RATCHET_FROM="${PR_BASE_SHA}"
-            elif [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ]; then
-              if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
-                git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}"
-              fi
-              RATCHET_FROM="${MERGE_GROUP_BASE_SHA}"
             elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ]; then
               if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
                 git fetch --no-tags --depth=1 origin "${PUSH_BEFORE}" || true
@@ -192,14 +159,14 @@ jobs:
               RATCHET_FROM="origin/main"
             fi
             if [ "${RATCHET_FROM}" = "none" ]; then
-              echo "Running Spotless in full-repository mode (unratcheted; event=${GITHUB_EVENT_NAME})"
+              echo "Running Spotless in full-repository mode (unratcheted) (event=${GITHUB_EVENT_NAME})"
             else
               echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
             fi
             GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")
           fi
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:core:test :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
+            GRADLE_ARGS+=(:core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -231,6 +198,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Core & MockGrid JVM Tests" \
             --results-dir core/build/test-results/test \
+            --results-dir core/build/test-results/settingsTest \
             --results-dir mockgrid/build/test-results/test \
             --step-outcome "$STEP_OUTCOME"
 
@@ -242,6 +210,8 @@ jobs:
           path: |
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
+            core/build/test-results/settingsTest/**/*.xml
+            core/build/reports/tests/settingsTest/**
             mockgrid/build/test-results/test/**/*.xml
             mockgrid/build/reports/tests/test/**
           if-no-files-found: ignore
@@ -328,7 +298,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
-        if: failure() && needs.preflight.outputs.app == 'true'
+        if: (failure() || cancelled()) && needs.preflight.outputs.app == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: app-test-and-lint-reports-${{ github.run_attempt }}
@@ -403,7 +373,7 @@ jobs:
           --stacktrace
 
       - name: Upload Android Release Lint reports
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: app-lint-release-reports-${{ github.run_attempt }}

@@ -37,7 +37,7 @@ internal object WearCommandCoordinator {
         onToggleVoiceMute: () -> Unit,
         readMutedAfterToggle: () -> Boolean,
         onSetPresenceStatus: (PresenceStatus) -> Unit,
-        onTeleportHome: () -> Unit,
+        onTeleportHome: () -> Boolean,
         onForceWearSync: (Context, SessionPresenceSnapshot) -> Unit = { ctx, snap ->
             val _ = WearPresencePublisher.publish(ctx, snap, forceImmediate = true)
         },
@@ -103,9 +103,15 @@ internal object WearCommandCoordinator {
             }
 
             WearCommand.TeleportHome -> {
-                onTeleportHome()
-                onForceWearSync(context, current)
-                WearCommandResult(executed = true, publishedSnapshot = current)
+                val succeeded = runCatching { onTeleportHome() }.getOrDefault(false)
+                if (succeeded) {
+                    onForceWearSync(context, current)
+                    WearCommandResult(executed = true, publishedSnapshot = current)
+                } else {
+                    val _ = SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
+                    onForceWearSync(context, SessionPresenceSnapshot.OFFLINE)
+                    WearCommandResult(executed = false, publishedSnapshot = SessionPresenceSnapshot.OFFLINE)
+                }
             }
         }
     }
@@ -130,7 +136,10 @@ class LinkpointWearableListenerService : WearableListenerService() {
             onToggleVoiceMute = { host?.toggleVoiceMute() },
             readMutedAfterToggle = { host?.session?.voice?.microphoneMuted?.value ?: false },
             onSetPresenceStatus = { status -> host?.setPresenceStatus(status) },
-            onTeleportHome = { host?.session?.teleportHome() },
+            onTeleportHome = {
+                val session = host?.session
+                session != null && runCatching { session.teleportHome() }.isSuccess
+            },
         )
     }
 

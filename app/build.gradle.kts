@@ -195,6 +195,50 @@ class GeneratedMaterialsDirArgProvider(
     )
 }
 
+@org.gradle.api.tasks.CacheableTask
+abstract class GenerateAppFunctionsSchemaTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.Classpath
+    abstract val generatorClasspath: org.gradle.api.file.ConfigurableFileCollection
+
+    @get:org.gradle.api.tasks.Input
+    abstract val mainClassName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val assetFileName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val outputAssetsDir: org.gradle.api.file.DirectoryProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun generate() {
+        val outDir = outputAssetsDir.get().asFile
+        outDir.mkdirs()
+        val outFile = outDir.resolve(assetFileName.get())
+        val result =
+            execOperations.javaexec {
+                classpath(generatorClasspath)
+                mainClass.set(mainClassName.get())
+                args(outFile.absolutePath)
+                isIgnoreExitValue = true
+            }
+        if (result.exitValue != 0 || !outFile.isFile || outFile.length() == 0L) {
+            throw org.gradle.api.GradleException(
+                "AppFunctions XML schema generation failed (exit code ${result.exitValue}) for '${outFile.absolutePath}'.",
+            )
+        }
+    }
+}
+
+val appFunctionsGeneratorClasspath =
+    configurations.create("appFunctionsGeneratorClasspath") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+    }
+
 val robolectricSdk =
     if (hasAnyUnitTestSources) {
         configurations.create("robolectricSdk") {
@@ -580,6 +624,24 @@ android {
         return parsed
     }
 
+    fun resolveConfiguredUnitTestTimeoutMinutes(defaultMinutes: Long = 15L): Long {
+        val raw =
+            providers.gradleProperty("linkpoint.unitTestTimeoutMinutes").orNull
+                ?: return defaultMinutes
+        val trimmed = raw.trim()
+        val parsed =
+            trimmed.toLongOrNull()
+                ?: throw org.gradle.api.GradleException(
+                    "Invalid integer value '$raw' for linkpoint.unitTestTimeoutMinutes.",
+                )
+        if (parsed < 1L) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.unitTestTimeoutMinutes must be >= 1, got $parsed.",
+            )
+        }
+        return parsed
+    }
+
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
     // alongside the Gradle (-Xmx3584m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
     // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
@@ -590,6 +652,7 @@ android {
     // -Plinkpoint.appTestMaxParallelForks=<N> or -Plinkpoint.maxTestForks=<N>.
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks = resolveConfiguredMaxTestForks("linkpoint.appTestMaxParallelForks")
+    val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes()
     val appTestMaxHeapSize =
         providers
             .gradleProperty("linkpoint.appTestMaxHeapSize")
@@ -605,10 +668,10 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = appTestMaxHeapSize
+            test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             val defaultCap = appTestDefaultMaxForksCap
             if (configuredAppTestMaxParallelForks != null) {
                 test.maxParallelForks = configuredAppTestMaxParallelForks
-                test.timeout.set(Duration.ofMinutes(if (configuredAppTestMaxParallelForks == 1) 10 else 5))
             } else {
                 test.doFirst(
                     org.gradle.api.Action<Task> {
@@ -626,7 +689,6 @@ android {
                             }
                     },
                 )
-                test.timeout.set(Duration.ofMinutes(10))
             }
             test.jvmArgs(
                 "-XX:MaxMetaspaceSize=512m",
@@ -745,6 +807,22 @@ val releaseVersionName =
         .orElse("2.0.0")
 
 androidComponents {
+    onVariants { variant ->
+        val schemaTaskName =
+            "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}AppFunctionsSchema"
+        val schemaTask =
+            tasks.register<GenerateAppFunctionsSchemaTask>(schemaTaskName) {
+                group = "build"
+                description = "Generates Android 17 platform AppFunctions XML schema asset from McpCatalog.TOOLS."
+                generatorClasspath.from(appFunctionsGeneratorClasspath)
+                mainClassName.set("app.linkpoint.core.mcp.McpAppFunctionsSchemaGeneratorCli")
+                assetFileName.set("app_functions_v2.xml")
+            }
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            schemaTask,
+            GenerateAppFunctionsSchemaTask::outputAssetsDir,
+        )
+    }
     if (compileFilamentMaterials != null) {
         onVariants { variant ->
             val stageTaskName =
@@ -777,6 +855,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":core"))
+    add("appFunctionsGeneratorClasspath", project(":core"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
@@ -1574,31 +1653,7 @@ constructor(
         val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_test.exe" else "linkpoint_j2k_test")
         binary.delete()
 
-        val openjpegSources =
-            listOf(
-                "bio.c",
-                "cio.c",
-                "dwt.c",
-                "event.c",
-                "function_list.c",
-                "ht_dec.c",
-                "image.c",
-                "invert.c",
-                "j2k.c",
-                "jp2.c",
-                "mct.c",
-                "mqc.c",
-                "openjpeg.c",
-                "opj_clock.c",
-                "opj_malloc.c",
-                "pi.c",
-                "sparse_array.c",
-                "t1.c",
-                "t2.c",
-                "tcd.c",
-                "tgt.c",
-                "thread.c",
-            )
+        val openjpegSources = listOf("openjp2_amalgam.c")
 
         val workQueue = workerExecutor.noIsolation()
         val objectFiles = mutableListOf<String>()

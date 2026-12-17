@@ -232,6 +232,31 @@
     <string name="world_always_run_state_locked">Durch RLVa gesperrt</string>
     <string name="world_always_run_state_off">Ausgeschaltet</string>
     <string name="world_always_run_state_on">am</string>
+    <string name="world_animation_explorer_action_blacklist">Sperren</string>
+    <string name="world_animation_explorer_action_blacklisted">Gesperrt</string>
+    <string name="world_animation_explorer_action_preview">Vorschau</string>
+    <string name="world_animation_explorer_action_preview_stop">Vorschau aus</string>
+    <string name="world_animation_explorer_action_stop">Stopp</string>
+    <string name="world_animation_explorer_action_stop_revoke">Stopp &amp; Entzug</string>
+    <string name="world_animation_explorer_close_cd">Animations-Explorer schließen</string>
+    <string name="world_animation_explorer_empty_active">Keine aktiven Animationen</string>
+    <string name="world_animation_explorer_empty_recent">Keine kürzlichen Animationen erfasst</string>
+    <string name="world_animation_explorer_hide_owned">Eigene ausblenden</string>
+    <string name="world_animation_explorer_offline_hint">Offline — verbinden, um Simulator-Animationen zu stoppen oder zu entziehen</string>
+    <string name="world_animation_explorer_owned_badge">Eigene</string>
+    <string name="world_animation_explorer_priority_unknown">Priorität —</string>
+    <string name="world_animation_explorer_priority_value">Priorität %1$d</string>
+    <string name="world_animation_explorer_state_playing">Aktiv</string>
+    <string name="world_animation_explorer_state_stopped">Gestoppt</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s auf Sperrliste gesetzt</string>
+    <string name="world_animation_explorer_status_preview_stopped">Lokale Animationsvorschau gestoppt</string>
+    <string name="world_animation_explorer_status_previewing">Vorschau von %1$s</string>
+    <string name="world_animation_explorer_status_revoked">%1$s gestoppt &amp; entzogen</string>
+    <string name="world_animation_explorer_status_stopped">1 Animation von %1$s gestoppt</string>
+    <string name="world_animation_explorer_tab_active">Aktiv (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Verlauf (%1$d)</string>
+    <string name="world_animation_explorer_title">Animations-Explorer</string>
+    <string name="world_animation_explorer_unknown_source">Unbekannte Quelle</string>
     <string name="world_ao_add_animation_chip">Animation hinzufügen</string>
     <string name="world_ao_client_enabled_summary">Überschreibt Stehen, Gehen, Laufen, Fliegen, Schweben und Sitzen ohne Skript-HUDs</string>
     <string name="world_ao_client_enabled_title">Clientseitiger AO aktiviert</string>
@@ -386,6 +411,8 @@
         <item quantity="one">Animierendes Objekt</item>
         <item quantity="other">Animierende Objekte</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Aktive und letzte Animationen prüfen, Quellen stoppen oder sperren</string>
+    <string name="world_avatar_health_animation_explorer_title">Animations-Explorer</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="one">Erfasste Steuerung</item>
         <item quantity="other">Erfasste Steuerungen</item>
@@ -432,6 +459,63 @@
     <string name="world_beacon_width_label">Leuchtfeuer-Breite</string>
     <string name="world_beacons_highlights_section">Leuchtfeuer &amp; Hervorhebungen</string>
     <string name="world_beacons_highlights_subtitle">Transparente Flächen hervorheben und geskriptete, physische, Ton-, Partikel- oder Medienobjekte in 3D finden</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">%1$d gesperrtes Linkset übersprungen</item>
+        <item quantity="other">Alle %1$d gesperrten Linksets übersprungen</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Ausgewählte Linksets sind bereits ausgerichtet</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Bereits ausgerichtet · %1$d gesperrt übersprungen</item>
+        <item quantity="other">Bereits ausgerichtet · %1$d gesperrte übersprungen</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">An Stamm verankern (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">An Stamm verankern</string>
+    <string name="world_build_align_axis_section">Weltachse</string>
+    <string name="world_build_align_distribute_action">Gleichmäßig verteilen</string>
+    <string name="world_build_align_distribute_section">Abstand</string>
+    <string name="world_build_align_edge_center">Mitte</string>
+    <string name="world_build_align_edge_max">Ende</string>
+    <string name="world_build_align_edge_min">Anfang</string>
+    <string name="world_build_align_edge_section">Ausrichtungskante</string>
+    <string name="world_build_align_edit_kind">Ausrichten</string>
+    <string name="world_build_align_mode_distribute">Verteilen</string>
+    <string name="world_build_align_mode_flush">Bündig</string>
+    <string name="world_build_align_mode_section">Ausrichtungsmodus</string>
+    <string name="world_build_align_mode_stack">Stapeln</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Ausrichtung wiederholt (%1$d Linkset aktualisiert)</item>
+        <item quantity="other">Ausrichtung wiederholt (%1$d Linksets aktualisiert)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d Linkset entlang %2$s verteilt · Rückgängig tippen</item>
+        <item quantity="other">%1$d Linksets entlang %2$s verteilt · Rückgängig tippen</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d Linkset entlang %2$s verteilt · %3$d gesperrt</item>
+        <item quantity="other">%1$d Linksets entlang %2$s verteilt · %3$d gesperrt</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d Linkset an %2$s ausgerichtet · Rückgängig tippen</item>
+        <item quantity="other">%1$d Linksets an %2$s ausgerichtet · Rückgängig tippen</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d Linkset an %2$s ausgerichtet · %3$d gesperrt</item>
+        <item quantity="other">%1$d Linksets an %2$s ausgerichtet · %3$d gesperrt</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d Linkset entlang %2$s gestapelt · Rückgängig tippen</item>
+        <item quantity="other">%1$d Linksets entlang %2$s gestapelt · Rückgängig tippen</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d Linkset entlang %2$s gestapelt · %3$d gesperrt</item>
+        <item quantity="other">%1$d Linksets entlang %2$s gestapelt · %3$d gesperrt</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Wähle mindestens 3 Linksets zum gleichmäßigen Verteilen.</string>
+    <string name="world_build_align_select_two_hint">Wähle mindestens 2 Prims zum Ausrichten oder Stapeln.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Ausrichtung rückgängig (%1$d Linkset wiederhergestellt)</item>
+        <item quantity="other">Ausrichtung rückgängig (%1$d Linksets wiederhergestellt)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">%1$s um %2$s verringern</string>
     <string name="world_build_axis_increase_cd">%1$s um %2$s erhöhen</string>
     <string name="world_build_axis_step_group_cd">Schrittweite</string>
@@ -749,6 +833,7 @@
     <string name="world_build_studio_size_x">Größe X</string>
     <string name="world_build_studio_size_y">Größe Y</string>
     <string name="world_build_studio_size_z">Größe Z</string>
+    <string name="world_build_studio_tab_align">Ausrichten</string>
     <string name="world_build_studio_tab_contents">Inhalt</string>
     <string name="world_build_studio_tab_create">Schaffen</string>
     <string name="world_build_studio_tab_features">Funktionen</string>
@@ -1306,7 +1391,12 @@
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment Edits gesperrt von RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Farbtemperatur des Studiolichts</string>
     <string name="world_phototools_studio_light_intensity">Studiolicht-Intensität</string>
+    <string name="world_phototools_studio_light_placement_fill">Aufhelllicht</string>
+    <string name="world_phototools_studio_light_placement_front">Frontlicht</string>
+    <string name="world_phototools_studio_light_placement_key">Hauptlicht</string>
+    <string name="world_phototools_studio_light_placement_overhead">Deckenlicht</string>
     <string name="world_phototools_studio_light_summary">Nur lokales Porträtlicht — wird nie ans Grid gesendet</string>
+    <string name="world_phototools_studio_light_thermal_cap">Der Wärmeschutz begrenzt das Studiolicht auf %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Studiolicht</string>
     <string name="world_phototools_studio_portrait_backdrop">Studio-Porträt &amp; Hintergrund</string>
     <string name="world_phototools_sun_azimuth">Sonnenazimut</string>
@@ -1448,6 +1538,8 @@
     <string name="world_quick_prefs_ban_lines_title">Bannlinien</string>
     <string name="world_quick_prefs_battery_saver_30fps">Energiesparmodus (30 FPS)</string>
     <string name="world_quick_prefs_camera_motion_section">Kamerabewegung</string>
+    <string name="world_quick_prefs_disable_camera_constraints_summary">Bis zu 496 m zoomen und Simulatorbarrieren umgehen. RLVa-Sperren gelten weiterhin.</string>
+    <string name="world_quick_prefs_disable_camera_constraints_title">Kamerabeschränkungen deaktivieren</string>
     <string name="world_quick_prefs_double_tap_land_section">Doppeltippen auf Gelände</string>
     <string name="world_quick_prefs_double_tap_land_summary">Tippe doppelt auf offenes Gelände oder Oberflächen in der 3D-Ansicht, um zu gehen oder lokal zu teleportieren</string>
     <string name="world_quick_prefs_graphics_perf">Grafik &amp; Leistung</string>
@@ -1457,6 +1549,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Rotationssensor auf diesem Gerät nicht verfügbar</string>
     <string name="world_quick_prefs_hover_text">Schwebetext</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Bei aktivem Datenschutzschild ausgeblendet (gespeicherte Einstellung bleibt erhalten)</string>
     <string name="world_quick_prefs_labels_section">Beschriftungen &amp; Namensschilder</string>
     <string name="world_quick_prefs_land_owners">Landeigentümer</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Max. Avatar-Komplexität</string>
@@ -1493,17 +1586,41 @@
     <string name="world_shared_media_action_details">Einzelheiten</string>
     <string name="world_shared_media_action_focus">Schwerpunkt</string>
     <string name="world_shared_media_action_open_external">Offene Außenstelle</string>
+    <string name="world_shared_media_action_retry">Erneut versuchen</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Medien</string>
     <string name="world_shared_media_details_heading">Objekt &amp; Medien Details</string>
+    <string name="world_shared_media_dismiss_banner_cd">Statushinweis schließen</string>
+    <string name="world_shared_media_error_navigation_blocked">Die Navigation wurde durch die Medienberechtigungen oder die Zulassungsliste dieses Objekts blockiert.</string>
+    <string name="world_shared_media_error_navigation_disabled">Die Navigation ist durch die Medienberechtigungen dieses Objekts deaktiviert.</string>
+    <string name="world_shared_media_error_no_browser">Keine Browser-App zum Öffnen dieses Links verfügbar.</string>
+    <string name="world_shared_media_error_non_public_address">Diese Medienadresse wurde blockiert, da sie auf ein privates oder lokales Netzwerk verweist.</string>
+    <string name="world_shared_media_error_page_load_failed">Diese Seite konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="world_shared_media_error_playback_denied">Die Wiedergabesteuerung ist durch die Berechtigungen dieses Objekts eingeschränkt.</string>
+    <string name="world_shared_media_error_touch_rlva">Berühren ist durch RLVa über %1$.1f m hinaus gesperrt.</string>
+    <string name="world_shared_media_error_unsupported_scheme">Dieser Link verwendet einen nicht unterstützten Adresstyp und wurde blockiert.</string>
+    <string name="world_shared_media_error_video_generic">Dieser Medienstream konnte nicht abgespielt werden. Tippe auf „Erneut versuchen“.</string>
+    <string name="world_shared_media_error_video_http_auth">Für diesen Medienstream ist eine Berechtigung erforderlich oder der Zugriff wurde verweigert (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_not_found">Dieser Medienstream wurde nicht gefunden (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_other">Dieser Medienstream ist derzeit nicht verfügbar (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_server">Der Medienserver hat derzeit ein Problem (HTTP %1$d). Tippe auf „Erneut versuchen“.</string>
+    <string name="world_shared_media_error_video_network">Verbindung zum Medienstream fehlgeschlagen. Prüfe dein Netzwerk und tippe auf „Erneut versuchen“.</string>
+    <string name="world_shared_media_error_video_timeout">Zeitüberschreitung beim Medienstream. Prüfe deine Verbindung und tippe auf „Erneut versuchen“.</string>
+    <string name="world_shared_media_error_video_unsupported_format">Dieses Medienformat wird auf deinem Gerät nicht unterstützt. Versuche, es extern zu öffnen.</string>
+    <string name="world_shared_media_error_whitelist_bounce">Dieser Link ist in der Medien-Zulassungsliste des Objekts nicht erlaubt. Rückkehr zur zulässigen Seite.</string>
     <string name="world_shared_media_face_chip">Gesicht %1$d</string>
     <string name="world_shared_media_forward_cd">Vorwärts</string>
     <string name="world_shared_media_hud_subtitle">Eigentümer: %1$s · HUD · Gesicht %2$d</string>
     <string name="world_shared_media_live">LEBEND</string>
     <string name="world_shared_media_no_url">Keine Medien-URL konfiguriert auf Face %1$d</string>
     <string name="world_shared_media_probing">Medien untersuchen…</string>
+    <string name="world_shared_media_recovery_video_title">Videowiedergabe unterbrochen</string>
+    <string name="world_shared_media_recovery_webview_body">Der Web-Renderer wurde unerwartet geschlossen. Tippe auf „Erneut versuchen“, um die Seite neu zu laden.</string>
+    <string name="world_shared_media_recovery_webview_title">Webansicht reagiert nicht mehr</string>
+    <string name="world_shared_media_reload_cd">Medien neu laden</string>
     <string name="world_shared_media_scrubber_cd">Position der Medienwiedergabe</string>
     <string name="world_shared_media_scrubber_state">%1$s von %2$s</string>
+    <string name="world_shared_media_status_touched_face">Fläche %1$d berührt.</string>
     <string name="world_shared_media_subtitle">Eigentümer: %1$s · %2$.1f m · Gesicht %3$d</string>
     <string name="world_shared_media_unsupported">Nicht unterstützter Medientyp</string>
     <string name="world_shared_media_url_label">Medien-URL</string>
@@ -1608,6 +1725,7 @@
     <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
     <string name="world_tool_dock_drag_handle_cd">Größe der angedockten Werkzeugleiste ändern</string>
     <string name="world_tool_dock_expand">Werkzeugleiste erweitern</string>
+    <string name="world_tools_animation_explorer">Animations-Explorer</string>
     <string name="world_tools_avatar_health">Avatar-Status</string>
     <string name="world_tools_category_avatar_appearance">Avatar &amp; Aussehen</string>
     <string name="world_tools_category_camera_photo">Kamera &amp; Foto</string>

@@ -236,6 +236,7 @@
     <string name="offline_hub_chat_all_channel">全部 (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">全部频道</string>
     <string name="offline_hub_chat_clear_search_cd">清除聊天搜索</string>
+    <string name="offline_hub_chat_dismiss_status_cd">关闭状态消息</string>
     <string name="offline_hub_chat_empty">此账号没有已保存的聊天记录。</string>
     <string name="offline_hub_chat_empty_search">没有匹配筛选条件的聊天记录。</string>
     <string name="offline_hub_chat_export_failed">导出失败：%1$s</string>
@@ -248,6 +249,7 @@
     <plurals name="offline_hub_chat_load_more">
         <item quantity="other">加载更多（剩余 %1$d 条）</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">正在加载更多…</string>
     <string name="offline_hub_chat_search_label">搜索聊天记录</string>
     <string name="offline_hub_chat_search_placeholder">按居民、频道或消息筛选</string>
     <string name="offline_hub_chat_share_failed">分享失败：%1$s</string>
@@ -268,9 +270,16 @@
     <string name="offline_hub_landmarks_search_placeholder">筛选收藏与最近传送</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL 已复制到剪贴板。</string>
     <string name="offline_hub_no_account_selected">此设备上未找到已保存的账号数据。</string>
+    <string name="offline_hub_outfits_clear_search_cd">清除服装搜索</string>
     <string name="offline_hub_outfits_empty">此账号没有缓存的装扮画册。</string>
+    <string name="offline_hub_outfits_empty_pinned">此账户没有已置顶的服装。</string>
+    <string name="offline_hub_outfits_empty_search">没有符合搜索条件的服装。</string>
     <string name="offline_hub_outfits_fallback_title">已保存装扮</string>
+    <string name="offline_hub_outfits_filter_all">全部 (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">已置顶 (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">已置顶</string>
+    <string name="offline_hub_outfits_search_label">搜索服装</string>
+    <string name="offline_hub_outfits_search_placeholder">按服装名称筛选</string>
     <string name="offline_hub_read_only_badge">只读离线数据</string>
     <string name="offline_hub_tab_chat_logs">聊天记录</string>
     <string name="offline_hub_tab_landmarks">地标</string>
@@ -304,6 +313,13 @@
     <string name="privacy_shield_screenshot_banner_body">隐私护盾已关闭。开启后可隐藏余额、区域名称和聊天预览。</string>
     <string name="privacy_shield_screenshot_banner_enable">开启</string>
     <string name="privacy_shield_screenshot_banner_title">检测到截屏</string>
+    <string name="privacy_shield_topbar_pill_cd">隐私护盾</string>
+    <string name="privacy_shield_topbar_pill_label">护盾</string>
+    <string name="privacy_shield_topbar_recording_action">查看录屏保护状态</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">录屏进行期间，隐私护盾会自动保持开启状态。</string>
+    <string name="privacy_shield_topbar_state_active">已开启</string>
+    <string name="privacy_shield_topbar_state_recording">录屏期间已开启</string>
+    <string name="privacy_shield_topbar_turn_off_action">关闭隐私护盾</string>
     <string name="qr_action_close">关闭二维码面板</string>
     <string name="qr_action_scan">扫描二维码</string>
     <string name="qr_action_show">显示二维码</string>

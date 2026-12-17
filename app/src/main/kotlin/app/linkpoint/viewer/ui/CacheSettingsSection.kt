@@ -422,6 +422,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 headerActions = {
                     ThemedIconButton(
                         onClick = { host.refreshCacheOverview() },
+                        enabled = !isCacheBusy,
                         modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_cache_refresh"),
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))

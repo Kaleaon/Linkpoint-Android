@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -1937,5 +1938,35 @@ class WorldInputTest {
         nowMs += 2_000L
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true, gamepadDeviceId = 7))
         assertEquals(7, controller.activeGamepadIdForHaptics())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun textInputFocusedStateMirrorsSetterAndEmitsTransitions() = runTest {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        assertFalse(controller.textInputFocused)
+        assertFalse(controller.textInputFocusedState.value)
+
+        val observed = ArrayList<Boolean>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.textInputFocusedState.collect { observed += it }
+        }
+
+        // Hold a movement key so we also confirm focus gain still clears held axes.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+
+        controller.textInputFocused = true
+        assertTrue(controller.textInputFocused)
+        assertTrue(controller.textInputFocusedState.value)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+        controller.textInputFocused = false
+        assertFalse(controller.textInputFocused)
+        assertFalse(controller.textInputFocusedState.value)
+
+        assertEquals(listOf(false, true, false), observed)
+        collectJob.cancel()
     }
 }

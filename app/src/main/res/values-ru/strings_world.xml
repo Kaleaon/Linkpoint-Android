@@ -236,6 +236,31 @@
     <string name="world_always_run_state_locked">Заблокировано RLVa</string>
     <string name="world_always_run_state_off">Выкл.</string>
     <string name="world_always_run_state_on">Вкл.</string>
+    <string name="world_animation_explorer_action_blacklist">В ЧС</string>
+    <string name="world_animation_explorer_action_blacklisted">В ЧС</string>
+    <string name="world_animation_explorer_action_preview">Предпросмотр</string>
+    <string name="world_animation_explorer_action_preview_stop">Стоп показ</string>
+    <string name="world_animation_explorer_action_stop">Стоп</string>
+    <string name="world_animation_explorer_action_stop_revoke">Стоп и отзыв</string>
+    <string name="world_animation_explorer_close_cd">Закрыть обозреватель анимаций</string>
+    <string name="world_animation_explorer_empty_active">Нет активных анимаций</string>
+    <string name="world_animation_explorer_empty_recent">Нет недавних анимаций</string>
+    <string name="world_animation_explorer_hide_owned">Скрыть свои</string>
+    <string name="world_animation_explorer_offline_hint">Не в сети — подключитесь, чтобы остановить или отозвать анимации</string>
+    <string name="world_animation_explorer_owned_badge">Своя</string>
+    <string name="world_animation_explorer_priority_unknown">Приоритет —</string>
+    <string name="world_animation_explorer_priority_value">Приоритет %1$d</string>
+    <string name="world_animation_explorer_state_playing">Играет</string>
+    <string name="world_animation_explorer_state_stopped">Остановлена</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s добавлен в чёрный список</string>
+    <string name="world_animation_explorer_status_preview_stopped">Локальный предпросмотр остановлен</string>
+    <string name="world_animation_explorer_status_previewing">Предпросмотр: %1$s</string>
+    <string name="world_animation_explorer_status_revoked">Остановлено и отозвано: %1$s</string>
+    <string name="world_animation_explorer_status_stopped">Остановлена 1 анимация от %1$s</string>
+    <string name="world_animation_explorer_tab_active">Активные (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Недавние (%1$d)</string>
+    <string name="world_animation_explorer_title">Обозреватель анимаций</string>
+    <string name="world_animation_explorer_unknown_source">Неизвестный источник</string>
     <string name="world_ao_add_animation_chip">Добавить анимацию</string>
     <string name="world_ao_client_enabled_summary">Заменяет стойку, ходьбу, бег, полёт, парение и сидение без скриптовых HUD</string>
     <string name="world_ao_client_enabled_title">Клиентский AO включён</string>
@@ -428,6 +453,8 @@
         <item quantity="many">Анимирующих объектов</item>
         <item quantity="other">Анимирующих объектов</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Просмотр активных и недавних анимаций, остановка и блокировка источников</string>
+    <string name="world_avatar_health_animation_explorer_title">Обозреватель анимаций</string>
     <plurals name="world_avatar_health_captured_controls" tools:ignore="ImpliedQuantity">
         <item quantity="one">Перехваченный элемент управления</item>
         <item quantity="few">Перехваченных элемента управления</item>
@@ -476,6 +503,83 @@
     <string name="world_beacon_width_label">Ширина маяков</string>
     <string name="world_beacons_highlights_section">Маяки и подсветка</string>
     <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">Пропущен %1$d заблокированный набор</item>
+        <item quantity="few">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="many">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="other">Пропущено %1$d заблокированных наборов</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Выбранные наборы уже выровнены</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="few">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="many">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="other">Уже выровнено · Пропущено %1$d</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Закрепить за корнем (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Закрепить за корнем</string>
+    <string name="world_build_align_axis_section">Мировая ось</string>
+    <string name="world_build_align_distribute_action">Распределить равномерно</string>
+    <string name="world_build_align_distribute_section">Интервал</string>
+    <string name="world_build_align_edge_center">Центр</string>
+    <string name="world_build_align_edge_max">Макс</string>
+    <string name="world_build_align_edge_min">Мин</string>
+    <string name="world_build_align_edge_section">Край выравнивания</string>
+    <string name="world_build_align_edit_kind">Выравнивание</string>
+    <string name="world_build_align_mode_distribute">Распределить</string>
+    <string name="world_build_align_mode_flush">Вровень</string>
+    <string name="world_build_align_mode_section">Режим выравнивания</string>
+    <string name="world_build_align_mode_stack">Встык</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Выравнивание повторено (%1$d набор обновлён)</item>
+        <item quantity="few">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="many">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="other">Выравнивание повторено (%1$d наборов обновлено)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">Распределён %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">Распределён %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">Выровнен %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">Выровнен %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">Сложен %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">Сложен %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Выберите 3 или более наборов для распределения.</string>
+    <string name="world_build_align_select_two_hint">Выберите 2 или более примов для выравнивания.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Выравнивание отменено (%1$d набор восстановлен)</item>
+        <item quantity="few">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="many">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="other">Выравнивание отменено (%1$d наборов восстановлено)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Уменьшить %1$s на %2$s</string>
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
@@ -805,6 +909,7 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
     <string name="world_build_studio_tab_create">Создать</string>
     <string name="world_build_studio_tab_features">Свойства</string>
@@ -1372,7 +1477,12 @@
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Цветовая температура студийного света</string>
     <string name="world_phototools_studio_light_intensity">Интенсивность студийного света</string>
+    <string name="world_phototools_studio_light_placement_fill">Заполняющий</string>
+    <string name="world_phototools_studio_light_placement_front">Фронтальный</string>
+    <string name="world_phototools_studio_light_placement_key">Ключевой</string>
+    <string name="world_phototools_studio_light_placement_overhead">Верхний</string>
     <string name="world_phototools_studio_light_summary">Портретный свет только на клиенте — никогда не отправляется в грид</string>
+    <string name="world_phototools_studio_light_thermal_cap">Тепловая защита ограничивает студийный свет до %1$d кд.</string>
     <string name="world_phototools_studio_light_title">Студийный свет</string>
     <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>
@@ -1514,6 +1624,8 @@
     <string name="world_quick_prefs_ban_lines_title">Линии запрета</string>
     <string name="world_quick_prefs_battery_saver_30fps">Энергосбережение (30 FPS)</string>
     <string name="world_quick_prefs_camera_motion_section">Движение камеры</string>
+    <string name="world_quick_prefs_disable_camera_constraints_summary">Приближение до 496 м и обход ограничений симулятора. Блокировки RLVa сохраняются.</string>
+    <string name="world_quick_prefs_disable_camera_constraints_title">Отключить ограничения камеры</string>
     <string name="world_quick_prefs_double_tap_land_section">Двойное касание земли</string>
     <string name="world_quick_prefs_double_tap_land_summary">Дважды коснитесь открытой земли или поверхностей в 3D-виде, чтобы пойти или локально телепортироваться</string>
     <string name="world_quick_prefs_graphics_perf">Графика и производительность</string>
@@ -1523,6 +1635,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Датчик вращения недоступен на этом устройстве</string>
     <string name="world_quick_prefs_hover_text">Парящий текст</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Горизонталь джойстика</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Скрыто при активном Щите приватности (сохранённая настройка сохранена)</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Макс. сложность аватара</string>
@@ -1559,17 +1672,41 @@
     <string name="world_shared_media_action_details">Подробности</string>
     <string name="world_shared_media_action_focus">Фокус</string>
     <string name="world_shared_media_action_open_external">Открыть внешне</string>
+    <string name="world_shared_media_action_retry">Повторить</string>
     <string name="world_shared_media_badge_status">Г%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Медиа</string>
     <string name="world_shared_media_details_heading">Сведения об объекте и медиа</string>
+    <string name="world_shared_media_dismiss_banner_cd">Скрыть уведомление о состоянии</string>
+    <string name="world_shared_media_error_navigation_blocked">Переход заблокирован правами мультимедиа или списком разрешённых адресов этого объекта.</string>
+    <string name="world_shared_media_error_navigation_disabled">Навигация отключена правами мультимедиа этого объекта.</string>
+    <string name="world_shared_media_error_no_browser">Нет доступного браузера для открытия этой ссылки.</string>
+    <string name="world_shared_media_error_non_public_address">Этот адрес мультимедиа заблокирован, так как он указывает на частную или локальную сеть.</string>
+    <string name="world_shared_media_error_page_load_failed">Не удалось загрузить страницу. Проверьте подключение и повторите попытку.</string>
+    <string name="world_shared_media_error_playback_denied">Управление воспроизведением ограничено правами этого объекта.</string>
+    <string name="world_shared_media_error_touch_rlva">Касание заблокировано RLVa далее %1$.1f м.</string>
+    <string name="world_shared_media_error_unsupported_scheme">Эта ссылка использует неподдерживаемый тип адреса и была заблокирована.</string>
+    <string name="world_shared_media_error_video_generic">Не удалось воспроизвести этот медиапоток. Нажмите «Повторить».</string>
+    <string name="world_shared_media_error_video_http_auth">Для этого медиапотока требуется разрешение или доступ запрещён (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_not_found">Этот медиапоток не найден (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_other">Этот медиапоток сейчас недоступен (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_server">На медиасервере возникла ошибка (HTTP %1$d). Нажмите «Повторить».</string>
+    <string name="world_shared_media_error_video_network">Не удалось подключиться к медиапотоку. Проверьте сеть и нажмите «Повторить».</string>
+    <string name="world_shared_media_error_video_timeout">Превышено время ожидания медиапотока. Проверьте подключение и нажмите «Повторить».</string>
+    <string name="world_shared_media_error_video_unsupported_format">Этот формат мультимедиа не поддерживается на вашем устройстве. Попробуйте открыть его во внешнем приложении.</string>
+    <string name="world_shared_media_error_whitelist_bounce">Эта ссылка не разрешена белым списком объекта. Выполнен возврат на разрешённую страницу.</string>
     <string name="world_shared_media_face_chip">Грань %1$d</string>
     <string name="world_shared_media_forward_cd">Вперёд</string>
     <string name="world_shared_media_hud_subtitle">Владелец: %1$s · HUD · Грань %2$d</string>
     <string name="world_shared_media_live">ЭФИР</string>
     <string name="world_shared_media_no_url">На грани %1$d не задан URL медиа</string>
     <string name="world_shared_media_probing">Проверка медиа…</string>
+    <string name="world_shared_media_recovery_video_title">Воспроизведение видео прервано</string>
+    <string name="world_shared_media_recovery_webview_body">Веб-рендерер неожиданно закрылся. Нажмите «Повторить», чтобы перезагрузить страницу.</string>
+    <string name="world_shared_media_recovery_webview_title">Веб-просмотр перестал отвечать</string>
+    <string name="world_shared_media_reload_cd">Перезагрузить медиа</string>
     <string name="world_shared_media_scrubber_cd">Позиция воспроизведения медиа</string>
     <string name="world_shared_media_scrubber_state">%1$s из %2$s</string>
+    <string name="world_shared_media_status_touched_face">Нажата грань %1$d.</string>
     <string name="world_shared_media_subtitle">Владелец: %1$s · %2$.1f м · Грань %3$d</string>
     <string name="world_shared_media_unsupported">Неподдерживаемый тип медиа</string>
     <string name="world_shared_media_url_label">URL медиа</string>
@@ -1674,6 +1811,7 @@
     <string name="world_tool_dock_detent_peek">Только заголовок</string>
     <string name="world_tool_dock_drag_handle_cd">Изменить размер закреплённой панели</string>
     <string name="world_tool_dock_expand">Развернуть панель инструментов</string>
+    <string name="world_tools_animation_explorer">Обозреватель анимаций</string>
     <string name="world_tools_avatar_health">Здоровье аватара</string>
     <string name="world_tools_category_avatar_appearance">Аватар и внешность</string>
     <string name="world_tools_category_camera_photo">Камера и фото</string>

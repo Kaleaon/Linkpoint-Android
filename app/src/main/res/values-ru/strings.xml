@@ -168,8 +168,10 @@
     <string name="group_action_unban">Разбанить</string>
     <string name="group_active_role_label">Активная роль</string>
     <string name="group_assign_roles_empty">Загрузка ролей группы…</string>
+    <string name="group_assign_roles_failed">Не удалось обновить роли участника.</string>
     <string name="group_assign_roles_locked_everyone">Роль по умолчанию для всех участников</string>
     <string name="group_assign_roles_locked_owner">Роль «Владельцы» нельзя снять здесь</string>
+    <string name="group_assign_roles_rejected">Не удалось применить изменения ролей.</string>
     <string name="group_assign_roles_save">Сохранить роли</string>
     <string name="group_assign_roles_subtitle">Переключите роли, назначенные этому участнику.</string>
     <string name="group_assign_roles_title">Назначить роли · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">Проверить и создать</string>
     <string name="group_create_title">Создать группу</string>
     <string name="group_edit_info_save">Сохранить данные</string>
+    <string name="group_edit_info_save_failed">Не удалось сохранить сведения о группе.</string>
     <string name="group_edit_info_title">Изменить %1$s</string>
     <string name="group_eject_confirm_action">Исключить участника</string>
     <string name="group_eject_confirm_body">%1$s будет немедленно удалён из группы «%2$s».</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">Фильтр участников по роли</string>
     <string name="group_filter_roles_state_active">Фильтр: %1$s</string>
     <string name="group_invite_candidates_empty">Выберите друга, аватара рядом или найдите по имени.</string>
+    <string name="group_invite_failed">Не удалось отправить приглашение в группу.</string>
     <string name="group_invite_role_everyone">Все</string>
     <string name="group_invite_role_label">Назначить роль</string>
     <string name="group_invite_search_action">Найти</string>
@@ -291,7 +295,6 @@
     <string name="group_members_loading">Загрузка списка участников…</string>
     <string name="group_membership_default_title">Членство в группе</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Отключить звук или отложить групповой чат</string>
     <string name="group_mute_chip_label">Без звука</string>
     <string name="group_mute_option_15m">Отложить на 15 мин</string>
     <string name="group_mute_option_1h">Отложить на 1 час</string>
@@ -308,6 +311,8 @@
     <string name="group_mute_status_until_relog">До перезахода</string>
     <string name="group_notice_attachment_picker_close_cd">Закрыть выбор вложения</string>
     <string name="group_notice_attachment_picker_title">Прикрепить предмет из инвентаря</string>
+    <string name="group_notice_load_failed">Не удалось загрузить текст объявления.</string>
+    <string name="group_notice_load_timeout">Превышено время ожидания загрузки объявления.</string>
     <string name="group_post_notice_attachment_label">Вложение из инвентаря (необязательно)</string>
     <string name="group_post_notice_attachment_none">Нет</string>
     <string name="group_post_notice_body">Сообщение</string>
@@ -334,6 +339,7 @@
     <string name="group_pref_receive_notices_desc">Доставлять входящие уведомления и вложения из этой группы</string>
     <string name="group_pref_show_in_profile">Показывать в профиле</string>
     <string name="group_pref_show_in_profile_desc">Публично отображать эту группу в вашем профиле жителя</string>
+    <string name="group_preference_update_failed">Не удалось обновить настройку группы.</string>
     <string name="group_preferences_subtitle">Управление уведомлениями и отображением группы в профиле</string>
     <string name="group_preferences_title">Настройки</string>
     <string name="group_role_abilities_heading">Права</string>
@@ -348,6 +354,8 @@
     <string name="group_role_delete_confirm_action">Удалить роль</string>
     <string name="group_role_delete_confirm_body">Роль «%1$s» будет навсегда удалена из группы «%2$s».</string>
     <string name="group_role_delete_confirm_title">Удалить %1$s?</string>
+    <string name="group_role_delete_failed">Не удалось удалить роль группы.</string>
+    <string name="group_role_delete_rejected">Эту роль нельзя удалить.</string>
     <string name="group_role_description_label">Описание</string>
     <string name="group_role_editor_create_title">Новая роль</string>
     <string name="group_role_editor_edit_title">Изменить роль</string>
@@ -361,12 +369,17 @@
     <string name="group_role_name_required">Введите название роли перед сохранением.</string>
     <string name="group_role_owners_locked_hint">Права роли «Владельцы» управляются Second Life и не могут быть сняты.</string>
     <string name="group_role_save">Сохранить роль</string>
+    <string name="group_role_save_failed">Не удалось сохранить роль группы.</string>
     <string name="group_role_title_label">Титул роли</string>
+    <string name="group_role_title_load_failed">Не удалось загрузить звания ролей.</string>
+    <string name="group_role_title_load_timeout">Превышено время ожидания загрузки званий ролей.</string>
     <string name="group_role_title_loading">Загрузка доступных титулов ролей…</string>
     <string name="group_role_title_prefix">Титул: %1$s</string>
     <string name="group_role_title_section">Титул активной роли</string>
     <string name="group_roles_empty">Роли для этой группы ещё не загружены.</string>
     <string name="group_roles_empty_hint">Вступите в группу, чтобы просматривать её роли и титулы.</string>
+    <string name="group_roles_load_failed">Не удалось загрузить роли группы.</string>
+    <string name="group_roles_load_timeout">Превышено время ожидания загрузки ролей группы.</string>
     <string name="group_roles_loading_hint">Роли для %1$s ещё не загружены.</string>
     <string name="group_roles_panel_subtitle">Управление титулами, описаниями и правами участников</string>
     <string name="group_roles_panel_title">Роли группы</string>
@@ -391,6 +404,7 @@
     <string name="group_tab_notices">Уведомления</string>
     <string name="group_tab_overview">Обзор</string>
     <string name="group_tab_roles">Роли</string>
+    <string name="group_title_update_failed">Не удалось обновить звание группы.</string>
     <string name="group_unban_failed">Не удалось убрать жителя из списка банов группы.</string>
     <string name="hover_height_decrease_cd">Уменьшить высоту парения на 0,01 метра</string>
     <string name="hover_height_increase_cd">Увеличить высоту парения на 0,01 метра</string>
@@ -816,6 +830,7 @@
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
     <string name="outfits_item_added">Добавлено: %1$s</string>
+    <string name="outfits_item_badge_in_trash">В корзине</string>
     <string name="outfits_item_detached">Откреплено: %1$s</string>
     <string name="outfits_item_remove_from_outfit">Удалить из наряда</string>
     <string name="outfits_item_remove_from_outfit_failed">Не удалось удалить %1$s из наряда</string>

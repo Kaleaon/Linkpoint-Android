@@ -194,6 +194,19 @@
         <item quantity="other">%1$d notifications non lues</item>
     </plurals>
     <string name="notif_world_alert_fallback">Alerte du monde</string>
+    <string name="outfits_attachment_actions_cd">Options de l\'accessoire</string>
+    <string name="outfits_worn_attachment_attach_to">Attacher à…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">Déplacer vers un autre point d\'attache du corps ou du HUD</string>
+    <string name="outfits_worn_attachment_edit">Modifier dans Build Studio</string>
+    <string name="outfits_worn_attachment_edit_desc">Ouvrir dans la vue 3D pour ajuster la position et la taille</string>
+    <string name="outfits_worn_attachment_find_original_desc">Afficher l\'objet source dans l\'inventaire</string>
+    <string name="outfits_worn_attachment_scene_unavailable">L\'accessoire n\'est pas encore chargé dans la scène actuelle.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">Porté sur %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">Détacher de l\'avatar</string>
+    <string name="outfits_worn_attachment_touch">Toucher</string>
+    <string name="outfits_worn_attachment_touch_desc">Déclencher les scripts de l\'accessoire ou le menu de taille</string>
+    <string name="outfits_worn_attachment_touch_failed">Impossible de toucher %1$s.</string>
+    <string name="outfits_worn_attachment_touched">%1$s touché.</string>
     <string name="radar_action_derender">Masquer</string>
     <string name="radar_action_estate_ban">Bannir du domaine</string>
     <string name="radar_action_freeze">Figer</string>

@@ -174,6 +174,19 @@
         <item quantity="other">%1$d 条未读通知</item>
     </plurals>
     <string name="notif_world_alert_fallback">世界提醒</string>
+    <string name="outfits_attachment_actions_cd">附件选项</string>
+    <string name="outfits_worn_attachment_attach_to">附加到…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">移动到其他身体或 HUD 附加点</string>
+    <string name="outfits_worn_attachment_edit">在建造工作室中编辑</string>
+    <string name="outfits_worn_attachment_edit_desc">在 3D 世界视图中打开以调整位置和缩放</string>
+    <string name="outfits_worn_attachment_find_original_desc">在库存中显示原始物品</string>
+    <string name="outfits_worn_attachment_scene_unavailable">附件尚未在当前场景中加载。</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">佩戴于 %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">从虚拟形象上取下</string>
+    <string name="outfits_worn_attachment_touch">触摸</string>
+    <string name="outfits_worn_attachment_touch_desc">触发附件脚本或缩放菜单</string>
+    <string name="outfits_worn_attachment_touch_failed">无法触摸 %1$s。</string>
+    <string name="outfits_worn_attachment_touched">已触摸 %1$s。</string>
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>

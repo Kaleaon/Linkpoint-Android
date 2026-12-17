@@ -234,6 +234,31 @@
     <string name="world_always_run_state_locked">Bloqueado pelo RLVa</string>
     <string name="world_always_run_state_off">Desligado.</string>
     <string name="world_always_run_state_on">Em frente.</string>
+    <string name="world_animation_explorer_action_blacklist">Bloquear</string>
+    <string name="world_animation_explorer_action_blacklisted">Bloqueado</string>
+    <string name="world_animation_explorer_action_preview">Prévia</string>
+    <string name="world_animation_explorer_action_preview_stop">Parar prévia</string>
+    <string name="world_animation_explorer_action_stop">Parar</string>
+    <string name="world_animation_explorer_action_stop_revoke">Parar e revogar</string>
+    <string name="world_animation_explorer_close_cd">Fechar Explorador de Animações</string>
+    <string name="world_animation_explorer_empty_active">Nenhuma animação ativa</string>
+    <string name="world_animation_explorer_empty_recent">Nenhuma animação recente registrada</string>
+    <string name="world_animation_explorer_hide_owned">Ocultar próprias</string>
+    <string name="world_animation_explorer_offline_hint">Offline — conecte-se para parar ou revogar animações do simulador</string>
+    <string name="world_animation_explorer_owned_badge">Própria</string>
+    <string name="world_animation_explorer_priority_unknown">Prioridade —</string>
+    <string name="world_animation_explorer_priority_value">Prioridade %1$d</string>
+    <string name="world_animation_explorer_state_playing">Reproduzindo</string>
+    <string name="world_animation_explorer_state_stopped">Parada</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s bloqueado</string>
+    <string name="world_animation_explorer_status_preview_stopped">Prévia local da animação parada</string>
+    <string name="world_animation_explorer_status_previewing">Visualizando %1$s</string>
+    <string name="world_animation_explorer_status_revoked">%1$s parado e revogado</string>
+    <string name="world_animation_explorer_status_stopped">1 animação parada de %1$s</string>
+    <string name="world_animation_explorer_tab_active">Ativas (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Recentes (%1$d)</string>
+    <string name="world_animation_explorer_title">Explorador de Animações</string>
+    <string name="world_animation_explorer_unknown_source">Origem desconhecida</string>
     <string name="world_ao_add_animation_chip">Adicionar animação</string>
     <string name="world_ao_client_enabled_summary">Substitui ficar em pé, andar, correr, voar, pairar e sentar sem HUDs com script</string>
     <string name="world_ao_client_enabled_title">AO do cliente ativado</string>
@@ -407,6 +432,8 @@
         <item quantity="many">Objetos animadores</item>
         <item quantity="other">Objetos animadores</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Inspecione animações ativas e recentes, pare ou bloqueie origens</string>
+    <string name="world_avatar_health_animation_explorer_title">Explorador de Animações</string>
     <plurals name="world_avatar_health_captured_controls" tools:ignore="ImpliedQuantity">
         <item quantity="one">Controle capturado</item>
         <item quantity="many">Controles capturados</item>
@@ -454,6 +481,73 @@
     <string name="world_beacon_width_label">Largura das balizas</string>
     <string name="world_beacons_highlights_section">Balizas e destaques</string>
     <string name="world_beacons_highlights_subtitle">Destaque superfícies transparentes e localize objetos com scripts, físicos, de som, partículas ou mídia em 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">%1$d conjunto bloqueado ignorado</item>
+        <item quantity="many">%1$d conjuntos bloqueados ignorados</item>
+        <item quantity="other">%1$d conjuntos bloqueados ignorados</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Os conjuntos selecionados já estão alinhados</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Já alinhado · %1$d bloqueado ignorado</item>
+        <item quantity="many">Já alinhado · %1$d bloqueados ignorados</item>
+        <item quantity="other">Já alinhado · %1$d bloqueados ignorados</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Ancorar à raiz (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Ancorar à raiz</string>
+    <string name="world_build_align_axis_section">Eixo do mundo</string>
+    <string name="world_build_align_distribute_action">Distribuir igualmente</string>
+    <string name="world_build_align_distribute_section">Espaçamento</string>
+    <string name="world_build_align_edge_center">Centro</string>
+    <string name="world_build_align_edge_max">Máx</string>
+    <string name="world_build_align_edge_min">Mín</string>
+    <string name="world_build_align_edge_section">Borda de alinhamento</string>
+    <string name="world_build_align_edit_kind">Alinhar</string>
+    <string name="world_build_align_mode_distribute">Distribuir</string>
+    <string name="world_build_align_mode_flush">Nivelar</string>
+    <string name="world_build_align_mode_section">Modo de alinhamento</string>
+    <string name="world_build_align_mode_stack">Empilhar</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Alinhamento refeito (%1$d conjunto atualizado)</item>
+        <item quantity="many">Alinhamento refeito (%1$d conjuntos atualizados)</item>
+        <item quantity="other">Alinhamento refeito (%1$d conjuntos atualizados)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d conjunto distribuído em %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos distribuídos em %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos distribuídos em %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d conjunto distribuído em %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos distribuídos em %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos distribuídos em %2$s · %3$d ignorados</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d conjunto alinhado a %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos alinhados a %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos alinhados a %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d conjunto alinhado a %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos alinhados a %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos alinhados a %2$s · %3$d ignorados</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d conjunto empilhado em %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos empilhados em %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos empilhados em %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d conjunto empilhado em %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos empilhados em %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos empilhados em %2$s · %3$d ignorados</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Selecione 3 ou mais conjuntos para distribuir.</string>
+    <string name="world_build_align_select_two_hint">Selecione 2 ou mais prims para alinhar ou empilhar.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Alinhamento desfeito (%1$d conjunto restaurado)</item>
+        <item quantity="many">Alinhamento desfeito (%1$d conjuntos restaurados)</item>
+        <item quantity="other">Alinhamento desfeito (%1$d conjuntos restaurados)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Diminuir %1$s em %2$s</string>
     <string name="world_build_axis_increase_cd">Aumentar %1$s em %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
@@ -777,6 +871,7 @@
     <string name="world_build_studio_size_x">Tamanho X</string>
     <string name="world_build_studio_size_y">Tamanho Y</string>
     <string name="world_build_studio_size_z">Tamanho Z</string>
+    <string name="world_build_studio_tab_align">Alinhar</string>
     <string name="world_build_studio_tab_contents">Conteúdo</string>
     <string name="world_build_studio_tab_create">Criar</string>
     <string name="world_build_studio_tab_features">Recursos</string>
@@ -1339,7 +1434,12 @@
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment edita bloqueado por RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Temperatura de cor da luz de estúdio</string>
     <string name="world_phototools_studio_light_intensity">Intensidade da luz de estúdio</string>
+    <string name="world_phototools_studio_light_placement_fill">Preenchimento</string>
+    <string name="world_phototools_studio_light_placement_front">Frontal</string>
+    <string name="world_phototools_studio_light_placement_key">Principal</string>
+    <string name="world_phototools_studio_light_placement_overhead">Superior</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato apenas local — nunca enviada à grade</string>
+    <string name="world_phototools_studio_light_thermal_cap">A proteção térmica está limitando a luz de estúdio a %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Luz de estúdio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato e fundo de estúdio</string>
     <string name="world_phototools_sun_azimuth">Azimute solar</string>
@@ -1481,6 +1581,8 @@
     <string name="world_quick_prefs_ban_lines_title">Linhas de restrição</string>
     <string name="world_quick_prefs_battery_saver_30fps">Economia de bateria (30 FPS)</string>
     <string name="world_quick_prefs_camera_motion_section">Movimento da câmera</string>
+    <string name="world_quick_prefs_disable_camera_constraints_summary">Aproxime até 496 m e ignore barreiras do simulador. Bloqueios RLVa continuam ativos.</string>
+    <string name="world_quick_prefs_disable_camera_constraints_title">Desativar restrições de câmera</string>
     <string name="world_quick_prefs_double_tap_land_section">Toque duplo no terreno</string>
     <string name="world_quick_prefs_double_tap_land_summary">Toque duas vezes em terreno aberto ou superfícies na tela 3D para caminhar ou teletransportar localmente</string>
     <string name="world_quick_prefs_graphics_perf">Gráficos e desempenho</string>
@@ -1490,6 +1592,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Sensor de rotação indisponível neste dispositivo</string>
     <string name="world_quick_prefs_hover_text">Texto flutuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto enquanto o Escudo de privacidade está ativo (preferência salva mantida)</string>
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
     <string name="world_quick_prefs_land_owners">Proprietários de terreno</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complexidade máxima do avatar</string>
@@ -1526,17 +1629,41 @@
     <string name="world_shared_media_action_details">Detalhes</string>
     <string name="world_shared_media_action_focus">Foco</string>
     <string name="world_shared_media_action_open_external">Abra o Externo</string>
+    <string name="world_shared_media_action_retry">Tentar novamente</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Mídia.</string>
     <string name="world_shared_media_details_heading">Detalhes do objeto e da mídia</string>
+    <string name="world_shared_media_dismiss_banner_cd">Dispensar aviso de status</string>
+    <string name="world_shared_media_error_navigation_blocked">A navegação foi bloqueada pelas permissões de mídia ou lista de permissões deste objeto.</string>
+    <string name="world_shared_media_error_navigation_disabled">A navegação está desativada pelas permissões de mídia deste objeto.</string>
+    <string name="world_shared_media_error_no_browser">Nenhum aplicativo de navegador está disponível para abrir este link.</string>
+    <string name="world_shared_media_error_non_public_address">Este endereço de mídia foi bloqueado porque aponta para uma rede privada ou local.</string>
+    <string name="world_shared_media_error_page_load_failed">Não foi possível carregar esta página. Verifique sua conexão e tente novamente.</string>
+    <string name="world_shared_media_error_playback_denied">Os controles de reprodução são restritos pelas permissões deste objeto.</string>
+    <string name="world_shared_media_error_touch_rlva">O toque está bloqueado pelo RLVa além de %1$.1f m.</string>
+    <string name="world_shared_media_error_unsupported_scheme">Este link usa um tipo de endereço não suportado e foi bloqueado.</string>
+    <string name="world_shared_media_error_video_generic">Não foi possível reproduzir este fluxo de mídia. Toque em Tentar novamente.</string>
+    <string name="world_shared_media_error_video_http_auth">Este fluxo de mídia requer permissão ou o acesso foi negado (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_not_found">Este fluxo de mídia não foi encontrado (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_other">Este fluxo de mídia está indisponível no momento (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_server">O servidor de mídia está com problemas no momento (HTTP %1$d). Toque em Tentar novamente.</string>
+    <string name="world_shared_media_error_video_network">Não foi possível conectar ao fluxo de mídia. Verifique sua rede e toque em Tentar novamente.</string>
+    <string name="world_shared_media_error_video_timeout">Tempo esgotado para o fluxo de mídia. Verifique sua conexão e toque em Tentar novamente.</string>
+    <string name="world_shared_media_error_video_unsupported_format">Este formato de mídia não é compatível com seu dispositivo. Tente abri-lo externamente.</string>
+    <string name="world_shared_media_error_whitelist_bounce">Este link não é permitido pela lista de permissões de mídia do objeto. Retornado à página permitida.</string>
     <string name="world_shared_media_face_chip">Face %1$d</string>
     <string name="world_shared_media_forward_cd">Avançar</string>
     <string name="world_shared_media_hud_subtitle">Proprietário: %1$s · HUD · Face %2$d</string>
     <string name="world_shared_media_live">VIDA</string>
     <string name="world_shared_media_no_url">Nenhuma URL de mídia configurada no Face %1$d</string>
     <string name="world_shared_media_probing">Sondando mídia…</string>
+    <string name="world_shared_media_recovery_video_title">Reprodução de vídeo interrompida</string>
+    <string name="world_shared_media_recovery_webview_body">O renderizador da web foi fechado inesperadamente. Toque em Tentar novamente para recarregar a página.</string>
+    <string name="world_shared_media_recovery_webview_title">A visualização da web parou de responder</string>
+    <string name="world_shared_media_reload_cd">Recarregar mídia</string>
     <string name="world_shared_media_scrubber_cd">Posição de reprodução da mídia.</string>
     <string name="world_shared_media_scrubber_state">%1$s de %2$s</string>
+    <string name="world_shared_media_status_touched_face">Face %1$d tocada.</string>
     <string name="world_shared_media_subtitle">Proprietário: %1$s · %2$.1f m · Face %3$d</string>
     <string name="world_shared_media_unsupported">Tipo de mídia não suportada</string>
     <string name="world_shared_media_url_label">URL de mídia</string>
@@ -1641,6 +1768,7 @@
     <string name="world_tool_dock_detent_peek">Cabeçalho recolhido</string>
     <string name="world_tool_dock_drag_handle_cd">Redimensionar painel de ferramentas acoplado</string>
     <string name="world_tool_dock_expand">Expandir painel de ferramentas</string>
+    <string name="world_tools_animation_explorer">Explorador de Animações</string>
     <string name="world_tools_avatar_health">Saúde do avatar</string>
     <string name="world_tools_category_avatar_appearance">Avatar e aparência</string>
     <string name="world_tools_category_camera_photo">Câmera e foto</string>
