@@ -315,12 +315,39 @@ class SavedOutfitContentsListRobolectricTest {
             isConnected = true,
             successMessage = "Removed Jacket from outfit",
             failureMessage = "Could not remove Jacket from outfit",
-            removeItem = { id -> removedIds += id },
+            removeItem = { id ->
+                removedIds += id
+                app.linkpoint.core.model.OutfitActionResult.Success(itemCount = 1)
+            },
         )
         assertFalse(ok.isError)
         assertEquals("Removed Jacket from outfit", ok.text)
         assertEquals(listOf(jacketLink.id), removedIds)
         assertTrue("Must never delete target asset UUID", jacketTarget.id !in removedIds)
+
+        val busyFailed = executeOutfitItemRemoveFromOutfitAction(
+            context = context,
+            linkItem = jacketLink,
+            isConnected = true,
+            successMessage = "Removed",
+            failureMessage = "Could not remove Jacket from outfit",
+            removeItem = {
+                app.linkpoint.core.model.OutfitActionResult.Failed("Another outfit operation is in progress; please wait.")
+            },
+        )
+        assertTrue(busyFailed.isError)
+        assertEquals("Another outfit operation is in progress; please wait.", busyFailed.text)
+
+        val sessionDisconnected = executeOutfitItemRemoveFromOutfitAction(
+            context = context,
+            linkItem = jacketLink,
+            isConnected = true,
+            successMessage = "Removed",
+            failureMessage = "Failed",
+            removeItem = { app.linkpoint.core.model.OutfitActionResult.NotConnected },
+        )
+        assertTrue(sessionDisconnected.isError)
+        assertEquals(context.getString(R.string.outfits_action_not_connected), sessionDisconnected.text)
 
         val disconnected = executeOutfitItemRemoveFromOutfitAction(
             context = context,
@@ -328,7 +355,7 @@ class SavedOutfitContentsListRobolectricTest {
             isConnected = false,
             successMessage = "Removed",
             failureMessage = "Failed",
-            removeItem = { fail("Should not call removeItem when disconnected") },
+            removeItem = { throw AssertionError("Should not call removeItem when disconnected") },
         )
         assertTrue(disconnected.isError)
         assertEquals(context.getString(R.string.outfits_action_not_connected), disconnected.text)
@@ -365,7 +392,7 @@ class SavedOutfitContentsListRobolectricTest {
             isConnected = true,
             successMessage = "Removed",
             failureMessage = "Could not remove original item from outfit",
-            removeItem = { fail("Must never call removeItem for a non-link original inventory item") },
+            removeItem = { throw AssertionError("Must never call removeItem for a non-link original inventory item") },
         )
         assertTrue(nonLinkRejected.isError)
         assertEquals("Could not remove original item from outfit", nonLinkRejected.text)

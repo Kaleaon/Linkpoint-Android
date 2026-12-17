@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -37,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
 class OutfitMutationUiBusyGuardsRobolectricTest {
@@ -403,7 +405,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
 
             // The card is a BoM summary + rebake control now; wearable
             // take-off gating lives in the BoM layer manager tab test below.
-            val _ = composeRule.onNodeWithTag("bom_wearable_chip_shirt").assertDoesNotExist()
+            composeRule.onNodeWithTag("bom_wearable_chip_shirt").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("outfits_rebake_button").assertIsEnabled()
 
             composeRule.runOnUiThread {
@@ -522,6 +524,292 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("bom_pick_replace_$jacketId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("bom_pick_add_$jacketId").assertIsNotEnabled()
+        } finally {
+            resetSession(host.session)
+        }
+    }
+
+    @Test
+    fun outfitsAppearanceScreenActionBarDisablesWearAddRemoveWhenDisconnectedAndKeepsOverflowEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionField(host.session, "_inventory", sampleInventory())
+        setSessionField(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionField(host.session, "_isOutfitMutationBusy", false)
+        setSessionField(host.session, "_activeOutfitOperationFolderId", null)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfit_wear_$outfitAId"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_wear_$outfitAId").assertIsNotEnabled()
+            // Overflow menu and local thumbnail refresh remain enabled offline, while Add, Remove, Rename, and Delete are disabled.
+            val _ = composeRule.onNodeWithTag("outfit_more_$outfitAId").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_add_$outfitAId").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("outfit_remove_$outfitAId").assertIsNotEnabled()
+            val refreshThumbItem = composeRule.onNodeWithTag("outfit_refresh_thumb_$outfitAId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("outfit_rename_$outfitAId").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("outfit_delete_$outfitAId").assertIsNotEnabled()
+            val _ = refreshThumbItem.requestFocus()
+            composeRule.waitForIdle()
+            val _ = refreshThumbItem.performKeyInput { pressKey(Key.Escape) }
+            composeRule.waitForIdle()
+
+            // Reconnect: Wear, Add, Remove become enabled.
+            composeRule.runOnUiThread {
+                setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfit_wear_$outfitAId"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_wear_$outfitAId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("outfit_more_$outfitAId").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_add_$outfitAId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("outfit_remove_$outfitAId").assertIsEnabled()
+        } finally {
+            resetSession(host.session)
+        }
+    }
+
+    @Test
+    fun outfitLookbookSheetActionBarDisablesWearAddRemoveWhenDisconnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionField(host.session, "_inventory", sampleInventory())
+        setSessionField(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionField(host.session, "_isOutfitMutationBusy", false)
+        setSessionField(host.session, "_activeOutfitOperationFolderId", null)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitLookbookSheet(
+                            host = host,
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitAId").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitAId").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitAId").assertIsNotEnabled()
+
+            composeRule.runOnUiThread {
+                setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitAId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitAId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitAId").assertIsEnabled()
+        } finally {
+            resetSession(host.session)
+        }
+    }
+
+    @Test
+    fun inventoryScreenActionBarDisablesWearAddRemoveWhenDisconnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionField(host.session, "_inventory", sampleInventory())
+        setSessionField(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionField(host.session, "_isOutfitMutationBusy", false)
+        setSessionField(host.session, "_activeOutfitOperationFolderId", null)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Navigate into Clothing folder so OutfitFolderActionBar is shown.
+            val _ = composeRule.onNodeWithText("Clothing").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_wear_current_folder").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_add_current_folder").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_remove_current_folder").assertIsNotEnabled()
+
+            composeRule.runOnUiThread {
+                setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_wear_current_folder").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_add_current_folder").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_remove_current_folder").assertIsEnabled()
+        } finally {
+            resetSession(host.session)
+        }
+    }
+
+    @Test
+    fun renameOutfitDialogDisablesConfirmOnDisconnectAndBusy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionField(host.session, "_inventory", sampleInventory())
+        setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionField(host.session, "_isOutfitMutationBusy", false)
+        setSessionField(host.session, "_activeOutfitOperationFolderId", null)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfit_more_$outfitAId"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_more_$outfitAId").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_rename_$outfitAId").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("rename_outfit_confirm").assertIsEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_isOutfitMutationBusy", true) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rename_outfit_confirm").assertIsNotEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_isOutfitMutationBusy", false) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rename_outfit_confirm").assertIsEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_state", ConnectionState.DISCONNECTED) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rename_outfit_confirm").assertIsNotEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_state", ConnectionState.CONNECTED) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rename_outfit_confirm").assertIsEnabled()
+        } finally {
+            resetSession(host.session)
+        }
+    }
+
+    @Test
+    fun deleteOutfitDialogDisablesConfirmOnDisconnectAndBusy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionField(host.session, "_inventory", sampleInventory())
+        setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionField(host.session, "_isOutfitMutationBusy", false)
+        setSessionField(host.session, "_activeOutfitOperationFolderId", null)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfit_more_$outfitAId"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_more_$outfitAId").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_delete_$outfitAId").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("delete_outfit_confirm").assertIsEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_isOutfitMutationBusy", true) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("delete_outfit_confirm").assertIsNotEnabled()
+
+            composeRule.runOnUiThread {
+                setSessionField(host.session, "_isOutfitMutationBusy", false)
+                setSessionField(host.session, "_state", ConnectionState.DISCONNECTED)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("delete_outfit_confirm").assertIsNotEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_state", ConnectionState.CONNECTED) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("delete_outfit_confirm").assertIsEnabled()
+        } finally {
+            resetSession(host.session)
+        }
+    }
+
+    @Test
+    fun quickStripDialogDisablesConfirmOnDisconnectAndBusy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionField(host.session, "_inventory", sampleInventory())
+        setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionField(host.session, "_isOutfitMutationBusy", false)
+        setSessionField(host.session, "_activeOutfitOperationFolderId", null)
+        setSessionField(
+            host.session,
+            "_wornWearables",
+            mapOf(
+                WearableType.SHIRT to listOf(
+                    WornWearable(WearableType.SHIRT, shirt1Id, UUID.randomUUID(), "Base Shirt"),
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfits_remove_all_clothes_button"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfits_remove_all_clothes_button").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_strip_confirm_button").assertIsEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_isOutfitMutationBusy", true) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_strip_confirm_button").assertIsNotEnabled()
+
+            composeRule.runOnUiThread {
+                setSessionField(host.session, "_isOutfitMutationBusy", false)
+                setSessionField(host.session, "_state", ConnectionState.DISCONNECTED)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_strip_confirm_button").assertIsNotEnabled()
+
+            composeRule.runOnUiThread { setSessionField(host.session, "_state", ConnectionState.CONNECTED) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_strip_confirm_button").assertIsEnabled()
         } finally {
             resetSession(host.session)
         }

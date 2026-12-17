@@ -1362,7 +1362,9 @@ private fun OutfitsAndWornTab(
                         isConnected = isConnected,
                         successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
                         failureMessage = ctx.getString(R.string.outfits_item_remove_from_outfit_failed, resolvedName),
-                        removeItem = host.session::removeInventoryItemAsync,
+                        removeItem = { itemId ->
+                            host.session.removeOutfitItemLinkResult(itemId, folderId = contentItem.parentId)
+                        },
                     )
                 }
             }
@@ -1434,7 +1436,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onWear = {
-                        if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
+                        if (!isConnected || isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
                                 ctx.executeOutfitWearAction(folder.name, replace = true) {
@@ -1443,7 +1445,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onAdd = {
-                        if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
+                        if (!isConnected || isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
                                 ctx.executeOutfitWearAction(folder.name, replace = false) {
@@ -1452,7 +1454,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onRemove = {
-                        if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
+                        if (!isConnected || isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
                             status =
                                 ctx.executeOutfitRemoveAction(
@@ -1836,11 +1838,14 @@ private fun OutfitsAndWornTab(
 
     val pendingRename = renameTarget
     if (pendingRename != null) {
+        val canConfirmRename = isConnected && !isOutfitMutationBusy
         RenameOutfitDialog(
             host = host,
             initialName = pendingRename.name,
+            confirmEnabled = canConfirmRename,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
+                if (!isConnected || isOutfitMutationBusy) return@RenameOutfitDialog
                 val target = pendingRename
                 renameTarget = null
                 scope.launch {
@@ -1865,12 +1870,15 @@ private fun OutfitsAndWornTab(
 
     val pendingDelete = deleteTarget
     if (pendingDelete != null) {
+        val canConfirmDelete = isConnected && !isOutfitMutationBusy
         ThemedDialog(
             title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
             onDismissRequest = { deleteTarget = null },
             confirmButton = {
                 ThemedButton(
+                    enabled = canConfirmDelete,
                     onClick = {
+                        if (!isConnected || isOutfitMutationBusy) return@ThemedButton
                         val target = pendingDelete
                         deleteTarget = null
                         scope.launch {
@@ -1915,6 +1923,7 @@ private fun OutfitsAndWornTab(
     val pendingStrip = confirmStripAction
     if (pendingStrip != null) {
         val isClothes = pendingStrip == QuickStripAction.REMOVE_ALL_CLOTHES
+        val canConfirmStrip = isConnected && !isOutfitMutationBusy
         ThemedDialog(
             title =
             stringResource(
@@ -1927,7 +1936,9 @@ private fun OutfitsAndWornTab(
             onDismissRequest = { confirmStripAction = null },
             confirmButton = {
                 ThemedButton(
+                    enabled = canConfirmStrip,
                     onClick = {
+                        if (!isConnected || isOutfitMutationBusy) return@ThemedButton
                         confirmStripAction = null
                         val res =
                             if (isClothes) {
@@ -2089,7 +2100,7 @@ internal fun SavedOutfitLookbookCard(
                 val deleteLabel = stringResource(R.string.settings_outfits_appearance_delete_2)
                 OutfitFolderActionBar(
                     entityName = folder.name,
-                    enabled = !isOutfitSwapBusy,
+                    enabled = isConnected && !isOutfitSwapBusy,
                     layout = if (compactMode) {
                         OutfitFolderActionBarLayout.COMPACT_WITH_OVERFLOW
                     } else {
