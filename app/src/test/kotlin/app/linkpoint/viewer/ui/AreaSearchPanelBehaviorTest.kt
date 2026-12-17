@@ -552,7 +552,7 @@ class AreaSearchPanelBehaviorTest {
             .performScrollToNode(hasTestTag("area_search_bulk_buy"))
         val _ = composeRule.onNodeWithTag("area_search_bulk_buy").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("Buy \"Sale Lamp\" (Copy) for L$25?").assertExists()
+        val _ = composeRule.onNodeWithText("Buy \"Sale Lamp\" (Copy) for L$ 25?").assertExists()
         val _ = composeRule.onNodeWithTag("area_search_confirm_action").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { boughtItems.size == 1 }
         assertEquals(401L, boughtItems.single().localId)

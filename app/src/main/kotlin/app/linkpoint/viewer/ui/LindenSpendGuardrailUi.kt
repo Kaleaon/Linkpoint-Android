@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
@@ -42,6 +40,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -50,13 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-private val guardrailDuplicateTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
 
 /**
  * Shared spend-guardrail warning / hard-block banner used by [LindenPaymentModal] and
@@ -142,17 +135,16 @@ internal fun SpendGuardrailBanner(
                 )
             }
             evaluation.recentDuplicate?.let { dup ->
-                val priorTime = remember(dup.timestampMs) {
-                    Instant.ofEpochMilli(dup.timestampMs)
-                        .atZone(ZoneId.systemDefault())
-                        .format(guardrailDuplicateTimeFmt)
+                val currentLocale = Locale.getDefault()
+                val priorTime = remember(dup.timestampMs, currentLocale) {
+                    LocaleFormatters.formatLocalizedTime(dup.timestampMs, locale = currentLocale)
                 }
                 Text(
                     text = stringResource(
                         R.string.commerce_guardrail_duplicate_detected,
                         dup.amount,
-                        dup.targetName.ifBlank { "—" },
-                        priorTime,
+                        LocaleFormatters.isolateBidi(dup.targetName.ifBlank { "—" }),
+                        LocaleFormatters.isolateLtr(priorTime),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentColor,
@@ -319,10 +311,11 @@ internal fun SpendGuardrailsConfigDialog(
         icon = { Icon(Icons.Filled.Shield, contentDescription = null, tint = cs.primary) },
         title = { Text(stringResource(R.string.transactions_guardrails_title)) },
         text = {
+            // No inner verticalScroll: ThemedAlertDialog's body already
+            // scrolls (scrollableBody), and nesting a second vertical
+            // scrollable inside it measures with infinite height.
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ThemedTextField(

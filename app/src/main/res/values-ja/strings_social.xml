@@ -844,6 +844,7 @@
     <string name="social_voice_resume_audio_cd">別のアプリによりボイス音声が一時停止中です。タップして音声を再開します。</string>
     <string name="social_voice_route_bluetooth">Bluetoothヘッドセット</string>
     <string name="social_voice_route_earpiece">受話口</string>
+    <string name="social_voice_route_hearing_aid">補聴器</string>
     <string name="social_voice_route_speaker">スピーカー</string>
     <string name="social_voice_route_usb_headset">USBヘッドセット</string>
     <string name="social_voice_route_wired_headset">有線ヘッドセット</string>

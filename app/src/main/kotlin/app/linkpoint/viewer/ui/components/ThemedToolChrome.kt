@@ -98,6 +98,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /**
@@ -570,36 +571,61 @@ internal fun PanelSpineContainer(
     }
 }
 
+internal enum class ChromeSurfaceDecorationKind {
+    FROSTED,
+    GLOSS,
+    BEVEL,
+    STANDARD,
+}
+
+internal fun resolveChromeSurfaceDecorationKind(
+    pack: LayoutPack,
+    hasContainerColorOverride: Boolean = false,
+): ChromeSurfaceDecorationKind = when (LookResolver.surfaceTreatmentFor(pack)) {
+    SurfaceTreatment.FROSTED -> if (hasContainerColorOverride) {
+        ChromeSurfaceDecorationKind.STANDARD
+    } else {
+        ChromeSurfaceDecorationKind.FROSTED
+    }
+
+    SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+
+    SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
+
+    SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
+}
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
     colorScheme: ColorScheme,
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
-): Modifier = when (pack.navChrome) {
-    NavChrome.LIQUID_GLASS -> if (containerColorOverride == null) {
-        themedLiquidGlass(
-            cornerRadius = pack.cornerLarge,
-            alpha = glassAlpha,
-            refractionStrength = 0.95f,
+): Modifier {
+    val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
+        SurfaceTreatment.FROSTED -> if (containerColorOverride == null) {
+            themedLiquidGlass(
+                cornerRadius = pack.cornerLarge,
+                alpha = glassAlpha,
+                refractionStrength = 0.95f,
+            )
+        } else {
+            this
+        }
+
+        SurfaceTreatment.GLOSS -> frutigerAeroGloss(
+            cornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp,
+            tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
         )
-    } else {
-        this
+
+        SurfaceTreatment.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+
+        SurfaceTreatment.STANDARD -> this
     }
-
-    NavChrome.PIP_BOY -> pipBoyCornerBrackets(color = accentColor)
-
-    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> bevel3DFrame(raised = true, thickness = 2.dp)
-
-    NavChrome.FRUTIGER_AERO -> frutigerAeroGloss(
-        cornerRadius = 14.dp,
-        tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
-    )
-
-    else -> if (pack.shadowPolicy == ShadowPolicy.BEVEL) {
-        bevel3DFrame(raised = true, thickness = 2.dp)
+    return if (pack.navChrome == NavChrome.PIP_BOY) {
+        treatmentModifier.pipBoyCornerBrackets(color = accentColor)
     } else {
-        this
+        treatmentModifier
     }
 }
 

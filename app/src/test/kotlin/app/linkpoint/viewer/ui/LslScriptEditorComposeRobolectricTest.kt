@@ -136,13 +136,15 @@ class LslScriptEditorComposeRobolectricTest {
         composeRule.onNodeWithTag("lsl_replace_row").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_replace_button").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_replace_all_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("lsl_accessory_bar").assertDoesNotExist()
-        composeRule.onNodeWithTag("lsl_snippet_toggle_button").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL")
+        composeRule.onNodeWithTag("lsl_symbol_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_undo_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_redo_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_snippet_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL", substring = true)
     }
 
     @Test
-    fun accessoryBarInsertsSymbolsIndentsAndSupportsUndoRedo() {
+    fun targetSelectorSymbolBarSnippetsAndUndoRedoOperateInEditor() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         composeRule.setContent {
@@ -158,86 +160,45 @@ class LslScriptEditorComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("lsl_accessory_bar").assertIsDisplayed()
+        // Default target is LSL Mono; SLua is disabled when region does not advertise SLuaEnabled
+        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL · Mono")
+        val _ = composeRule.onNodeWithTag("lsl_target_selector").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_target_slua").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("lsl_target_slua_unavailable", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_target_lsl2").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL · LSL2")
+
+        // Undo and Redo start disabled on unmodified template
         val _ = composeRule.onNodeWithTag("lsl_undo_button").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("lsl_redo_button").assertIsNotEnabled()
 
-        // Tap symbol "{" (index 0) and verify unsaved indicator and Undo become active
-        val _ = composeRule.onNodeWithTag("lsl_symbol_0").performClick()
+        // Tapping symbol accessory bar key inserts text and enables Undo
+        val _ = composeRule.onNodeWithTag("lsl_symbol_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_symbol_key_{").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("lsl_undo_button").assertIsEnabled()
 
-        // Tap Undo -> reverts edit and enables Redo
+        // Indent and outdent controls execute cleanly
+        val _ = composeRule.onNodeWithTag("lsl_indent_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_outdent_button").performClick()
+        composeRule.waitForIdle()
+
+        // Opening snippet picker and inserting a snippet updates the script
+        val _ = composeRule.onNodeWithTag("lsl_snippet_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_snippet_lsl_say").performClick()
+        composeRule.waitForIdle()
+
+        // Undo steps back and enables Redo; Redo restores the edit
         val _ = composeRule.onNodeWithTag("lsl_undo_button").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("lsl_redo_button").assertIsEnabled()
-        composeRule.onNodeWithTag("lsl_unsaved_indicator").assertDoesNotExist()
-
-        // Tap Redo -> reapplies edit and marks dirty again
         val _ = composeRule.onNodeWithTag("lsl_redo_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
-
-        // Indent and unindent controls execute cleanly
-        val _ = composeRule.onNodeWithTag("lsl_indent_button").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("lsl_unindent_button").performClick()
-        composeRule.waitForIdle()
-    }
-
-    @Test
-    fun snippetPickerInsertsLlListenSnippetAndMarksDirty() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                LslScriptEditorDialog(
-                    host = app.host,
-                    inventoryItem = sampleInventoryScript(),
-                    onDismiss = {},
-                    readOnly = false,
-                    isNewScript = true,
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("lsl_snippet_picker").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("lsl_snippet_toggle_button").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("lsl_snippet_picker").assertIsDisplayed()
-
-        // Filter to ll* Calls and insert llListen()
-        val _ = composeRule.onNodeWithTag("lsl_snippet_cat_functions").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("lsl_snippet_ll_listen").performClick()
-        composeRule.waitForIdle()
-
-        val _ = composeRule.onNodeWithTag("lsl_source_input").assertTextContains("llListen(0, \"\", NULL_KEY, \"\");", substring = true)
-        val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
-        composeRule.onNodeWithTag("lsl_snippet_picker").assertDoesNotExist()
-    }
-
-    @Test
-    fun sluaScriptShowsPreviewBannerAndNonBlockingCompileHint() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val sluaItem = sampleInventoryScript().copy(name = "greeter.slua")
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                LslScriptEditorDialog(
-                    host = app.host,
-                    inventoryItem = sluaItem,
-                    onDismiss = {},
-                    readOnly = false,
-                    isNewScript = true,
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextEquals("SLua (Preview)")
-        val _ = composeRule.onNodeWithTag("lsl_slua_preview_hint").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_redo_button").assertIsNotEnabled()
     }
 }

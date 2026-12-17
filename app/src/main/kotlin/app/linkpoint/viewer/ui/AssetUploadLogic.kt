@@ -85,7 +85,7 @@ enum class UploadAssetKind(
         shortLabel = "Notecard / Script",
         title = "Notecard or Script (LSL / SLua)",
         extensionsLabel = ".txt, .lsl, .luau, .slua",
-        hint = "Plain UTF-8 text uploaded as a Notecard (.txt), LSL script (.lsl), or SLua/Luau script (.slua, .luau).",
+        hint = "Plain UTF-8 text uploaded as a Notecard (.txt), LSL script (.lsl), or SLua/Luau script (.luau, .slua).",
         defaultFolderType = 7,
         defaultFolderLabel = "Notecards / Scripts",
     ),
@@ -101,6 +101,27 @@ enum class MeshConversionStage {
     CONVERSION_FAILED,
 }
 
+/** Typed validation warnings produced during local sound or animation pre-flight inspection. */
+sealed interface UploadValidationIssue {
+    data class SoundUnsupportedSampleRate(val sampleRateHz: Int) : UploadValidationIssue
+    data object SoundZeroDuration : UploadValidationIssue
+    data class SoundTooLong(val durationSec: Float) : UploadValidationIssue
+    data class SoundInvalidOgg(val detail: String? = null) : UploadValidationIssue
+    data class SoundNonPcmWav(val audioFormat: Int) : UploadValidationIssue
+    data object SoundUnrecognizedHeader : UploadValidationIssue
+    data class AnimationBvhEncodeFailed(val detail: String? = null) : UploadValidationIssue
+    data object AnimationInvalidBinaryHeader : UploadValidationIssue
+    data object AnimationTooSmall : UploadValidationIssue
+    data class Custom(val detail: String) : UploadValidationIssue
+}
+
+/** Typed failure reasons for upload fee quoting and upload submission. */
+sealed interface UploadQuoteFailureReason {
+    data class QuoteFetchFailed(val detail: String? = null) : UploadQuoteFailureReason
+    data class QuoteExpired(val detail: String? = null) : UploadQuoteFailureReason
+    data class UploadFailed(val detail: String? = null) : UploadQuoteFailureReason
+}
+
 /** Lifecycle state of server-side `NewFileAgentInventory` fee quoting & payment confirmation. */
 sealed class UploadQuoteState {
     data object Idle : UploadQuoteState()
@@ -108,8 +129,15 @@ sealed class UploadQuoteState {
     data class Quoted(val quote: AssetUploadQuote) : UploadQuoteState()
     data class Confirming(val quote: AssetUploadQuote) : UploadQuoteState()
     data class Uploading(val quote: AssetUploadQuote) : UploadQuoteState()
-    data class Expired(val message: String) : UploadQuoteState()
-    data class Failed(val message: String) : UploadQuoteState()
+    data class Expired(
+        val message: String,
+        val reason: UploadQuoteFailureReason = UploadQuoteFailureReason.QuoteExpired(message.takeIf { it.isNotBlank() }),
+    ) : UploadQuoteState()
+
+    data class Failed(
+        val message: String,
+        val reason: UploadQuoteFailureReason = UploadQuoteFailureReason.QuoteFetchFailed(message.takeIf { it.isNotBlank() }),
+    ) : UploadQuoteState()
 }
 
 /** Format-specific pre-flight inspection metadata displayed before requesting a quote and confirming upload. */
@@ -148,6 +176,7 @@ sealed class AssetInspection {
         val isBvhSource: Boolean = false,
         val loop: Boolean = false,
         val encodedAnimBytes: ByteArray? = null,
+        val warningIssue: UploadValidationIssue? = warning?.let { UploadValidationIssue.Custom(it) },
     ) : AssetInspection()
 
     data class Sound(
@@ -161,6 +190,7 @@ sealed class AssetInspection {
         val encodedVorbisBytes: ByteArray? = null,
         val wasTranscoded: Boolean = false,
         val isGridUploadable: Boolean = encodedVorbisBytes?.isNotEmpty() == true && warning == null,
+        val warningIssue: UploadValidationIssue? = warning?.let { UploadValidationIssue.Custom(it) },
     ) : AssetInspection()
 
     data class Material(
@@ -170,11 +200,11 @@ sealed class AssetInspection {
 
     data class Text(
         val isLslScript: Boolean,
+        val isSluaScript: Boolean = false,
         val lineCount: Int,
         val charCount: Int,
         val previewSnippet: String,
         val byteSize: Int,
-        val isSluaScript: Boolean = false,
     ) : AssetInspection() {
         val isScript: Boolean get() = isLslScript || isSluaScript
     }
@@ -687,17 +717,19 @@ object AssetUploadLogic {
         if (WavPcmParser.isOggContainer(bytes) || fileName.lowercase(Locale.ROOT).endsWith(".ogg")) {
             return try {
                 val info = OggInfo.parse(bytes)
-                val warning = when {
+                val (warning, warningIssue) = when {
                     info.sampleRate != 44_100 ->
-                        "Sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis (.ogg) audio."
+                        "Sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis (.ogg) audio." to
+                            UploadValidationIssue.SoundUnsupportedSampleRate(info.sampleRate)
 
                     info.totalSamples <= 0L ->
-                        "Ogg Vorbis clip has zero duration."
+                        "Ogg Vorbis clip has zero duration." to UploadValidationIssue.SoundZeroDuration
 
                     info.durationSeconds > 30.05f ->
-                        LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds)
+                        LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds) to
+                            UploadValidationIssue.SoundTooLong(info.durationSeconds)
 
-                    else -> null
+                    else -> null to null
                 }
                 AssetInspection.Sound(
                     formatLabel = "Ogg Vorbis (.ogg)",
@@ -710,6 +742,7 @@ object AssetUploadLogic {
                     encodedVorbisBytes = if (warning == null) transcoded?.oggVorbisBytes ?: bytes else null,
                     wasTranscoded = false,
                     isGridUploadable = warning == null,
+                    warningIssue = warningIssue,
                 )
             } catch (e: IllegalArgumentException) {
                 AssetInspection.Sound(
@@ -723,6 +756,7 @@ object AssetUploadLogic {
                     encodedVorbisBytes = null,
                     wasTranscoded = false,
                     isGridUploadable = false,
+                    warningIssue = UploadValidationIssue.SoundInvalidOgg(e.message),
                 )
             }
         }
@@ -755,13 +789,16 @@ object AssetUploadLogic {
                 pos = dataStart + chunkSize + (chunkSize and 1)
             }
             val duration = if (byteRate > 0 && dataBytes > 0) dataBytes.toFloat() / byteRate.toFloat() else null
-            val warning = when {
-                audioFormat != -1 && audioFormat != 1 -> "WAV audio format $audioFormat is not uncompressed PCM (format 1)."
+            val (warning, warningIssue) = when {
+                audioFormat != -1 && audioFormat != 1 ->
+                    "WAV audio format $audioFormat is not uncompressed PCM (format 1)." to
+                        UploadValidationIssue.SoundNonPcmWav(audioFormat)
 
                 duration != null && duration > 30.05f ->
-                    LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", duration)
+                    LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", duration) to
+                        UploadValidationIssue.SoundTooLong(duration)
 
-                else -> null
+                else -> null to null
             }
             return AssetInspection.Sound(
                 formatLabel = if (transcoded != null) "RIFF WAVE → Ogg Vorbis" else "RIFF WAVE (.wav)",
@@ -774,6 +811,7 @@ object AssetUploadLogic {
                 encodedVorbisBytes = transcoded?.oggVorbisBytes,
                 wasTranscoded = transcoded != null && !transcoded.wasAlreadyOgg,
                 isGridUploadable = transcoded?.oggVorbisBytes?.isNotEmpty() == true && warning == null,
+                warningIssue = warningIssue,
             )
         }
         return AssetInspection.Sound(
@@ -787,6 +825,7 @@ object AssetUploadLogic {
             encodedVorbisBytes = null,
             wasTranscoded = false,
             isGridUploadable = false,
+            warningIssue = UploadValidationIssue.SoundUnrecognizedHeader,
         )
     }
 
@@ -820,7 +859,8 @@ object AssetUploadLogic {
                     encodedAnimBytes = anim.animBytes,
                 )
             }
-            val errMsg = encoded.exceptionOrNull()?.message ?: "Failed to encode BVH to .anim v1.0."
+            val rawErrMsg = encoded.exceptionOrNull()?.message
+            val errMsg = rawErrMsg ?: "Failed to encode BVH to .anim v1.0."
             val joints = Regex("\\b(ROOT|JOINT)\\b").findAll(fullText).count()
             val frames = Regex("Frames:\\s*(\\d+)", RegexOption.IGNORE_CASE)
                 .find(fullText)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -838,6 +878,7 @@ object AssetUploadLogic {
                 isBvhSource = true,
                 loop = bvhOptions.loop,
                 encodedAnimBytes = null,
+                warningIssue = UploadValidationIssue.AnimationBvhEncodeFailed(rawErrMsg),
             )
         }
 
@@ -860,6 +901,7 @@ object AssetUploadLogic {
                 isBvhSource = false,
                 loop = false,
                 encodedAnimBytes = if (plausible) bytes else null,
+                warningIssue = if (!plausible) UploadValidationIssue.AnimationInvalidBinaryHeader else null,
             )
         }
         return AssetInspection.Animation(
@@ -873,6 +915,7 @@ object AssetUploadLogic {
             isBvhSource = false,
             loop = false,
             encodedAnimBytes = null,
+            warningIssue = UploadValidationIssue.AnimationTooSmall,
         )
     }
 
@@ -884,26 +927,30 @@ object AssetUploadLogic {
         return AssetInspection.Material(parsed = parsed, byteSize = bytes.size)
     }
 
-    /** Inspect plain text (.txt), LSL script (.lsl), or SLua/Luau script (.slua, .luau). */
+    /** Inspect plain text (.txt), LSL script (.lsl), or SLua/Luau script (.luau, .slua). */
     fun inspectText(bytes: ByteArray, fileName: String): AssetInspection.Text {
         val text = bytes.toString(Charsets.UTF_8)
         val lines = text.lines()
-        val lower = fileName.lowercase(Locale.ROOT)
-        val hasSluaExtension = lower.endsWith(".luau") || lower.endsWith(".slua")
-        val hasLslExtension = lower.endsWith(".lsl")
-        val isSlua = hasSluaExtension ||
-            (!hasLslExtension && LslScriptEditorLogic.detectScriptLanguage(text, fileName) == ScriptLanguage.SLUA)
-        val isLsl = !isSlua && (
-            hasLslExtension ||
-                (text.contains("default") && text.contains("state_entry"))
-            )
+        val lowerName = fileName.lowercase(Locale.ROOT)
+        val hasSluaExtension = lowerName.endsWith(".luau") || lowerName.endsWith(".slua")
+        val hasLslExtension = lowerName.endsWith(".lsl")
+        val hasLslMarkers = text.contains("default") && text.contains("state_entry")
+        val hasSluaMarkers = text.contains("ll.") &&
+            (
+                text.contains("local ") ||
+                    text.contains("function") ||
+                    text.contains("LLEvents.") ||
+                    text.contains("LLTimers.")
+                )
+        val isSlua = hasSluaExtension || (!hasLslExtension && !hasLslMarkers && hasSluaMarkers)
+        val isLsl = !isSlua && (hasLslExtension || hasLslMarkers)
         return AssetInspection.Text(
             isLslScript = isLsl,
+            isSluaScript = isSlua,
             lineCount = lines.size,
             charCount = text.length,
             previewSnippet = lines.take(8).joinToString("\n").take(420),
             byteSize = bytes.size,
-            isSluaScript = isSlua,
         )
     }
 
@@ -1005,7 +1052,11 @@ object AssetUploadLogic {
     fun transitionAfterQuoteResult(result: Result<AssetUploadQuote>): UploadQuoteState = result.fold(
         onSuccess = { UploadQuoteState.Confirming(it) },
         onFailure = { err ->
-            UploadQuoteState.Failed(err.message ?: "Could not fetch upload fee quote.")
+            val detail = err.message?.takeIf { it.isNotBlank() }
+            UploadQuoteState.Failed(
+                message = detail ?: "Could not fetch upload fee quote.",
+                reason = UploadQuoteFailureReason.QuoteFetchFailed(detail),
+            )
         },
     )
 
@@ -1023,11 +1074,17 @@ object AssetUploadLogic {
         val expired = generateSequence<Throwable>(error) { it.cause }
             .firstOrNull { it is UploadQuoteExpiredException }
         if (expired != null) {
+            val detail = expired.message?.takeIf { it.isNotBlank() }
             return UploadQuoteState.Expired(
-                expired.message ?: "Upload quote expired. Tap to request a fresh quote.",
+                message = detail ?: "Upload quote expired. Tap to request a fresh quote.",
+                reason = UploadQuoteFailureReason.QuoteExpired(detail),
             )
         }
-        return UploadQuoteState.Failed(error.message ?: "Asset upload failed.")
+        val detail = error.message?.takeIf { it.isNotBlank() }
+        return UploadQuoteState.Failed(
+            message = detail ?: "Asset upload failed.",
+            reason = UploadQuoteFailureReason.UploadFailed(detail),
+        )
     }
 
     /**

@@ -33,6 +33,7 @@ class LightSyncGateTest {
         gpuOverloaded: Boolean = false,
         hasActiveFades: Boolean = false,
         allowPendingProjectorRetry: Boolean = false,
+        spotShadowMapSize: Int = 512,
     ): Boolean = gate.shouldSync(
         sceneVersion = sceneVersion,
         camX = camX,
@@ -49,6 +50,7 @@ class LightSyncGateTest {
         gpuOverloaded = gpuOverloaded,
         hasActiveFades = hasActiveFades,
         allowPendingProjectorRetry = allowPendingProjectorRetry,
+        spotShadowMapSize = spotShadowMapSize,
     )
 
     private fun recordDefault(
@@ -67,6 +69,7 @@ class LightSyncGateTest {
         effectiveBatterySaver: Boolean = false,
         gpuOverloaded: Boolean = false,
         hasPendingProjectorTextures: Boolean = false,
+        spotShadowMapSize: Int = 512,
     ) {
         gate.recordSynced(
             sceneVersion = sceneVersion,
@@ -83,6 +86,7 @@ class LightSyncGateTest {
             effectiveBatterySaver = effectiveBatterySaver,
             gpuOverloaded = gpuOverloaded,
             hasPendingProjectorTextures = hasPendingProjectorTextures,
+            spotShadowMapSize = spotShadowMapSize,
         )
     }
 
@@ -115,6 +119,7 @@ class LightSyncGateTest {
         assertTrue("maxLightRangeMeters change must sync", shouldSyncDefault(gate, maxLightRangeMeters = 64f))
         assertTrue("allowProjectorPrefetch change must sync", shouldSyncDefault(gate, allowProjectorPrefetch = false))
         assertTrue("effectiveSpotShadowDetail change must sync", shouldSyncDefault(gate, effectiveSpotShadowDetail = 0))
+        assertTrue("spotShadowMapSize change must sync", shouldSyncDefault(gate, spotShadowMapSize = 256))
         assertTrue("effectiveBatterySaver change must sync", shouldSyncDefault(gate, effectiveBatterySaver = true))
         assertTrue("gpuOverloaded change must sync", shouldSyncDefault(gate, gpuOverloaded = true))
         assertTrue("active fades must sync", shouldSyncDefault(gate, hasActiveFades = true))

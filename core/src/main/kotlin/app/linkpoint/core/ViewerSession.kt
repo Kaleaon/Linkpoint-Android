@@ -1051,6 +1051,9 @@ class ViewerSession(
     private val knownInventoryIds = LinkedHashSet<UUID>()
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
     private val pendingDeclinedOfferObjectIds = LinkedHashMap<UUID, PendingDeclinedOffer>()
+    private val activeOfflineDeclinedOfferLookups = HashSet<UUID>()
+    private val offlineDeclinedOfferResolveJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
+    private val offlineDeclinedOfferResolveSemaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
     private val localInventoryTransactions = LinkedHashSet<UUID>()
 
     private fun touchFolderAccessLocked(folderId: UUID) {
@@ -1276,21 +1279,27 @@ class ViewerSession(
         folderParentIndex.clear()
         for (folder in folders.values) {
             val parentId = folder.parentId ?: continue
+            if (parentId == folder.id) continue
             folderParentIndex[folder.id] = parentId
             folderChildrenIndex.getOrPut(parentId) { LinkedHashSet() }.add(folder.id)
         }
         folderIndexDirty = false
     }
 
-    private fun collectSubtreeFolderIdsLocked(rootId: UUID, out: MutableSet<UUID>) {
+    private fun collectSubtreeFolderIdsLocked(
+        rootId: UUID,
+        out: MutableSet<UUID>,
+        protectedIds: Set<UUID> = emptySet(),
+    ) {
+        if (rootId in protectedIds) return
         val queue = ArrayDeque<UUID>()
         queue.addLast(rootId)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            if (!out.add(current)) continue
+            if (current in protectedIds || !out.add(current)) continue
             val children = folderChildrenIndex[current] ?: continue
             for (childId in children) {
-                if (childId !in out) {
+                if (childId !in protectedIds && childId !in out) {
                     queue.addLast(childId)
                 }
             }
@@ -2408,7 +2417,12 @@ class ViewerSession(
      */
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null) {
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Environment changes are restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+                ),
+            )
             return
         }
         val fixed = RegionEnvironment.fixed(sky, water, sourceAssetId)
@@ -2421,7 +2435,12 @@ class ViewerSession(
     /** Drop the viewer-local fixed environment and return to the region/parcel environment (the viewer's `clearEnvironment(ENV_LOCAL)` + re-select). */
     fun clearFixedEnvironment() {
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Environment changes are restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+                ),
+            )
             return
         }
         localEnvironment = null
@@ -2735,6 +2754,8 @@ class ViewerSession(
         val dirty = scene.drainDirtyWaterObjects()
         if (dirty.isEmpty()) return
         val c = circuit
+        val selfId = agentIdBacking
+        val sid = sessionIdBacking
         var launched = 0
         for (obj in dirty) {
             val id = obj.fullId ?: continue
@@ -2743,13 +2764,13 @@ class ViewerSession(
             val attached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
             when (waterPrimTracker.note(id, isMarker, !attached && !obj.isAvatar)) {
                 is WaterPrimTracker.Event.Fetch -> {
-                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) {
+                    if (c == null || selfId == null || sid == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) {
                         scene.requeueDirtyWater(obj.localId)
                         continue
                     }
                     launched++
                     waterPrimTracker.markFetched(id)
-                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, id))
+                    c.send(Messages.requestObjectPropertiesFamily(selfId, sid, id))
                 }
 
                 is WaterPrimTracker.Event.Clear -> _waterPrims.update { it - id }
@@ -3961,7 +3982,12 @@ class ViewerSession(
                             "seedConsumed=$seedCapabilityConsumed",
                     )
                     failTeleportSession("The teleport timed out before the simulator responded", attemptId = attempt)
-                    _notices.tryEmit(ViewerNotice.Error("Teleport timed out"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Teleport timed out",
+                            typedReason = SessionNoticeReason.TeleportTimedOut,
+                        ),
+                    )
                     processPendingChildren()
                 }
             }
@@ -4393,7 +4419,11 @@ class ViewerSession(
         addCircuitJob(
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 fresh.messages.collect { rx ->
-                    if (_state.value == ConnectionState.RECONNECTING) {
+                    if (
+                        _state.value == ConnectionState.RECONNECTING &&
+                        circuit === fresh &&
+                        fresh.lastReceivedOnCurrentSocketAt != 0L
+                    ) {
                         _state.value = ConnectionState.CONNECTED
                         errorRecoveryManager?.clearActiveError()
                         syncAgentPauseOnConnected()
@@ -4412,7 +4442,12 @@ class ViewerSession(
                         _state.value != ConnectionState.RECONNECTING &&
                         lastRebindStartedAt == 0L
                     ) {
-                        _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+                        _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "The simulator did not answer the circuit request",
+                                typedReason = SessionNoticeReason.CircuitRequestUnanswered,
+                            ),
+                        )
                     }
                 }
             },
@@ -4619,7 +4654,11 @@ class ViewerSession(
             listOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     previous.messages.collect { rx ->
-                        if (_state.value == ConnectionState.RECONNECTING) {
+                        if (
+                            _state.value == ConnectionState.RECONNECTING &&
+                            circuit === previous &&
+                            previous.lastReceivedOnCurrentSocketAt != 0L
+                        ) {
                             _state.value = ConnectionState.CONNECTED
                             errorRecoveryManager?.clearActiveError()
                             syncAgentPauseOnConnected()
@@ -5261,7 +5300,8 @@ class ViewerSession(
                                 teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
-                                        "The region's event queue expired (HTTP 404)",
+                                        reason = "The region's event queue expired (HTTP 404)",
+                                        typedReason = DisconnectReason.EventQueueExpired,
                                     ),
                                 )
                                 return@launch
@@ -5294,7 +5334,8 @@ class ViewerSession(
                                 teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
-                                        "The region's capabilities expired and could not be restored",
+                                        reason = "The region's capabilities expired and could not be restored",
+                                        typedReason = DisconnectReason.CapabilitiesExpired,
                                     ),
                                 )
                                 return@launch
@@ -5320,7 +5361,8 @@ class ViewerSession(
                                                 teardown(preserveVoiceIntent = true)
                                                 _notices.tryEmit(
                                                     ViewerNotice.Disconnected(
-                                                        "The region's capabilities expired and could not be restored",
+                                                        reason = "The region's capabilities expired and could not be restored",
+                                                        typedReason = DisconnectReason.CapabilitiesExpired,
                                                     ),
                                                 )
                                             }
@@ -5399,11 +5441,17 @@ class ViewerSession(
                             teardown(preserveVoiceIntent = true)
                             _notices.tryEmit(
                                 ViewerNotice.Disconnected(
-                                    "The region's capabilities expired and could not be restored",
+                                    reason = "The region's capabilities expired and could not be restored",
+                                    typedReason = DisconnectReason.CapabilitiesExpired,
                                 ),
                             )
                         } else {
-                            _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "The event queue is gone (HTTP 404)",
+                                    typedReason = SessionNoticeReason.EventQueueGone,
+                                ),
+                            )
                         }
                         return@launch
                     }
@@ -5426,7 +5474,8 @@ class ViewerSession(
                         teardown(preserveVoiceIntent = true)
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
-                                "The region's capabilities expired and could not be restored",
+                                reason = "The region's capabilities expired and could not be restored",
+                                typedReason = DisconnectReason.CapabilitiesExpired,
                             ),
                         )
                         return@launch
@@ -5461,7 +5510,8 @@ class ViewerSession(
                         teardown(preserveVoiceIntent = true)
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
-                                "Could not reach the region's capabilities: ${e.message}",
+                                reason = "Could not reach the region's capabilities: ${e.message}",
+                                typedReason = DisconnectReason.CapabilitiesUnreachable(e.message),
                             ),
                         )
                         return@launch
@@ -5491,7 +5541,12 @@ class ViewerSession(
                             0L
                         }
                         if (seedTransientFailures == 1 && errorRecoveryManager == null) {
-                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "Could not reach the region's capabilities: ${e.message}",
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                                ),
+                            )
                         }
                         if (seedTransientFailures == 1 || seedTransientFailures % 5 == 0) {
                             errorRecoveryManager?.logTelemetry(
@@ -5508,7 +5563,12 @@ class ViewerSession(
                             )
                             val _ = appearanceBakeCoordinator.configureRegion(null)
                             _capabilitiesSettled.value = true
-                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "Could not reach the region's capabilities: ${e.message}",
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                                ),
+                            )
                             return@launch
                         }
                         if (backoffMs > 0L) {
@@ -5524,7 +5584,12 @@ class ViewerSession(
                         continue
                     }
                     _capabilitiesSettled.value = true
-                    _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Could not reach the region's capabilities: ${e.message}",
+                            typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                        ),
+                    )
                     return@launch
                 }
             }
@@ -5655,7 +5720,12 @@ class ViewerSession(
                     if (!teleportCancelled && attempt != null) {
                         failTeleportSession(ex.message ?: "Teleport failed", attemptId = attempt)
                     }
-                    _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${ex.message}"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Teleport failed: ${ex.message}",
+                            typedReason = SessionNoticeReason.TeleportFailed(ex.message),
+                        ),
+                    )
                     processPendingChildren()
                 }
             }
@@ -6145,7 +6215,15 @@ class ViewerSession(
         _raw.tryEmit(rx)
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
-            for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
+            val missing = scene.process(rx)
+            val selfId = agentIdBacking
+            val sid = sessionIdBacking
+            val activeCircuit = circuit
+            if (missing.isNotEmpty() && selfId != null && sid != null && activeCircuit != null) {
+                for (chunk in missing.chunked(255)) {
+                    activeCircuit.send(Messages.requestMultipleObjects(selfId, sid, chunk))
+                }
+            }
             followOwnAvatar()
             val killed = scene.drainKilledFullIds()
             if (killed.isNotEmpty()) {
@@ -6168,8 +6246,9 @@ class ViewerSession(
                     if (senderMuted || ownerMuted) return
                 }
                 // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
+                val selfId = agentIdBacking
                 if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
-                    rlva.isRlvaCommand(m.message) && rlva.isAuthorizedOwner(m.ownerId, agentId)
+                    rlva.isRlvaCommand(m.message) && selfId != null && rlva.isAuthorizedOwner(m.ownerId, selfId)
                 ) {
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     var needsAgentUpdate = false
@@ -6338,12 +6417,19 @@ class ViewerSession(
             }
 
             is Incoming.RegionHandshake -> {
-                circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
-                val code = currentCircuitCode.takeIf { it != 0 } ?: login!!.circuitCode
-                circuit?.send(Messages.agentThrottle(agentId, sessionId, code, activeThrottleBps()))
-                val pendingMovement = movementDone
-                if (allowMovementRetry && pendingMovement != null && !pendingMovement.isCompleted) {
-                    circuit?.send(Messages.completeAgentMovement(agentId, sessionId, code))
+                val selfId = agentIdBacking
+                val sid = sessionIdBacking
+                val activeCircuit = circuit
+                val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode
+                if (activeCircuit != null && selfId != null && sid != null) {
+                    activeCircuit.send(Messages.regionHandshakeReply(selfId, sid))
+                    if (code != null) {
+                        activeCircuit.send(Messages.agentThrottle(selfId, sid, code, activeThrottleBps()))
+                        val pendingMovement = movementDone
+                        if (allowMovementRetry && pendingMovement != null && !pendingMovement.isCompleted) {
+                            activeCircuit.send(Messages.completeAgentMovement(selfId, sid, code))
+                        }
+                    }
                 }
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) {
@@ -6391,8 +6477,10 @@ class ViewerSession(
                     )
                 }
                 refreshSwimmingState()
-                circuit?.send(Messages.requestRegionInfo(agentId, sessionId))
-                circuit?.send(Messages.estateOwnerMessage(agentId, sessionId, "getinfo"))
+                if (activeCircuit != null && selfId != null && sid != null) {
+                    activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
+                    activeCircuit.send(Messages.estateOwnerMessage(selfId, sid, "getinfo"))
+                }
                 seedCurrentRegionMapBlock()
             }
 
@@ -6408,8 +6496,16 @@ class ViewerSession(
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
                 sendAgentUpdate()
-                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
-                    circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+                val selfId = agentIdBacking
+                val sid = sessionIdBacking
+                if (
+                    _state.value == ConnectionState.CONNECTED &&
+                    !wearablesSyncedFromServer &&
+                    selfId != null &&
+                    sid != null &&
+                    wearablesRequestSent.compareAndSet(false, true)
+                ) {
+                    circuit?.send(Messages.agentWearablesRequest(selfId, sid))
                 }
                 completeTeleportSession(_region.value?.name)
                 movementDone?.complete(Unit)
@@ -6644,6 +6740,7 @@ class ViewerSession(
                     ViewerNotice.Disconnected(
                         reason = reason,
                         kicked = true,
+                        typedReason = DisconnectReason.KickedByGrid(reason),
                     ),
                 )
                 scope.launch {
@@ -6757,7 +6854,7 @@ class ViewerSession(
 
             is Incoming.AvatarAnimation -> {
                 scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
-                if (m.avatarId == agentId) {
+                if (m.avatarId == agentIdBacking) {
                     val cleanSources = m.animationSources.filter { it != Messages.NULL_UUID }.distinct()
                     if (_selfAnimationSources.value != cleanSources) {
                         _selfAnimationSources.value = cleanSources
@@ -6778,7 +6875,7 @@ class ViewerSession(
             is Incoming.AvatarSitResponse -> onAvatarSitResponse(m)
 
             is Incoming.AgentWearablesUpdate -> {
-                if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
+                if (m.agentId == agentIdBacking || m.agentId == Messages.NULL_UUID) {
                     val existing = _wornWearables.value
                     val inv = _inventory.value
                     val updated = LinkedHashMap<WearableType, MutableList<WornWearable>>()
@@ -6832,7 +6929,7 @@ class ViewerSession(
             }
 
             is Incoming.AgentCachedTextureResponse -> {
-                if (m.agentId != agentId && m.agentId != Messages.NULL_UUID) return
+                if (m.agentId != agentIdBacking && m.agentId != Messages.NULL_UUID) return
                 val waiter = cachedTextureWaits.remove(m.serialNum) ?: return
                 val _ = waiter.complete(m)
             }
@@ -6957,8 +7054,22 @@ class ViewerSession(
             is Incoming.ReplyTaskInventory -> onReplyTaskInventory(m)
 
             is Incoming.ScriptRunningReply -> {
-                val status = ScriptRunStatus(m.objectId, m.itemId, m.running, m.mono)
-                _scriptRunningStates.update { it + ((m.objectId to m.itemId) to status) }
+                _scriptRunningStates.update { map ->
+                    val prev = map[m.objectId to m.itemId]
+                    val resolvedTarget = when {
+                        m.mono -> ScriptTarget.MONO
+                        prev?.target == ScriptTarget.SLUA -> ScriptTarget.SLUA
+                        else -> ScriptTarget.LSL2
+                    }
+                    val status = ScriptRunStatus(
+                        objectId = m.objectId,
+                        itemId = m.itemId,
+                        running = m.running,
+                        mono = m.mono,
+                        target = resolvedTarget,
+                    )
+                    map + ((m.objectId to m.itemId) to status)
+                }
             }
 
             is Incoming.AvatarNotesReply -> notesWaits.remove(m.targetId)?.complete(m.notes)
@@ -7102,8 +7213,10 @@ class ViewerSession(
             is Incoming.JoinGroupReply -> {
                 joinGroupWaits.remove(m.groupId)?.complete(m.success)
                 if (m.success) {
-                    if (_state.value == ConnectionState.CONNECTED) {
-                        circuit?.send(Messages.agentDataUpdateRequest(agentId, sessionId))
+                    val selfId = agentIdBacking
+                    val sid = sessionIdBacking
+                    if (_state.value == ConnectionState.CONNECTED && selfId != null && sid != null) {
+                        circuit?.send(Messages.agentDataUpdateRequest(selfId, sid))
                     }
                     val label = groupNames[m.groupId] ?: _groupProfiles.value[m.groupId]?.name ?: "group"
                     system("Joined $label")
@@ -7181,7 +7294,7 @@ class ViewerSession(
 
             is Incoming.UpdateCreateInventoryItem -> {
                 if (m.items.isNotEmpty()) {
-                    val newlyDeliveredIds = if (m.agentId == agentId) {
+                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
                         recordIncomingOfferDelivery(
                             folders = emptyList(),
                             items = m.items,
@@ -7203,7 +7316,7 @@ class ViewerSession(
 
             is Incoming.BulkUpdateInventory -> {
                 if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
-                    val newlyDeliveredIds = if (m.agentId == agentId) {
+                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
                         recordIncomingOfferDelivery(
                             folders = m.folders,
                             items = m.items,
@@ -7223,7 +7336,7 @@ class ViewerSession(
             }
 
             is Incoming.RemoveInventoryItem -> {
-                if (m.agentId == agentId && m.itemIds.isNotEmpty()) {
+                if (m.agentId == agentIdBacking && m.itemIds.isNotEmpty()) {
                     val removedSet = m.itemIds.toSet()
                     for (itemId in removedSet) {
                         pendingNoCopyRezzes.remove(itemId)?.reconcileJob?.cancel()
@@ -9470,7 +9583,7 @@ class ViewerSession(
                 st.copy(
                     items = st.items + (
                         resolved.parentId to list.map { cur ->
-                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                         }
                         ),
                 )
@@ -9601,7 +9714,7 @@ class ViewerSession(
             )
         recordLocalInventoryIds(finalItem.id)
         val newAsset = saveGestureAsset(finalItem, asset)
-        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset) else finalItem
+        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset).withRecomputedCrc32() else finalItem
         if (activate) {
             activateGesture(savedItem)
             val normalizedAsset = GestureEngine.parseAsset(GestureEngine.serializeAsset(asset)) ?: asset
@@ -11218,7 +11331,7 @@ class ViewerSession(
             groupId = update.groupId ?: currentItem.groupId,
             groupOwned = update.groupOwned ?: currentItem.groupOwned,
         )
-        val updatedItem = candidate.copy(crc32 = candidate.computeCrc32())
+        val updatedItem = candidate.withRecomputedCrc32()
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
         updateInventoryState { st, _ ->
             val updatedItems = st.items.mapValues { (_, list) ->
@@ -11431,7 +11544,7 @@ class ViewerSession(
             val stripped = st.items.mapValues { (_, list) ->
                 val hit = list.firstOrNull { it.id == itemId }
                 if (hit != null) {
-                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name })
+                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name }).withRecomputedCrc32()
                     list.filterNot { it.id == itemId }
                 } else {
                     list
@@ -11506,7 +11619,7 @@ class ViewerSession(
                 parentId = targetFolderId,
                 name = expectedName,
                 ownerId = if (isLibrarySource) agentId else source.ownerId,
-            )
+            ).withRecomputedCrc32()
             updateInventoryState { st, index ->
                 val currentDest = st.items[targetFolderId].orEmpty()
                 val resolvedItem = currentDest.firstOrNull { it.id == copiedId } ?: copiedItem
@@ -12425,7 +12538,7 @@ class ViewerSession(
                 st.copy(
                     items = st.items + (
                         resolved.parentId to list.map { cur ->
-                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                         }
                         ),
                 )
@@ -12539,7 +12652,7 @@ class ViewerSession(
                 preserveExistingEmbeddedItems = false,
             )
             if (newAsset != null) {
-                return finalItem.copy(assetId = newAsset)
+                return finalItem.copy(assetId = newAsset).withRecomputedCrc32()
             }
         }
         return finalItem
@@ -14034,16 +14147,30 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val rawObj = scene.get(localId)
+        val rootObj = rawObj?.let { scene.linksetRoot(it) }
+        val targetLocalId = rootObj?.localId ?: localId
+        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
+            rootObj.fullId ?: objectId
+        } else {
+            objectId ?: rawObj?.fullId
+        }
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
         val baseFolder = receivedItemsOrObjectsFolderId()
-        val destFolderId = if (saleType == 3 && baseFolder != UUID(0, 0)) {
-            runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
-        } else {
-            _inventory.value.personalSystemFolderId(6) ?: baseFolder
+        val destFolderId = when (saleType) {
+            3 -> if (baseFolder != UUID(0, 0)) {
+                runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
+            } else {
+                baseFolder
+            }
+
+            2 -> baseFolder
+
+            else -> _inventory.value.personalSystemFolderId(6) ?: baseFolder
         }
+        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -14067,7 +14194,17 @@ class ViewerSession(
         } else {
             null
         }
-        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = destFolderId))
+        circuit!!.send(
+            Messages.objectBuy(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = targetLocalId,
+                saleType = saleType,
+                salePrice = salePrice,
+                categoryId = destFolderId,
+                groupId = activeGroup,
+            ),
+        )
         markInventoryFolderStale(destFolderId)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
@@ -14088,19 +14225,31 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
+        val rawObj = scene.get(localId)
+        val rootObj = rawObj?.let { scene.linksetRoot(it) }
+        val targetLocalId = rootObj?.localId ?: localId
+        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
+            rootObj.fullId ?: objectId
+        } else {
+            objectId ?: rawObj?.fullId
+        }
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
             markInventoryFolderStale(baseFolder)
             scope.launch {
-                val _ = runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
+                val _ = runCatching { buyObjectAsync(targetLocalId, saleType, salePrice, objectName, resolvedObjectId) }
             }
             return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
         }
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
-        val objFolder = _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
+        val objFolder = if (saleType == 2) {
+            receivedItemsOrObjectsFolderId()
+        } else {
+            _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
+        }
+        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -14123,7 +14272,17 @@ class ViewerSession(
         } else {
             null
         }
-        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = objFolder))
+        circuit!!.send(
+            Messages.objectBuy(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = targetLocalId,
+                saleType = saleType,
+                salePrice = salePrice,
+                categoryId = objFolder,
+                groupId = activeGroup,
+            ),
+        )
         markInventoryFolderStale(objFolder)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
@@ -14409,6 +14568,8 @@ class ViewerSession(
         )
         val featuresCapUrl = caps["SimulatorFeatures"]
         if (inlineFeatures == null && !featuresCapUrl.isNullOrBlank()) {
+            val expectedGridKey = capabilitySeparator.activeGridKey()
+            val expectedCapGen = capabilitySeparator.activeGeneration()
             scope.launch {
                 val fetched = fetchSimulatorFeaturesMap(featuresCapUrl) ?: return@launch
                 appearanceBakeCoordinator.updateSimulatorFeatures(
@@ -14416,6 +14577,13 @@ class ViewerSession(
                     centralBakeVersion = (fetched["CentralBakeVersion"] as? Number)?.toInt(),
                     appearanceServiceUrl = fetched["AppearanceServiceURL"]?.toString(),
                 )
+                capabilitySeparator.updateSimulatorFeatures(
+                    expectedGridKey = expectedGridKey,
+                    expectedGeneration = expectedCapGen,
+                    simulatorFeatures = fetched,
+                )?.let { updatedProfile ->
+                    _gridCapabilityProfile.value = updatedProfile
+                }
             }
         }
     }
@@ -18004,12 +18172,12 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val (newAssetId, _) = uploadWearableAsset(item, payload)
         cacheWearableAssetBytes(wearableType, newAssetId, payload, expectedDirGeneration = expectedDirGen)
-        val savedItem = item.copy(assetId = newAssetId)
+        val savedItem = item.copy(assetId = newAssetId).withRecomputedCrc32()
         updateInventoryState { st, _ ->
             st.copy(
                 items = st.items.mapValues { (_, list) ->
                     list.map { cur ->
-                        if (cur.id == savedItem.id) cur.copy(assetId = newAssetId) else cur
+                        if (cur.id == savedItem.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                     }
                 },
             )
@@ -18059,7 +18227,7 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)
         cacheWearableAssetBytes(wearableType, confirmedAssetId, payload, expectedDirGeneration = expectedDirGen)
-        val savedItem = itemToBind.copy(assetId = confirmedAssetId)
+        val savedItem = itemToBind.copy(assetId = confirmedAssetId).withRecomputedCrc32()
         updateInventoryState { st, index ->
             val parentId = savedItem.parentId
             val existing = st.items[parentId].orEmpty().filterNot { it.id == savedItem.id }
@@ -18460,7 +18628,7 @@ class ViewerSession(
             payload = payload,
             secureSessionId = secureSessionId,
         )
-        val updatedItem = item.copy(assetId = uploaded.assetId)
+        val updatedItem = item.copy(assetId = uploaded.assetId).withRecomputedCrc32()
         val callbackId = nextInventoryCallbackId()
         val replyDeferred = CompletableDeferred<InventoryItem>()
         val pending = PendingInventoryUpdate(
@@ -20289,7 +20457,8 @@ class ViewerSession(
     }
 
     private fun reconcileAttachmentLifecycle() {
-        val ownerLocalId = scene.findByFullId(agentId)?.localId ?: return
+        val selfId = agentIdBacking ?: return
+        val ownerLocalId = scene.findByFullId(selfId)?.localId ?: return
         val events = scene.drainAttachmentLifecycleEvents(ownerLocalId)
 
         var rlvaChanged = false
@@ -20455,7 +20624,6 @@ class ViewerSession(
                 saleType = resolved.saleType,
                 salePrice = resolved.salePrice,
                 creationDate = resolved.creationDate,
-                crc32 = resolved.effectiveCrc32,
             ),
         )
         if (!resolved.canOwnerCopy) {
@@ -24376,25 +24544,27 @@ class ViewerSession(
     }
 
     /**
-     * Save and compile an LSL script inside an in-world object via the two-step `UpdateScriptTask` capability.
+     * Save and compile a script (LSL Mono, LSL2, or SLua) inside an in-world object via the
+     * two-step `UpdateScriptTask` capability.
      */
     suspend fun saveTaskScript(
         taskId: UUID,
         itemId: UUID,
         source: String,
-        isMono: Boolean = true,
+        target: ScriptTarget = ScriptTarget.MONO,
         running: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
         val expectedDirGen = assetDiskCache?.dirGeneration()
+        val targetWire = target.wireValueFor(_gridCapabilityProfile.value.sluaTargetWireValue)
         val reqBody = Llsd.toXml(
             mapOf(
                 "task_id" to taskId,
                 "item_id" to itemId,
                 "is_script_running" to if (running) 1 else 0,
-                "target" to if (isMono) "mono" else "lsl2",
+                "target" to targetWire,
             ),
         )
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
@@ -24426,7 +24596,15 @@ class ViewerSession(
         }
         val finalControlledRunning = compiled && running
         _scriptRunningStates.update { map ->
-            map + ((taskId to itemId) to ScriptRunStatus(taskId, itemId, running = finalControlledRunning, mono = isMono))
+            map + (
+                (taskId to itemId) to ScriptRunStatus(
+                    objectId = taskId,
+                    itemId = itemId,
+                    running = finalControlledRunning,
+                    mono = target.isMono,
+                    target = target,
+                )
+                )
         }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
@@ -24453,14 +24631,29 @@ class ViewerSession(
         )
     }
 
+    /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
+    suspend fun saveTaskScript(
+        taskId: UUID,
+        itemId: UUID,
+        source: String,
+        isMono: Boolean,
+        running: Boolean = true,
+    ): ScriptCompileResult = saveTaskScript(
+        taskId = taskId,
+        itemId = itemId,
+        source = source,
+        target = ScriptTarget.fromMonoFlag(isMono),
+        running = running,
+    )
+
     /**
-     * Save and compile an LSL script stored in the resident's Inventory via the two-step
-     * `UpdateScriptAgent` capability.
+     * Save and compile a script (LSL Mono, LSL2, or SLua) stored in the resident's Inventory via
+     * the two-step `UpdateScriptAgent` capability.
      */
     suspend fun saveAgentScript(
         itemId: UUID,
         source: String,
-        isMono: Boolean = true,
+        target: ScriptTarget = ScriptTarget.MONO,
     ): ScriptCompileResult {
         requireConnected()
         val resolvedItemId = _inventory.value.findItem(itemId)?.let { existing ->
@@ -24469,10 +24662,11 @@ class ViewerSession(
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
         val expectedDirGen = assetDiskCache?.dirGeneration()
+        val targetWire = target.wireValueFor(_gridCapabilityProfile.value.sluaTargetWireValue)
         val reqBody = Llsd.toXml(
             mapOf(
                 "item_id" to resolvedItemId,
-                "target" to if (isMono) "mono" else "lsl2",
+                "target" to targetWire,
             ),
         )
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
@@ -24510,7 +24704,7 @@ class ViewerSession(
             }
             updateInventoryState { state, _ ->
                 val updatedItems = state.items.mapValues { (_, list) ->
-                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId) else item }
+                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId).withRecomputedCrc32() else item }
                 }
                 state.copy(items = updatedItems)
             }
@@ -24523,6 +24717,17 @@ class ViewerSession(
             newAssetId = newAssetId,
         )
     }
+
+    /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
+    suspend fun saveAgentScript(
+        itemId: UUID,
+        source: String,
+        isMono: Boolean,
+    ): ScriptCompileResult = saveAgentScript(
+        itemId = itemId,
+        source = source,
+        target = ScriptTarget.fromMonoFlag(isMono),
+    )
 
     // ---- Outfits & Bakes on Mesh (Rebake & Save Outfit) ----------------------------------------
 
@@ -27746,6 +27951,15 @@ class ViewerSession(
                     updatedFolders = updatedFolders,
                 )
             }
+            val fetchedIds = fetched.asSequence()
+                .map { it.id }
+                .filter { it != Messages.NULL_UUID }
+                .distinct()
+                .toList()
+            if (fetchedIds.isNotEmpty()) {
+                recordKnownInventoryIds(fetchedIds)
+                trashPendingDeclinedOffers(fetchedIds, fromFetchedInventory = true)
+            }
         }
         return fetched
     }
@@ -28663,14 +28877,46 @@ class ViewerSession(
                         version = effectiveVersion,
                         descendents = effectiveDescendents,
                     )
-                    fetched.parentId?.let { parentId ->
-                        returnedChildren.getOrPut(parentId) { HashSet() }.add(fetched.id)
-                    }
                     allFolderUpdateIds.add(fetched.id)
                 }
             }
 
-            // Resolve removed direct children and their subtrees using the session-owned
+            // Apply parent-child updates from the final post-merge mergedFolders map before
+            // pruning missing children so reparented folders are already detached from their
+            // old parents and each folder maps to one authoritative post-merge parent.
+            var skeletonChanged = false
+            for ((fid, updatedFolder) in mergedFolders) {
+                val prior = st.folders[fid]
+                val oldParent = folderParentIndex[fid]
+                val newParent = updatedFolder.parentId?.takeIf { it != fid }
+                if (newParent != null) {
+                    returnedChildren.getOrPut(newParent) { HashSet() }.add(fid)
+                }
+                if (oldParent != newParent) {
+                    if (oldParent != null) {
+                        folderChildrenIndex[oldParent]?.remove(fid)
+                    }
+                    if (newParent != null) {
+                        folderParentIndex[fid] = newParent
+                        folderChildrenIndex.getOrPut(newParent) { LinkedHashSet() }.add(fid)
+                    } else {
+                        folderParentIndex.remove(fid)
+                    }
+                }
+                if (prior == null) {
+                    addedFolders.add(updatedFolder)
+                    skeletonChanged = true
+                } else if (
+                    prior.parentId != updatedFolder.parentId ||
+                    prior.name != updatedFolder.name ||
+                    prior.typeDefault != updatedFolder.typeDefault
+                ) {
+                    skeletonChanged = true
+                    skeletonStructureChanged = true
+                }
+            }
+
+            // Resolve removed direct children and their subtrees using the updated session-owned
             // folderChildrenIndex instead of triggering InventoryState.childrenByParent rebuilds.
             for (batch in batches) {
                 if (batch.skippedRecords > 0) continue
@@ -28681,8 +28927,9 @@ class ViewerSession(
                     val existingChildren = folderChildrenIndex[parentId] ?: continue
                     val returnedSet = returnedChildren[parentId]
                     for (childId in existingChildren) {
+                        if (childId in allRefreshedParents) continue
                         if (returnedSet == null || childId !in returnedSet) {
-                            collectSubtreeFolderIdsLocked(childId, removedFolders)
+                            collectSubtreeFolderIdsLocked(childId, removedFolders, allRefreshedParents)
                         }
                     }
                 }
@@ -28711,36 +28958,9 @@ class ViewerSession(
                 }
             }
 
-            var skeletonChanged = removedFolders.isNotEmpty()
             if (removedFolders.isNotEmpty()) {
+                skeletonChanged = true
                 skeletonStructureChanged = true
-            }
-            for ((fid, updatedFolder) in mergedFolders) {
-                val prior = st.folders[fid]
-                val oldParent = folderParentIndex[fid]
-                val newParent = updatedFolder.parentId
-                if (oldParent != newParent) {
-                    if (oldParent != null) {
-                        folderChildrenIndex[oldParent]?.remove(fid)
-                    }
-                    if (newParent != null) {
-                        folderParentIndex[fid] = newParent
-                        folderChildrenIndex.getOrPut(newParent) { LinkedHashSet() }.add(fid)
-                    } else {
-                        folderParentIndex.remove(fid)
-                    }
-                }
-                if (prior == null) {
-                    addedFolders.add(updatedFolder)
-                    skeletonChanged = true
-                } else if (
-                    prior.parentId != updatedFolder.parentId ||
-                    prior.name != updatedFolder.name ||
-                    prior.typeDefault != updatedFolder.typeDefault
-                ) {
-                    skeletonChanged = true
-                    skeletonStructureChanged = true
-                }
             }
             if (skeletonChanged) {
                 folderSkeletonVersion++
@@ -28871,11 +29091,18 @@ class ViewerSession(
     }
 
     private fun clearOfferProvenance() {
-        synchronized(offerProvenanceLock) {
+        val jobsToCancel = synchronized(offerProvenanceLock) {
             knownInventoryIds.clear()
             incomingOfferObjectIds.clear()
             pendingDeclinedOfferObjectIds.clear()
+            activeOfflineDeclinedOfferLookups.clear()
             localInventoryTransactions.clear()
+            val snapshot = offlineDeclinedOfferResolveJobs.values.toList()
+            offlineDeclinedOfferResolveJobs.clear()
+            snapshot
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
         }
     }
 
@@ -28984,7 +29211,8 @@ class ViewerSession(
     private fun pruneExpiredPendingDeclinedOffersLocked(nowMs: Long) {
         val iter = pendingDeclinedOfferObjectIds.entries.iterator()
         while (iter.hasNext()) {
-            if (iter.next().value.expiresAtMs <= nowMs) {
+            val (id, pending) = iter.next()
+            if (pending.expiresAtMs <= nowMs && id !in activeOfflineDeclinedOfferLookups) {
                 iter.remove()
             }
         }
@@ -29000,8 +29228,9 @@ class ViewerSession(
         pruneExpiredPendingDeclinedOffersLocked(nowMs)
         val _ = pendingDeclinedOfferObjectIds.remove(id)
         while (pendingDeclinedOfferObjectIds.size >= MAX_PENDING_DECLINED_OFFER_IDS) {
-            val oldestKey = pendingDeclinedOfferObjectIds.keys.iterator().next()
-            val _ = pendingDeclinedOfferObjectIds.remove(oldestKey)
+            val evictKey = pendingDeclinedOfferObjectIds.keys.firstOrNull { it !in activeOfflineDeclinedOfferLookups }
+                ?: pendingDeclinedOfferObjectIds.keys.iterator().next()
+            val _ = pendingDeclinedOfferObjectIds.remove(evictKey)
         }
         pendingDeclinedOfferObjectIds[id] = PendingDeclinedOffer(
             assetType = assetType,
@@ -29677,6 +29906,7 @@ class ViewerSession(
         if (existingItem != null && (inv.isLibraryItem(existingItem) || inv.isItemInCurrentOutfit(existingItem))) return
         val isPresentInPersonalInventory = inv.folders.containsKey(oid) || existingItem != null
         val nowMs = clock()
+        var shouldScheduleOfflineLookup = false
         val shouldTrashNow = synchronized(offerProvenanceLock) {
             if (incomingOfferObjectIds.remove(oid)) {
                 val _ = pendingDeclinedOfferObjectIds.remove(oid)
@@ -29696,11 +29926,91 @@ class ViewerSession(
                         nowMs = nowMs,
                     )
                 }
+                if (isOffline && activeOfflineDeclinedOfferLookups.add(oid)) {
+                    shouldScheduleOfflineLookup = true
+                }
                 false
             }
         }
         if (shouldTrashNow) {
             trashVerifiedDeclinedAvatarOffer(assetType, oid)
+        } else if (shouldScheduleOfflineLookup) {
+            scheduleOfflineDeclinedOfferResolution(oid, assetType)
+        }
+    }
+
+    private fun isPendingDeclinedOffer(oid: UUID): Boolean = synchronized(offerProvenanceLock) {
+        oid in pendingDeclinedOfferObjectIds
+    }
+
+    private fun scheduleOfflineDeclinedOfferResolution(oid: UUID, assetType: Int) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            offlineDeclinedOfferResolveSemaphore.withPermit {
+                resolveOfflineDeclinedOffer(oid, assetType)
+            }
+        }
+        val shouldStart = synchronized(offerProvenanceLock) {
+            if (oid in activeOfflineDeclinedOfferLookups) {
+                offlineDeclinedOfferResolveJobs[oid] = job
+                true
+            } else {
+                false
+            }
+        }
+        if (!shouldStart) {
+            job.cancel()
+            return
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(offerProvenanceLock) {
+                if (offlineDeclinedOfferResolveJobs.remove(oid, job)) {
+                    val _ = activeOfflineDeclinedOfferLookups.remove(oid)
+                }
+            }
+        }
+        val _ = job.start()
+    }
+
+    private suspend fun resolveOfflineDeclinedOffer(oid: UUID, assetType: Int) {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+        if (!isPendingDeclinedOffer(oid)) return
+
+        if (assetType != 8) {
+            if (!hasItemFetchCapability()) {
+                awaitCapabilitiesIfPending()
+            }
+            if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+            if (!isPendingDeclinedOffer(oid)) return
+            if (hasItemFetchCapability()) {
+                try {
+                    val _ = fetchInventoryItems(listOf(oid))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort direct item lookup; fall back to destination folders below.
+                }
+            }
+            if (!isPendingDeclinedOffer(oid)) return
+            if (_inventory.value.findItem(oid) != null) {
+                trashPendingDeclinedOffers(listOf(oid), fromFetchedInventory = true)
+                return
+            }
+        }
+
+        val candidateFolders = listOf(
+            defaultFolderForAssetType(assetType),
+            receivedItemsOrObjectsFolderId(),
+        ).filter { it != Messages.NULL_UUID }.distinct()
+        for (folderId in candidateFolders) {
+            if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+            if (!isPendingDeclinedOffer(oid)) return
+            try {
+                fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort background fallback; try next candidate folder without surfacing an error dialog.
+            }
         }
     }
 
@@ -31387,10 +31697,19 @@ class ViewerSession(
         rlvaSharedEffectsChannel = null
         drainSessionJobs().forEach { it.cancel() }
         cancelActiveCapsJob()
-        drainCircuitJobs().forEach { it.cancel() }
+        val drainedCircuitJobs = drainCircuitJobs()
+        drainedCircuitJobs.forEach { it.cancel() }
         circuit?.close()
         circuit = null
         closeChildren()
+        val currentJob = currentCoroutineContext()[Job]
+        withContext(NonCancellable) {
+            for (job in drainedCircuitJobs) {
+                if (job !== currentJob) {
+                    job.join()
+                }
+            }
+        }
         resetSessionState()
         _nearby.value = emptyList()
         coarse = null
@@ -31662,16 +31981,25 @@ class ViewerSession(
      */
     fun setFlying(enabled: Boolean) {
         if (enabled && _isSeated.value) {
-            _notices.tryEmit(ViewerNotice.Error("Stand up before flying"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Stand up before flying",
+                    typedReason = SessionNoticeReason.StandUpBeforeFlying,
+                ),
+            )
             return
         }
         if (enabled && !rlva.canFly()) {
-            _notices.tryEmit(ViewerNotice.Error("Flying is restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Flying is restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaFlyingRestricted,
+                ),
+            )
             return
         }
         pendingFlyState = enabled
         pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-        _isFlying.value = enabled
         controlFlags = if (enabled) {
             controlFlags or AgentControl.FLY
         } else {
@@ -31691,6 +32019,8 @@ class ViewerSession(
                 isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
             )
         }
+        // Publish isFlying last (see applyReconciledFlightStateLocked).
+        _isFlying.value = enabled
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -31773,7 +32103,12 @@ class ViewerSession(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
-                _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Crossing into the next region failed: ${ex.message}",
+                        typedReason = SessionNoticeReason.RegionCrossingFailed(ex.message),
+                    ),
+                )
             }
         }
     }
@@ -31872,7 +32207,6 @@ class ViewerSession(
             pendingFlyState = null
             pendingFlyUntilMs = 0L
         }
-        _isFlying.value = false
         controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
         val seated = _isSeated.value
         _locomotion.update { cur ->
@@ -31882,12 +32216,22 @@ class ViewerSession(
                 cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
             }
         }
+        // Publish isFlying last (see applyReconciledFlightStateLocked).
+        _isFlying.value = false
     }
 
     private fun applyReconciledFlightState(flying: Boolean) {
+        // Serialize against stepAutoPilot: a step that read wasFlying=true
+        // before a simulator force-land must not re-engage flight (via
+        // setMovement) after the reconcile clears it, e.g. on a no-fly
+        // parcel where Auto-Pilot may preserve airborne flight but must
+        // never re-initiate it.
+        synchronized(autoPilotLock) { applyReconciledFlightStateLocked(flying) }
+    }
+
+    private fun applyReconciledFlightStateLocked(flying: Boolean) {
         val flagSet = (controlFlags and AgentControl.FLY) != 0L
         if (_isFlying.value == flying && _locomotion.value.isFlying == flying && flagSet == flying) return
-        _isFlying.value = flying
         controlFlags = if (flying) {
             controlFlags or AgentControl.FLY
         } else {
@@ -31906,6 +32250,9 @@ class ViewerSession(
                 isCrouchWalking = if (flying) false else cur.isCrouchWalking,
             )
         }
+        // Publish isFlying last: observers awaiting it must already see the
+        // matching locomotion snapshot.
+        _isFlying.value = flying
     }
 
     private fun computeIsSwimming(
@@ -32052,6 +32399,12 @@ class ViewerSession(
         if (effectiveFly != prevFlying) {
             pendingFlyState = effectiveFly
             pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
+            // Locomotion first, isFlying last (see
+            // applyReconciledFlightStateLocked); the full locomotion
+            // snapshot below overwrites this with the same isFlying.
+            _locomotion.update { cur ->
+                if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+            }
             _isFlying.value = effectiveFly
         }
         var f = 0L
@@ -32233,6 +32586,7 @@ class ViewerSession(
 
     /** The simulator tells us where our avatar is through ordinary object updates; compose parent transforms when seated. */
     internal fun followOwnAvatar() {
+        val selfId = agentIdBacking ?: return
         val now = monotonicClock()
         val req = pendingSitRequest
         if (req != null && now >= req.deadlineMs) {
@@ -32240,9 +32594,9 @@ class ViewerSession(
         }
         var shouldStartGroundSit = false
         val me = synchronized(sitStateLock) {
-            val self = scene.findByFullId(agentId)
+            val self = scene.findByFullId(selfId)
             val parented = self != null && self.parentId != 0L
-            val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(agentId)?.animations.orEmpty())
+            val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(selfId)?.animations.orEmpty())
             val simSeated = parented || groundSitAnim
             val simGroundSitting = !parented && groundSitAnim
             val pending = pendingSitTarget
@@ -32839,7 +33193,8 @@ class ViewerSession(
             teardown(preserveVoiceIntent = true)
             _notices.tryEmit(
                 ViewerNotice.Disconnected(
-                    "The region's event queue stopped responding and could not be restored",
+                    reason = "The region's event queue stopped responding and could not be restored",
+                    typedReason = DisconnectReason.EventQueueUnresponsive,
                 ),
             )
             return
