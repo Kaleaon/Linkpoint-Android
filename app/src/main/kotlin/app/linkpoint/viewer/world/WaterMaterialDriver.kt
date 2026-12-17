@@ -54,6 +54,11 @@ data class WaterSurfaceParams(
     val volumetricLighting: Boolean = false,
     val displacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
     val displacerTarget: DisplacerCut,
+    val snellStrength: Float = 0f,
+    val meniscusFactor: Float = 0f,
+    val skyZenithR: Float = 0f,
+    val skyZenithG: Float = 0f,
+    val skyZenithB: Float = 0f,
 )
 
 /**
@@ -99,6 +104,11 @@ class WaterMaterialDriver(
     /** Sampleable refraction depth texture currently bound to `uRefractionDepthMap` (identity-gated). */
     private var appliedRefractionDepthMap: Texture? = null
 
+    /** Local interactive ripple slope texture currently bound to `uRippleMap` (identity-gated). */
+    private var appliedRippleMap: Texture? = null
+    private var rippleMapActive: Boolean = false
+    private var appliedMeniscusFactor: Float = -1f
+
     init {
         // Wave tables from the web renderer (WATER_WAVES in sky.ts).
         waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
@@ -132,8 +142,16 @@ class WaterMaterialDriver(
         waterMi.setParameter("uTurbulence", 0f)
         waterMi.setParameter("uCaustics", 0f)
         waterMi.setParameter("uDisplacerCount", 0f)
+        waterMi.setParameter("uRippleMap", materials.white, materials.clampLinearSampler)
+        waterMi.setParameter("uRippleBounds", 0f, 0f, 0f, 0f)
+        waterMi.setParameter("uUseRippleMap", 0f)
+        waterMi.setParameter("uMeniscusFactor", 0f)
         underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
         underwaterMi.setParameter("uVolumetric", 0f)
+        underwaterMi.setParameter("uSnellStrength", 0f)
+        underwaterMi.setParameter("uMeniscusFactor", 0f)
+        underwaterMi.setParameter("uSkyZenithColor", 0f, 0f, 0f)
+        appliedMeniscusFactor = 0f
         // Seed active cubemap and refraction textures for instances created mid-session.
         bindEnvironmentMap(initialEnvironmentMap)
         bindRefractionMap(initialRefractionMap, initialRefractionDepthMap)
@@ -184,6 +202,50 @@ class WaterMaterialDriver(
             waterMi.setParameter("uRefractionDepthEnabled", if (depthBind.useEnvironmentMap) 1f else 0f)
             appliedRefractionDepthMap = effectiveDepth
         }
+    }
+
+    /**
+     * Binds or unbinds the local interactive 2D ripple slope texture (`uRippleMap`, `uRippleBounds`,
+     * `uUseRippleMap`). Passing `null` or non-positive [strength]/[invWorldSize] restores the white
+     * placeholder and disables the shader fetch with zero cost.
+     */
+    fun bindRippleField(
+        texture: Texture?,
+        centerX: Float,
+        centerY: Float,
+        invWorldSize: Float,
+        strength: Float,
+    ) {
+        val enable = texture != null && strength > 0.001f && invWorldSize > 0f
+        if (enable) {
+            if (appliedRippleMap !== texture) {
+                waterMi.setParameter("uRippleMap", texture, materials.clampLinearSampler)
+                appliedRippleMap = texture
+            }
+            waterMi.setParameter("uRippleBounds", centerX, centerY, invWorldSize, strength)
+            if (!rippleMapActive) {
+                waterMi.setParameter("uUseRippleMap", 1f)
+                rippleMapActive = true
+            }
+        } else {
+            if (appliedRippleMap != null) {
+                waterMi.setParameter("uRippleMap", materials.white, materials.clampLinearSampler)
+                appliedRippleMap = null
+            }
+            if (rippleMapActive) {
+                waterMi.setParameter("uUseRippleMap", 0f)
+                rippleMapActive = false
+            }
+        }
+    }
+
+    /** Updates the smooth waterline meniscus factor on both `water.mat` and `underwater.mat`. */
+    fun setMeniscusFactor(meniscusFactor: Float) {
+        val clamped = meniscusFactor.coerceIn(0f, 1f)
+        if (kotlin.math.abs(clamped - appliedMeniscusFactor) < 1e-4f) return
+        appliedMeniscusFactor = clamped
+        waterMi.setParameter("uMeniscusFactor", clamped)
+        underwaterMi.setParameter("uMeniscusFactor", clamped)
     }
 
     /**
@@ -267,6 +329,9 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uLightColor", lc0, lc1, lc2)
         underwaterMi.setParameter("uLightDir", ld0, ld1, ld2)
         underwaterMi.setParameter("uVolumetric", if (params.volumetricLighting) 1f else 0f)
+        underwaterMi.setParameter("uSnellStrength", params.snellStrength.coerceIn(0f, 1f))
+        underwaterMi.setParameter("uSkyZenithColor", params.skyZenithR, params.skyZenithG, params.skyZenithB)
+        setMeniscusFactor(params.meniscusFactor)
 
         if (wantUnderwater != frameState.underwaterApplied) {
             swapMaterialInstance(entity, wantUnderwater)
@@ -296,8 +361,10 @@ class WaterMaterialDriver(
         timeSeconds: Float,
         waterHeight: Float = frameState.waterHeight,
         wantUnderwater: Boolean,
+        meniscusFactor: Float = 0f,
     ) {
         if (!frameState.hasParams) return
+        setMeniscusFactor(meniscusFactor)
         frameState.applyFrame(
             cameraX = camera[0],
             cameraY = camera[1],

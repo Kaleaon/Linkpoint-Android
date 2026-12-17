@@ -23,6 +23,11 @@ import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.UnderwaterCaustics
+import app.linkpoint.core.env.UnderwaterCausticsConfig
+import app.linkpoint.core.env.UnderwaterCausticsPolicy
+import app.linkpoint.core.env.WaterRipplePolicy
+import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
@@ -847,6 +852,7 @@ class WorldRenderer(
     private val rm get() = engine.renderableManager
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
+    private val causticsTintScratch = FloatArray(3)
     private val weatherRenderer = WeatherRenderer(engine, scene, materials)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
@@ -3519,6 +3525,56 @@ class WorldRenderer(
         val envTimeSeconds = ((now - envStart) / 1e9).toFloat()
         if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting)) {
             materials.refog(lighting)
+        }
+        val waterPowerPolicy = currentPowerLoadPolicy()
+        val waterPresetLevel = currentGraphicsPreset().level
+        val rippleConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
+            WaterRipplePolicy.resolve(
+                deviceTier = deviceTier,
+                presetLevel = waterPresetLevel,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = waterPowerPolicy.thermalThrottling,
+                conserveMode = waterPowerPolicy.conserveMode,
+            )
+        } else {
+            WaterRippleTierConfig.DISABLED
+        }
+        environmentRenderer.updateWaterRipples(
+            avatarX = avatarPos.x,
+            avatarY = avatarPos.y,
+            avatarZ = avatarPos.z,
+            waterHeight = waterH,
+            dtSeconds = dt,
+            config = rippleConfig,
+        )
+        val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.showTerrain && renderDebugFilter.isolatedLocalId == null) {
+            UnderwaterCausticsPolicy.resolve(
+                deviceTier = deviceTier,
+                presetLevel = waterPresetLevel,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = waterPowerPolicy.thermalThrottling,
+                conserveMode = waterPowerPolicy.conserveMode,
+            )
+        } else {
+            UnderwaterCausticsConfig.DISABLED
+        }
+        if (causticsConfig.enabled) {
+            UnderwaterCaustics.resolveTintColor(
+                lightDiffuseR = lighting.lightColor[0],
+                lightDiffuseG = lighting.lightColor[1],
+                lightDiffuseB = lighting.lightColor[2],
+                lightDirZ = lighting.lightDir[2],
+                outRgb = causticsTintScratch,
+            )
+            terrain.updateUnderwaterCaustics(
+                strength = causticsConfig.strength,
+                timeSeconds = envTimeSeconds,
+                colorR = causticsTintScratch[0],
+                colorG = causticsTintScratch[1],
+                colorB = causticsTintScratch[2],
+            )
+        } else {
+            terrain.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
         }
         waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
         if (sunShadowsDirty) {
