@@ -1341,4 +1341,34 @@ class AppAudioFocusCoordinatorTest {
         assertFalse(coordinator.isTelecomVoiceHeld)
         assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
     }
+
+    @Test
+    fun releaseClearsTelecomVoiceActiveSoSubsequentMediaAndRingtoneRequestsSucceed() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val ringtoneOwner = Any()
+
+        coordinator.setTelecomVoiceActive(true)
+        assertTrue(coordinator.isTelecomVoiceActive)
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestRingtoneFocus(ringtoneOwner) {},
+        )
+
+        coordinator.release()
+        assertFalse(coordinator.isTelecomVoiceActive)
+        assertFalse(coordinator.isVoiceFocusActive)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestRingtoneFocus(ringtoneOwner) {},
+        )
+        assertTrue(coordinator.isRingtoneFocusActive)
+        assertEquals(1, bridge.ringtoneRequestCount)
+    }
 }

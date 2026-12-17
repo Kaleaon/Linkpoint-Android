@@ -175,28 +175,28 @@ class WaterRefractionDepthAndGuardBandTest {
             src.contains("{ type : sampler2d, name : uRefractionDepthMap },"),
         )
         assertTrue(
-            "water.mat declares uRefractionDepthEnabled float with default 0.0",
-            src.contains("{ type : float,  name : uRefractionDepthEnabled, default : 0.0 },"),
+            "water.mat declares uUseRefractionDepth float with default 0.0",
+            src.contains("{ type : float,  name : uUseRefractionDepth, default : 0.0 },"),
         )
         assertTrue(
             "water.mat projects refraction offsets into camera view space",
-            src.contains("mat3 worldToView = mat3(getViewFromWorldMatrix());") &&
-                src.contains("vec3 worldOffset = vec3(normal.xy, 0.0);") &&
-                src.contains("worldOffset = refr - incident;") &&
-                src.contains("vec2 offsetDir = (worldToView * worldOffset).xy;"),
+            src.contains("vec3 worldOffset = vec3(normal.xy, 0.0);") &&
+                src.contains("if (dot(refr, refr) > 0.0001) worldOffset = refr - (-viewDir);") &&
+                src.contains("vec2 offsetDir = (mat3(getViewFromWorldMatrix()) * worldOffset).xy;"),
         )
         assertTrue(
-            "water.mat rejects foreground reversed-Z samples back to un-offset uvBase",
-            src.contains("float waterDepth = viewportCoord.z;") &&
-                src.contains("if (depthR > waterDepth) uvR = uvBase;") &&
-                src.contains("if (depthG > waterDepth) uvG = uvBase;") &&
-                src.contains("if (depthB > waterDepth) uvB = uvBase;"),
+            "water.mat rejects foreground reversed-Z samples back to un-offset baseRtUv",
+            src.contains("highp float waterDepth = viewportCoord.z;") &&
+                src.contains("if (depthR > waterDepth) uvR = baseRtUv;") &&
+                src.contains("if (depthG > waterDepth) {") &&
+                src.contains("if (depthB > waterDepth) uvB = baseRtUv;"),
         )
         assertTrue(
             "water.mat linearizes water and behind-water depth for Beer-Lambert refractFog",
-            src.contains("float waterLinearDepth = max(-(getViewFromWorldMatrix() * vec4(vWorld, 1.0)).z, 0.01);") &&
-                src.contains("float sceneLinearDepth = waterLinearDepth * waterDepth / max(acceptedDepth, 1e-5);") &&
-                src.contains("columnDepth = clamp(sceneLinearDepth - waterLinearDepth, 0.01, 50.0);"),
+            src.contains("highp float linearizeRefractionDepth(highp float depth)") &&
+                src.contains("highp float waterViewZ = linearizeRefractionDepth(waterDepth);") &&
+                src.contains("highp float sceneViewZ = linearizeRefractionDepth(depthG);") &&
+                src.contains("columnDepth = clamp(waterViewZ - sceneViewZ, 0.0, 100.0);"),
         )
     }
 }

@@ -9,10 +9,16 @@ import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +86,8 @@ class VoiceTelecomCoordinatorTest {
         var usbHeadsetNames: Set<String> = emptySet(),
     ) : TelecomCallsBridge {
         var registerCount = 0
+        var addCallCancelledCount = 0
+        var sessionReadyGate: CompletableDeferred<Unit>? = null
         val requests = mutableListOf<TelecomCallRequest>()
         val handles = mutableListOf<FakeCallHandle>()
 
@@ -119,8 +127,14 @@ class VoiceTelecomCoordinatorTest {
             }
             lastOnSetActive = onSetActive
             lastOnSetInactive = onSetInactive
-            onSessionReady(handle)
-            handle.completed.await()
+            try {
+                sessionReadyGate?.await()
+                onSessionReady(handle)
+                handle.completed.await()
+            } catch (ce: CancellationException) {
+                addCallCancelledCount++
+                throw ce
+            }
         }
 
         override fun getHearingAidProductNames(): Set<String> = hearingAidNames
@@ -731,5 +745,157 @@ class VoiceTelecomCoordinatorTest {
         assertEquals(1, restoredCount)
 
         focusController.release()
+    }
+
+    @Test
+    fun `pre-ready disconnects deliver exact REJECTED, MISSED, CANCELED, and LOCAL causes when onSessionReady arrives`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        // 1. REJECTED before onSessionReady
+        val gateRejected = CompletableDeferred<Unit>()
+        bridge.sessionReadyGate = gateRejected
+        coordinator.registerIncomingCall(
+            IncomingVoiceCall(
+                callId = "call-pre-rejected",
+                sessionId = UUID.randomUUID(),
+                callerName = "Alice",
+                sessionName = "Alice",
+                isGroupCall = false,
+            ),
+        )
+        runCurrent()
+        coordinator.onIncomingCallRejectedLocally("call-pre-rejected")
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        val _ = gateRejected.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(DisconnectCause.REJECTED), bridge.handles.last().disconnectCauses)
+
+        // 2. MISSED before onSessionReady
+        val gateMissed = CompletableDeferred<Unit>()
+        bridge.sessionReadyGate = gateMissed
+        coordinator.registerIncomingCall(
+            IncomingVoiceCall(
+                callId = "call-pre-missed",
+                sessionId = UUID.randomUUID(),
+                callerName = "Bob",
+                sessionName = "Bob",
+                isGroupCall = false,
+            ),
+        )
+        runCurrent()
+        coordinator.onIncomingCallTimedOut("call-pre-missed")
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        val _ = gateMissed.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(DisconnectCause.MISSED), bridge.handles.last().disconnectCauses)
+
+        // 3. CANCELED before onSessionReady (incoming invite withdrawn while IDLE)
+        val gateCanceled = CompletableDeferred<Unit>()
+        bridge.sessionReadyGate = gateCanceled
+        coordinator.registerIncomingCall(
+            IncomingVoiceCall(
+                callId = "call-pre-canceled",
+                sessionId = UUID.randomUUID(),
+                callerName = "Carol",
+                sessionName = "Carol",
+                isGroupCall = false,
+            ),
+        )
+        runCurrent()
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.IDLE,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = null,
+            regionName = null,
+            incomingCall = null,
+        )
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        val _ = gateCanceled.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(DisconnectCause.CANCELED), bridge.handles.last().disconnectCauses)
+
+        // 4. LOCAL before onSessionReady (outgoing spatial hang-up)
+        val gateLocal = CompletableDeferred<Unit>()
+        bridge.sessionReadyGate = gateLocal
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTING,
+            voiceContinuityActive = false,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        runCurrent()
+        coordinator.onLocalHangUp()
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        val _ = gateLocal.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(DisconnectCause.LOCAL), bridge.handles.last().disconnectCauses)
+    }
+
+    @Test
+    fun `pre-ready disconnect cancels session cleanly when onSessionReady never arrives`() = runTest {
+        val bridge = FakeTelecomCallsBridge().apply {
+            sessionReadyGate = CompletableDeferred()
+        }
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.registerIncomingCall(
+            IncomingVoiceCall(
+                callId = "call-never-ready",
+                sessionId = UUID.randomUUID(),
+                callerName = "Dave",
+                sessionName = "Dave",
+                isGroupCall = false,
+            ),
+        )
+        runCurrent()
+        coordinator.onIncomingCallRejectedLocally("call-never-ready")
+        advanceUntilIdle()
+
+        assertEquals(1, bridge.addCallCancelledCount)
+        assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+    }
+
+    @Test
+    fun `scope cancellation with close disconnects active Telecom handle under NonCancellable`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val hostScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinator = VoiceTelecomCoordinator(
+            scope = hostScope,
+            bridge = bridge,
+        )
+        val _ = hostScope.coroutineContext[Job]?.invokeOnCompletion {
+            coordinator.close()
+        }
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+
+        hostScope.cancel()
+        advanceUntilIdle()
+
+        assertEquals(listOf(DisconnectCause.LOCAL), bridge.handles.single().disconnectCauses)
+        assertFalse(coordinator.hasActiveTelecomCall.value)
     }
 }

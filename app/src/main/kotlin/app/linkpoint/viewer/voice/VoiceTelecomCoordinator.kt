@@ -18,12 +18,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Testable representation of a Telecom `CallEndpointCompat`. */
@@ -128,7 +131,9 @@ class VoiceTelecomCoordinator internal constructor(
         @Volatile var displayName: String,
         @Volatile var answered: Boolean = !isIncoming,
         @Volatile var markedActive: Boolean = false,
+        @Volatile var disconnectCauseCode: Int = DisconnectCause.LOCAL,
         val disconnected: AtomicBoolean = AtomicBoolean(false),
+        val disconnectSent: AtomicBoolean = AtomicBoolean(false),
         val handleDeferred: CompletableDeferred<TelecomCallSessionHandle> = CompletableDeferred(),
         var job: Job? = null,
     )
@@ -428,6 +433,7 @@ class VoiceTelecomCoordinator internal constructor(
                         }
                     },
                     onDisconnect = { _ ->
+                        session.disconnectSent.set(true)
                         val firstDisconnect = session.disconnected.compareAndSet(false, true)
                         clearSessionIfCurrent(session)
                         if (firstDisconnect) {
@@ -451,10 +457,23 @@ class VoiceTelecomCoordinator internal constructor(
                     },
                     onSessionReady = { handle ->
                         if (session.disconnected.get()) {
-                            val _ = runCatching { handle.disconnect(DisconnectCause.LOCAL) }
+                            if (session.disconnectSent.compareAndSet(false, true)) {
+                                withContext(NonCancellable) {
+                                    val _ = runCatching { handle.disconnect(session.disconnectCauseCode) }
+                                }
+                            }
+                            val _ = session.handleDeferred.complete(handle)
                             return@addCall
                         }
                         val _ = session.handleDeferred.complete(handle)
+                        if (session.disconnected.get()) {
+                            if (session.disconnectSent.compareAndSet(false, true)) {
+                                withContext(NonCancellable) {
+                                    val _ = runCatching { handle.disconnect(session.disconnectCauseCode) }
+                                }
+                            }
+                            return@addCall
+                        }
                         setTelecomOwnership(true)
                         if (markActiveImmediately) {
                             val _ = runCatching { handle.setActive() }
@@ -492,22 +511,41 @@ class VoiceTelecomCoordinator internal constructor(
             } finally {
                 collectorJobs.forEach { it.cancel() }
                 session.disconnected.set(true)
+                if (session.handleDeferred.isCompleted &&
+                    !session.handleDeferred.isCancelled &&
+                    session.disconnectSent.compareAndSet(false, true)
+                ) {
+                    withContext(NonCancellable) {
+                        val handle = runCatching { session.handleDeferred.await() }.getOrNull()
+                        if (handle != null) {
+                            val _ = runCatching { handle.disconnect(session.disconnectCauseCode) }
+                        }
+                    }
+                }
                 clearSessionIfCurrent(session)
             }
         }
     }
 
     private fun disconnectSessionAsync(session: ActiveSession, causeCode: Int) {
-        if (!session.disconnected.compareAndSet(false, true)) return
+        val shouldDisconnect = synchronized(lock) {
+            if (session.disconnected.get()) {
+                false
+            } else {
+                session.disconnectCauseCode = causeCode
+                session.disconnected.compareAndSet(false, true)
+            }
+        }
+        if (!shouldDisconnect) return
         clearSessionIfCurrent(session)
         scope.launch {
-            val handle = if (session.handleDeferred.isCompleted && !session.handleDeferred.isCancelled) {
-                runCatching { session.handleDeferred.await() }.getOrNull()
-            } else {
-                null
+            val handle = withTimeoutOrNull(PRE_READY_DISCONNECT_TIMEOUT_MS) {
+                awaitHandleOrNull(session)
             }
-            if (handle != null) {
-                val _ = runCatching { handle.disconnect(causeCode) }
+            if (handle != null && session.disconnectSent.compareAndSet(false, true)) {
+                withContext(NonCancellable) {
+                    val _ = runCatching { handle.disconnect(session.disconnectCauseCode) }
+                }
             }
             session.job?.cancel()
         }
@@ -655,6 +693,7 @@ class VoiceTelecomCoordinator internal constructor(
 
     companion object {
         internal const val SPATIAL_CALL_ID: String = "spatial-voice"
+        internal const val PRE_READY_DISCONNECT_TIMEOUT_MS: Long = 2_000L
         private const val DEFAULT_CALL_LABEL: String = "Voice Call"
         private const val DEFAULT_SPATIAL_LABEL: String = "Spatial Voice"
 

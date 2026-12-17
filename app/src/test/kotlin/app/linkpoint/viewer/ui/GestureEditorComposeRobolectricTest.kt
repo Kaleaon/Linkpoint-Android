@@ -684,4 +684,109 @@ class GestureEditorComposeRobolectricTest {
             .performClick()
         assertTrue("Confirming discard should still dismiss when undo banner is active", dismissed)
     }
+
+    @Test
+    fun stepPickerSearchFiltersAnimationsAndSoundsOffMainThreadAfterCoalescing() {
+        val folderId = UUID.randomUUID()
+        val waveAnim = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Happy Wave",
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            invType = 19,
+            description = "Friendly greeting",
+            assetId = UUID.randomUUID(),
+        )
+        val danceAnim = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Salsa Spin",
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            invType = 19,
+            description = "Fast dance",
+            assetId = UUID.randomUUID(),
+        )
+        val chimeSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Silver Chime",
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            description = "Temple bell resonance",
+            assetId = UUID.randomUUID(),
+        )
+        val hornSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Fog Horn",
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            description = "Harbor blast",
+            assetId = UUID.randomUUID(),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Create(folderId = folderId),
+                    inventoryItems = emptyList(),
+                    animationItems = listOf(waveAnim, danceAnim),
+                    soundItems = listOf(chimeSound, hornSound),
+                    onPreview = { _, _ -> },
+                    onSave = { _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Open Animation step picker and verify both items load off-main-thread.
+        val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Refine query in two bursts to exercise coalescing.
+        composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("Sal")
+        composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("sa")
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${danceAnim.id}").assertIsDisplayed()
+
+        // Clear search and verify both items return.
+        val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Open Sound step picker and search by description.
+        val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("temple")
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${hornSound.id}").fetchSemanticsNodes().isEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${chimeSound.id}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
+            .performScrollTo()
+            .assertTextContains("Steps (1/64)")
+    }
 }

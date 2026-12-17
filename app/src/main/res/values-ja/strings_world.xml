@@ -974,7 +974,11 @@
     <string name="world_lsl_script_editor_find_toggle">検索と置換</string>
     <string name="world_lsl_script_editor_goto_action">移動</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行番号</string>
+    <string name="world_lsl_script_editor_indent">インデント</string>
     <string name="world_lsl_script_editor_jump_to_error_action">%1$d 行 %2$d 列へ移動</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. サーバー上のライブスクリプトは変更されません。</string>
     <string name="world_lsl_script_editor_load_error_fallback">シミュレータ資産のダウンロードが失敗しました</string>
     <string name="world_lsl_script_editor_load_error_title">スクリプトのソースをロードできませんでした</string>
@@ -984,9 +988,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">シミュレーターからスクリプトのアセットIDを取得できません</string>
     <string name="world_lsl_script_editor_mono">モノクロ</string>
+    <string name="world_lsl_script_editor_outdent">インデント解除</string>
     <string name="world_lsl_script_editor_read_only_badge">読み取り専用</string>
     <string name="world_lsl_script_editor_read_only_body">このスクリプトには編集権限がありません。ソースコードの編集や上書きはできませんが、内容の確認や実行状態の切り替えは可能です。</string>
     <string name="world_lsl_script_editor_read_only_title">スクリプトは読み取り専用です（編集不可）</string>
+    <string name="world_lsl_script_editor_redo">やり直す</string>
     <string name="world_lsl_script_editor_replace_action">置換</string>
     <string name="world_lsl_script_editor_replace_all_action">すべて</string>
     <string name="world_lsl_script_editor_replace_placeholder">置換後の文字列…</string>
@@ -996,6 +1002,9 @@
     <string name="world_lsl_script_editor_running">ランニング</string>
     <string name="world_lsl_script_editor_save_compile">保存&amp;コンパイル</string>
     <string name="world_lsl_script_editor_saving">保存…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">このリージョンでは SLua はサポートされていません</string>
+    <string name="world_lsl_script_editor_snippets">スニペットを挿入</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">コンパイル失敗 (%1$d エラー)</item>
     </plurals>
@@ -1009,6 +1018,12 @@
     <string name="world_lsl_script_editor_status_save_failed">失敗した保存</string>
     <string name="world_lsl_script_editor_status_stopped">停止・%1$s</string>
     <string name="world_lsl_script_editor_stopped">停止</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">%1$s を挿入</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">コンパイラターゲット: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">元に戻す</string>
     <string name="world_lsl_script_editor_unsaved_changes">変更を中止</string>
     <string name="world_lsl_source_code_cd">LSL スクリプトソースコード</string>
     <string name="world_map_action_pan_east">パンイースト</string>

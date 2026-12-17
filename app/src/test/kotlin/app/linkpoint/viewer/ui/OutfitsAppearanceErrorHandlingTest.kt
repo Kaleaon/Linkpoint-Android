@@ -470,4 +470,84 @@ class OutfitsAppearanceErrorHandlingTest {
             studioSrc.contains("else if (!syncedOk)"),
         )
     }
+
+    @Test
+    fun wearableCopySaveGuardsDisconnectedClearsSyncAndReconcilesOnBakeFailure() = runBlocking {
+        val copiedWorn = app.linkpoint.core.model.WornWearable(
+            wearableType = app.linkpoint.core.model.WearableType.SHIRT,
+            itemId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111101"),
+            assetId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111102"),
+            name = "My Shirt (Copy)",
+        )
+
+        // 1. Disconnected -> returns disconnected error without clearing sync status or running action.
+        var clearedWhileOffline = false
+        val offline = executeWearableCopySave(
+            isConnected = false,
+            disconnectedError = "Disconnected",
+            clearSyncStatus = { clearedWhileOffline = true },
+        ) {
+            error("Should not run when disconnected")
+        }
+        assertFalse(clearedWhileOffline)
+        assertNull(offline.newWorn)
+        assertEquals("Disconnected", offline.errorMessage)
+
+        // 2. Clears stale sync status before invoking action so old failures cannot leak.
+        var syncState: app.linkpoint.core.model.AppearanceSyncState =
+            app.linkpoint.core.model.AppearanceSyncState.Failed("Stale failure")
+        val events = mutableListOf<String>()
+        val ok = executeWearableCopySave(
+            isConnected = true,
+            clearSyncStatus = {
+                events += "clear"
+                syncState = app.linkpoint.core.model.AppearanceSyncState.Idle
+            },
+            currentSyncState = { syncState },
+        ) {
+            events += "action"
+            syncState = app.linkpoint.core.model.AppearanceSyncState.Succeeded("Saved copy")
+            copiedWorn
+        }
+        assertEquals(listOf("clear", "action"), events)
+        assertEquals(copiedWorn, ok.newWorn)
+        assertNull(ok.errorMessage)
+
+        // 3. Bake failure after copy was worn -> preserves newWorn alongside bake errorMessage.
+        val bakeFailed = executeWearableCopySave(
+            isConnected = true,
+            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Failed("Bake timed out") },
+        ) {
+            copiedWorn
+        }
+        assertEquals(copiedWorn, bakeFailed.newWorn)
+        assertEquals("Bake timed out", bakeFailed.errorMessage)
+
+        // 4. Blank bake failure message falls back to default error string while preserving newWorn.
+        val blankBakeFailed = executeWearableCopySave(
+            isConnected = true,
+            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Failed("   ") },
+        ) {
+            copiedWorn
+        }
+        assertEquals(copiedWorn, blankBakeFailed.newWorn)
+        assertEquals("Could not save wearable copy", blankBakeFailed.errorMessage)
+
+        // 5. Upload exception -> newWorn is null and exception message is surfaced.
+        val uploadFailed = executeWearableCopySave(isConnected = true) {
+            throw IOException("Asset upload failed")
+        }
+        assertNull(uploadFailed.newWorn)
+        assertEquals("Asset upload failed", uploadFailed.errorMessage)
+
+        // 6. CancellationException propagates.
+        try {
+            val _ = executeWearableCopySave(isConnected = true) {
+                throw CancellationException("cancelled")
+            }
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
+    }
 }
