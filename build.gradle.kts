@@ -52,21 +52,59 @@ spotless {
     }
 }
 
+abstract class InstallGitHooksTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.Internal
+    abstract val repoDir: org.gradle.api.file.DirectoryProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun configureGitHooksAndDrivers() {
+        val rootDir = repoDir.get().asFile
+        val gradlewFile = File(rootDir, "gradlew")
+        val gitHooksDir = File(rootDir, ".githooks")
+        val mergeDriverScript = File(rootDir, "tools/ci/merge_strings_xml.py")
+
+        if (gradlewFile.exists()) gradlewFile.setExecutable(true)
+        gitHooksDir.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true) }
+        if (mergeDriverScript.exists()) mergeDriverScript.setExecutable(true)
+
+        listOf(
+            listOf("git", "config", "core.hooksPath", ".githooks"),
+            listOf(
+                "git",
+                "config",
+                "merge.android-strings.name",
+                "Android string XML key-level merge driver",
+            ),
+            listOf(
+                "git",
+                "config",
+                "merge.android-strings.driver",
+                "python3 tools/ci/merge_strings_xml.py %O %A %B %L",
+            ),
+        ).forEach { cmd ->
+            execOperations.exec {
+                workingDir = rootDir
+                commandLine(cmd)
+            }
+        }
+    }
+}
+
 val installGitHooks =
-    tasks.register<Exec>("installGitHooks") {
+    tasks.register<InstallGitHooksTask>("installGitHooks") {
         group = "build setup"
-        description = "Configures git core.hooksPath to .githooks and ensures gradlew and hook scripts are executable."
-        workingDir = layout.projectDirectory.asFile
+        description =
+            "Configures git core.hooksPath and the android-strings XML merge driver, " +
+            "and ensures gradlew, hook scripts, and the merge driver are executable."
+        repoDir.set(layout.projectDirectory)
         val gitMarker = layout.projectDirectory.file(".git").asFile
         val ciEnv = providers.environmentVariable("CI")
-        val gradlewFile = layout.projectDirectory.file("gradlew").asFile
         val gitHooksDir = layout.projectDirectory.dir(".githooks").asFile
         onlyIf { gitMarker.exists() && gitHooksDir.isDirectory && !ciEnv.isPresent }
-        doFirst {
-            if (gradlewFile.exists()) gradlewFile.setExecutable(true)
-            gitHooksDir.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true) }
-        }
-        commandLine("git", "config", "core.hooksPath", ".githooks")
     }
 
 listOf(

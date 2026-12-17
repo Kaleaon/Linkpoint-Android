@@ -87,14 +87,19 @@
     <string name="inventory_preview_sound_action">사운드 미리 듣기</string>
     <string name="inventory_preview_sound_action_desc">로컬에서 듣거나 인월드에서 재생</string>
     <string name="inventory_preview_sound_sheet_title">사운드 재생 제어</string>
+    <string name="inventory_preview_status_asset_unavailable">사운드가 아직 재생할 준비가 되지 않았습니다</string>
+    <string name="inventory_preview_status_audio_focus_denied">다른 앱에서 기기 오디오를 사용 중입니다</string>
     <string name="inventory_preview_status_disconnected">인월드에서 재생하려면 지역에 연결하세요</string>
     <string name="inventory_preview_status_load_failed">사운드를 불러올 수 없습니다</string>
     <string name="inventory_preview_status_loading_sound">사운드 불러오는 중…</string>
+    <string name="inventory_preview_status_playback_failed">사운드를 로컬에서 재생할 수 없습니다</string>
     <string name="inventory_preview_status_playing_local_anim">아바타에서 로컬 재생 중</string>
     <string name="inventory_preview_status_playing_local_sound">기기에서 로컬 재생 중</string>
     <string name="inventory_preview_status_playing_world_anim">인월드에서 재생 중</string>
     <string name="inventory_preview_status_playing_world_sound">인월드에서 재생됨</string>
     <string name="inventory_preview_status_sound_muted">오디오 설정에서 사운드가 음소거되어 있습니다</string>
+    <string name="inventory_preview_status_system_policy_blocked">무음 또는 방해 금지 모드로 인해 차단됨</string>
+    <string name="inventory_preview_status_voice_or_call_active">음성 통화 중에는 사용할 수 없습니다</string>
     <string name="inventory_preview_stop">정지</string>
     <string name="mic_permission_recovery_cancel">취소</string>
     <string name="mic_permission_recovery_dictation_body">마이크 권한이 꺼져 있습니다. 채팅 메시지를 받아쓰려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
@@ -617,11 +622,15 @@
     <string name="social_voice_action_join_spatial">Spatial Voice에 가입하십시오.</string>
     <string name="social_voice_action_leave">나가기</string>
     <string name="social_voice_action_mute_mic">Mute 마이크</string>
+    <string name="social_voice_action_resume_audio">오디오 재개</string>
     <string name="social_voice_action_unmute_mic">팟캐스트</string>
     <string name="social_voice_active_speakers_header">액티브 스피커 (%1$d)</string>
     <string name="social_voice_aec_title">Echo 취소 (AEC)</string>
     <string name="social_voice_agc_title">자동 이득 제어 (AGC)</string>
     <string name="social_voice_audio_output_title">오디오 출력</string>
+    <string name="social_voice_audio_paused_body">다른 앱이 오디오를 사용 중입니다. 상대방 음성을 다시 들으려면 오디오 재개를 탭하세요.</string>
+    <string name="social_voice_audio_paused_state">다른 앱으로 인해 오디오가 일시 중지됨</string>
+    <string name="social_voice_audio_paused_title">음성 오디오 일시 중지됨</string>
     <string name="social_voice_audio_processing_title">오디오 처리</string>
     <string name="social_voice_call_accept">수락</string>
     <string name="social_voice_call_decline">팟캐스트</string>
@@ -690,6 +699,7 @@
     <string name="social_voice_ns_max">최대.</string>
     <string name="social_voice_ns_med">중간</string>
     <string name="social_voice_ns_off">기타 제품</string>
+    <string name="social_voice_pill_audio_paused">오디오 일시 중지</string>
     <string name="social_voice_pill_error">음성 Err</string>
     <string name="social_voice_pill_idle">ᄋᄋᄋ</string>
     <string name="social_voice_pill_joining">…에</string>
@@ -710,6 +720,7 @@
     <string name="social_voice_ptt_tap_to_mute">Transmitting · 탭에서 Mute</string>
     <string name="social_voice_ptt_tap_to_talk">탭으로 Talk</string>
     <string name="social_voice_ptt_transmitting">…에 대한</string>
+    <string name="social_voice_resume_audio_cd">다른 앱으로 인해 음성 오디오가 일시 중지되었습니다. 탭하여 음성 오디오를 재개하세요.</string>
     <string name="social_voice_route_bluetooth">블루투스 헤드셋</string>
     <string name="social_voice_route_earpiece">수화기</string>
     <string name="social_voice_route_speaker">스피커</string>
@@ -733,6 +744,7 @@
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">공간 음성 연결됨 · %1$d명 활성</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · 오디오 일시 중지</string>
     <string name="social_voice_status_suffix_listen_only">· 듣기 전용</string>
     <string name="social_voice_status_suffix_mod_muted">· 모더레이터 뮤트</string>
     <string name="social_voice_status_unavailable">사용되지 않는 음성: %1$s</string>
