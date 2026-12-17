@@ -3615,7 +3615,9 @@ class ViewerHost(
                         mcpApprovalNotifications.cancelForSessionReset()
                     }
                     if (!willAutoReconnect) {
-                        chatTranslationController.resetSessionState()
+                        if (seenNonDisconnectedState) {
+                            chatTranslationController.resetSessionState()
+                        }
                         if (wasUserInitiatedLogout) {
                             clearSessionNotifications()
                         } else {
@@ -3628,7 +3630,9 @@ class ViewerHost(
                     silencedIncomingCallId.value = null
                     incomingCallRingtone.stop()
                     VoiceCallNotifications.dismissIncomingCall(app)
-                    subViews.reset()
+                    if (seenNonDisconnectedState) {
+                        subViews.reset()
+                    }
                     boxUnpackCoordinator.reset()
                     miniMapState.update {
                         it.copy(

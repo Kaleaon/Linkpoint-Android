@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Animation
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteForever
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
@@ -120,6 +123,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PCode
@@ -287,8 +291,10 @@ fun InventoryScreen(host: ViewerHost) {
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var previewingMedia by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
+    val editingScriptIsNewState = remember { mutableStateOf(false) }
     var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
+    val createMenuStateHolder = remember { mutableStateOf<InventoryCreateMenuState?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
@@ -944,7 +950,10 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             }
 
-            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> editingScript = resolved
+            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
+                editingScriptIsNewState.value = false
+                editingScript = resolved
+            }
 
             InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
             InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
@@ -1188,6 +1197,23 @@ fun InventoryScreen(host: ViewerHost) {
                             } else if (tabContext.canCreateInFolder) {
                                 val actionFolderId = tabContext.actionFolderId
                                 if (actionFolderId != null) {
+                                    ThemedIconButton(
+                                        onClick = {
+                                            createMenuStateHolder.value = InventoryCreateMenuState(
+                                                folderId = actionFolderId,
+                                                initialPage = InventoryCreateMenuPage.ROOT,
+                                            )
+                                        },
+                                        enabled = !mutationBusy,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("inventory_create_menu"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Add,
+                                            contentDescription = stringResource(R.string.inventory_create_menu),
+                                        )
+                                    }
                                     Box {
                                         ThemedIconButton(
                                             onClick = { folderActionsMenuExpanded = true },
@@ -1892,6 +1918,44 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
+    InventoryCreateMenuHost(
+        menuState = createMenuStateHolder.value,
+        inv = inv,
+        onDismiss = { createMenuStateHolder.value = null },
+        onNewFolder = { folderId ->
+            createMenuStateHolder.value = null
+            newFolderName = ""
+            createFolderParentId = folderId
+        },
+        onNewNotecard = { folderId ->
+            createMenuStateHolder.value = null
+            notecardEditorMode = NotecardEditMode.Create(folderId)
+        },
+        onNewScript = { folderId ->
+            createMenuStateHolder.value = null
+            runMutation("create script") {
+                val created = host.session.createScriptAsync(folderId = folderId)
+                editingScriptIsNewState.value = true
+                editingScript = created
+            }
+        },
+        onCreateWearable = { folderId, wearableType ->
+            createMenuStateHolder.value = null
+            runMutation("create ${wearableType.label}") {
+                val created = host.session.createWearableAsync(
+                    wearableType = wearableType,
+                    folderId = folderId,
+                )
+                outfitNotice = ctx.getString(R.string.inventory_create_wearable_notice, created.name)
+            }
+        },
+        onUploadLocalAsset = { folderId ->
+            createMenuStateHolder.value = null
+            uploadTargetFolderId = folderId
+            showAssetUpload = true
+        },
+    )
+
     var confirmApplySettingsParcel by remember { mutableStateOf<InventoryItem?>(null) }
 
     if (showFilterSheet) {
@@ -1961,6 +2025,11 @@ fun InventoryScreen(host: ViewerHost) {
                 editingNotecardError = null
                 editingNotecardItem = item
             },
+            onOpenScript = { item ->
+                activeSheetTarget = null
+                editingScriptIsNewState.value = false
+                editingScript = item
+            },
             onEditGesture = { item ->
                 activeSheetTarget = null
                 editingGestureItem = item
@@ -1968,6 +2037,28 @@ fun InventoryScreen(host: ViewerHost) {
             onNewNotecard = { folderId ->
                 activeSheetTarget = null
                 notecardEditorMode = NotecardEditMode.Create(folderId)
+            },
+            onNewScript = { folderId ->
+                activeSheetTarget = null
+                runMutation("create script") {
+                    val created = host.session.createScriptAsync(folderId = folderId)
+                    editingScriptIsNewState.value = true
+                    editingScript = created
+                }
+            },
+            onNewClothes = { folderId ->
+                activeSheetTarget = null
+                createMenuStateHolder.value = InventoryCreateMenuState(
+                    folderId = folderId,
+                    initialPage = InventoryCreateMenuPage.CLOTHES,
+                )
+            },
+            onNewBodyParts = { folderId ->
+                activeSheetTarget = null
+                createMenuStateHolder.value = InventoryCreateMenuState(
+                    folderId = folderId,
+                    initialPage = InventoryCreateMenuPage.BODY_PARTS,
+                )
             },
             onWearFolderOutfit = { folder, replace ->
                 if (isOutfitSwapBusy) return@InventoryActionBottomSheet
@@ -2707,8 +2798,12 @@ fun InventoryScreen(host: ViewerHost) {
         LslScriptEditorDialog(
             host = host,
             inventoryItem = scriptItem,
-            onDismiss = { editingScript = null },
+            onDismiss = {
+                editingScript = null
+                editingScriptIsNewState.value = false
+            },
             readOnly = !InventoryActionLogic.canEditInventoryItem(inv, scriptItem),
+            isNewScript = editingScriptIsNewState.value,
         )
     }
 
@@ -3465,6 +3560,203 @@ private fun ItemRow(
     )
 }
 
+private enum class InventoryCreateMenuPage {
+    ROOT,
+    CLOTHES,
+    BODY_PARTS,
+}
+
+private data class InventoryCreateMenuState(
+    val folderId: UUID,
+    val initialPage: InventoryCreateMenuPage = InventoryCreateMenuPage.ROOT,
+)
+
+@Composable
+private fun InventoryCreateMenuHost(
+    menuState: InventoryCreateMenuState?,
+    inv: InventoryState,
+    onDismiss: () -> Unit,
+    onNewFolder: (UUID) -> Unit,
+    onNewNotecard: (UUID) -> Unit,
+    onNewScript: (UUID) -> Unit,
+    onCreateWearable: (UUID, WearableType) -> Unit,
+    onUploadLocalAsset: (UUID) -> Unit,
+) {
+    if (menuState == null) return
+    val folderName = inv.folders[menuState.folderId]?.name?.ifBlank { "Inventory" } ?: "Inventory"
+    InventoryCreateMenuBottomSheet(
+        folderId = menuState.folderId,
+        folderName = folderName,
+        initialPage = menuState.initialPage,
+        onDismiss = onDismiss,
+        onNewFolder = onNewFolder,
+        onNewNotecard = onNewNotecard,
+        onNewScript = onNewScript,
+        onCreateWearable = onCreateWearable,
+        onUploadLocalAsset = onUploadLocalAsset,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InventoryCreateMenuBottomSheet(
+    folderId: UUID,
+    folderName: String,
+    initialPage: InventoryCreateMenuPage,
+    onDismiss: () -> Unit,
+    onNewFolder: (UUID) -> Unit,
+    onNewNotecard: (UUID) -> Unit,
+    onNewScript: (UUID) -> Unit,
+    onCreateWearable: (UUID, WearableType) -> Unit,
+    onUploadLocalAsset: (UUID) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var currentPage by remember(folderId, initialPage) { mutableStateOf(initialPage) }
+    val clothingTypes = remember { WearableType.entries.filterNot { it.isBodyPart }.sortedBy { it.code } }
+    val bodyPartTypes = remember { WearableType.entries.filter { it.isBodyPart }.sortedBy { it.code } }
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("inventory_create_menu_sheet"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (currentPage != InventoryCreateMenuPage.ROOT && initialPage == InventoryCreateMenuPage.ROOT) {
+                    ThemedIconButton(
+                        onClick = { currentPage = InventoryCreateMenuPage.ROOT },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_create_menu_back"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.chat_action_back_cd),
+                        )
+                    }
+                }
+                Text(
+                    text = when (currentPage) {
+                        InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, folderName)
+                        InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
+                        InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                when (currentPage) {
+                    InventoryCreateMenuPage.ROOT -> {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
+                            leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onNewFolder(folderId) }
+                                .testTag("inventory_new_folder"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_notecard)) },
+                            leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onNewNotecard(folderId) }
+                                .testTag("inventory_new_notecard"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
+                            leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onNewScript(folderId) }
+                                .testTag("inventory_new_script"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
+                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.CLOTHES }
+                                .testTag("inventory_new_clothes"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
+                            leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.BODY_PARTS }
+                                .testTag("inventory_new_body_parts"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_upload_local_asset)) },
+                            leadingContent = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onUploadLocalAsset(folderId) }
+                                .testTag("inventory_upload_asset"),
+                        )
+                    }
+
+                    InventoryCreateMenuPage.CLOTHES -> {
+                        clothingTypes.forEach { wearableType ->
+                            SafeListItem(
+                                headlineContent = { Text(wearableType.label) },
+                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }
+                                    .testTag("inventory_create_wearable_${wearableType.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    InventoryCreateMenuPage.BODY_PARTS -> {
+                        bodyPartTypes.forEach { wearableType ->
+                            SafeListItem(
+                                headlineContent = { Text(wearableType.label) },
+                                leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }
+                                    .testTag("inventory_create_wearable_${wearableType.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun InventoryFilterSheet(
@@ -3689,8 +3981,12 @@ internal fun InventoryActionBottomSheet(
     onPreviewTexture: (InventoryItem) -> Unit,
     onPreviewMedia: (InventoryItem) -> Unit = {},
     onEditNotecard: (InventoryItem) -> Unit,
+    onOpenScript: (InventoryItem) -> Unit = {},
     onEditGesture: (InventoryItem) -> Unit = {},
     onNewNotecard: (UUID) -> Unit,
+    onNewScript: (UUID) -> Unit = {},
+    onNewClothes: (UUID) -> Unit = {},
+    onNewBodyParts: (UUID) -> Unit = {},
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
@@ -3755,6 +4051,8 @@ internal fun InventoryActionBottomSheet(
             InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
 
             InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+
+            InventoryActionLogic.ASSET_SCRIPT -> Icons.Filled.Code
 
             InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
 
@@ -3943,6 +4241,30 @@ internal fun InventoryActionBottomSheet(
                                 .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
                                 .testTag("inventory_sheet_new_notecard"),
                         )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
+                            leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onNewScript(target.folder.id) }
+                                .testTag("inventory_sheet_new_script"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
+                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onNewClothes(target.folder.id) }
+                                .testTag("inventory_sheet_new_clothes"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
+                            leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onNewBodyParts(target.folder.id) }
+                                .testTag("inventory_sheet_new_body_parts"),
+                        )
                     }
                 }
 
@@ -3993,6 +4315,34 @@ internal fun InventoryActionBottomSheet(
                                         .testTag("inventory_sheet_edit_notecard"),
                                 )
                             }
+                        }
+
+                        InventoryActionLogic.ASSET_SCRIPT -> {
+                            val isReadOnlyScript = !caps.canUseItemActions || !InventoryActionLogic.canEditInventoryItem(inv, item)
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        stringResource(
+                                            if (isReadOnlyScript) {
+                                                R.string.inventory_sheet_view_script
+                                            } else {
+                                                R.string.inventory_sheet_edit_script
+                                            },
+                                        ),
+                                    )
+                                },
+                                leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) { onOpenScript(resolved) }
+                                    .testTag(
+                                        if (isReadOnlyScript) {
+                                            "inventory_sheet_view_script"
+                                        } else {
+                                            "inventory_sheet_edit_script"
+                                        },
+                                    ),
+                            )
                         }
 
                         InventoryActionLogic.ASSET_OBJECT,
