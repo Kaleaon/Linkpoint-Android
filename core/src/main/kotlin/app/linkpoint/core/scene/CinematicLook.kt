@@ -134,6 +134,7 @@ data class ResolvedCinematicGrade(
     val dofFocusDistanceMeters: Float,
     val dofCocScale: Float,
     val dofApertureFStop: Float = 2.8f,
+    val colorGradingActive: Boolean = active,
 )
 
 /** Filament `ColorGrading.Builder.shadowsMidtonesHighlights` 4-float parameters. */
@@ -162,17 +163,18 @@ object CinematicLook {
         // Smaller f-stop -> stronger Circle-of-Confusion bokeh scale for Filament's mobile DoF pass.
         val cocScale = (2.8f / fStop).coerceIn(0.18f, 2.2f)
 
-        val needsPost = safe.dofEnabled ||
+        val colorGradingActive =
             safe.lookFilter != PhotoLookFilter.NEUTRAL ||
-            safe.toneMapper != ToneMapperCurve.NEUTRAL ||
-            abs(exposure) > 0.02f ||
-            abs(contrast - 1f) > 0.02f ||
-            abs(saturation - 1f) > 0.02f ||
-            abs(temperature) > 0.02f ||
-            abs(tint) > 0.02f ||
-            abs(shadows) > 0.02f ||
-            abs(midtones) > 0.02f ||
-            abs(highlights) > 0.02f
+                safe.toneMapper != ToneMapperCurve.NEUTRAL ||
+                abs(exposure) > 0.02f ||
+                abs(contrast - 1f) > 0.02f ||
+                abs(saturation - 1f) > 0.02f ||
+                abs(temperature) > 0.02f ||
+                abs(tint) > 0.02f ||
+                abs(shadows) > 0.02f ||
+                abs(midtones) > 0.02f ||
+                abs(highlights) > 0.02f
+        val needsPost = safe.dofEnabled || colorGradingActive
 
         return ResolvedCinematicGrade(
             active = needsPost,
@@ -189,6 +191,7 @@ object CinematicLook {
             dofFocusDistanceMeters = focusDist,
             dofCocScale = cocScale,
             dofApertureFStop = fStop,
+            colorGradingActive = colorGradingActive,
         )
     }
 
