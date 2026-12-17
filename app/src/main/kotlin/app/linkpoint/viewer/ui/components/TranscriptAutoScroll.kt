@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
@@ -44,8 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -386,12 +383,7 @@ fun TranscriptJumpToBottomPill(
     compact: Boolean = false,
     testTag: String = "transcript_jump_to_bottom_pill",
 ) {
-    val look = LocalLinkpointLook.current
     val reducedMotion = rememberReducedMotionEnabled()
-    val usePillShape = look.navChrome != NavChrome.WIN95_CLASSIC &&
-        look.navChrome != NavChrome.WINAMP_CLASSIC &&
-        look.navChrome != NavChrome.PIP_BOY
-    val pillShape = if (usePillShape) CircleShape else null
 
     val pillContentDescription = if (unreadBelowCount > 0) {
         pluralStringResource(
@@ -425,7 +417,6 @@ fun TranscriptJumpToBottomPill(
         ThemedButton(
             onClick = onClick,
             variant = ThemedButtonVariant.PRIMARY,
-            shape = pillShape,
             contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 10.dp),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

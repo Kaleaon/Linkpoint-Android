@@ -61,8 +61,11 @@ import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
+import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginRetryClassifier
+import app.linkpoint.core.login.LoginTransportException
+import app.linkpoint.core.login.LoginValidationException
 import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationRuleEngine
@@ -82,6 +85,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.LoadUrlValidationResult
@@ -256,6 +260,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
+import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -263,6 +268,7 @@ import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
+import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -437,8 +443,17 @@ internal fun resolveLocalLoginTarget(
 sealed class LoginUi {
     data object Idle : LoginUi()
     data object Working : LoginUi()
-    data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
-    data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
+    data class NeedsMfa(
+        val message: String,
+        val rejectedCode: Boolean = false,
+        val typedReason: LoginFailureReason? = null,
+    ) : LoginUi()
+
+    data class Failed(
+        val message: String,
+        val code: String = "login_failed",
+        val typedReason: LoginFailureReason? = null,
+    ) : LoginUi()
 }
 
 /**
@@ -464,6 +479,7 @@ data class DisconnectNotice(
     val regionName: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
     val kicked: Boolean = false,
+    val typedReason: DisconnectReason = DisconnectReason.fromLegacyReason(reason, kicked),
 ) {
     fun formattedDetail(): String {
         val cleanReason = reason.trim().ifBlank { "The simulator stopped responding" }.trimEnd('.')
@@ -493,22 +509,21 @@ internal data class DisconnectBannerActions(
 internal fun disconnectBannerActions(
     kicked: Boolean,
     hasRetainedChat: Boolean,
-): DisconnectBannerActions =
-    if (kicked) {
-        DisconnectBannerActions(
-            showReconnect = false,
-            showDismiss = false,
-            showAcknowledge = true,
-            showViewChat = false,
-        )
-    } else {
-        DisconnectBannerActions(
-            showReconnect = true,
-            showDismiss = true,
-            showAcknowledge = false,
-            showViewChat = hasRetainedChat,
-        )
-    }
+): DisconnectBannerActions = if (kicked) {
+    DisconnectBannerActions(
+        showReconnect = false,
+        showDismiss = false,
+        showAcknowledge = true,
+        showViewChat = false,
+    )
+} else {
+    DisconnectBannerActions(
+        showReconnect = true,
+        showDismiss = true,
+        showAcknowledge = false,
+        showViewChat = hasRetainedChat,
+    )
+}
 
 internal fun hasRetainedLiveChat(
     chat: List<ChatEntry>,
@@ -1318,6 +1333,35 @@ class ViewerHost(
         defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
     )
 
+    /** Jetpack Core-Telecom coordinator for incoming/outgoing calls, spatial voice, hold/resume, and endpoints. */
+    val voiceTelecomCoordinator = VoiceTelecomCoordinator(
+        context = app,
+        scope = scope,
+        onTelecomAnswerIncoming = { callId ->
+            acceptIncomingVoiceCall(callId)
+        },
+        onTelecomRejectIncoming = { callId ->
+            rejectIncomingVoiceCall(callId)
+        },
+        onTelecomHangUp = {
+            hangUpVoiceCall()
+        },
+        onTelecomMuteChanged = { muted ->
+            if (session.voice.microphoneMuted.value != muted) {
+                session.voice.setMicrophoneMuted(muted)
+            }
+        },
+        onTelecomHoldChanged = { held ->
+            voiceEngine.onTelecomHoldChanged(held)
+        },
+        onTelecomOwnershipChanged = { owned ->
+            voiceEngine.setTelecomManaged(owned)
+        },
+        onTelecomRoutingChanged = { availableRoutes, activeRoute ->
+            voiceEngine.updateTelecomRoutingState(availableRoutes, activeRoute)
+        },
+    )
+
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
     val voiceLiveCaptions = VoiceLiveCaptionController(
         context = app,
@@ -1652,6 +1696,9 @@ class ViewerHost(
      */
     val worldSession = MutableStateFlow<WorldSession?>(null)
 
+    @Volatile
+    private var activeWorldGrid: Grid? = null
+
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
@@ -1659,6 +1706,7 @@ class ViewerHost(
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
+        activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
         worldSession.value = LocalWorldSession(
@@ -1673,6 +1721,8 @@ class ViewerHost(
     fun leaveWorld() {
         worldSession.value?.leave()
         worldSession.value = null
+        activeWorldGrid = null
+        syncActiveGridSelection()
     }
     val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
     val contacts = MutableStateFlow(prefs.loadContacts())
@@ -2488,15 +2538,134 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
-    private fun resolveActiveGrid(): Grid = resolveActiveGridState(
-        retainedGrid = retainedGrid,
-        lindenSessionActiveOrReconnecting = isLindenSessionActiveOrReconnecting(),
-        selectedGridKey = prefs.gridKey,
-        customGrids = customGrids.value,
-    )
+    private fun resolveActiveGrid(): Grid {
+        if (worldSession.value != null) {
+            activeWorldGrid?.let { return it }
+        }
+        return resolveActiveGridState(
+            retainedGrid = retainedGrid,
+            lindenSessionActiveOrReconnecting = isLindenSessionActiveOrReconnecting(),
+            selectedGridKey = prefs.gridKey,
+            customGrids = customGrids.value,
+        )
+    }
 
-    internal fun refreshActiveGrid() {
+    private fun refreshActiveGrid() {
         _activeGrid.value = resolveActiveGrid()
+    }
+
+    /**
+     * Centralized grid-activation coordinator. Persists [gridKey] to [prefs], resolves the
+     * effective active grid via [resolveActiveGrid] (preserving `retainedGrid` or an active
+     * local world session while connected), refreshes [_activeGrid] and grid-scoped preferences,
+     * and switches disk/in-memory/WebView/sound caches under [gridCacheMutex].
+     */
+    fun selectActiveGrid(
+        gridKey: String,
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
+        prefs.gridKey = gridKey
+        syncActiveGridSelection(clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes)
+    }
+
+    /**
+     * Synchronizes [_activeGrid], [Prefs.activeGridCacheKey], grid-scoped preferences, and
+     * (asynchronously under [gridCacheMutex]) disk caches to the current [resolveActiveGrid].
+     */
+    internal fun syncActiveGridSelection(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
+        val _ = syncActiveGridStateInMemory(
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+        scope.launch(Dispatchers.IO) {
+            switchActiveGridCacheToResolvedLocked(
+                clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+            )
+        }
+    }
+
+    /**
+     * Suspend variant of [selectActiveGrid] for coroutine callers that await completion of the
+     * cache transition under [gridCacheMutex].
+     */
+    internal suspend fun activateGrid(
+        gridKey: String? = null,
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
+        if (gridKey != null) {
+            prefs.gridKey = gridKey
+        }
+        val _ = syncActiveGridStateInMemory(
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+        switchActiveGridCacheToResolvedLocked(
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+    }
+
+    /**
+     * Synchronously resolves the effective active grid via [resolveActiveGrid], updates
+     * [_activeGrid], [Prefs.activeGridCacheKey], [activeGridDisplayLabel], and reloads
+     * grid-scoped preferences.
+     */
+    internal fun syncActiveGridStateInMemory(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ): Grid {
+        val effectiveGrid = resolveActiveGrid()
+        _activeGrid.value = effectiveGrid
+        val targetKey = GridCacheKey.fromGrid(effectiveGrid)
+        prefs.activeGridCacheKey = targetKey
+        activeGridDisplayLabel.value = effectiveGrid.label
+        val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
+        reloadGridScopedPrefs(
+            targetKey = targetKey,
+            gridKey = effectiveGrid.key,
+            clearUntilRelogGroupSnoozes = effectiveClearUntilRelog,
+        )
+        return effectiveGrid
+    }
+
+    private suspend fun switchActiveGridCacheToResolvedLocked(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ) {
+        gridCacheMutex.withLock {
+            val _ = switchActiveGridCacheForResolvedGridLocked(
+                clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+            )
+        }
+    }
+
+    /**
+     * Switches active grid caches to [resolveActiveGrid] while the caller already holds
+     * [gridCacheMutex]. Returns `true` if the active disk cache namespace changed.
+     */
+    internal suspend fun switchActiveGridCacheForResolvedGridLocked(
+        clearUntilRelogGroupSnoozes: Boolean = false,
+    ): Boolean {
+        val effectiveGrid = resolveActiveGrid()
+        _activeGrid.value = effectiveGrid
+        val previousCacheKey = caches.activeGridKey()
+        switchActiveGridCacheLocked(
+            grid = effectiveGrid,
+            updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
+            clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+        )
+        return caches.activeGridKey() != previousCacheKey
+    }
+
+    internal fun reloadAccountScopedPreferencesFromStore() {
+        val accountKey = activeAccountKey()
+        val legacyAccount = legacyActiveAccountKey()
+        refreshOutfitLookbookState()
+        reloadContactSets()
+        aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
+        assetBlacklistStore.loadPermanent(
+            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
+            clearTemporary = false,
+            selfAvatarId = session.selfId,
+        )
+        lindenLedger.reloadGuardrails(accountKey)
     }
 
     private fun activeGridLabel(): String = activeGrid.value.label
@@ -2561,7 +2730,7 @@ class ViewerHost(
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
-            ?: if (st == ConnectionState.RECONNECTING) formatAutoReconnectStatusText(autoReconnectState.value) else null
+            ?: if (st == ConnectionState.RECONNECTING) autoReconnectState.value.formatStatusLocalized(app) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         if (ViewerService.isRunning) {
@@ -3169,6 +3338,10 @@ class ViewerHost(
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
+        voiceEngine.setTelecomRouteSelector { deviceType ->
+            voiceTelecomCoordinator.requestEndpointChange(deviceType)
+        }
+        val _ = voiceTelecomCoordinator.registerAppOnStartup()
         session.voice.setPttEnabled(prefs.voicePttEnabled)
         session.voice.setPttToggleMode(prefs.voicePttToggleMode)
         voiceLiveCaptions.startObserving(scope, session.voice)
@@ -3703,6 +3876,8 @@ class ViewerHost(
                             statusOverride = "Reconnecting…",
                             autoReconnectActive = willAutoReconnect,
                         )
+                    } else if (!willAutoReconnect && seenNonDisconnectedState) {
+                        syncActiveGridSelection()
                     }
                     wasConnected = false
                 }
@@ -4111,6 +4286,7 @@ class ViewerHost(
                                 reason = notice.reason,
                                 regionName = session.region.value?.name ?: lastKnownRegionName,
                                 kicked = notice.kicked,
+                                typedReason = notice.typedReason,
                             )
                         }
                     }
@@ -4132,7 +4308,7 @@ class ViewerHost(
                     if (isExpectedHandoverRecovery) {
                         bugReporter.recordBreadcrumb(
                             err.category,
-                            "Transient recovery notice [${err.code}]: ${err.message} (attempts=${err.attempts})",
+                            "Transient recovery notice [${err.code}]: ${err.debugMessage} (attempts=${err.attempts})",
                         )
                     } else {
                         bugReporter.captureEvent(
@@ -4141,7 +4317,7 @@ class ViewerHost(
                             // message suffix split one failure into two fingerprints/reports
                             // ("[CAPS_FETCH] caps" vs "[CAPS_FETCH] caps: Operation failed…").
                             title = "[${err.code}] ${err.category}",
-                            message = err.message,
+                            message = err.debugMessage,
                             details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
                         )
                     }
@@ -4153,11 +4329,11 @@ class ViewerHost(
             autoReconnectState.collect { st ->
                 syncPowerWifiLock(autoReconnectActive = isAutoReconnectStateActive(st))
                 when (st) {
-                    is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = "Waiting for network…")
+                    is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
-                    is AutoReconnectState.Scheduled -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Scheduled -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
-                    is AutoReconnectState.Attempting -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Attempting -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
                     is AutoReconnectState.Exhausted -> {
                         refreshActiveGrid()
@@ -4169,6 +4345,7 @@ class ViewerHost(
                                 }
                             }
                             stopSessionForegroundService()
+                            syncActiveGridSelection()
                         }
                     }
 
@@ -4198,6 +4375,48 @@ class ViewerHost(
                 if (ViewerService.isRunning) {
                     withContext(Dispatchers.Main) {
                         val _ = ViewerService.syncTeleportState(app, tp)
+                    }
+                }
+            }
+        }
+        // Synchronize incoming/outgoing calls, spatial voice sessions, and region teleports with
+        // Jetpack Core-Telecom while keeping incoming call notifications aligned with Telecom state.
+        scope.launch {
+            val voiceCoreFlow = kotlinx.coroutines.flow.combine(
+                session.voice.state,
+                session.voice.voiceContinuityActive,
+                session.voice.isSpatialChannel,
+                session.voice.activeCallLabel,
+            ) { vs, continuityActive, isSpatial, callLabel ->
+                TelecomVoiceCoreSnapshot(
+                    voiceState = vs,
+                    voiceContinuityActive = continuityActive,
+                    isSpatialChannel = isSpatial,
+                    activeCallLabel = callLabel,
+                )
+            }
+            kotlinx.coroutines.flow.combine(
+                voiceCoreFlow,
+                session.region,
+                session.voice.incomingCall,
+            ) { core, region, incoming ->
+                Triple(core, region?.name, incoming)
+            }.collect { (core, regionName, incoming) ->
+                voiceTelecomCoordinator.syncVoiceSession(
+                    voiceState = core.voiceState,
+                    voiceContinuityActive = core.voiceContinuityActive,
+                    isSpatialChannel = core.isSpatialChannel,
+                    activeCallLabel = core.activeCallLabel,
+                    regionName = regionName,
+                    incomingCall = incoming,
+                )
+                if (incoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
+                    withContext(Dispatchers.Main) {
+                        VoiceCallNotifications.syncWithTelecomState(
+                            context = app,
+                            telecomCallActive = true,
+                            incomingCallPending = false,
+                        )
                     }
                 }
             }
@@ -4436,6 +4655,13 @@ class ViewerHost(
         val presenceStatus: PresenceStatus,
     )
 
+    private data class TelecomVoiceCoreSnapshot(
+        val voiceState: VoiceSessionState,
+        val voiceContinuityActive: Boolean,
+        val isSpatialChannel: Boolean,
+        val activeCallLabel: String?,
+    )
+
     private data class VoiceStateSync(
         val voiceState: VoiceSessionState,
         val voiceContinuityActive: Boolean,
@@ -4478,6 +4704,7 @@ class ViewerHost(
         }
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
+        voiceTelecomCoordinator.onLocalCallAnswered(normalizedCallId)
         if (appInForeground.value) {
             syncVoiceAndMediaForegroundService(
                 snapshot = currentVoiceServiceSyncSnapshot().copy(
@@ -4495,6 +4722,7 @@ class ViewerHost(
     fun rejectIncomingVoiceCall(callId: String? = null) {
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
+        voiceTelecomCoordinator.onIncomingCallRejectedLocally(callId)
         session.rejectIncomingVoiceCall(callId)
     }
 
@@ -4537,6 +4765,7 @@ class ViewerHost(
     }
 
     fun hangUpVoiceCall() {
+        voiceTelecomCoordinator.onLocalHangUp()
         scope.launch {
             val _ = runCatching { session.leaveVoice() }
         }
@@ -4547,6 +4776,7 @@ class ViewerHost(
     }
 
     internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
+        voiceTelecomCoordinator.onIncomingCallTimedOut(call.callId)
         val _ = session.recordMissedVoiceCall(call)
         withContext(Dispatchers.Main) {
             VoiceCallNotifications.dismissIncomingCall(app)
@@ -4621,6 +4851,7 @@ class ViewerHost(
             loginUi.value = LoginUi.Failed(
                 message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
                 code = "terms",
+                typedReason = LoginFailureReason.TermsOfServiceNotAccepted(grid.label),
             )
             return
         }
@@ -4680,7 +4911,10 @@ class ViewerHost(
                         startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
-                        loginUi.value = LoginUi.Failed(readyStatus.message)
+                        loginUi.value = LoginUi.Failed(
+                            message = readyStatus.message,
+                            typedReason = LoginFailureReason.LocalGridFailed(readyStatus.message),
+                        )
                         if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                             stopSessionForegroundService()
                         }
@@ -4821,22 +5055,50 @@ class ViewerHost(
                     prefs.clearMfaHash(grid.key, name)
                     stopViewerService()
                     loginUi.value = LoginUi.NeedsMfa(
-                        message = e.message,
+                        message = e.debugMessage,
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
+                        typedReason = e.typedReason,
                     )
                 } else {
-                    loginUi.value = LoginUi.Failed(e.message, code = e.code)
+                    loginUi.value = LoginUi.Failed(
+                        message = e.debugMessage,
+                        code = e.code,
+                        typedReason = e.typedReason,
+                    )
                 }
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
+                    stopSessionForegroundService()
+                }
+            } catch (e: LoginValidationException) {
+                loginUi.value = LoginUi.Failed(
+                    message = e.debugMessage,
+                    typedReason = e.typedReason,
+                )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: IllegalArgumentException) {
-                loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")
+                loginUi.value = LoginUi.Failed(
+                    message = e.message ?: "Check the details you entered",
+                    typedReason = LoginFailureReason.InvalidInput,
+                )
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
+                    stopSessionForegroundService()
+                }
+            } catch (e: LoginTransportException) {
+                loginUi.value = LoginUi.Failed(
+                    message = e.debugMessage,
+                    typedReason = e.typedReason,
+                )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: Exception) {
-                loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
+                val detail = e.message ?: e::class.simpleName ?: "Unknown error"
+                loginUi.value = LoginUi.Failed(
+                    message = "Could not connect: $detail",
+                    typedReason = LoginFailureReason.ConnectionError(detail),
+                )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
@@ -5838,6 +6100,9 @@ class ViewerHost(
             }
             session.logout()
             stopSessionForegroundService()
+            if (GridCacheKey.fromGrid(resolveActiveGrid()) != caches.activeGridKey()) {
+                activateGrid()
+            }
         }
     }
 
@@ -6085,10 +6350,11 @@ class ViewerHost(
 
             override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
                 retainedGrid = null
-                resolvedGridKey?.let {
-                    prefs.gridKey = it
+                if (resolvedGridKey != null) {
+                    selectActiveGrid(resolvedGridKey)
+                } else {
+                    syncActiveGridSelection()
                 }
-                refreshActiveGrid()
                 prefs.startLocation = destination.toStartLocationUri()
                 pendingLoginDestination.value = destination
             }
@@ -8522,11 +8788,10 @@ class ViewerHost(
         val grid = LoginClient.resolveCustomGrid(probeHttp, rawUri, customLabel)
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
-        prefs.gridKey = grid.key
         if (!isLindenSessionActiveOrReconnecting()) {
             retainedGrid = null
         }
-        refreshActiveGrid()
+        selectActiveGrid(grid.key)
         grid
     }
 
@@ -9953,8 +10218,12 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
-        refreshActiveGrid()
         clearSessionTransientState(userInitiated = true)
+        // Reflect the target grid immediately, even while the old session is
+        // still logging out in the coroutine below; otherwise activeGrid
+        // keeps resolving to the previous prefs.gridKey until activateGrid.
+        prefs.gridKey = profile.gridKey
+        val _ = syncActiveGridStateInMemory()
         scope.launch {
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 session.logout()
@@ -9966,13 +10235,13 @@ class ViewerHost(
             }
             retainedGrid = null
             prefs.gridKey = profile.gridKey
-            refreshActiveGrid()
             prefs.rememberedName = profile.residentName
             prefs.startLocation = profile.startLocation
             prefs.remember = true
             val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
             val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
             if (pwd.isNotEmpty() && prefs.tosAccepted(targetGrid.key)) {
+                val _ = syncActiveGridStateInMemory()
                 login(
                     grid = targetGrid,
                     name = profile.residentName,
@@ -9983,6 +10252,8 @@ class ViewerHost(
                     savePassword = true,
                     tosAccepted = true,
                 )
+            } else {
+                activateGrid(profile.gridKey)
             }
         }
     }

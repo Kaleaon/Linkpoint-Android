@@ -96,7 +96,7 @@ class WaterMaterialDriver(
     /** Refraction texture currently bound to `uRefractionMap` (identity-gated). */
     private var appliedRefractionMap: Texture? = null
 
-    /** Refraction depth texture currently bound to `uRefractionDepthMap` (identity-gated). */
+    /** Sampleable refraction depth texture currently bound to `uRefractionDepthMap` (identity-gated). */
     private var appliedRefractionDepthMap: Texture? = null
 
     init {
@@ -429,6 +429,11 @@ internal data class RefractionBindDecision<T : Any>(
     val useRefractionDepth: Boolean,
 )
 
+internal fun <T : Any> resolveEffectiveRefractionDepthTexture(
+    colorTexture: T?,
+    depthTexture: T?,
+): T? = if (colorTexture != null) depthTexture else null
+
 /**
  * Pure-Kotlin identity-gated resolver for coupled refraction color and depth texture binds.
  * Whenever [requestedColor] is `null`, the effective depth texture is forced to `null` so
@@ -441,7 +446,7 @@ internal fun <T : Any> resolveRefractionTextureBind(
     appliedDepth: T?,
 ): RefractionBindDecision<T> {
     val colorBind = resolveEnvironmentMapBind(requestedColor, appliedColor)
-    val effectiveDepth = if (requestedColor != null) requestedDepth else null
+    val effectiveDepth = resolveEffectiveRefractionDepthTexture(requestedColor, requestedDepth)
     val depthBind = resolveEnvironmentMapBind(effectiveDepth, appliedDepth)
     return RefractionBindDecision(
         colorChanged = colorBind.changed,

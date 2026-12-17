@@ -267,7 +267,7 @@ class WaterRefractionMaterialTest {
             r.contains("view.isPostProcessingEnabled = false"),
         )
         assertTrue(
-            "RefractionPass delegates offscreen 2D target lifecycle with opt-in sampleable depth",
+            "RefractionPass delegates offscreen 2D target lifecycle to OffscreenRenderTarget2D with sampleable depth",
             "OffscreenRenderTarget2D(engine, view, textureDestroyer, sampleableDepth = true)" in r,
         )
         assertTrue(

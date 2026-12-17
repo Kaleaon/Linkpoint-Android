@@ -29,6 +29,15 @@ internal fun selectOffscreenHdrColorFormat(engine: Engine): Texture.InternalForm
 }
 
 /**
+ * Resolved color-format and sampleable-depth outcome returned by [resolveOffscreenTargetCreation].
+ */
+internal data class OffscreenTargetAllocationOutcome<F>(
+    val created: Boolean,
+    val colorFormat: F,
+    val sampleableDepth: Boolean,
+)
+
+/**
  * Outcome of attempting to allocate an offscreen color + depth target across HDR/RGBA8 and
  * sampleable/non-sampleable depth fallback configurations.
  */
@@ -39,50 +48,57 @@ internal data class OffscreenTargetAllocationResult(
 )
 
 /**
- * Pure-Kotlin fallback matrix for [OffscreenRenderTarget2D.ensureTarget]: tries the requested
- * color format and sampleable-depth mode first, falls back to non-sampleable depth while
- * preserving HDR color if sampleable depth allocation fails, and falls back to `RGBA8` (with
- * and without sampleable depth) if HDR color allocation fails.
+ * Pure-Kotlin fallback matrix for offscreen 2D render-target allocation:
+ * 1. Try `(initialFormat, initialSampleableDepth)`.
+ * 2. If sampleable depth was requested and failed, retry `(initialFormat, false)` so HDR color is
+ *    preserved when only sampleable depth is rejected by the GPU.
+ * 3. If [initialFormat] != [fallbackFormat], retry `(fallbackFormat, sampleableDepthRequested)`
+ *    (preserving sampleable depth when only HDR color failed), and finally `(fallbackFormat, false)`.
+ */
+internal fun <F> resolveOffscreenTargetCreation(
+    initialFormat: F,
+    fallbackFormat: F,
+    sampleableDepthRequested: Boolean,
+    initialSampleableDepth: Boolean,
+    tryCreate: (format: F, sampleableDepth: Boolean) -> Boolean,
+): OffscreenTargetAllocationOutcome<F> {
+    if (tryCreate(initialFormat, initialSampleableDepth)) {
+        return OffscreenTargetAllocationOutcome(true, initialFormat, initialSampleableDepth)
+    }
+    if (initialSampleableDepth && tryCreate(initialFormat, false)) {
+        return OffscreenTargetAllocationOutcome(true, initialFormat, false)
+    }
+    if (initialFormat != fallbackFormat) {
+        if (sampleableDepthRequested && tryCreate(fallbackFormat, true)) {
+            return OffscreenTargetAllocationOutcome(true, fallbackFormat, true)
+        }
+        if (tryCreate(fallbackFormat, false)) {
+            return OffscreenTargetAllocationOutcome(true, fallbackFormat, false)
+        }
+    }
+    return OffscreenTargetAllocationOutcome(false, fallbackFormat, false)
+}
+
+/**
+ * Convenience [Texture.InternalFormat] specialization of [resolveOffscreenTargetCreation] for
+ * [OffscreenRenderTarget2D.ensureTarget] and unit tests.
  */
 internal fun resolveOffscreenTargetAllocation(
     initialColorFormat: Texture.InternalFormat,
     wantSampleableDepth: Boolean,
     tryCreate: (colorFormat: Texture.InternalFormat, sampleableDepth: Boolean) -> Boolean,
 ): OffscreenTargetAllocationResult {
-    if (tryCreate(initialColorFormat, wantSampleableDepth)) {
-        return OffscreenTargetAllocationResult(
-            created = true,
-            colorFormat = initialColorFormat,
-            sampleableDepth = wantSampleableDepth,
-        )
-    }
-    if (wantSampleableDepth && tryCreate(initialColorFormat, false)) {
-        return OffscreenTargetAllocationResult(
-            created = true,
-            colorFormat = initialColorFormat,
-            sampleableDepth = false,
-        )
-    }
-    if (initialColorFormat != Texture.InternalFormat.RGBA8) {
-        if (tryCreate(Texture.InternalFormat.RGBA8, wantSampleableDepth)) {
-            return OffscreenTargetAllocationResult(
-                created = true,
-                colorFormat = Texture.InternalFormat.RGBA8,
-                sampleableDepth = wantSampleableDepth,
-            )
-        }
-        if (wantSampleableDepth && tryCreate(Texture.InternalFormat.RGBA8, false)) {
-            return OffscreenTargetAllocationResult(
-                created = true,
-                colorFormat = Texture.InternalFormat.RGBA8,
-                sampleableDepth = false,
-            )
-        }
-    }
+    val outcome = resolveOffscreenTargetCreation(
+        initialFormat = initialColorFormat,
+        fallbackFormat = Texture.InternalFormat.RGBA8,
+        sampleableDepthRequested = wantSampleableDepth,
+        initialSampleableDepth = wantSampleableDepth,
+        tryCreate = tryCreate,
+    )
     return OffscreenTargetAllocationResult(
-        created = false,
-        colorFormat = if (initialColorFormat != Texture.InternalFormat.RGBA8) Texture.InternalFormat.RGBA8 else initialColorFormat,
-        sampleableDepth = false,
+        created = outcome.created,
+        colorFormat = outcome.colorFormat,
+        sampleableDepth = outcome.sampleableDepth,
     )
 }
 
@@ -114,7 +130,7 @@ internal class OffscreenRenderTarget2D(
     /** Sampleable offscreen color texture, or `null` when no target is currently allocated. */
     val texture: Texture? get() = colorTexture
 
-    /** Sampleable offscreen depth texture, or `null` when unavailable or non-sampleable. */
+    /** Sampleable offscreen `DEPTH24` texture, or `null` when unavailable or not requested. */
     val depthTexture: Texture? get() = if (depthAttachmentSampleable) depthAttachment else null
 
     /** True once an offscreen target is currently allocated. */
@@ -151,9 +167,8 @@ internal class OffscreenRenderTarget2D(
 
     /**
      * Lazily allocate the offscreen color, depth, and render-target handles for the recorded
-     * dimensions. Falls back to non-sampleable `DEPTH24` if sampleable depth allocation fails,
-     * and falls back once to [Texture.InternalFormat.RGBA8] if allocating an HDR
-     * `R11F_G11F_B10F` target fails.
+     * dimensions. Falls back cleanly from HDR `R11F_G11F_B10F` to [Texture.InternalFormat.RGBA8]
+     * and from sampleable `DEPTH24` to non-sampleable `DEPTH24` if the GPU rejects either feature.
      */
     fun ensureTarget(): Boolean {
         val w = requestedWidth
@@ -162,33 +177,32 @@ internal class OffscreenRenderTarget2D(
         if (renderTarget != null && w == targetWidth && h == targetHeight) return true
         destroyTarget()
         val initialFormat = selectColorFormat()
-        val result = resolveOffscreenTargetAllocation(
-            initialColorFormat = initialFormat,
-            wantSampleableDepth = resolvedSampleableDepth,
-        ) { colorFormat, useSampleableDepth ->
-            tryCreateTarget(w, h, colorFormat, useSampleableDepth)
-        }
-        if (result.colorFormat == Texture.InternalFormat.RGBA8 && initialFormat != Texture.InternalFormat.RGBA8) {
-            resolvedColorFormat = Texture.InternalFormat.RGBA8
-        }
-        if (!result.sampleableDepth && resolvedSampleableDepth) {
-            resolvedSampleableDepth = false
-        }
-        if (result.created) {
+        val outcome = resolveOffscreenTargetCreation(
+            initialFormat = initialFormat,
+            fallbackFormat = Texture.InternalFormat.RGBA8,
+            sampleableDepthRequested = sampleableDepth,
+            initialSampleableDepth = resolvedSampleableDepth,
+            tryCreate = { format, sampleDepth -> tryCreateTarget(w, h, format, sampleDepth) },
+        )
+        if (outcome.created) {
+            if (outcome.colorFormat == Texture.InternalFormat.RGBA8) {
+                resolvedColorFormat = Texture.InternalFormat.RGBA8
+            }
+            resolvedSampleableDepth = outcome.sampleableDepth
             targetWidth = w
             targetHeight = h
         } else {
             targetWidth = 0
             targetHeight = 0
         }
-        return result.created
+        return outcome.created
     }
 
     private fun tryCreateTarget(
         w: Int,
         h: Int,
         colorFormat: Texture.InternalFormat,
-        useSampleableDepth: Boolean,
+        requestSampleableDepth: Boolean,
     ): Boolean {
         var color: Texture? = null
         var depth: Texture? = null
@@ -203,7 +217,7 @@ internal class OffscreenRenderTarget2D(
                 .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE)
                 .build(engine)
             color = builtColor
-            val depthUsage = if (useSampleableDepth) {
+            val depthUsage = if (requestSampleableDepth) {
                 Texture.Usage.DEPTH_ATTACHMENT or Texture.Usage.SAMPLEABLE
             } else {
                 Texture.Usage.DEPTH_ATTACHMENT
@@ -226,7 +240,7 @@ internal class OffscreenRenderTarget2D(
             view.viewport = Viewport(0, 0, w, h)
             colorTexture = builtColor
             depthAttachment = builtDepth
-            depthAttachmentSampleable = useSampleableDepth
+            depthAttachmentSampleable = requestSampleableDepth
             renderTarget = builtTarget
             true
         } catch (_: Exception) {

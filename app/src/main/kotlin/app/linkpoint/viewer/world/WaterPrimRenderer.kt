@@ -186,14 +186,13 @@ class WaterPrimRenderer(
     private var appliedRefractionDepthMap: Texture? = null
 
     /**
-     * Bind the refraction color and optional depth textures into every live prim-water instance
-     * (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step (c)+(d)). The caller is
-     * [WorldRenderer.syncEnvironment], beside the cubemap bind, so both water kinds always see
-     * the same textures: [texture] is `RefractionPass.texture` and [depthTexture] is
-     * `RefractionPass.depthTexture`, or null before the first resize / on fallback GPUs. A null
-     * color bind unbinds both color and depth and leaves the analytic path in place. Rebinds
-     * only when either texture identity moves; a prim created after a bind starts in the bound
-     * state — see [create].
+     * Bind the refraction color and optional sampleable depth textures into every live prim-water
+     * instance (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step (c)+(d)). The caller
+     * is [WorldRenderer.bindWaterRefractionMap], so both water kinds always see the same textures:
+     * [texture] is `RefractionPass.texture` and [depthTexture] is `RefractionPass.depthTexture`,
+     * or null before the first resize / when sampleable depth is unavailable. A null color bind
+     * unbinds both color and depth and leaves the analytic path in place. Rebinds only when either
+     * texture identity moves; a prim created after a bind starts in the bound state — see [create].
      */
     fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
         val bind = resolveRefractionTextureBind(

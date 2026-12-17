@@ -36,15 +36,16 @@ class RefractionPass(
     scene: Scene,
     camera: Camera,
     textureDestroyer: FilamentTextureDestroyer? = null,
+    guardBandEnabled: Boolean = false,
 ) {
     private val view: View = engine.createView()
     private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer, sampleableDepth = true)
-    private var guardBandEnabled: Boolean = false
+    private var appliedGuardBandEnabled: Boolean = false
 
     /** The colour texture the pass renders into, or null before the first permitted [render]. */
     val texture: Texture? get() = target.texture
 
-    /** Sampleable offscreen depth texture, or null before the first permitted [render] or on fallback GPUs. */
+    /** The sampleable `DEPTH24` texture paired with [texture], or null when unavailable. */
     val depthTexture: Texture? get() = target.depthTexture
 
     /** True once an offscreen target is currently allocated (after the first permitted [render]). */
@@ -54,7 +55,7 @@ class RefractionPass(
     val hasViewportSize: Boolean get() = target.hasViewportSize
 
     /** Whether Filament guard bands are currently enabled on this pass's [View]. */
-    val isGuardBandEnabled: Boolean get() = guardBandEnabled
+    val isGuardBandEnabled: Boolean get() = appliedGuardBandEnabled
 
     init {
         view.scene = scene
@@ -79,6 +80,9 @@ class RefractionPass(
         // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
         // full directional CSM shadow-map passes on every frame for zero visual benefit.
         view.isShadowingEnabled = false
+        if (guardBandEnabled) {
+            setGuardBandEnabled(true)
+        }
     }
 
     /**
@@ -86,8 +90,8 @@ class RefractionPass(
      * presets keep screen-space refraction framing aligned with `getNormalizedViewportCoord()`.
      */
     fun setGuardBandEnabled(enabled: Boolean) {
-        if (guardBandEnabled == enabled) return
-        guardBandEnabled = enabled
+        if (appliedGuardBandEnabled == enabled) return
+        appliedGuardBandEnabled = enabled
         val guardBand = View.GuardBandOptions()
         guardBand.enabled = enabled
         view.guardBandOptions = guardBand

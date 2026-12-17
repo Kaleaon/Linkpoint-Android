@@ -49,7 +49,6 @@ class UiSemanticTokenGuardrailTest {
      * live inside explicit per-`NavChrome` shell or skin definitions.
      */
     private val packBranchedShapeExemptFiles = setOf(
-        "MoreScreens.kt",
         "SettingsThemeStyle.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
@@ -72,9 +71,11 @@ class UiSemanticTokenGuardrailTest {
     private val rawDialogCallRegex = Regex("""(?<![A-Za-z0-9_])Dialog\s*\(""")
     private val rawDropdownMenuCallRegex = Regex("""(?<![A-Za-z0-9_])(?:Exposed)?DropdownMenu\s*\(""")
     private val circleShapeRegex = Regex("""\bCircleShape\b""")
+    private val circleShapeGuardedControlRegex = Regex(
+        """(?<![A-Za-z0-9_])(ThemedButton|ThemedClickableSurface|ThemedEntityIconButton|Surface)\s*\(""",
+    )
     private val roundedCornerShapeCallRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val smallShapeOverrideRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\.small\b""")
-    private val navChromeRegex = Regex("""\bNavChrome\.""")
     private val rawNavigationBarsPaddingRegex = Regex("""\.navigationBarsPadding\s*\(""")
     private val redundantSheetInsetRegex = Regex("""\.(navigationBarsPadding|imePadding)\s*\(""")
     private val themedBottomSheetCallRegex = Regex("""\bThemedBottomSheet\s*\(""")
@@ -177,6 +178,56 @@ class UiSemanticTokenGuardrailTest {
         return topLevel.toString()
     }
 
+    private fun extractCallArgs(
+        lines: List<String>,
+        startLine: Int,
+        startCol: Int,
+        maxLines: Int = 60,
+    ): String {
+        val args = StringBuilder()
+        var parenDepth = 0
+        var braceDepth = 0
+        var started = false
+        var lineIdx = startLine
+        var col = startCol
+        loop@ while (lineIdx < lines.size && lineIdx < startLine + maxLines) {
+            val cur = lines[lineIdx]
+            while (col < cur.length) {
+                val ch = cur[col]
+                when (ch) {
+                    '(' -> {
+                        parenDepth++
+                        started = true
+                        if (parenDepth > 1 && braceDepth == 0) args.append(ch)
+                    }
+
+                    ')' -> {
+                        parenDepth--
+                        if (started && parenDepth == 0) break@loop
+                        if (started && braceDepth == 0) args.append(ch)
+                    }
+
+                    '{' -> braceDepth++
+
+                    '}' -> if (braceDepth > 0) braceDepth--
+
+                    else -> {
+                        if (started && parenDepth >= 1 && braceDepth == 0) {
+                            args.append(ch)
+                        }
+                    }
+                }
+                col++
+            }
+            if (started && parenDepth >= 1 && braceDepth == 0) {
+                args.append(' ')
+            }
+            lineIdx++
+            col = 0
+        }
+        return args.toString()
+    }
+
     @Test
     fun noUiScreenIntroducesRawColorWhiteOrColorBlackLiterals() {
         val uiDir = resolveUiDir()
@@ -243,11 +294,6 @@ class UiSemanticTokenGuardrailTest {
                 }
 
                 if (literalDpRegex.find(snippet) != null) {
-                    // WorldChatBar.kt has legitimate pack-branched NavChrome geometry; allow only
-                    // expressions whose opening line directly branches on NavChrome.
-                    if (relPath == "WorldChatBar.kt" && navChromeRegex.find(trimmed) != null) {
-                        return@forEachIndexed
-                    }
                     violations += "$relPath:${idx + 1}: $trimmed"
                 }
             }
@@ -414,6 +460,45 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Found forbidden CircleShape inside ThemedIconButton or ThemedFilledTonalIconButton " +
                 "(use LocalLinkpointLook.current.buttonShape instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noThemedControlOrSurfaceUsesAdHocCircleShape() {
+        val uiDir = resolveUiDir()
+        // Legitimate circular non-control visual markers: map pins (MapScreen.kt) and circular
+        // radar markers (PeopleScreens.kt).
+        val circularClickableSurfaceAllowlist = setOf("MapScreen.kt")
+        val circularSurfaceAllowlist = setOf("MapScreen.kt", "PeopleScreens.kt")
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val lines = readSourceLines(file)
+            lines.forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                val match = circleShapeGuardedControlRegex.find(line) ?: return@forEachIndexed
+                val controlName = match.groupValues[1]
+                val callArgs = extractCallArgs(lines, idx, match.range.first)
+                if (circleShapeRegex.find(callArgs) == null) return@forEachIndexed
+
+                val isAllowed = when (controlName) {
+                    "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
+                    "Surface" -> relPath in circularSurfaceAllowlist
+                    else -> false
+                }
+                if (!isAllowed) {
+                    violations += "$relPath:${idx + 1} ($controlName CircleShape): $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden ad-hoc CircleShape arguments or modifiers on ThemedButton, " +
+                "ThemedClickableSurface, ThemedEntityIconButton, or Surface " +
+                "(use LocalLinkpointLook.current.buttonShape or badgeShape instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
