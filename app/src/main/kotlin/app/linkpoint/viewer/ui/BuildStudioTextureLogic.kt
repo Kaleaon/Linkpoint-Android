@@ -15,6 +15,9 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.R
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -365,45 +368,92 @@ internal object BuildStudioTextureLogic {
         val trashId = state.trashFolderId()
         val inLibrary = state.isLibraryFolder(currentFolderId)
 
-        fun matchesAsset(item: InventoryItem): Boolean {
-            if (state.isItemInTrash(item)) return false
-            val resolved = state.resolveItem(item)
-            if (state.isItemInTrash(resolved)) return false
-            if (state.effectiveAssetTypeForResolved(resolved) != assetType) return false
-            return resolvePickerAssetId(state, item) != null
+        fun collectMatchingItems(
+            source: List<InventoryItem>,
+            needle: String?,
+            checkLibraryItem: Boolean,
+            outItems: ArrayList<InventoryItem>,
+            resolvedNames: HashMap<UUID, String>,
+        ) {
+            for (i in 0 until source.size) {
+                val item = source[i]
+                if (checkLibraryItem && state.isLibraryItem(item) != inLibrary) continue
+                if (state.isItemInTrash(item)) continue
+                val resolved = state.resolveItem(item)
+                if (state.isItemInTrash(resolved)) continue
+                if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
+                if (state.effectiveAssetTypeForResolved(resolved) != assetType) continue
+                val assetId = resolved.assetId
+                if (assetId == null || assetId == Llsd.NIL_UUID) continue
+
+                val displayName = if (resolved === item) item.name else resolved.name.ifBlank { item.name }
+                if (needle != null) {
+                    val displayDescription =
+                        if (resolved === item) item.description else resolved.description.ifBlank { item.description }
+                    if (!displayName.contains(needle, ignoreCase = true) &&
+                        !displayDescription.contains(needle, ignoreCase = true)
+                    ) {
+                        continue
+                    }
+                }
+                val _ = outItems.add(item)
+                if (resolved !== item && displayName != item.name) {
+                    resolvedNames[item.id] = displayName
+                }
+            }
+        }
+
+        fun sortPickerItems(
+            items: ArrayList<InventoryItem>,
+            resolvedNames: HashMap<UUID, String>,
+        ) {
+            if (items.size <= 1) return
+            if (resolvedNames.isEmpty()) {
+                items.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+            } else {
+                items.sortWith { a, b ->
+                    val nameA = resolvedNames[a.id] ?: a.name
+                    val nameB = resolvedNames[b.id] ?: b.name
+                    InventoryActionLogic.compareCaseInsensitive(nameA, nameB)
+                }
+            }
         }
 
         return if (trimmed.isEmpty()) {
+            val folderItems = state.items[currentFolderId].orEmpty()
+            val matchedItems = ArrayList<InventoryItem>(folderItems.size)
+            val resolvedNames = HashMap<UUID, String>()
+            collectMatchingItems(
+                source = folderItems,
+                needle = null,
+                checkLibraryItem = false,
+                outItems = matchedItems,
+                resolvedNames = resolvedNames,
+            )
+            sortPickerItems(matchedItems, resolvedNames)
             InventoryVisibleEntries(
                 isGlobalSearch = false,
                 folders = state.children(currentFolderId).filterNot { folder ->
                     folder.id == trashId || state.isFolderInTrash(folder.id)
                 },
-                items = state.items[currentFolderId].orEmpty()
-                    .filter(::matchesAsset)
-                    .sortedBy { resolvePickerDisplayName(state, it).lowercase() },
+                items = matchedItems,
             )
         } else {
-            val needle = trimmed.lowercase()
-            val matchingItems = state.items.entries
-                .asSequence()
-                .filter { (folderId, _) ->
-                    folderId != trashId &&
-                        !state.isFolderInTrash(folderId) &&
-                        state.isLibraryFolder(folderId) == inLibrary
-                }
-                .flatMap { (_, list) -> list.asSequence() }
-                .filter { item -> state.isLibraryItem(item) == inLibrary }
-                .filter(::matchesAsset)
-                .filter { item ->
-                    val resolved = state.resolveItem(item)
-                    val displayName = resolved.name.ifBlank { item.name }
-                    val displayDescription = resolved.description.ifBlank { item.description }
-                    displayName.lowercase().contains(needle) ||
-                        displayDescription.lowercase().contains(needle)
-                }
-                .sortedBy { resolvePickerDisplayName(state, it).lowercase() }
-                .toList()
+            val matchingItems = ArrayList<InventoryItem>()
+            val resolvedNames = HashMap<UUID, String>()
+            for ((folderId, list) in state.items.entries) {
+                if (folderId == trashId || state.isFolderInTrash(folderId)) continue
+                if (state.isLibraryFolder(folderId) != inLibrary) continue
+                val checkOrphanLibrary = folderId !in state.folders
+                collectMatchingItems(
+                    source = list,
+                    needle = trimmed,
+                    checkLibraryItem = checkOrphanLibrary,
+                    outItems = matchingItems,
+                    resolvedNames = resolvedNames,
+                )
+            }
+            sortPickerItems(matchingItems, resolvedNames)
             InventoryVisibleEntries(
                 isGlobalSearch = true,
                 folders = emptyList(),
@@ -412,18 +462,85 @@ internal object BuildStudioTextureLogic {
         }
     }
 
+    /** Runs [filterPickerEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun filterPickerEntriesOffMainThread(
+        state: InventoryState,
+        currentFolderId: UUID,
+        assetType: Int,
+        query: String,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): InventoryVisibleEntries = withContext(dispatcher) {
+        filterPickerEntries(
+            state = state,
+            currentFolderId = currentFolderId,
+            assetType = assetType,
+            query = query,
+        )
+    }
+
+    /**
+     * Builds an `assetId -> displayName` lookup map across all loaded non-Trash inventory items,
+     * resolving each item at most once and preserving first-match-wins semantics.
+     */
+    fun buildAssetDisplayNameMap(state: InventoryState): Map<UUID, String> {
+        if (state.items.isEmpty()) return emptyMap()
+        val trashId = state.trashFolderId()
+        val nameByAssetId = HashMap<UUID, String>()
+        for ((folderId, list) in state.items.entries) {
+            if (folderId == trashId || state.isFolderInTrash(folderId)) continue
+            for (i in 0 until list.size) {
+                val item = list[i]
+                if (item.parentId != folderId && state.isItemInTrash(item)) continue
+                val resolved = state.resolveItem(item)
+                if (state.isItemInTrash(resolved)) continue
+                if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
+                val resolvedId = resolved.assetId
+                if (resolvedId == null || resolvedId == Llsd.NIL_UUID) continue
+                if (resolvedId in nameByAssetId) continue
+                val displayName = if (resolved === item) item.name else resolved.name.ifBlank { item.name }
+                if (displayName.isNotBlank()) {
+                    nameByAssetId[resolvedId] = displayName
+                }
+            }
+        }
+        return nameByAssetId
+    }
+
+    /** Runs [buildAssetDisplayNameMap] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun buildAssetDisplayNameMapOffMainThread(
+        state: InventoryState,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): Map<UUID, String> = withContext(dispatcher) {
+        buildAssetDisplayNameMap(state)
+    }
+
+    /**
+     * O(1) display-name lookup using a precomputed [assetDisplayNames] map, preserving
+     * `"Blank Texture"` for [FaceAppearance.BLANK_ID] and `null` for `null` / [Llsd.NIL_UUID].
+     */
+    fun resolveAssetDisplayName(assetDisplayNames: Map<UUID, String>, assetId: UUID?): String? {
+        if (assetId == null || assetId == Llsd.NIL_UUID) return null
+        if (assetId == FaceAppearance.BLANK_ID) return "Blank Texture"
+        return assetDisplayNames[assetId]
+    }
+
     /** Looks up a loaded non-Trash inventory item's name by its resolved [assetId], or returns null. */
     fun resolveAssetDisplayName(state: InventoryState, assetId: UUID?): String? {
         if (assetId == null || assetId == Llsd.NIL_UUID) return null
         if (assetId == FaceAppearance.BLANK_ID) return "Blank Texture"
-        for (list in state.items.values) {
-            for (item in list) {
-                if (state.isItemInTrash(item)) continue
+        val trashId = state.trashFolderId()
+        for ((folderId, list) in state.items.entries) {
+            if (folderId == trashId || state.isFolderInTrash(folderId)) continue
+            for (i in 0 until list.size) {
+                val item = list[i]
+                if (item.parentId != folderId && state.isItemInTrash(item)) continue
                 val resolved = state.resolveItem(item)
                 if (state.isItemInTrash(resolved)) continue
-                val resolvedId = resolvePickerAssetId(state, item)
+                if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
+                val resolvedId = resolved.assetId?.takeIf { it != Llsd.NIL_UUID }
                 if (resolvedId == assetId) {
-                    return resolvePickerDisplayName(state, item).ifBlank { null }
+                    val displayName = if (resolved === item) item.name else resolved.name.ifBlank { item.name }
+                    return displayName.ifBlank { null }
                 }
             }
         }
