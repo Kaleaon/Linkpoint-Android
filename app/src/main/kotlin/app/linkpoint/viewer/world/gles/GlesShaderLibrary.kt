@@ -26,6 +26,7 @@ enum class GlesShaderProgramId(
     SHADOW_DEPTH_MASKED("gles_shadow_depth_masked"),
     SHADOW_RIGGED_MASKED("gles_shadow_rigged_masked"),
     WEATHER_PRECIP("gles_weather_precip"),
+    AVATAR_SILHOUETTE("gles_avatar_silhouette"),
 }
 
 /** One compiled shader source pair targeting either OpenGL ES 3.0 or OpenGL ES 2.0. */
@@ -312,6 +313,7 @@ object GlesShaderCatalog {
         GlesShaderProgramId.SHADOW_DEPTH_MASKED -> shadowDepthMaskedShader(useEs3)
         GlesShaderProgramId.SHADOW_RIGGED_MASKED -> shadowRiggedMaskedShader(useEs3)
         GlesShaderProgramId.WEATHER_PRECIP -> weatherPrecipShader(useEs3)
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> avatarSilhouetteShader(useEs3)
     }
 
     fun requiredUniforms(id: GlesShaderProgramId): List<String> = when (id) {
@@ -557,6 +559,19 @@ object GlesShaderCatalog {
                 "uLightningBoost",
             )
         }
+
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uBones",
+                "uCameraPos",
+                "uSilhouetteColor",
+                "uFillColor",
+                "uSilhouetteParams",
+                "uRevealParams",
+            )
+        }
     }
 
     /** Additional uniforms required only on OpenGL ES 3.0 (PBR maps, KHR transforms, shadow PCF, and linear HDR routing). */
@@ -625,7 +640,9 @@ object GlesShaderCatalog {
             listOf("aPosition", "aNormal", "aUv")
         }
 
-        GlesShaderProgramId.RIGGED_MESH -> {
+        GlesShaderProgramId.RIGGED_MESH,
+        GlesShaderProgramId.AVATAR_SILHOUETTE,
+        -> {
             listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
         }
 
@@ -1169,6 +1186,115 @@ object GlesShaderCatalog {
                 }
             """.trimIndent(),
             fragmentSource = litFragmentShader(isEs3 = isEs3),
+        )
+    }
+
+    private fun avatarSilhouetteShader(isEs3: Boolean): GlesShaderPair {
+        val d = GlslDialect(isEs3)
+        val maxBones = if (isEs3) MAX_GPU_BONES_ES3 else MAX_GPU_BONES_ES2
+        val viewProjAndBoneDecls =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    ${frameUniformsBlock("                    ")}
+                    layout(std140) uniform BoneUniforms {
+                        highp mat4 uBones[$maxBones];
+                    };
+                    """,
+                    "                ",
+                )
+            } else {
+                indentBlock(
+                    """
+                    uniform mat4 uViewProj;
+                    uniform mat4 uBones[$maxBones];
+                    """,
+                    "                ",
+                )
+            }
+        val fsCameraDecl =
+            if (isEs3) {
+                frameUniformsBlock("                ")
+            } else {
+                "uniform ${d.highp} vec3 uCameraPos;"
+            }
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec3 aNormal;
+                ${d.attr} vec2 aUv;
+                ${d.attr} vec4 aJoints;
+                ${d.attr} vec4 aWeights;
+                $viewProjAndBoneDecls
+                uniform mat4 uModel;
+                uniform vec4 uRevealParams;
+                ${d.vOut} vec3 vWorldPos;
+                ${d.vOut} vec3 vNormal;
+                ${transformNormalSnippet("                ")}
+                void main() {
+                    vec3 localPos = aPosition;
+                    vec3 localNrm = aNormal;
+                    if (uRevealParams.w > 0.5) {
+                        ${skinningSnippet(maxBones, "                        ")}
+                        localPos = skinnedPos;
+                        localNrm = transformNormal(skinMat, aNormal);
+                    }
+                    vec3 worldNrm = transformNormal(uModel, localNrm);
+                    vec4 wp = uModel * vec4(localPos, 1.0);
+                    if (uRevealParams.z > 0.0) {
+                        wp.xyz += worldNrm * uRevealParams.z;
+                    }
+                    vWorldPos = wp.xyz;
+                    vNormal = worldNrm;
+                    gl_Position = uViewProj * wp;
+                }
+            """.trimIndent(),
+            fragmentSource =
+            """
+                ${d.header}
+                ${d.fragPrecisionPreamble("                ")}
+                ${d.vIn} ${d.highp} vec3 vWorldPos;
+                ${d.vIn} vec3 vNormal;
+                $fsCameraDecl
+                uniform vec4 uSilhouetteColor;
+                uniform vec4 uFillColor;
+                uniform vec4 uSilhouetteParams;
+                uniform vec4 uRevealParams;
+                ${d.outDecl}
+                void main() {
+                    bool lightweight = uSilhouetteParams.z > 0.5;
+                    if (lightweight) {
+                        vec3 flatRgb = mix(uFillColor.rgb, uSilhouetteColor.rgb, 0.35);
+                        float flatAlpha = clamp(uFillColor.a + 0.14, 0.18, 0.55);
+                        ${d.outAssign} = vec4(flatRgb, flatAlpha);
+                        return;
+                    }
+                    ${d.highp} float distAboveSweep = vWorldPos.z - uRevealParams.x;
+                    if (distAboveSweep < 0.0) discard;
+                    float nLen = length(vNormal);
+                    vec3 unitN = nLen > 1e-5 ? (vNormal / nLen) : vec3(0.0, 0.0, 1.0);
+                    ${d.highp} vec3 toCam = uCameraPos - vWorldPos;
+                    ${d.highp} float camLen = length(toCam);
+                    vec3 viewDir = camLen > 1e-5 ? (toCam / camLen) : vec3(0.0, 0.0, 1.0);
+                    float ndv = clamp(abs(dot(unitN, viewDir)), 0.0, 1.0);
+                    float fresnel = pow(1.0 - ndv, max(uSilhouetteParams.x, 0.5));
+                    float pulse = 0.90 + 0.10 * sin(uSilhouetteParams.w);
+                    float rim = clamp(fresnel * uSilhouetteParams.y * pulse, 0.0, 1.8);
+                    float edgeWidth = max(uRevealParams.y, 0.02);
+                    float scanBand = 0.0;
+                    if (uRevealParams.x > -100000.0) {
+                        scanBand = (1.0 - smoothstep(0.0, edgeWidth, distAboveSweep)) * 1.35;
+                    }
+                    vec3 scanRgb = mix(uSilhouetteColor.rgb, vec3(1.0, 1.0, 1.0), 0.55);
+                    float alpha = clamp(uFillColor.a + rim * uSilhouetteColor.a * 0.72 + scanBand * 0.65, 0.0, 0.96);
+                    vec3 rgb = uFillColor.rgb + uSilhouetteColor.rgb * rim + scanRgb * scanBand;
+                    ${d.outAssign} = vec4(rgb, alpha);
+                }
+            """.trimIndent(),
         )
     }
 
@@ -2235,6 +2361,14 @@ internal class GlesProgram(
         private set
     var uTexLoc: Int = -1
         private set
+    var uSilhouetteColorLoc: Int = -1
+        private set
+    var uFillColorLoc: Int = -1
+        private set
+    var uSilhouetteParamsLoc: Int = -1
+        private set
+    var uRevealParamsLoc: Int = -1
+        private set
 
     // Cached vertex attribute locations for the ES 2.0 VBO fallback path.
     var aPositionLoc: Int = -1
@@ -2287,6 +2421,10 @@ internal class GlesProgram(
         uFullbrightLoc = uniformLookup("uFullbright")
         uOrthoProjLoc = uniformLookup("uOrthoProj")
         uTexLoc = uniformLookup("uTex")
+        uSilhouetteColorLoc = uniformLookup("uSilhouetteColor")
+        uFillColorLoc = uniformLookup("uFillColor")
+        uSilhouetteParamsLoc = uniformLookup("uSilhouetteParams")
+        uRevealParamsLoc = uniformLookup("uRevealParams")
 
         aPositionLoc = attribLookup("aPosition")
         aNormalLoc = attribLookup("aNormal")
@@ -2341,6 +2479,10 @@ internal class GlesProgram(
         uFullbrightLoc = -1
         uOrthoProjLoc = -1
         uTexLoc = -1
+        uSilhouetteColorLoc = -1
+        uFillColorLoc = -1
+        uSilhouetteParamsLoc = -1
+        uRevealParamsLoc = -1
         aPositionLoc = -1
         aNormalLoc = -1
         aUvLoc = -1
@@ -2410,7 +2552,7 @@ internal class GlesUniformBuffers {
         lightColorInt: FloatArray,
     ) {
         if (frameUbo == 0) return
-        System.arraycopy(viewProj, 0, frameArray, 0, 16)
+        viewProj.copyInto(frameArray, destinationOffset = 0, startIndex = 0, endIndex = 16)
         frameArray[16] = fogColor[0]
         frameArray[17] = fogColor[1]
         frameArray[18] = fogColor[2]
@@ -2446,9 +2588,9 @@ internal class GlesUniformBuffers {
         frameArray[43] =
             0f
         val posCount = minOf(lightPosRange.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-        System.arraycopy(lightPosRange, 0, frameArray, 44, posCount)
+        lightPosRange.copyInto(frameArray, destinationOffset = 44, startIndex = 0, endIndex = posCount)
         val colCount = minOf(lightColorInt.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-        System.arraycopy(lightColorInt, 0, frameArray, 76, colCount)
+        lightColorInt.copyInto(frameArray, destinationOffset = 76, startIndex = 0, endIndex = colCount)
 
         frameBuf.clear()
         frameBuf.asFloatBuffer().put(frameArray)
@@ -2718,6 +2860,7 @@ internal class GlesShaderLibrary(
                 GlesShaderProgramId.POST_BLOOM,
                 GlesShaderProgramId.GOD_RAYS,
                 GlesShaderProgramId.WEATHER_PRECIP,
+                GlesShaderProgramId.AVATAR_SILHOUETTE,
             )
     }
 

@@ -305,4 +305,176 @@ class AvatarHealthTest {
         assertEquals(baselineHead.y, restHead.y, 1e-4f)
         assertEquals(baselineHead.z, restHead.z, 1e-4f)
     }
+
+    @Test
+    fun sceneStorePreservesPerAnimationSourcePairingAndTracksBounded100EntryHistory() {
+        val store = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val animA = UUID.randomUUID()
+        val animB = UUID.randomUUID()
+        val animC = UUID.randomUUID()
+        val objA = UUID.randomUUID()
+        val objB = UUID.randomUUID()
+
+        // Duplicate source object across two animations + one animation with missing/null source
+        store.applyAvatarAnimation(
+            avatarId = avatarId,
+            animations = listOf(animA, animB, animC),
+            animationSources = listOf(objA, objA, Messages.NULL_UUID),
+            animationSequences = listOf(animA to 10, animB to 11, animC to 12),
+            timestampMs = 1_000L,
+        )
+        val appearance = store.avatarAppearance(avatarId)!!
+        assertEquals(3, appearance.animationEntries.size)
+        assertEquals(animA, appearance.animationEntries[0].animationId)
+        assertEquals(10, appearance.animationEntries[0].sequenceId)
+        assertEquals(objA, appearance.animationEntries[0].sourceObjectId)
+        assertEquals(animB, appearance.animationEntries[1].animationId)
+        assertEquals(objA, appearance.animationEntries[1].sourceObjectId)
+        assertEquals(animC, appearance.animationEntries[2].animationId)
+        assertEquals(null, appearance.animationEntries[2].sourceObjectId)
+        // Deduplicated sources list remains preserved for aggregate callers
+        assertEquals(listOf(objA), appearance.animationSources)
+
+        val history1 = store.recentAvatarAnimations(avatarId)
+        assertEquals(3, history1.size)
+        assertTrue(history1.all { it.active && it.startedAtMs == 1_000L })
+
+        // Follow-up packet stops animA, keeps animB active, and starts a new anim from objB
+        val animD = UUID.randomUUID()
+        store.applyAvatarAnimation(
+            avatarId = avatarId,
+            animations = listOf(animB, animD),
+            animationSources = listOf(objA, objB),
+            animationSequences = listOf(animB to 11, animD to 13),
+            timestampMs = 2_500L,
+        )
+        val history2 = store.recentAvatarAnimations(avatarId)
+        assertEquals(4, history2.size)
+        // Newest-first: animD should be at index 0
+        assertEquals(animD, history2[0].animationId)
+        assertEquals(objB, history2[0].sourceObjectId)
+        assertEquals(2_500L, history2[0].startedAtMs)
+        assertTrue(history2[0].active)
+
+        val byId = history2.associateBy { it.animationId }
+        assertFalse(byId.getValue(animA).active)
+        assertEquals(objA, byId.getValue(animA).sourceObjectId)
+        assertTrue(byId.getValue(animB).active)
+        assertEquals(1_000L, byId.getValue(animB).startedAtMs)
+        assertFalse(byId.getValue(animC).active)
+
+        // Eviction beyond 100 entries drops oldest entries and preserves newest 100
+        val freshStore = SceneStore()
+        val ids = (1..120).map { UUID.randomUUID() }
+        for ((idx, id) in ids.withIndex()) {
+            freshStore.applyAvatarAnimation(
+                avatarId = avatarId,
+                animations = listOf(id),
+                animationSources = listOf(objA),
+                animationSequences = listOf(id to (idx + 1)),
+                timestampMs = 10_000L + idx * 100L,
+            )
+        }
+        val bounded = freshStore.recentAvatarAnimations(avatarId)
+        assertEquals(SceneStore.MAX_RECENT_ANIMATION_HISTORY, bounded.size)
+        assertEquals(ids.last(), bounded.first().animationId)
+        assertTrue(bounded.first().active)
+        assertEquals(ids[20], bounded.last().animationId)
+        assertFalse(bounded.last().active)
+        assertTrue("Oldest 20 entries must be evicted", bounded.none { it.animationId == ids.first() })
+    }
+
+    @Test
+    fun coordinatorSingleItemStopAndRevokeTargetsOnlySelectedAnimationAndSource() {
+        val store = SceneStore()
+        val selfId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val aoAnim = UUID.randomUUID()
+        val stuckAnim = UUID.randomUUID()
+        val aoObj = UUID.randomUUID()
+        val danceBallObj = UUID.randomUUID()
+        val otherGrantedObj = UUID.randomUUID()
+
+        store.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(aoAnim, stuckAnim),
+            animationSources = listOf(aoObj, danceBallObj),
+            animationSequences = listOf(aoAnim to 1, stuckAnim to 2),
+            timestampMs = 5_000L,
+        )
+
+        val sentPackets = mutableListOf<Outgoing>()
+        val sentAnimBatches = mutableListOf<List<Pair<UUID, Boolean>>>()
+        var releasedControls = 0
+        var connected = true
+
+        val coordinator = AvatarHealthCoordinator(
+            scene = store,
+            isConnected = { connected },
+            agentIdProvider = { selfId },
+            sessionIdProvider = { sessionId },
+            scriptControlsProvider = { ScriptControlState() },
+            sendPacket = { sentPackets += it },
+            sendAnimations = { sentAnimBatches += it },
+            releaseScriptControls = { releasedControls++ },
+            rebakeAvatarTextures = {},
+            syncWornAttachments = {},
+            logSystem = {},
+        )
+        coordinator.recordGrantedScriptObject(danceBallObj)
+        coordinator.recordGrantedScriptObject(otherGrantedObj)
+
+        // 1. stopSingleAnimation stops only stuckAnim and leaves aoAnim active
+        val stopRes = coordinator.stopSingleAnimation(stuckAnim)
+        assertTrue(stopRes.success)
+        assertEquals(1, stopRes.stoppedAnimations)
+        assertEquals(0, stopRes.revokedObjects)
+        assertEquals(listOf(listOf(stuckAnim to false)), sentAnimBatches)
+        assertTrue(sentPackets.isEmpty())
+        assertEquals(0, releasedControls)
+
+        val afterStop = store.recentAvatarAnimations(selfId).associateBy { it.animationId }
+        assertFalse(afterStop.getValue(stuckAnim).active)
+        assertTrue("Unrelated AO animation must remain active", afterStop.getValue(aoAnim).active)
+
+        // 2. stopAndRevokeAnimationSource revokes ONLY danceBallObj and leaves otherGrantedObj intact
+        sentAnimBatches.clear()
+        val revokeRes = coordinator.stopAndRevokeAnimationSource(stuckAnim, danceBallObj)
+        assertTrue(revokeRes.success)
+        assertEquals(1, revokeRes.stoppedAnimations)
+        assertEquals(1, revokeRes.revokedObjects)
+        assertEquals(listOf(listOf(stuckAnim to false)), sentAnimBatches)
+        assertEquals(1, sentPackets.size)
+        assertEquals(Msg.RevokePermissions, sentPackets[0].id)
+        val r = WireReader(sentPackets[0].body)
+        assertEquals(selfId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(danceBallObj, r.uuid())
+        assertEquals(0, releasedControls)
+        assertEquals(1, coordinator.snapshot().grantedScriptObjectCount)
+
+        // 3. stopAndRevokeAnimationSource with null source stops animation without sending RevokePermissions
+        sentAnimBatches.clear()
+        sentPackets.clear()
+        val unknownSourceRes = coordinator.stopAndRevokeAnimationSource(aoAnim, null)
+        assertTrue(unknownSourceRes.success)
+        assertEquals(1, unknownSourceRes.stoppedAnimations)
+        assertEquals(0, unknownSourceRes.revokedObjects)
+        assertEquals(listOf(listOf(aoAnim to false)), sentAnimBatches)
+        assertTrue(sentPackets.isEmpty())
+
+        // 4. Offline safety
+        connected = false
+        sentAnimBatches.clear()
+        sentPackets.clear()
+        val offlineStop = coordinator.stopSingleAnimation(stuckAnim)
+        assertFalse(offlineStop.success)
+        assertTrue(offlineStop.offline)
+        val offlineRevoke = coordinator.stopAndRevokeAnimationSource(stuckAnim, danceBallObj)
+        assertFalse(offlineRevoke.success)
+        assertTrue(offlineRevoke.offline)
+        assertTrue(sentAnimBatches.isEmpty())
+        assertTrue(sentPackets.isEmpty())
+    }
 }
