@@ -55,6 +55,8 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "gradlew",
     "core/build.gradle.kts",
     "app/build.gradle.kts",
+    "tools/compile_materials.sh",
+    "tools/ci/filament_matc.sha256",
 )
 
 TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
