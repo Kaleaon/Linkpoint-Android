@@ -56,6 +56,7 @@ import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
@@ -2819,6 +2820,7 @@ class GlesWorldRenderer(
                 updateStaticVerticesRaw = glesFlexiVertexUploader,
                 ownerTransformCache = ownerTransformCache,
                 onDynamicShadowMotion = markSunShadowSceneMotionDirty,
+                windDir = SharedFlexiblePrimPolicy.resolveWorldWindDir(latestWeatherFrame),
             )
         if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
@@ -2868,6 +2870,7 @@ class GlesWorldRenderer(
             updateStaticVerticesRaw: FlexiVertexUploader? = null,
             ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
             onDynamicShadowMotion: (() -> Unit)? = null,
+            windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
         ): Boolean {
             var drawCacheInvalidated = false
             val maxSkinD2 = maxSkinDistance * maxSkinDistance
@@ -3062,6 +3065,8 @@ class GlesWorldRenderer(
                                         elapsedSeconds,
                                         flexiScratch.positions,
                                         flexiScratch.normals,
+                                        windDir = windDir,
+                                        worldRot = d.worldCenterRot,
                                     )
                                     updateStaticVerticesRaw.upload(
                                         d.faces[i],
@@ -3073,7 +3078,12 @@ class GlesWorldRenderer(
                                     )
                                 }
                             } else {
-                                val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
+                                val deformed = flex.deformFace(
+                                    baseFlex[i],
+                                    elapsedSeconds,
+                                    windDir = windDir,
+                                    worldRot = d.worldCenterRot,
+                                )
                                 updateStaticVertices(d.faces[i], deformed)
                             }
                         }
