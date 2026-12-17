@@ -3361,8 +3361,8 @@ class ViewerHost(
                         mcpApprovalNotifications.cancelForSessionReset()
                     }
                     if (!willAutoReconnect) {
-                        parcelAudio.resetMeteredAudioOverride()
                         if (seenNonDisconnectedState) {
+                            parcelAudio.resetMeteredAudioOverride()
                             clearUntilRelogGroupSnoozes()
                         }
                         chatTranslationController.resetSessionState()
