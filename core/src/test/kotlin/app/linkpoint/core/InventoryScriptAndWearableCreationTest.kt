@@ -5,7 +5,6 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -144,7 +143,7 @@ class InventoryScriptAndWearableCreationTest {
     fun createScriptAsyncSendsLslTypeCodesEnforcesLimitsAndResolvesPush() = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http = buildHttp(), scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = buildHttp(), scope = scope)
             val createdScriptId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
             try {
                 session.connect(buildLogin(sim))
@@ -229,7 +228,7 @@ class InventoryScriptAndWearableCreationTest {
                     }
                 },
             )
-            val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL).apply {
+            val session = createTestViewerSession(http = http, scope = scope).apply {
                 udpInventoryCreateTimeoutMs = 80L
                 udpInventoryFallbackPollAttempts = 2
                 udpInventoryFallbackPollDelayMs = 20L
@@ -265,7 +264,7 @@ class InventoryScriptAndWearableCreationTest {
     fun createScriptAndWearableRejectLibraryAndTrashFolders() = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http = buildHttp(), scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = buildHttp(), scope = scope)
             try {
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
@@ -302,10 +301,9 @@ class InventoryScriptAndWearableCreationTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val secureId = UUID.randomUUID()
             val events = CopyOnWriteArrayList<String>()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildHttp(events = events),
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(buildLogin(sim, secureSessionId = secureId))
