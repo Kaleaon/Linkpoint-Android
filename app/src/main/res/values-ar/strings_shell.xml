@@ -242,9 +242,9 @@
     <string name="more_places_subtitle">المفضلة، المعالم، السجل، SLurl والوجهات</string>
     <string name="more_report_abuse_label">الإساءات</string>
     <string name="more_report_abuse_subtitle">الإبلاغ عن المضايقة والحزن</string>
-    <string name="more_section_avatar_creation">الصورة الرمزية والإنشاء</string>
-    <string name="more_section_viewer_system">نظام فيوير</string>
-    <string name="more_section_world_social">العالم والتواصل الاجتماعي</string>
+    <string name="more_section_social_and_grid">التواصل الاجتماعي والشبكة</string>
+    <string name="more_section_system_and_account">النظام والحساب</string>
+    <string name="more_section_world_and_assets">العالم والأصول</string>
     <string name="more_settings_label">المظاهر</string>
     <string name="more_settings_subtitle">مواضيع، مجموعات مخططات</string>
     <string name="more_sound_label">وسائط الإعلام الصوتية</string>

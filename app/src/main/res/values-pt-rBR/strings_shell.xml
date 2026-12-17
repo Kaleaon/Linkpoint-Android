@@ -227,9 +227,9 @@
     <string name="more_places_subtitle">Favoritos, marcos, histórico, SLurl e destinos</string>
     <string name="more_report_abuse_label">Relate Abuso</string>
     <string name="more_report_abuse_subtitle">Relatar assédio, luto e violações de TOS</string>
-    <string name="more_section_avatar_creation">Avatar &amp; Criação</string>
-    <string name="more_section_viewer_system">Visualizador e Sistema</string>
-    <string name="more_section_world_social">Mundo e Social</string>
+    <string name="more_section_social_and_grid">Social e Grid</string>
+    <string name="more_section_system_and_account">Sistema e Conta</string>
+    <string name="more_section_world_and_assets">Mundo e Ativos</string>
     <string name="more_settings_label">Configurações e aparência</string>
     <string name="more_settings_subtitle">Temas, layouts e gráficos</string>
     <string name="more_sound_label">Som, voz e mídia</string>

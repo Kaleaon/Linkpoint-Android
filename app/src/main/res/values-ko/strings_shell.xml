@@ -217,9 +217,9 @@
     <string name="more_places_subtitle">즐겨찾기, 랜드마크, 기록, SLurl 및 목적지</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
-    <string name="more_section_avatar_creation">아바타 &amp; 창조</string>
-    <string name="more_section_viewer_system">뷰어 &amp; 시스템</string>
-    <string name="more_section_world_social">세계 &amp; 사회</string>
+    <string name="more_section_social_and_grid">소셜 및 그리드</string>
+    <string name="more_section_system_and_account">시스템 및 계정</string>
+    <string name="more_section_world_and_assets">월드 및 에셋</string>
     <string name="more_settings_label">설정 및 외관</string>
     <string name="more_settings_subtitle">테마, 레이아웃 팩 &amp; 그래픽</string>
     <string name="more_sound_label">소리, 목소리 및 미디어</string>

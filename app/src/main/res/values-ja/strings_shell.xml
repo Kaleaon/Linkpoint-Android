@@ -217,9 +217,9 @@
     <string name="more_places_subtitle">お気に入り、ランドマーク、履歴、SLurl、行き先</string>
     <string name="more_report_abuse_label">レポート 虐待</string>
     <string name="more_report_abuse_subtitle">ハラスメント、悲嘆、TOS違反の報告</string>
-    <string name="more_section_avatar_creation">アバター&amp;クリエイション</string>
-    <string name="more_section_viewer_system">ビューア&amp;システム</string>
-    <string name="more_section_world_social">世界と社会</string>
+    <string name="more_section_social_and_grid">ソーシャルとグリッド</string>
+    <string name="more_section_system_and_account">システムとアカウント</string>
+    <string name="more_section_world_and_assets">ワールドとアセット</string>
     <string name="more_settings_label">設定と外観</string>
     <string name="more_settings_subtitle">テーマ、レイアウトパック、グラフィック</string>
     <string name="more_sound_label">音、声、媒体</string>
