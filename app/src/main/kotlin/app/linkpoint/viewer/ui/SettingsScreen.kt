@@ -1983,6 +1983,7 @@ private fun SecurityBiometricSettingsPanel(
     val paymentConfirmEnabled by host.biometricPaymentConfirmEnabled.collectAsState()
     val paymentThreshold by host.biometricPaymentThresholdLinden.collectAsState()
     val savedAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    val systemSearchIndexingEnabled by host.systemSearchIndexingEnabled.collectAsState()
     var customThresholdInput by rememberSaveable(paymentThreshold) {
         mutableStateOf(paymentThreshold.toString())
     }
@@ -2128,6 +2129,20 @@ private fun SecurityBiometricSettingsPanel(
             checked = savedAccountUnlockEnabled,
             onCheckedChange = { host.setBiometricSavedAccountUnlockEnabled(it) },
             modifier = Modifier.testTag("settings_biometric_account_unlock_toggle"),
+        )
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_privacy_system_search_title),
+            summary = stringResource(
+                if (systemSearchIndexingEnabled) {
+                    R.string.settings_privacy_system_search_summary_on
+                } else {
+                    R.string.settings_privacy_system_search_summary_off
+                },
+            ),
+            checked = systemSearchIndexingEnabled,
+            onCheckedChange = { host.setSystemSearchIndexingEnabled(it) },
+            modifier = Modifier.testTag("settings_system_search_indexing_toggle"),
         )
     }
 }

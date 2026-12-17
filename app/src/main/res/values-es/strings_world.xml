@@ -1009,6 +1009,8 @@
     <string name="world_hud_quick_chip">Rápido</string>
     <string name="world_hud_reattach_unavailable">No se puede volver a adjuntar (no está en el inventario)</string>
     <string name="world_hud_recenter_xr_chip">Recentrar XR</string>
+    <string name="world_hud_rlva_hidden_notice">Restricción RLVa activa: los HUD puestos están ocultos (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Restricción RLVa activa: la interacción con los HUD está bloqueada (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Reducir escala del HUD</string>
     <string name="world_hud_scale_increase_cd">Aumentar escala del HUD</string>
     <string name="world_hud_scale_reset_cd">Restablecer escala y posición del HUD</string>
@@ -1034,7 +1036,11 @@
     <string name="world_lsl_script_editor_find_toggle">Buscar y reemplazar</string>
     <string name="world_lsl_script_editor_goto_action">Ir</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">N.º de línea</string>
+    <string name="world_lsl_script_editor_indent">Aumentar sangría</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Ir a la línea %1$d, columna %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Su script en vivo en el servidor es invariable.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Descarga de activos Simulator falló</string>
     <string name="world_lsl_script_editor_load_error_title">No podía cargar la fuente del script</string>
@@ -1044,9 +1050,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">El ID de recurso del script no está disponible desde el simulador</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">Disminuir sangría</string>
     <string name="world_lsl_script_editor_read_only_badge">Solo lectura</string>
     <string name="world_lsl_script_editor_read_only_body">Este script no concede permiso de modificación. Su código fuente no se puede editar ni sobrescribir, pero aún puedes inspeccionarlo o alternar su estado de ejecución.</string>
     <string name="world_lsl_script_editor_read_only_title">El script es de solo lectura (sin modificación)</string>
+    <string name="world_lsl_script_editor_redo">Rehacer</string>
     <string name="world_lsl_script_editor_replace_action">Reemplazar</string>
     <string name="world_lsl_script_editor_replace_all_action">Todo</string>
     <string name="world_lsl_script_editor_replace_placeholder">Reemplazar por…</string>
@@ -1056,6 +1064,9 @@
     <string name="world_lsl_script_editor_running">Corriendo</string>
     <string name="world_lsl_script_editor_save_compile">Guardar y compilar</string>
     <string name="world_lsl_script_editor_saving">Salvando…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua no es compatible con esta región</string>
+    <string name="world_lsl_script_editor_snippets">Insertar fragmento</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Fallo compilado ( error %1$d)</item>
         <item quantity="many">Errores compilados (errores %1$d)</item>
@@ -1071,6 +1082,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Salvar falló.</string>
     <string name="world_lsl_script_editor_status_stopped">Detenido · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Detenido.</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Insertar %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Destino del compilador: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Deshacer</string>
     <string name="world_lsl_script_editor_unsaved_changes">Cambios no salvos</string>
     <string name="world_lsl_source_code_cd">Código fuente del script LSL</string>
     <string name="world_map_action_pan_east">Desplazar al este</string>

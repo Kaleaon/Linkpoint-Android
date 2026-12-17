@@ -59,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -107,6 +108,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -692,12 +694,22 @@ fun MapScreen(host: ViewerHost) {
         }
     }
 
-    val displayLandmarks = remember(resolvedLandmarks, favoriteLandmarks, allLandmarks, inventoryState) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val displayLandmarks = remember(
+        resolvedLandmarks,
+        favoriteLandmarks,
+        allLandmarks,
+        inventoryState,
+        activeLocaleTags,
+        defaultLocale,
+    ) {
         WorldMapLandmarksLogic.buildDisplayList(
             resolved = resolvedLandmarks,
             favorites = favoriteLandmarks,
             allLandmarks = allLandmarks,
             inv = inventoryState,
+            locale = defaultLocale,
         )
     }
 
@@ -1189,16 +1201,10 @@ fun MapScreen(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = stringResource(
-                            R.string.world_map_hud_coords,
-                            floor(viewport.centerGridX).toInt(),
-                            floor(viewport.centerGridY).toInt(),
-                            worldZoomLevel,
-                        ),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = cs.onSurface,
+                    Box(
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .minimumInteractiveComponentSize()
                             .clickable(role = Role.Button) {
                                 jumpGridXInput = floor(viewport.centerGridX).toInt().toString()
                                 jumpGridYInput = floor(viewport.centerGridY).toInt().toString()
@@ -1206,7 +1212,19 @@ fun MapScreen(host: ViewerHost) {
                             }
                             .padding(horizontal = 4.dp, vertical = 6.dp)
                             .testTag("map_jump_grid_button"),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.world_map_hud_coords,
+                                floor(viewport.centerGridX).toInt(),
+                                floor(viewport.centerGridY).toInt(),
+                                worldZoomLevel,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = cs.onSurface,
+                        )
+                    }
                     if (mapBlocksLoading) {
                         CrystalLoader(
                             size = 24.dp,
@@ -2951,6 +2969,7 @@ internal fun WorldMapTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val gx = spec.gx
     val gy = spec.gy
     val isCurrent = spec.isCurrent
@@ -3048,14 +3067,14 @@ internal fun WorldMapTile(
                 Text(
                     text = tileRegionName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = lp.onOverlayScrim,
+                    color = mapPalette.overlayInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(4.dp)
                         .background(
-                            lp.overlayScrim.copy(alpha = 0.78f),
+                            mapPalette.overlayScrim.copy(alpha = 0.78f),
                             MaterialTheme.shapes.extraSmall,
                         )
                         .padding(horizontal = 4.dp, vertical = 1.dp),
@@ -3065,8 +3084,11 @@ internal fun WorldMapTile(
             Text(
                 text = stringResource(R.string.world_map_offline_water),
                 style = MaterialTheme.typography.labelSmall,
-                color = lp.mutedOnSurface,
-                modifier = Modifier.align(Alignment.Center),
+                color = mapPalette.waterChromeAccent,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(mapPalette.water)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
     }
@@ -3120,6 +3142,8 @@ private fun WorldMapLiveOverlayContent(
     overlayLayers: WorldMapOverlayLayers = WorldMapOverlayLayers.DEFAULT,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val pinPalette = rememberWorldMapPinPalette()
     val reticleHalo = pinPalette.halo
     val reticleInk = cs.primary
@@ -3320,9 +3344,9 @@ private fun WorldMapLiveOverlayContent(
             }
             .testTag("map_center_badge"),
         shape = MaterialTheme.shapes.extraSmall,
-        color = cs.primaryContainer,
-        contentColor = cs.onPrimaryContainer,
-        border = BorderStroke(1.dp, cs.onPrimaryContainer),
+        color = mapPalette.badgeBackground,
+        contentColor = mapPalette.badgeForeground,
+        border = BorderStroke(1.dp, mapPalette.badgeForeground),
     ) {
         Text(
             text = MapScreenAccessibility.CENTER_BADGE_LABEL,
@@ -3390,6 +3414,7 @@ internal fun MiniMapView(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val miniTileUrl = remember(region.gridX, region.gridY, mapServerUrl) {
         MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
     }
@@ -3457,12 +3482,12 @@ internal fun MiniMapView(
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = lp.overlayScrim.copy(alpha = 0.78f),
+                    color = mapPalette.overlayScrim.copy(alpha = 0.78f),
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = lp.onOverlayScrim,
+                        color = mapPalette.overlayInk,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }

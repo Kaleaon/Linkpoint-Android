@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
@@ -96,6 +98,12 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
+import app.linkpoint.viewer.security.BiometricUnlockBannerRole
+import app.linkpoint.viewer.security.BiometricUnlockFeedback
+import app.linkpoint.viewer.security.BiometricUnlockFeedbackPolicy
+import app.linkpoint.viewer.security.BiometricUnlockOutcome
+import app.linkpoint.viewer.security.BiometricUnlockResetEvent
 import app.linkpoint.viewer.security.CredentialGetResult
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.security.LoginCredentialCodec
@@ -109,6 +117,7 @@ import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -197,6 +206,8 @@ fun LoginScreen(host: ViewerHost) {
     val initialDraft = remember { host.currentLoginFormDraft(initialAccountKey) }
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by remember { mutableStateOf<String?>(null) }
+    var biometricUnlockFeedback by remember { mutableStateOf<BiometricUnlockFeedback?>(null) }
+    val passwordFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
         if (initialDraft != null) {
@@ -392,7 +403,37 @@ fun LoginScreen(host: ViewerHost) {
         tosAccepted = prefs.tosAccepted(gridKey)
     }
 
+    val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, String?) -> Unit = { outcome, detail ->
+        val feedback = BiometricUnlockFeedbackPolicy.feedbackFor(outcome)
+        biometricUnlockFeedback = feedback
+        biometricUnlockError = when (outcome) {
+            BiometricUnlockOutcome.UNLOCKED -> null
+
+            BiometricUnlockOutcome.NOT_FOUND ->
+                context.getString(R.string.shell_login_biometric_not_found)
+
+            BiometricUnlockOutcome.CANCELLED ->
+                context.getString(R.string.shell_login_biometric_cancelled)
+
+            BiometricUnlockOutcome.UNAVAILABLE ->
+                context.getString(R.string.shell_login_biometric_unavailable)
+
+            BiometricUnlockOutcome.FAILED ->
+                context.getString(R.string.shell_login_biometric_failed, detail.orEmpty())
+        }
+        if (feedback?.shouldClearSavedPasswordAvailability == true) {
+            hasSavedPasswordForAccount = false
+        }
+        if (feedback?.shouldFocusPasswordField == true) {
+            val _ = runCatching { passwordFocusRequester.requestFocus() }
+        }
+    }
+
     val requestSavedAccountUnlock: (String, String) -> Unit = { targetGridKey, targetName ->
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            biometricUnlockFeedback,
+            BiometricUnlockResetEvent.UNLOCK_STARTED,
+        )
         biometricUnlockError = null
         val targetKey = "$targetGridKey|$targetName"
         val hasStored = prefs.hasSavedPassword(targetGridKey, targetName)
@@ -405,11 +446,13 @@ fun LoginScreen(host: ViewerHost) {
             GateDecision.AllowDirectly,
             is GateDecision.FallbackUnavailable,
             -> {
-                unlockedAccountKey = targetKey
                 val stored = prefs.savedPassword(targetGridKey, targetName)
                 if (stored.isNotEmpty()) {
+                    unlockedAccountKey = targetKey
                     password = stored
                     passwordEditedManually = false
+                } else if (hasStored) {
+                    applyBiometricUnlockFeedback(BiometricUnlockOutcome.NOT_FOUND, null)
                 }
             }
 
@@ -419,29 +462,22 @@ fun LoginScreen(host: ViewerHost) {
                     title = context.getString(R.string.shell_login_biometric_title),
                     subtitle = context.getString(R.string.shell_login_biometric_subtitle, targetName),
                 ) { authResult ->
-                    when (authResult) {
-                        BiometricAuthResult.Succeeded,
-                        is BiometricAuthResult.NotAvailable,
-                        -> {
-                            unlockedAccountKey = targetKey
-                            val stored = prefs.savedPassword(targetGridKey, targetName)
-                            if (stored.isNotEmpty()) {
-                                password = stored
-                                passwordEditedManually = false
-                            }
-                            biometricUnlockError = null
-                        }
-
-                        BiometricAuthResult.Cancelled -> {
-                            biometricUnlockError = context.getString(R.string.shell_login_biometric_cancelled)
-                        }
-
-                        is BiometricAuthResult.Failed -> {
-                            biometricUnlockError = context.getString(
-                                R.string.shell_login_biometric_failed,
-                                authResult.message,
-                            )
-                        }
+                    val stored = prefs.savedPassword(targetGridKey, targetName)
+                    val outcome = BiometricUnlockFeedbackPolicy.outcomeFor(
+                        authResult,
+                        storedPasswordFound = stored.isNotEmpty(),
+                    )
+                    if (outcome == BiometricUnlockOutcome.UNLOCKED) {
+                        unlockedAccountKey = targetKey
+                        password = stored
+                        passwordEditedManually = false
+                        biometricUnlockFeedback = null
+                        biometricUnlockError = null
+                    } else {
+                        applyBiometricUnlockFeedback(
+                            outcome,
+                            (authResult as? BiometricAuthResult.Failed)?.message,
+                        )
                     }
                 }
             }
@@ -504,6 +540,10 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
             }
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                biometricUnlockFeedback,
+                BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED,
+            )
             biometricUnlockError = null
             host.clearLoginPrompt()
         }
@@ -1303,6 +1343,18 @@ fun LoginScreen(host: ViewerHost) {
                         is PendingShortcutAction.TeleportLandmark ->
                             stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
 
+                        is PendingShortcutAction.TeleportLocation ->
+                            stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                        is PendingShortcutAction.EquipOutfit ->
+                            stringResource(R.string.inbound_share_login_ready_outfit, shortcut.outfitName)
+
+                        is PendingShortcutAction.OpenFriendIm ->
+                            stringResource(R.string.inbound_share_login_ready_friend_im, shortcut.friendName)
+
+                        is PendingShortcutAction.OpenFriendProfile ->
+                            stringResource(R.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
+
                         null -> null
                     }
 
@@ -1625,6 +1677,10 @@ fun LoginScreen(host: ViewerHost) {
                                             name = account.residentName
                                             credentialManagerFilledAccountKey = null
                                             passwordEditedManually = false
+                                            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                                                biometricUnlockFeedback,
+                                                BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED,
+                                            )
                                             biometricUnlockError = null
                                             start = account.startLocation
                                             if (account.startLocation.startsWith("uri:", ignoreCase = true)) {
@@ -1664,8 +1720,12 @@ fun LoginScreen(host: ViewerHost) {
                                             if (chipGateDecision is GateDecision.RequirePrompt &&
                                                 unlockedAccountKey != accountKey
                                             ) {
+                                                // Explicit unlock only: selecting a saved
+                                                // profile never auto-prompts biometrics
+                                                // (BiometricUnlockFeedbackPolicy
+                                                // .autoUnlockOnProfileSelection); the
+                                                // unlock button below is the trigger.
                                                 password = ""
-                                                requestSavedAccountUnlock(account.gridKey, account.residentName)
                                             }
                                         }
                                     },
@@ -1833,6 +1893,11 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 val canSubmit = submitBlocker == null
                 val submitLogin = {
+                    biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                        biometricUnlockFeedback,
+                        BiometricUnlockResetEvent.LOGIN_OR_RECONNECT_SUBMITTED,
+                    )
+                    biometricUnlockError = null
                     host.login(
                         grid,
                         name,
@@ -1866,6 +1931,11 @@ fun LoginScreen(host: ViewerHost) {
                         password = it
                         passwordEditedManually = true
                         credentialManagerFilledAccountKey = null
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            biometricUnlockFeedback,
+                            BiometricUnlockResetEvent.MANUAL_PASSWORD_EDIT,
+                        )
+                        biometricUnlockError = null
                     },
                     label = {
                         Text(
@@ -1903,6 +1973,7 @@ fun LoginScreen(host: ViewerHost) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(passwordFocusRequester)
                         .linkpointAutofill(ContentType.Password)
                         .testTag("login_password_input"),
                 )
@@ -1952,12 +2023,23 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
                 biometricUnlockError?.let { errText ->
+                    val feedback = biometricUnlockFeedback
                     Text(
                         text = errText,
-                        color = cs.error,
+                        color = if (feedback?.bannerRole == BiometricUnlockBannerRole.STATUS) {
+                            cs.onSurfaceVariant
+                        } else {
+                            cs.error
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
-                            .linkpointPoliteStatus()
+                            .then(
+                                if (feedback?.announcement == BiometricUnlockAnnouncement.ASSERTIVE) {
+                                    Modifier.linkpointAssertiveAlert()
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
+                            )
                             .testTag("login_biometric_unlock_error"),
                     )
                 }
@@ -2580,81 +2662,23 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+                LoginHandoffBanner(host = host)
                 val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
                 val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
                 val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
                 when (val u = ui) {
                     is LoginUi.Failed -> {
-                        val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(u, grid)
-                        val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(u, grid)
-                        Surface(
-                            shape = LocalLinkpointLook.current.cardShape,
-                            color = cs.errorContainer.copy(alpha = 0.35f),
-                            contentColor = cs.onErrorContainer,
-                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointAssertiveAlert()
-                                .testTag("login_error_alert"),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Warning,
-                                        contentDescription = null,
-                                        tint = cs.error,
-                                        modifier = Modifier
-                                            .padding(top = 2.dp)
-                                            .size(20.dp),
-                                    )
-                                    Text(
-                                        text = u.typedReason?.formatLocalized() ?: u.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onErrorContainer,
-                                    )
-                                }
-                                if (showResetInError || showHelpInError) {
-                                    FlowRow(
-                                        modifier = Modifier.padding(start = 26.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        if (showResetInError && passwordUrl != null) {
-                                            ThemedButton(
-                                                onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
-                                                enabled = !working,
-                                                colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("login_reset_password_button"),
-                                                variant = ThemedButtonVariant.TEXT,
-                                            ) {
-                                                Text(stringResource(R.string.shell_login_reset_password))
-                                            }
-                                        }
-                                        if (showHelpInError && helpUrl != null) {
-                                            ThemedButton(
-                                                onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
-                                                enabled = !working,
-                                                colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("login_error_help_button"),
-                                                variant = ThemedButtonVariant.TEXT,
-                                            ) {
-                                                Text(stringResource(R.string.shell_login_need_help_logging_in))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        LoginFailedErrorCard(
+                            failed = u,
+                            grid = grid,
+                            host = host,
+                            passwordUrl = passwordUrl,
+                            helpUrl = helpUrl,
+                            working = working,
+                            canSubmit = canSubmit,
+                            onRetry = submitLogin,
+                            onOpenUri = { url -> val _ = runCatching { uriHandler.openUri(url) } },
+                        )
                     }
 
                     else -> Unit
@@ -2819,128 +2843,13 @@ fun LoginScreen(host: ViewerHost) {
             }
         }
 
-        val look = LocalLinkpointLook.current
-        val glassEnabled = LocalGlassEffectsEnabled.current
-        when (look.look.card) {
-            CardStyle.FLAT -> {
-                Column(
-                    modifier = containerMod.padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = formContent,
-                )
-            }
-
-            CardStyle.RULE -> {
-                Row(modifier = containerMod.height(IntrinsicSize.Min)) {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .background(cs.primary),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-
-            CardStyle.FROSTED -> {
-                if (glassEnabled) {
-                    Box(
-                        modifier = containerMod.themedLiquidGlass(
-                            cornerRadius = 28.dp,
-                            alpha = 0.84f,
-                            refractionStrength = 1.0f,
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            content = formContent,
-                        )
-                    }
-                } else {
-                    Surface(
-                        modifier = containerMod,
-                        shape = look.cardShape,
-                        color = look.cardSurface.copy(alpha = 1f),
-                        contentColor = look.cardContentColor,
-                        border = look.cardBorder,
-                        shadowElevation = look.cardElevation,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            content = formContent,
-                        )
-                    }
-                }
-            }
-
-            CardStyle.GLOSS -> {
-                val glossMod = if (glassEnabled) {
-                    containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
-                } else {
-                    containerMod
-                }
-                Surface(
-                    modifier = glossMod,
-                    shape = look.cardShape,
-                    color = if (glassEnabled) Color.Transparent else look.cardSurface,
-                    contentColor = look.cardContentColor,
-                    border = if (glassEnabled) null else look.cardBorder,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-
-            CardStyle.BEVEL -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = look.cardShape,
-                    color = look.cardSurface,
-                    contentColor = look.cardContentColor,
-                    border = look.cardBorder,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-
-            CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
-                val decoratedMod = when (layout.navChrome) {
-                    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
-                    else -> containerMod
-                }
-                val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
-                Surface(
-                    modifier = decoratedMod,
-                    shape = look.cardShape,
-                    color = look.cardSurface,
-                    contentColor = look.cardContentColor,
-                    border = if (isBeveled) null else look.cardBorder,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-        }
+        LoginCardShell(
+            layout = layout,
+            look = LocalLinkpointLook.current,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+            containerMod = containerMod,
+            formContent = formContent,
+        )
     }
     BoxWithConstraints(
         modifier = Modifier
@@ -3341,5 +3250,316 @@ fun LoginScreen(host: ViewerHost) {
             confirmTestTag = "login_remove_account_confirm",
             dismissTestTag = "login_remove_account_dismiss",
         )
+    }
+}
+
+@Composable
+private fun LoginHandoffBanner(
+    host: ViewerHost,
+) {
+    val handoff by host.pendingHandoffSession.collectAsState()
+    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsState()
+    val active = handoff ?: return
+    val cs = MaterialTheme.colorScheme
+    val handoffText = when {
+        active.hasLocalReleaseToken && localHandoffReleaseEnabled ->
+            stringResource(R.string.shell_login_handoff_banner_local)
+
+        !active.regionName.isNullOrBlank() ->
+            stringResource(R.string.shell_login_handoff_banner_region, active.regionName, active.tab)
+
+        else ->
+            stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
+    }
+    Surface(
+        shape = LocalLinkpointLook.current.cardShape,
+        color = cs.primaryContainer.copy(alpha = 0.35f),
+        contentColor = cs.onPrimaryContainer,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("login_handoff_banner"),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Info,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = handoffText,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LoginFailedErrorCard(
+    failed: LoginUi.Failed,
+    grid: Grid,
+    host: ViewerHost,
+    passwordUrl: String?,
+    helpUrl: String?,
+    working: Boolean,
+    canSubmit: Boolean,
+    onRetry: () -> Unit,
+    onOpenUri: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val pendingHandoff by host.pendingHandoffSession.collectAsState()
+    val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
+    val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
+    val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
+    Surface(
+        shape = LocalLinkpointLook.current.cardShape,
+        color = cs.errorContainer.copy(alpha = 0.35f),
+        contentColor = cs.onErrorContainer,
+        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .linkpointAssertiveAlert()
+            .testTag("login_error_alert"),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = failed.typedReason?.formatLocalized() ?: failed.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onErrorContainer,
+                    )
+                    if (showAlreadyLoggedInRetry && pendingHandoff?.guidedFallbackActive == true) {
+                        Text(
+                            text = stringResource(R.string.shell_login_already_logged_in_handoff_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer,
+                            modifier = Modifier.testTag("login_already_logged_in_handoff_hint"),
+                        )
+                    }
+                }
+            }
+            if (showAlreadyLoggedInRetry || showResetInError || showHelpInError) {
+                FlowRow(
+                    modifier = Modifier.padding(start = 26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (showAlreadyLoggedInRetry) {
+                        ThemedButton(
+                            onClick = { if (canSubmit) onRetry() },
+                            enabled = !working && canSubmit,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_already_logged_in_retry_button"),
+                            variant = ThemedButtonVariant.TONAL,
+                        ) {
+                            Text(stringResource(R.string.shell_login_already_logged_in_retry))
+                        }
+                    }
+                    if (showResetInError && passwordUrl != null) {
+                        ThemedButton(
+                            onClick = { onOpenUri(passwordUrl) },
+                            enabled = !working,
+                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_reset_password_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.shell_login_reset_password))
+                        }
+                    }
+                    if (showHelpInError && helpUrl != null) {
+                        ThemedButton(
+                            onClick = { onOpenUri(helpUrl) },
+                            enabled = !working,
+                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_error_help_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.shell_login_need_help_logging_in))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginCardShell(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+    glassEnabled: Boolean,
+    containerMod: Modifier,
+    formContent: @Composable ColumnScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    when (look.look.card) {
+        CardStyle.FLAT -> {
+            Column(
+                modifier = containerMod.padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = formContent,
+            )
+        }
+
+        CardStyle.RULE -> {
+            Row(modifier = containerMod.height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(cs.primary),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.FROSTED -> {
+            if (glassEnabled) {
+                Box(
+                    modifier = containerMod.themedLiquidGlass(
+                        cornerRadius = 28.dp,
+                        alpha = 0.84f,
+                        refractionStrength = 1.0f,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            } else {
+                Surface(
+                    modifier = containerMod,
+                    shape = look.cardShape,
+                    color = look.cardSurface.copy(alpha = 1f),
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    shadowElevation = look.cardElevation,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+        }
+
+        CardStyle.GLOSS -> {
+            val glossMod = if (glassEnabled) {
+                containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
+            } else {
+                containerMod
+            }
+            Surface(
+                modifier = glossMod,
+                shape = look.cardShape,
+                color = if (glassEnabled) Color.Transparent else look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (glassEnabled) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BEVEL -> {
+            val isSharp = LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WIN95_CLASSIC
+            val bevelMod = if (isSharp) {
+                containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+            } else {
+                containerMod
+            }
+            Surface(
+                modifier = bevelMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (isSharp) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.CRT -> {
+            Surface(
+                modifier = containerMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+            val decoratedMod = when (layout.navChrome) {
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+                else -> containerMod
+            }
+            val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
+            Surface(
+                modifier = decoratedMod,
+                shape = look.cardShape,
+                color = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = if (isBeveled) null else look.cardBorder,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = formContent,
+                )
+            }
+        }
     }
 }

@@ -822,7 +822,7 @@ internal object TextureRebindLogic {
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
-        if (isLitMaterial && (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap")) {
+        if (useFlagParam == "uUseTexture" || (isLitMaterial && useFlagParam == "uUseEmissiveMap")) {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
         }
         return null
@@ -1056,9 +1056,11 @@ internal class MaterialVariantWarmupCoordinator {
             "prim_lit",
             "prim_lit_mask",
             "prim_lit_blend",
+            "prim_lit_blend_2pass",
             "prim",
             "prim_mask",
             "prim_blend",
+            "prim_blend_2pass",
             "terrain",
             "sky",
             "water",
@@ -1068,23 +1070,32 @@ internal class MaterialVariantWarmupCoordinator {
 
         /**
          * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
-         * skinning support, fog participation, and active [ssrEnabled] setting.
+         * skinning support, fog participation, and active [ssrEnabled] / [vsmEnabled] settings.
          */
-        fun variantMaskFor(name: String, ssrEnabled: Boolean = false): Int {
+        fun variantMaskFor(
+            name: String,
+            ssrEnabled: Boolean = false,
+            vsmEnabled: Boolean = false,
+        ): Int {
             val ssrBit = if (ssrEnabled) Material.UserVariantFilterBit.SSR else 0
+            val vsmBit = if (vsmEnabled) Material.UserVariantFilterBit.VSM else 0
             return when (name) {
                 "prim_lit",
                 "prim_lit_mask",
                 "prim_lit_blend",
+                -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
+
+                "prim_lit_blend_2pass",
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit
 
                 "terrain",
                 "prim_mirror",
-                -> SCENE_VARIANT_MASK or ssrBit
+                -> SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "prim",
                 "prim_mask",
                 "prim_blend",
+                "prim_blend_2pass",
                 -> UNLIT_SKINNED_VARIANT_MASK
 
                 "sky",
@@ -1092,11 +1103,11 @@ internal class MaterialVariantWarmupCoordinator {
                 "stars",
                 "aurora_sky",
                 "god_rays",
-                "water",
                 "underwater",
                 "probe_ggx_prefilter",
                 -> UNLIT_BASE_VARIANT_MASK
 
+                "water",
                 "weather_precip",
                 "beacon",
                 "particle",
@@ -1104,7 +1115,7 @@ internal class MaterialVariantWarmupCoordinator {
                 "flat",
                 -> UNLIT_FOG_VARIANT_MASK
 
-                else -> SCENE_VARIANT_MASK or ssrBit
+                else -> SCENE_VARIANT_MASK or ssrBit or vsmBit
             }
         }
     }
@@ -1154,6 +1165,7 @@ class Materials(
     val prim = load("prim")
     val primMask = load("prim_mask")
     val primBlend = load("prim_blend")
+    val primBlend2Pass = load("prim_blend_2pass")
 
     /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.81.0 (same flags as prim). */
     val primLit = load("prim_lit")
@@ -1170,6 +1182,9 @@ class Materials(
 
     /** Transparent lit variant compiled from materials/prim_lit_blend.mat for AlphaMode.BLEND PBR faces. */
     val primLitBlend = load("prim_lit_blend")
+
+    /** Two-pass double-sided transparent lit variant compiled from materials/prim_lit_blend_2pass.mat. */
+    val primLitBlend2Pass = load("prim_lit_blend_2pass")
     val particle = load("particle")
     val particleAdd = load("particle_add")
     val flat = load("flat")
@@ -1253,6 +1268,7 @@ class Materials(
     fun warmCoreVariants(
         handler: Handler? = null,
         ssrEnabled: Boolean = false,
+        vsmEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Int {
         if (destroyed) return 0
@@ -1260,9 +1276,11 @@ class Materials(
             add("prim_lit" to primLit)
             add("prim_lit_mask" to primLitMask)
             add("prim_lit_blend" to primLitBlend)
+            add("prim_lit_blend_2pass" to primLitBlend2Pass)
             add("prim" to prim)
             add("prim_mask" to primMask)
             add("prim_blend" to primBlend)
+            add("prim_blend_2pass" to primBlend2Pass)
             add("terrain" to terrain)
             add("sky" to sky)
             add("water" to water)
@@ -1271,7 +1289,7 @@ class Materials(
         }
         var scheduled = 0
         for ((name, material) in coreTargets) {
-            if (scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)) {
+            if (scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)) {
                 scheduled++
             }
         }
@@ -1286,6 +1304,7 @@ class Materials(
         name: String,
         handler: Handler? = null,
         ssrEnabled: Boolean = false,
+        vsmEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Boolean {
         if (destroyed) return false
@@ -1297,7 +1316,7 @@ class Materials(
             "probe_ggx_prefilter" -> probeGgxPrefilter
             else -> null
         } ?: return false
-        return scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)
+        return scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)
     }
 
     /** Cancel any pending background variant warmup callbacks (safe to call repeatedly). */
@@ -1309,11 +1328,16 @@ class Materials(
         name: String,
         material: Material,
         ssrEnabled: Boolean,
+        vsmEnabled: Boolean = false,
         handler: Handler?,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
     ): Boolean {
         if (destroyed) return false
-        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = ssrEnabled)
+        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(
+            name = name,
+            ssrEnabled = ssrEnabled,
+            vsmEnabled = vsmEnabled,
+        )
         return warmupCoordinator.schedule(
             name = name,
             variantMask = variantMask,
@@ -1812,14 +1836,19 @@ class Materials(
         khr: TextureTransform? = null,
         masked: Boolean = false,
         cutoff: Float = 0.5f,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        allowTwoPassBlend: Boolean = true,
     ): MaterialInstance {
         val validTex = validBindableTexture(texture)
+        val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val k = khr ?: TextureTransform()
+        val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend
         val key = UnlitMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
             blend = blend,
             doubleSided = doubleSided,
+            twoPassBlend = useTwoPass,
             outputLinear = outputLinear,
             hud = hud,
             isolationKey = isolationKey,
@@ -1827,10 +1856,12 @@ class Materials(
             khrBase = k,
             masked = masked,
             cutoff = cutoff,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
         )
         return instances.getOrPut(key) {
             val baseMaterial = when {
                 masked -> primMask
+                useTwoPass -> primBlend2Pass
                 blend -> primBlend
                 else -> prim
             }
@@ -1845,14 +1876,22 @@ class Materials(
                 )
                 mi.setParameter("uGlow", app.glow)
                 mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
-                mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
+                mi.setParameter(
+                    "uUseTexture",
+                    TextureRebindLogic.resolveLitColorUseFlag(
+                        hasTexture = validTex != null,
+                        requiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    ),
+                )
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
                 mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
                 mi.setParameter("uKhrRotation", k.rotation)
                 mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
                 mi.setParameter("uTexture", validTex ?: white, sampler)
-                mi.setDoubleSided(doubleSided)
+                if (!useTwoPass) {
+                    mi.setDoubleSided(doubleSided)
+                }
                 if (masked) {
                     mi.setMaskThreshold(cutoff)
                 }
@@ -2114,6 +2153,7 @@ class Materials(
         isolationKey: Long = 0L,
         occlusionTexture: Texture? = null,
         occlusionKhr: TextureTransform? = null,
+        allowTwoPassBlend: Boolean = true,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = validBindableTexture(texture)
@@ -2129,6 +2169,7 @@ class Materials(
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
+        val useTwoPass = resolved.doubleSided && allowTwoPassBlend
         val key = LitMaterialKey.ofBlend(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -2148,9 +2189,11 @@ class Materials(
             isolationKey = isolationKey,
             occlusionNative = safeTextureNativeObject(validOcclusion),
             khrOcclusion = ko,
+            twoPassBlend = useTwoPass,
         )
         return litBlendInstances.getOrPut(key) {
-            primLitBlend.createInstance().also { mi ->
+            val baseMaterial = if (useTwoPass) primLitBlend2Pass else primLitBlend
+            baseMaterial.createInstance().also { mi ->
                 applyLitParams(
                     mi,
                     CacheKind.LIT_BLEND,
@@ -2172,6 +2215,7 @@ class Materials(
                     isRg8Normal,
                     baseNeedsSrgbDecode,
                     emissiveNeedsSrgbDecode,
+                    skipDoubleSidedOverride = useTwoPass,
                 )
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = true)
@@ -2212,6 +2256,7 @@ class Materials(
         normalMapIsRg8: Boolean = false,
         baseTextureRequiresShaderSrgbDecode: Boolean = false,
         emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+        skipDoubleSidedOverride: Boolean = false,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
         val uEmissive = LitMaterial.resolveLitEmissive(resolved)
@@ -2285,7 +2330,9 @@ class Materials(
         mi.setParameter("uUseProjector", 0f)
         applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uProjMap", white, sampler)
-        mi.setDoubleSided(resolved.doubleSided)
+        if (!skipDoubleSidedOverride) {
+            mi.setDoubleSided(resolved.doubleSided)
+        }
     }
 
     fun applyLight(mi: MaterialInstance, l: Lighting) {
@@ -2761,7 +2808,7 @@ class Materials(
         mirrorBindingState.clear()
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
-        for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, primLitBlend, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primMask, primBlend, primBlend2Pass, primLit, primLitMask, primLitBlend, primLitBlend2Pass, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
         beacon?.let { engine.destroyMaterial(it) }
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
@@ -2782,9 +2829,11 @@ class Materials(
             "prim",
             "prim_mask",
             "prim_blend",
+            "prim_blend_2pass",
             "prim_lit",
             "prim_lit_mask",
             "prim_lit_blend",
+            "prim_lit_blend_2pass",
             "particle",
             "particle_add",
             "flat",
@@ -2795,6 +2844,36 @@ class Materials(
             "clouds",
             "stars",
         )
+
+        /**
+         * Resolve the canonical unlit material name for [Materials.face], routing double-sided
+         * non-HUD blended faces to `prim_blend_2pass` only when [allowTwoPassBlend] is true.
+         */
+        fun selectUnlitMaterialName(
+            blend: Boolean,
+            masked: Boolean,
+            doubleSided: Boolean,
+            allowTwoPassBlend: Boolean,
+            hud: Boolean = false,
+        ): String = when {
+            masked -> "prim_mask"
+            blend && !hud && doubleSided && allowTwoPassBlend -> WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS
+            blend -> WorldRenderOptimization.SHADER_PATH_PRIM_BLEND
+            else -> "prim"
+        }
+
+        /**
+         * Resolve the canonical lit-blend material name for [Materials.faceLitBlend], routing
+         * double-sided blended faces to `prim_lit_blend_2pass` only when [allowTwoPassBlend] is true.
+         */
+        fun selectLitBlendMaterialName(
+            doubleSided: Boolean,
+            allowTwoPassBlend: Boolean,
+        ): String = if (doubleSided && allowTwoPassBlend) {
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS
+        } else {
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND
+        }
 
         /** Optional materials compiled/loaded asynchronously and attached incrementally. */
         val OPTIONAL_MATERIAL_NAMES: List<String> = listOf(

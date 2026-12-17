@@ -949,6 +949,8 @@
     <string name="world_hud_quick_chip">빠른 설정</string>
     <string name="world_hud_reattach_unavailable">다시 부착할 수 없음(인벤토리에 없음)</string>
     <string name="world_hud_recenter_xr_chip">XR 중앙 재설정</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa 제한 활성: 착용 중인 HUD가 숨겨졌습니다(@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa 제한 활성: HUD 상호작용이 잠겼습니다(@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">HUD 크기 축소</string>
     <string name="world_hud_scale_increase_cd">HUD 크기 확대</string>
     <string name="world_hud_scale_reset_cd">HUD 크기 및 위치 초기화</string>
@@ -974,7 +976,11 @@
     <string name="world_lsl_script_editor_find_toggle">찾기 및 바꾸기</string>
     <string name="world_lsl_script_editor_goto_action">이동</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">줄 번호</string>
+    <string name="world_lsl_script_editor_indent">들여쓰기</string>
     <string name="world_lsl_script_editor_jump_to_error_action">%1$d행 %2$d열로 이동</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. 서버의 라이브 스크립트는 변경되지 않습니다.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator 자산 다운로드 실패</string>
     <string name="world_lsl_script_editor_load_error_title">스크립트 소스를로드 할 수 없습니다</string>
@@ -984,9 +990,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">시뮬레이터에서 스크립트 에셋 ID를 가져올 수 없습니다</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">내어쓰기</string>
     <string name="world_lsl_script_editor_read_only_badge">읽기 전용</string>
     <string name="world_lsl_script_editor_read_only_body">이 스크립트에는 수정 권한이 없습니다. 소스 코드를 편집하거나 덮어쓸 수 없지만 내용을 확인하거나 실행 상태를 전환할 수 있습니다.</string>
     <string name="world_lsl_script_editor_read_only_title">스크립트가 읽기 전용입니다(수정 불가)</string>
+    <string name="world_lsl_script_editor_redo">다시 실행</string>
     <string name="world_lsl_script_editor_replace_action">바꾸기</string>
     <string name="world_lsl_script_editor_replace_all_action">모두</string>
     <string name="world_lsl_script_editor_replace_placeholder">바꿀 내용…</string>
@@ -996,6 +1004,9 @@
     <string name="world_lsl_script_editor_running">런닝타임</string>
     <string name="world_lsl_script_editor_save_compile">저장 &amp; Compile</string>
     <string name="world_lsl_script_editor_saving">…을…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">이 지역에서는 SLua를 지원하지 않습니다</string>
+    <string name="world_lsl_script_editor_snippets">스니펫 삽입</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">컴파일 실패 (%1$d 오류)</item>
     </plurals>
@@ -1009,6 +1020,12 @@
     <string name="world_lsl_script_editor_status_save_failed">저장 실패</string>
     <string name="world_lsl_script_editor_status_stopped">정지 · %1$s</string>
     <string name="world_lsl_script_editor_stopped">중지됨</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">%1$s 삽입</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">컴파일러 대상: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">실행 취소</string>
     <string name="world_lsl_script_editor_unsaved_changes">잘못된 변화</string>
     <string name="world_lsl_source_code_cd">LSL 스크립트 소스 코드</string>
     <string name="world_map_action_pan_east">팬 동</string>

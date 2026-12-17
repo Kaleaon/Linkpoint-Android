@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -78,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 
 /** Validation result for a candidate inventory item or folder inside [InventorySharePickerSheet]. */
@@ -95,13 +97,13 @@ internal data class GroupNoticeAttachmentEvaluation(
 )
 
 /** Row-level item eligibility projection for the shared [InventoryPickerBrowserContent]. */
-private data class InventoryPickerItemPresentation(
+internal data class InventoryPickerItemPresentation(
     val isEligible: Boolean,
     val blockedReason: String?,
 )
 
 /** Row-level folder action projection for the shared [InventoryPickerBrowserContent]. */
-private data class InventoryPickerFolderAction(
+internal data class InventoryPickerFolderAction(
     val canTrigger: Boolean,
     val enabled: Boolean,
     val blockedReason: String?,
@@ -110,7 +112,7 @@ private data class InventoryPickerFolderAction(
 )
 
 /** Row-level trailing item action projection for [InventoryPickerBrowserContent] (e.g. explicit Share button). */
-private data class InventoryPickerItemAction(
+internal data class InventoryPickerItemAction(
     val canTrigger: Boolean,
     val enabled: Boolean,
     val contentDescription: String,
@@ -133,11 +135,12 @@ internal object InventorySharePickerLogic {
     fun browseFolderEntries(
         state: InventoryState,
         currentFolderId: UUID,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries = InventoryVisibleEntries(
         isGlobalSearch = false,
-        folders = state.children(currentFolderId),
+        folders = InventoryActionLogic.directChildren(state, currentFolderId, locale),
         items = state.items[currentFolderId].orEmpty()
-            .sortedWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR),
+            .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale)),
     )
 
     /**
@@ -162,10 +165,11 @@ internal object InventorySharePickerLogic {
         state: InventoryState,
         currentFolderId: UUID,
         query: String,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return if (trimmed.isEmpty()) {
-            browseFolderEntries(state, currentFolderId)
+            browseFolderEntries(state, currentFolderId, locale = locale)
         } else {
             val trashId = state.trashFolderId()
             val matchingFolders = ArrayList<InventoryFolder>()
@@ -183,7 +187,7 @@ internal object InventorySharePickerLogic {
                 }
             }
             if (matchingFolders.size > 1) {
-                matchingFolders.sortWith(InventoryActionLogic.CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
+                matchingFolders.sortWith(InventoryActionLogic.folderNameComparator(locale = locale))
             }
 
             val matchingItems = ArrayList<InventoryItem>()
@@ -214,7 +218,7 @@ internal object InventorySharePickerLogic {
                 }
             }
             if (matchingItems.size > 1) {
-                matchingItems.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+                matchingItems.sortWith(InventoryActionLogic.itemNameComparator(locale = locale))
             }
             InventoryVisibleEntries(
                 isGlobalSearch = true,
@@ -230,11 +234,13 @@ internal object InventorySharePickerLogic {
         currentFolderId: UUID,
         query: String,
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
     ): InventoryVisibleEntries = withContext(dispatcher) {
         filterEntries(
             state = state,
             currentFolderId = currentFolderId,
             query = query,
+            locale = locale,
         )
     }
 
@@ -863,11 +869,12 @@ internal fun InventorySharePickerSheetContent(
 
 /**
  * Shared folder-browsable, off-main-thread searchable inventory browser core reused by
- * [InventorySharePickerSheetContent] (1-to-1 item/folder sharing) and
- * [GroupNoticeAttachmentPickerSheetContent] (single-item group notice attachments).
+ * [InventorySharePickerSheetContent] (1-to-1 item/folder sharing),
+ * [GroupNoticeAttachmentPickerSheetContent] (single-item group notice attachments), and
+ * [NotecardAttachmentPickerSheetContent] (single-item notecard attachments).
  */
 @Composable
-private fun InventoryPickerBrowserContent(
+internal fun InventoryPickerBrowserContent(
     inv: InventoryState,
     isConnected: Boolean,
     isCrawling: Boolean,
@@ -886,10 +893,20 @@ private fun InventoryPickerBrowserContent(
     modifier: Modifier = Modifier,
     searchFieldModifier: Modifier = Modifier,
     itemActionFor: ((InventoryItem) -> InventoryPickerItemAction)? = null,
+    iconForAssetType: (Int) -> ImageVector = ::sharePickerIconForAssetType,
+    emptyFolderMessage: String? = null,
+    noSearchMatchesMessage: String? = null,
+    searchLabel: String? = null,
+    upContentDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     val folderLoadFailedMsg = stringResource(R.string.inventory_share_picker_folder_load_failed)
+    val defaultEmptyMsg = stringResource(R.string.inventory_share_picker_empty)
+    val resolvedEmptyFolderMsg = emptyFolderMessage ?: defaultEmptyMsg
+    val resolvedNoSearchMatchesMsg = noSearchMatchesMessage ?: resolvedEmptyFolderMsg
+    val resolvedSearchLabel = searchLabel ?: stringResource(R.string.inventory_share_picker_search_hint)
+    val resolvedUpCd = upContentDescription ?: stringResource(R.string.world_build_studio_picker_up)
 
     var currentFolderId by remember(inv.rootId) { mutableStateOf(inv.rootId) }
     var searchQuery by remember { mutableStateOf("") }
@@ -922,16 +939,18 @@ private fun InventoryPickerBrowserContent(
 
     val trimmedQuery = searchQuery.trim()
     val isSearchMode = trimmedQuery.isNotEmpty()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
 
-    val browseVisible = remember(inv, activeFolderId, isSearchMode) {
+    val browseVisible = remember(inv, activeFolderId, isSearchMode, activeLocaleTags, defaultLocale) {
         if (isSearchMode || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
-            InventorySharePickerLogic.browseFolderEntries(inv, activeFolderId)
+            InventorySharePickerLogic.browseFolderEntries(inv, activeFolderId, locale = defaultLocale)
         }
     }
 
-    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling) {
+    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling, activeLocaleTags, defaultLocale) {
         if (trimmedQuery.isEmpty() || activeFolderId == null) {
             asyncSearchVisible = null
             lastSearchQuery = ""
@@ -955,6 +974,7 @@ private fun InventoryPickerBrowserContent(
                 currentFolderId = activeFolderId,
                 query = trimmedQuery,
                 dispatcher = Dispatchers.Default,
+                locale = defaultLocale,
             )
         } finally {
             searching = false
@@ -1033,7 +1053,7 @@ private fun InventoryPickerBrowserContent(
                     folderLoadError = null
                 }
             },
-            label = { Text(stringResource(R.string.inventory_share_picker_search_hint)) },
+            label = { Text(resolvedSearchLabel) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -1072,7 +1092,7 @@ private fun InventoryPickerBrowserContent(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.world_build_studio_picker_up),
+                            contentDescription = resolvedUpCd,
                             tint = cs.primary,
                         )
                     }
@@ -1132,7 +1152,10 @@ private fun InventoryPickerBrowserContent(
             )
         }
 
-        if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searching && activeFolderLoadError == null) {
+        val searchPending = isSearchMode &&
+            activeFolderId != null &&
+            (searching || asyncSearchVisible == null || trimmedQuery != lastSearchQuery)
+        if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searchPending && activeFolderLoadError == null) {
             Surface(
                 color = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
@@ -1140,10 +1163,12 @@ private fun InventoryPickerBrowserContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = stringResource(R.string.inventory_share_picker_empty),
+                    text = if (visible.isGlobalSearch) resolvedNoSearchMatchesMsg else resolvedEmptyFolderMsg,
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .testTag("${testTagPrefix}_empty_state"),
                 )
             }
         } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
@@ -1281,7 +1306,7 @@ private fun InventoryPickerBrowserContent(
                             horizontalArrangement = Arrangement.spacedBy(if (itemAction != null) 8.dp else 10.dp),
                         ) {
                             Icon(
-                                imageVector = sharePickerIconForAssetType(item.assetType),
+                                imageVector = iconForAssetType(item.assetType),
                                 contentDescription = null,
                                 tint = if (actionable) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.55f),
                             )

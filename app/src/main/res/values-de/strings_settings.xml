@@ -248,6 +248,13 @@
     <string name="settings_connection_auto_reconnect_summary_off">Ausgeschaltet – Eine abgebrochene Verbindung bleibt ausgeloggt, bis Sie sich erneut anmelden</string>
     <string name="settings_connection_auto_reconnect_summary_on">Aktiv – wenn die Verbindung abfällt oder Sie das Netzwerk wechseln, meldet sich Linkpoint automatisch an Ihrem letzten Standort an</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect nach Netzwerkwechsel</string>
+    <string name="settings_connection_handoff_enabled_summary_off">Aus — Linkpoint kündigt die aktive Sitzungsnavigation nicht für nahegelegene Android-17-Geräte an</string>
+    <string name="settings_connection_handoff_enabled_summary_on">Aktiv — ermöglicht nahen Android-17-Geräten, Region und aktiven Tab fortzusetzen (oder eine Web-SLURL am Desktop zu öffnen)</string>
+    <string name="settings_connection_handoff_enabled_title">Android-17-Handoff (Fortsetzen auf)</string>
+    <string name="settings_connection_handoff_local_release_summary_off">Aus — empfangende Geräte melden sich normal an, ohne eine automatische LAN-Abmeldung von diesem Gerät anzufordern</string>
+    <string name="settings_connection_handoff_local_release_summary_on">Aktiviert — kündigt beim Handoff kurz ein einmaliges lokales WLAN-Freigabetoken an, damit sich dieses Gerät sauber abmeldet, bevor sich das andere Gerät anmeldet</string>
+    <string name="settings_connection_handoff_local_release_title">Sitzungsfreigabe im lokalen Netzwerk</string>
+    <string name="settings_connection_handoff_section_title">Geräte-Handoff (Android 17)</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Verbindung &amp; Hintergrund</string>
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimiert</string>
@@ -437,6 +444,7 @@
     <string name="settings_graphics_badge_battery_saver">Energiesparmodus</string>
     <string name="settings_graphics_badge_constrained_tier">Eingeschränkt</string>
     <string name="settings_graphics_badge_filament_only">Nur Filament</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Pausiert, solange der Energiesparmodus aktiv ist</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Auf eingeschränkten Geräten deaktiviert, da Bloom begrenzt ist</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Aktiviere oben Leuchten / Bloom, um die Bloom-Stärke anzuwenden</string>
@@ -466,6 +474,10 @@
     <string name="settings_graphics_keep_world_bg">3D-Welt im Hintergrund bereit halten</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo-Doppelaugenmodus</string>
     <string name="settings_graphics_panel_title">Grafik &amp; Qualität</string>
+    <string name="settings_graphics_pbr_materials_summary_off">Aus — verwendet klassische diffuse Standardmaterialien und -terrain</string>
+    <string name="settings_graphics_pbr_materials_summary_on">Aktiv — rendert glTF-2.0-PBR-Materialien und PBR-Terrainschichten</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Automatisch deaktiviert auf %1$s (erfordert Vulkan 1.2+) — nutzt Standard-Nicht-PBR-Materialien und -terrain</string>
+    <string name="settings_graphics_pbr_materials_title">PBR-Materialien &amp; Terrain</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Energiesparmodus aktiv — Lichtstrahlen, Polarlicht und Bloom sind pausiert, bis der Energiesparmodus deaktiviert wird.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Eingeschränkte Geräteklasse aktiv — Lichtstrahlen, Polarlicht und Bloom sind zum Schutz der Bildrate deaktiviert.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Eingeschränkte Geräteklasse aktiv — TAA, 4x MSAA, SSAO und SSR sind deaktiviert; Aus und FXAA bleiben mit Filament verfügbar.</string>
@@ -945,6 +957,9 @@
     <string name="settings_parcel_script_info_toggle_show">Skriptinfos</string>
     <string name="settings_parcel_script_info_unavailable">Parzellen-Skriptinfos sind in diesem Grid oder offline nicht verfügbar.</string>
     <string name="settings_parcel_terraform_mode_tab">Terraform-Pinsel</string>
+    <string name="settings_privacy_system_search_summary_off">Aus. Alle indizierten Landmarken, Freunde und Outfits werden aus der Android-Systemsuche gelöscht.</string>
+    <string name="settings_privacy_system_search_summary_on">Gespeicherte Landmarken, Freunde und Outfits für die Android-Systemsuche indizieren. Chatnachrichten und Zugangsdaten werden nie indiziert.</string>
+    <string name="settings_privacy_system_search_title">Systemsuch-Indizierung</string>
     <string name="settings_reduce_motion">Reduzieren der Bewegung</string>
     <string name="settings_reduce_motion_disabled_summary">Befolgt die Einstellung Android-Animationen entfernen; Schalten Sie die Deaktivierung nicht wesentlicher Bewegungen in Linkpoint ein</string>
     <string name="settings_reduce_motion_enabled_summary">Dekorative Branding- und Recovery-Animationen werden sofort in statische Frames aufgenommen</string>
@@ -1113,6 +1128,9 @@
     <string name="theme_studio_color_picker_hex_label">Hex-Farbe</string>
     <string name="theme_studio_color_picker_hue">Farbton</string>
     <string name="theme_studio_color_picker_saturation">Sättigung</string>
+    <string name="theme_studio_contrast_err_bg">Gefahr auf Hintergrund</string>
+    <string name="theme_studio_contrast_err_surf">Gefahr auf Oberfläche</string>
+    <string name="theme_studio_contrast_err_surf2">Gefahr auf erhöhter Oberfläche</string>
     <string name="theme_studio_contrast_ink2_bg">Gedämpfter Text auf Hintergrund</string>
     <string name="theme_studio_contrast_ink2_surf">Gedämpfter Text auf Oberfläche</string>
     <string name="theme_studio_contrast_ink2_surf2">Gedämpfter Text auf erhöhter Oberfläche</string>
@@ -1129,6 +1147,9 @@
     <string name="theme_studio_contrast_muted_bg">Zeitstempel-Text auf Hintergrund</string>
     <string name="theme_studio_contrast_muted_surf">Zeitstempel-Text auf Oberfläche</string>
     <string name="theme_studio_contrast_muted_surf2">Zeitstempel-Text auf erhöhter Oberfläche</string>
+    <string name="theme_studio_contrast_ok_bg">Erfolg auf Hintergrund</string>
+    <string name="theme_studio_contrast_ok_surf">Erfolg auf Oberfläche</string>
+    <string name="theme_studio_contrast_ok_surf2">Erfolg auf erhöhter Oberfläche</string>
     <string name="theme_studio_contrast_onerr_err">Gefahrentext auf Gefahr</string>
     <string name="theme_studio_contrast_onok_ok">Erfolgstext auf Erfolg</string>
     <string name="theme_studio_contrast_onwarn_warn">Warntext auf Warnung</string>
@@ -1138,6 +1159,9 @@
     <string name="theme_studio_contrast_sec2_surf">Akzentfarbe auf Oberfläche</string>
     <string name="theme_studio_contrast_sec_bg">Sekundärfarbe auf Hintergrund</string>
     <string name="theme_studio_contrast_sec_surf">Sekundärfarbe auf Oberfläche</string>
+    <string name="theme_studio_contrast_warn_bg">Warnung auf Hintergrund</string>
+    <string name="theme_studio_contrast_warn_surf">Warnung auf Oberfläche</string>
+    <string name="theme_studio_contrast_warn_surf2">Warnung auf erhöhter Oberfläche</string>
     <string name="theme_studio_dismiss_error">Fehler schließen</string>
     <string name="theme_studio_error_empty_input">Die Datei ist leer oder enthält ungültige Daten.</string>
     <string name="theme_studio_error_export_failed">Export fehlgeschlagen: %1$s</string>

@@ -258,17 +258,21 @@ class MultiHudStateTest {
         assertEquals(-0.05f, state.transformFor(503L).offsetX, 1e-4f)
         assertEquals(0.10f, state.transformFor(503L).offsetY, 1e-4f)
 
-        // Genuine detach of HUD A and HUD B in destination region prunes both layout and manual-hide state.
+        // Temporary detach of HUD A and HUD B during an outfit swap removes them from active
+        // visibility while retaining their durable AttachItem overrides for when they are re-worn.
         assertTrue(state.reconcileWornHuds(listOf(destHudC)))
         assertEquals(listOf(503L), state.visibleHudIds)
         assertFalse(501L in state.layoutSnapshots())
 
-        // Re-wearing HUD A and HUD B auto-shows both with default layouts.
+        // Re-wearing HUD A and HUD B restores HUD A's saved layout and keeps HUD B manually hidden.
         val rewornA = WornHudIdentity(localId = 601L, attachItemId = hudAAttach, fullId = UUID.randomUUID())
         val rewornB = WornHudIdentity(localId = 602L, attachItemId = hudBAttach, fullId = UUID.randomUUID())
         assertTrue(state.reconcileWornHuds(listOf(destHudC, rewornA, rewornB)))
-        assertEquals(listOf(503L, 601L, 602L), state.visibleHudIds)
-        assertEquals(HudLayoutTransform(), state.transformFor(601L))
+        assertEquals(listOf(503L, 601L), state.visibleHudIds)
+        assertFalse("Manually hidden durable HUD B must remain hidden on re-wear", 602L in state.visibleHudIds)
+        assertEquals(1.35f, state.transformFor(601L).scaleFactor, 1e-4f)
+        assertEquals(0.12f, state.transformFor(601L).offsetX, 1e-4f)
+        assertEquals(-0.08f, state.transformFor(601L).offsetY, 1e-4f)
     }
 
     @Test
@@ -491,8 +495,8 @@ class MultiHudStateTest {
         val glesRenderer = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt").readText()
         val sharedControls = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt").readText()
 
-        assertTrue(worldScreen.contains("visibleHudIds = previous.visibleHudIds"))
-        assertTrue(worldScreen.contains("layouts = previous.hudLayoutSnapshots()"))
+        assertTrue(worldScreen.contains("multiHudState = host.multiHudState"))
+        assertTrue(worldScreen.contains("onHudStateMutated = host::onMultiHudStateMutated"))
         assertTrue(worldScreen.contains("world_hud_show_all"))
         assertTrue(worldScreen.contains("world_hud_hide_all"))
         assertTrue(worldScreen.contains("renderer.showAllHuds()"))

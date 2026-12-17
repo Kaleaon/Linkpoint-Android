@@ -598,7 +598,7 @@ object SceneDiagnosticsAnalyzer {
 
         for (f in faces) {
             val isDrawnFace = !f.hidden && f.shaderPath != "not_drawn"
-            if (isDrawnFace && f.shaderPath == "prim_blend") {
+            if (isDrawnFace && (f.shaderPath == "prim_blend" || f.shaderPath == "prim_blend_2pass")) {
                 labels += SceneDiagnosticLabel.UNLIT_ALPHA_BLEND
             }
             if (isDrawnFace && f.alpha <= 0.01f && f.pbrAlphaMode != "OPAQUE") {
@@ -607,7 +607,14 @@ object SceneDiagnosticsAnalyzer {
             if (f.pbrAlphaMode != null) labels += SceneDiagnosticLabel.PBR_MATERIAL
             if (f.isInvisibleTexUuid) labels += SceneDiagnosticLabel.INVISIBLE_TEX_UUID
             if (isDrawnFace &&
-                (f.shaderPath == "prim" || f.shaderPath == "prim_blend" || f.shaderPath == "prim_lit" || f.shaderPath == "prim_lit_blend") &&
+                (
+                    f.shaderPath == "prim" ||
+                        f.shaderPath == "prim_blend" ||
+                        f.shaderPath == "prim_blend_2pass" ||
+                        f.shaderPath == "prim_lit" ||
+                        f.shaderPath == "prim_lit_blend" ||
+                        f.shaderPath == "prim_lit_blend_2pass"
+                    ) &&
                 f.textureId == null &&
                 f.colorR > 0.90f && f.colorG > 0.90f && f.colorB > 0.90f && f.alpha > 0.25f
             ) {

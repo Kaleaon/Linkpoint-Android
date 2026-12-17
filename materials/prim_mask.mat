@@ -60,7 +60,10 @@ fragment {
         vec2 uv = teUv(getUV0(), materialParams.uUvXform.xy, materialParams.uUvXform.zw, materialParams.uRotation);
         vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
         vec4 tex = texture(materialParams_uTexture, baseUv);
-        vec4 base = materialParams.uUseTexture > 0.5 ? vec4(srgbToLinear(tex.rgb), tex.a) : vec4(1.0);
+        if (materialParams.uUseTexture > 1.5) {
+            tex.rgb = srgbToLinear(tex.rgb);
+        }
+        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * vec4(srgbToLinear(materialParams.uColor.rgb), materialParams.uColor.a);
         c *= materialParams.uBaseColorFactor;
         vec3 n = normalize(variable_worldNrm.xyz);

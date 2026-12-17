@@ -37,7 +37,6 @@ material {
         { type : float,  name : uFogDensity },
         { type : float,  name : uFogKS },
         { type : float,  name : uWaterHeight },
-        { type : float3, name : uCameraPos },
         { type : float3, name : uSurfaceAmbient },
         { type : float3, name : uLightColor },
         // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
@@ -62,7 +61,8 @@ fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 vWorld = variable_world.xyz;
-        vec3 toCamera = materialParams.uCameraPos - vWorld;
+        vec3 eyePos = getWorldCameraPosition();
+        vec3 toCamera = eyePos - vWorld;
         float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
 
@@ -80,7 +80,7 @@ fragment {
         // eye-to-fragment distance.
         vec3 view = -viewDir;
         float es = -view.z;
-        float e0 = max(materialParams.uWaterHeight - materialParams.uCameraPos.z, 0.0);
+        float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
         float l = max(distanceToCamera, 0.1);
         float kd = materialParams.uFogDensity;
         float ks = materialParams.uFogKS;
