@@ -1519,8 +1519,15 @@ fun FriendsScreen(host: ViewerHost) {
                                                     }
                                                     val markerColor = when {
                                                         blocked -> cs.error
-                                                        resolvedSet.colorArgb != null -> Color(resolvedSet.colorArgb!!)
+
+                                                        resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
+                                                            colorArgb = resolvedSet.colorArgb!!,
+                                                            surface = cs.surfaceContainerHigh,
+                                                            minRatio = ColorContrast.WCAG_AA_CHROME,
+                                                        )
+
                                                         f.online == true -> LocalLinkpoint.current.ok
+
                                                         else -> cs.outlineVariant
                                                     }
                                                     RadarMarkerIcon(
@@ -2984,7 +2991,13 @@ private fun RadarPlotCanvas(
                     when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
                         RadarMarkerKind.FRIEND -> {
                             val setColor = ContactSets.resolve(contactSetState, a.id, isBlocked = false)
-                                .colorArgb?.let { Color(it) }
+                                .colorArgb?.let {
+                                    contrastSafeContactColor(
+                                        colorArgb = it,
+                                        surface = radarSurfaceColor,
+                                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                                    )
+                                }
                             friendHaloPath.reset()
                             friendHaloPath.moveTo(p.x, p.y - 10f)
                             friendHaloPath.lineTo(p.x + 10f, p.y)
@@ -4077,7 +4090,13 @@ private fun RadarAvatarCard(
         val bandColor = bandColorFor(band)
         val markerTint = when {
             blocked -> cs.error
-            resolvedSet.colorArgb != null -> Color(resolvedSet.colorArgb!!)
+
+            resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
+                colorArgb = resolvedSet.colorArgb!!,
+                surface = cs.surfaceContainerHigh,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
             else -> bandColor
         }
         val bearing = RadarElevationLogic.computeCompassBearing(

@@ -120,8 +120,8 @@ internal fun rememberWorldMapPinPalette(): WorldMapPinPalette {
         people = lp.ok,
         infohub = lp.info,
         landForSale = lp.warn,
-        generalEvent = Color(0xFF3B82F6),
-        moderateEvent = Color(0xFFA855F7),
+        generalEvent = cs.primary,
+        moderateEvent = cs.tertiary,
         adultEvent = cs.error,
         halo = cs.surface,
     )
