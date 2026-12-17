@@ -611,12 +611,16 @@ class SettingsBackupAndResetTest {
 
     @Test
     fun automationCustomRoutinesAndRulesAreBackedUpRestoredResetAndRolledBackUnderSocialAo() {
-        val routinesResolved = PrefsKeyRegistry.resolve(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val expectedRoutinesKey = "${Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$agniScope"
+        val expectedRulesKey = "${Prefs.KEY_AUTOMATION_RULES_V2_PREFIX}$agniScope"
+
+        val routinesResolved = PrefsKeyRegistry.resolve(expectedRoutinesKey)
         assertNotNull(routinesResolved)
         assertEquals(SettingsCategory.SOCIAL_AO, routinesResolved!!.category)
         assertEquals(PrefValueType.STRING, routinesResolved.valueType)
 
-        val rulesResolved = PrefsKeyRegistry.resolve(Prefs.KEY_AUTOMATION_RULES)
+        val rulesResolved = PrefsKeyRegistry.resolve(expectedRulesKey)
         assertNotNull(rulesResolved)
         assertEquals(SettingsCategory.SOCIAL_AO, rulesResolved!!.category)
         assertEquals(PrefValueType.STRING, rulesResolved.valueType)
@@ -645,6 +649,7 @@ class SettingsBackupAndResetTest {
             enabled = true,
             debounceMs = 2_000L,
             cooldownMs = 30_000L,
+            gridScope = agniScope,
         )
         sourcePrefs.saveCustomRoutines(listOf(customRoutine))
         sourcePrefs.saveAutomationRules(listOf(customRule))
@@ -657,8 +662,8 @@ class SettingsBackupAndResetTest {
         val json = SettingsBackupCodec.encode(exported)
         val decoded = (SettingsBackupCodec.decode(json) as SettingsBackupParseResult.Success).document
         val socialEntries = decoded.categories[SettingsCategory.SOCIAL_AO].orEmpty()
-        assertTrue(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES in socialEntries)
-        assertTrue(Prefs.KEY_AUTOMATION_RULES in socialEntries)
+        assertTrue(expectedRoutinesKey in socialEntries)
+        assertTrue(expectedRulesKey in socialEntries)
         val allExportedKeys = decoded.categories.values.flatMap { it.keys }.toSet()
         for (secretKey in protectedEntries.keys) {
             assertFalse("Backup must not leak excluded key $secretKey", secretKey in allExportedKeys)
