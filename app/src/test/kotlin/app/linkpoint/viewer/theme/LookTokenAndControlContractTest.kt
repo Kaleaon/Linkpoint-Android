@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -651,13 +652,26 @@ class LookTokenAndControlContractTest {
             }
         }
 
-        // List spacing must directly preserve pack density from layout.look.gap
-        assertEquals(0.dp, LookResolver.listSpacingFor(LayoutPacks.RULE_RAIL))
-        assertEquals(0.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
-        assertEquals(2.dp, LookResolver.listSpacingFor(LayoutPacks.METRO))
-        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
-        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
-        assertEquals(16.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
+        assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
+        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(
+                "${pack.key} listSpacing must match densityTokens.listSpacing",
+                resolved.densityTokens.listSpacing,
+                resolved.listSpacing,
+            )
+            assertEquals(
+                "${pack.key} listSpacingFor must match densityTokens.listSpacing",
+                resolved.densityTokens.listSpacing,
+                LookResolver.listSpacingFor(pack),
+            )
+        }
     }
 
     @Test
@@ -850,9 +864,54 @@ class LookTokenAndControlContractTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, scheme, extra)
             assertEquals(LookResolver.densityTokensFor(pack), resolved.densityTokens)
+            assertEquals(resolved.densityTokens.listSpacing, resolved.listSpacing)
             assertEquals(LookResolver.checkboxShapeFor(pack), resolved.checkboxShape)
             assertTrue("${pack.key} touch target floor must be >= 48.dp", resolved.densityTokens.minTouchTarget >= 48.dp)
         }
+    }
+
+    @Test
+    fun themedClickableSurfaceDimsContainerContentAndBorderWhenDisabled() {
+        val enabledBorder = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF336699))
+        val enabledColors = resolveThemedClickableSurfaceColors(
+            enabled = true,
+            color = Color(0xFF222222),
+            contentColor = Color(0xFFEEEEEE),
+            border = enabledBorder,
+        )
+        assertEquals(Color(0xFF222222), enabledColors.containerColor)
+        assertEquals(Color(0xFFEEEEEE), enabledColors.contentColor)
+        assertEquals(enabledBorder, enabledColors.border)
+
+        val disabledColors = resolveThemedClickableSurfaceColors(
+            enabled = false,
+            color = Color(0xFF222222),
+            contentColor = Color(0xFFEEEEEE),
+            border = enabledBorder,
+        )
+        assertTrue(
+            "Disabled container alpha should be dimmed below enabled alpha",
+            disabledColors.containerColor.alpha < enabledColors.containerColor.alpha,
+        )
+        assertTrue(
+            "Disabled content alpha should be dimmed below enabled alpha",
+            disabledColors.contentColor.alpha < enabledColors.contentColor.alpha,
+        )
+        val disabledBorderColor = (disabledColors.border?.brush as? androidx.compose.ui.graphics.SolidColor)?.value
+        assertNotNull("Disabled border should remain a SolidColor stroke", disabledBorderColor)
+        assertTrue(
+            "Disabled border alpha should be dimmed below enabled alpha",
+            (disabledBorderColor?.alpha ?: 1f) < 1f,
+        )
+
+        val transparentDisabled = resolveThemedClickableSurfaceColors(
+            enabled = false,
+            color = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            border = null,
+        )
+        assertEquals(Color.Transparent, transparentDisabled.containerColor)
+        assertNull(transparentDisabled.border)
     }
 
     private fun assertMinContrast(

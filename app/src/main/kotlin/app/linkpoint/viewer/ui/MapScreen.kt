@@ -1189,16 +1189,10 @@ fun MapScreen(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = stringResource(
-                            R.string.world_map_hud_coords,
-                            floor(viewport.centerGridX).toInt(),
-                            floor(viewport.centerGridY).toInt(),
-                            worldZoomLevel,
-                        ),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = cs.onSurface,
+                    Box(
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .minimumInteractiveComponentSize()
                             .clickable(role = Role.Button) {
                                 jumpGridXInput = floor(viewport.centerGridX).toInt().toString()
                                 jumpGridYInput = floor(viewport.centerGridY).toInt().toString()
@@ -1206,7 +1200,19 @@ fun MapScreen(host: ViewerHost) {
                             }
                             .padding(horizontal = 4.dp, vertical = 6.dp)
                             .testTag("map_jump_grid_button"),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.world_map_hud_coords,
+                                floor(viewport.centerGridX).toInt(),
+                                floor(viewport.centerGridY).toInt(),
+                                worldZoomLevel,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = cs.onSurface,
+                        )
+                    }
                     if (mapBlocksLoading) {
                         CrystalLoader(
                             size = 24.dp,

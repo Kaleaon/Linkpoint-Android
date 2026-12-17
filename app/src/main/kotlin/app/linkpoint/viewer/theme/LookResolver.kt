@@ -397,8 +397,8 @@ object LookResolver {
         CardStyle.SOFT, CardStyle.BEVEL -> if (layout.look.chips) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
     }
 
-    /** Resolves semantic list spacing directly from [LayoutLook.gap]. */
-    fun listSpacingFor(layout: LayoutPack): Dp = layout.look.gap.coerceAtLeast(0.dp)
+    /** Resolves semantic list spacing from [densityTokensFor] so it scales monotonically with [DensityProfile]. */
+    fun listSpacingFor(layout: LayoutPack): Dp = densityTokensFor(layout).listSpacing
 
     /**
      * Resolves monotonically scaled control & row density tokens from [DensityProfile]
@@ -1296,6 +1296,8 @@ object LookResolver {
             headerBackground = headerBg,
         )
 
+        val densityTokens = densityTokensFor(layout)
+
         return ResolvedLook(
             look = look,
             layoutKey = layout.key,
@@ -1369,8 +1371,8 @@ object LookResolver {
             loginHeaderStyle = loginHeaderStyleFor(layout),
             previewCardChrome = previewCardChromeFor(layout),
             spacingUnit = layout.spacingUnit,
-            listSpacing = listSpacingFor(layout),
-            densityTokens = densityTokensFor(layout),
+            listSpacing = densityTokens.listSpacing,
+            densityTokens = densityTokens,
             chipsEnabled = look.chips,
             cornerProfile = layout.cornerProfile,
             densityProfile = layout.densityProfile,
