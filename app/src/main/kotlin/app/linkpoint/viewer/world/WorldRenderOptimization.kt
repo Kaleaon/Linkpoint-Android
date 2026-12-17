@@ -1523,6 +1523,52 @@ object WorldRenderOptimization {
         legacyAlphaMode = legacyAlphaMode,
     )
 
+    /**
+     * Pre-texture-lookup highlight and blend-tier evaluation for a face in
+     * `WorldRenderer.refreshTextures`.
+     */
+    data class EarlyRefreshFaceGuard(
+        val wantEarlyHighlight: Boolean,
+        val blendTierChanged: Boolean,
+    )
+
+    /**
+     * Evaluate transparent-highlight eligibility and lit-blend tier changes before texture lookup
+     * in `WorldRenderer.refreshTextures`.
+     *
+     * - [EarlyRefreshFaceGuard.wantEarlyHighlight] is `true` when [highlightTransparent] is enabled
+     *   and the face is statically hidden, semi-transparent (`faceAlpha < 0.99f`), currently using
+     *   a blend shader path (including `"prim_blend_highlight"`), or already highlighted.
+     * - [EarlyRefreshFaceGuard.blendTierChanged] delegates to [shouldRebindForBlendTierChange] so
+     *   `"prim_blend"` and `"prim_lit_blend"` rebind on `allowLitBlend` transitions while
+     *   `"prim_blend_highlight"` and non-blend paths do not.
+     */
+    fun evaluateEarlyRefreshFaceGuard(
+        highlightTransparent: Boolean,
+        staticHidden: Boolean,
+        faceAlpha: Float,
+        appliedShaderPath: String,
+        appliedHighlightTransparent: Boolean,
+        appliedLitBlendAllowed: Boolean,
+        allowLitBlend: Boolean,
+    ): EarlyRefreshFaceGuard {
+        val wantEarlyHighlight = highlightTransparent && (
+            staticHidden ||
+                faceAlpha < 0.99f ||
+                isBlendShaderPath(appliedShaderPath) ||
+                appliedHighlightTransparent
+            )
+        val blendTierChanged = shouldRebindForBlendTierChange(
+            appliedLitBlendAllowed = appliedLitBlendAllowed,
+            allowLitBlend = allowLitBlend,
+            appliedShaderPath = appliedShaderPath,
+        )
+        return EarlyRefreshFaceGuard(
+            wantEarlyHighlight = wantEarlyHighlight,
+            blendTierChanged = blendTierChanged,
+        )
+    }
+
     /** Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader. */
     fun canUseOpaqueGpuSkinning(
         gpuSkinningEnabled: Boolean,
