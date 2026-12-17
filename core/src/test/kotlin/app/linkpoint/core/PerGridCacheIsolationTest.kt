@@ -79,6 +79,58 @@ class PerGridCacheIsolationTest {
         assertEquals("local", GridCacheKey.fromIdentity(Grid.LEGACY_MOCK_KEY))
         assertEquals(GridCacheKey.DEFAULT, GridCacheKey.fromIdentity("", ""))
 
+        // Custom keys (and empty keys) paired with built-in preset URIs resolve to the preset namespace,
+        // including case and default-port variants.
+        assertEquals(
+            "agni",
+            GridCacheKey.fromIdentity(
+                app.linkpoint.core.login.LoginClient.customGridKey(Grid.AGNI.loginUrl, "agni"),
+                Grid.AGNI.loginUrl,
+            ),
+        )
+        assertEquals(
+            "agni",
+            GridCacheKey.fromIdentity(
+                "custom-agni-variant",
+                "HTTPS://LOGIN.AGNI.LINDENLAB.COM:443/cgi-bin/login.cgi",
+            ),
+        )
+        assertEquals("agni", GridCacheKey.fromIdentity("", "HTTPS://LOGIN.AGNI.LINDENLAB.COM:443/cgi-bin/login.cgi"))
+        assertEquals(
+            "aditi",
+            GridCacheKey.fromIdentity(
+                app.linkpoint.core.login.LoginClient.customGridKey(Grid.ADITI.loginUrl, "aditi"),
+                "https://LOGIN.ADITI.LINDENLAB.COM:443/cgi-bin/login.cgi",
+            ),
+        )
+        assertEquals(
+            "osgrid",
+            GridCacheKey.fromIdentity(
+                app.linkpoint.core.login.LoginClient.customGridKey(Grid.OSGRID.loginUrl, "osgrid"),
+                "HTTPS://LOGIN.OSGRID.ORG:443/",
+            ),
+        )
+        assertEquals(
+            "kitely",
+            GridCacheKey.fromIdentity(
+                app.linkpoint.core.login.LoginClient.customGridKey(Grid.KITELY.loginUrl, "kitely"),
+                "https://Login.Kitely.Com:443/",
+            ),
+        )
+        assertEquals(
+            "local",
+            GridCacheKey.fromIdentity(
+                app.linkpoint.core.login.LoginClient.customGridKey(Grid.LOCAL.loginUrl, "local"),
+                Grid.LOCAL.loginUrl.replace("http://", "HTTP://"),
+            ),
+        )
+        // Non-default port or non-preset URI still hashes into a distinct custom namespace.
+        val agniCustomPort = GridCacheKey.fromIdentity(
+            "custom-agni-8443",
+            "https://login.agni.lindenlab.com:8443/cgi-bin/login.cgi",
+        )
+        assertNotEquals("agni", agniCustomPort)
+
         // Equivalent normalized URIs (case, default port) map to the same key.
         val customA1 = GridCacheKey.fromIdentity("custom-a", "HTTPS://MyGrid.Example:443/login/")
         val customA2 = GridCacheKey.fromIdentity("custom-a", "https://mygrid.example/login/")
@@ -131,6 +183,7 @@ class PerGridCacheIsolationTest {
             GridCacheKey.fromGrid(Grid.KITELY),
             GridCacheKey.fromGrid(Grid.LOCAL),
             GridCacheKey.DEFAULT,
+            agniCustomPort,
             customA1,
             port8002,
             port9000,

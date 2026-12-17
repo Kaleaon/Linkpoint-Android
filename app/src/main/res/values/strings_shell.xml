@@ -21,6 +21,9 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="custom_grid_nearby_heading">Nearby Grids</string>
+    <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
+    <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
     <string name="dest_grid_console_clear">CLEAR</string>
     <string name="dest_grid_console_cleared_notice">Cleared console telemetry logs</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -239,6 +242,7 @@
     <string name="offline_hub_chat_all_channel">All (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">All Channels</string>
     <string name="offline_hub_chat_clear_search_cd">Clear chat search</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Dismiss status message</string>
     <string name="offline_hub_chat_empty">No saved chat logs for this account.</string>
     <string name="offline_hub_chat_empty_search">No chat lines match your filter.</string>
     <string name="offline_hub_chat_export_failed">Export failed: %1$s</string>
@@ -253,6 +257,7 @@
         <item quantity="one">Load more (%1$d remaining)</item>
         <item quantity="other">Load more (%1$d remaining)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Loading more…</string>
     <string name="offline_hub_chat_search_label">Search transcripts</string>
     <string name="offline_hub_chat_search_placeholder">Filter by resident, channel, or message</string>
     <string name="offline_hub_chat_share_failed">Share failed: %1$s</string>
@@ -274,9 +279,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Filter favorites and recent teleports</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL copied to clipboard.</string>
     <string name="offline_hub_no_account_selected">No saved account data found on this device.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Clear outfit search</string>
     <string name="offline_hub_outfits_empty">No cached outfit lookbooks for this account.</string>
+    <string name="offline_hub_outfits_empty_pinned">No pinned outfits for this account.</string>
+    <string name="offline_hub_outfits_empty_search">No outfits match your search.</string>
     <string name="offline_hub_outfits_fallback_title">Saved Outfit</string>
+    <string name="offline_hub_outfits_filter_all">All (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Pinned (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Pinned</string>
+    <string name="offline_hub_outfits_search_label">Search outfits</string>
+    <string name="offline_hub_outfits_search_placeholder">Filter by outfit name</string>
     <string name="offline_hub_read_only_badge">Read-only offline data</string>
     <string name="offline_hub_tab_chat_logs">Chat Logs</string>
     <string name="offline_hub_tab_landmarks">Landmarks</string>
@@ -314,6 +326,7 @@
     <string name="qr_action_close">Close QR sheet</string>
     <string name="qr_action_scan">Scan QR</string>
     <string name="qr_action_show">Show QR</string>
+    <string name="qr_action_write_nfc">Write to NFC Tag</string>
     <string name="qr_code_content_description">QR code for %1$s</string>
     <string name="qr_copied_notice">Copied!</string>
     <string name="qr_copy_client_config">Copy Client Config</string>
@@ -328,6 +341,14 @@
     <string name="qr_mcp_secrets_warning_body">Anyone who scans this QR code will receive your MCP bearer token (and relay token if enabled) and can control this session. Screen capture will be blocked while secrets are shown.</string>
     <string name="qr_mcp_secrets_warning_confirm">Include Tokens</string>
     <string name="qr_mcp_secrets_warning_title">Include secret tokens in QR code?</string>
+    <string name="qr_nfc_error_disabled">NFC is turned off. Enable NFC in device settings.</string>
+    <string name="qr_nfc_error_failed">Could not write NFC tag: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">This pairing payload cannot be written to an NFC tag.</string>
+    <string name="qr_nfc_error_not_writable">This NFC tag is read-only or not NDEF-compatible.</string>
+    <string name="qr_nfc_error_too_small">NFC tag is too small (%1$d bytes needed, %2$d bytes available).</string>
+    <string name="qr_nfc_waiting_body">Hold a writable NFC tag near the back of your device.</string>
+    <string name="qr_nfc_waiting_title">Ready to Write NFC Tag</string>
+    <string name="qr_nfc_write_success">Written to NFC tag.</string>
     <string name="qr_places_share_current_cd">Show QR code for current location</string>
     <string name="qr_places_share_item_cd">Show QR code for %1$s</string>
     <string name="qr_scan_confirm_apply">Fill Details</string>
@@ -554,13 +575,17 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Grid Access</string>
     <string name="shell_login_agree_tos_checkbox">I agree to the Terms of Service of the grid I\'m logging into</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 or secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">The previous device may still be closing its session. Wait a moment or log out there, then retry sign in.</string>
+    <string name="shell_login_already_logged_in_retry">Retry sign in</string>
     <string name="shell_login_avatar_name">Avatar name</string>
     <string name="shell_login_back_cd">Back</string>
     <string name="shell_login_before_logging_in_read_the">Before logging in, read the Terms of Service published by %1$s on its website.</string>
     <string name="shell_login_biometric_cancelled">Biometric unlock cancelled. Enter your password manually or try again.</string>
     <string name="shell_login_biometric_failed">Biometric unlock failed: %1$s</string>
+    <string name="shell_login_biometric_not_found">No saved password was found for this account. Enter your password manually.</string>
     <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
     <string name="shell_login_biometric_title">Unlock Saved Account</string>
+    <string name="shell_login_biometric_unavailable">Biometric unlock is unavailable. Enter your password manually.</string>
     <string name="shell_login_blocker_accept_grid_tos">Accept %1$s Terms of Service to log in.</string>
     <string name="shell_login_blocker_accept_tos">Accept the grid Terms of Service to log in.</string>
     <string name="shell_login_blocker_enter_mfa_code">Enter the code from your authenticator app to verify and log in.</string>
@@ -588,6 +613,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Grid</string>
     <string name="shell_login_grid_authentication_terminal">// GRID AUTHENTICATION TERMINAL</string>
     <string name="shell_login_grid_label_optional">Grid label (optional)</string>
+    <string name="shell_login_handoff_banner_local">Handoff ready — signing in will ask your other device on this Wi-Fi network to log out cleanly first.</string>
+    <string name="shell_login_handoff_banner_region">Continuing handoff to %1$s (%2$s tab).</string>
+    <string name="shell_login_handoff_banner_tab">Continuing handoff (%1$s tab).</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_home">Home</string>
     <string name="shell_login_http_grid_example_org_8002" translatable="false">http://grid.example.org:8002/</string>

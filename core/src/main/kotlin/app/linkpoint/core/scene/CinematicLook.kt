@@ -69,6 +69,7 @@ data class CinematicLookSettings(
     val dofApertureFStop: Float = 2.8f,
     val isolateSelfOnly: Boolean = false,
     val studioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
+    val studioLight: StudioLightState = StudioLightState.DEFAULT,
 ) {
     /** Return a copy with all numeric parameters finite and clamped to safe ranges. */
     fun sanitized(): CinematicLookSettings = CinematicLookSettings(
@@ -87,6 +88,7 @@ data class CinematicLookSettings(
         dofApertureFStop = dofApertureFStop.finiteOr(2.8f).coerceIn(1.4f, 16f),
         isolateSelfOnly = isolateSelfOnly,
         studioBackdrop = studioBackdrop,
+        studioLight = studioLight.sanitized(),
     )
 
     companion object {
@@ -134,6 +136,7 @@ data class ResolvedCinematicGrade(
     val dofFocusDistanceMeters: Float,
     val dofCocScale: Float,
     val dofApertureFStop: Float = 2.8f,
+    val colorGradingActive: Boolean = active,
 )
 
 /** Filament `ColorGrading.Builder.shadowsMidtonesHighlights` 4-float parameters. */
@@ -162,17 +165,18 @@ object CinematicLook {
         // Smaller f-stop -> stronger Circle-of-Confusion bokeh scale for Filament's mobile DoF pass.
         val cocScale = (2.8f / fStop).coerceIn(0.18f, 2.2f)
 
-        val needsPost = safe.dofEnabled ||
+        val colorGradingActive =
             safe.lookFilter != PhotoLookFilter.NEUTRAL ||
-            safe.toneMapper != ToneMapperCurve.NEUTRAL ||
-            abs(exposure) > 0.02f ||
-            abs(contrast - 1f) > 0.02f ||
-            abs(saturation - 1f) > 0.02f ||
-            abs(temperature) > 0.02f ||
-            abs(tint) > 0.02f ||
-            abs(shadows) > 0.02f ||
-            abs(midtones) > 0.02f ||
-            abs(highlights) > 0.02f
+                safe.toneMapper != ToneMapperCurve.NEUTRAL ||
+                abs(exposure) > 0.02f ||
+                abs(contrast - 1f) > 0.02f ||
+                abs(saturation - 1f) > 0.02f ||
+                abs(temperature) > 0.02f ||
+                abs(tint) > 0.02f ||
+                abs(shadows) > 0.02f ||
+                abs(midtones) > 0.02f ||
+                abs(highlights) > 0.02f
+        val needsPost = safe.dofEnabled || colorGradingActive
 
         return ResolvedCinematicGrade(
             active = needsPost,
@@ -189,6 +193,7 @@ object CinematicLook {
             dofFocusDistanceMeters = focusDist,
             dofCocScale = cocScale,
             dofApertureFStop = fStop,
+            colorGradingActive = colorGradingActive,
         )
     }
 
@@ -284,6 +289,12 @@ object CinematicLookCodec {
         put("dofApertureFStop", s.dofApertureFStop)
         put("isolateSelfOnly", s.isolateSelfOnly)
         put("studioBackdrop", s.studioBackdrop.name)
+        putJsonObject("studioLight") {
+            put("enabled", s.studioLight.enabled)
+            put("placement", s.studioLight.placement.name)
+            put("intensityCandela", s.studioLight.intensityCandela)
+            put("colorTemperatureKelvin", s.studioLight.colorTemperatureKelvin)
+        }
     }
 
     private fun jsonObjectToSettings(obj: JsonObject): CinematicLookSettings {
@@ -306,6 +317,21 @@ object CinematicLookCodec {
             dofApertureFStop = obj.floatOrNull("dofApertureFStop") ?: 2.8f,
             isolateSelfOnly = obj.booleanOrNull("isolateSelfOnly") ?: false,
             studioBackdrop = StudioBackdropMode.entries.firstOrNull { it.name == backdropName } ?: StudioBackdropMode.WORLD,
+            studioLight = jsonObjectToStudioLight(obj["studioLight"] as? JsonObject),
+        ).sanitized()
+    }
+
+    private fun jsonObjectToStudioLight(obj: JsonObject?): StudioLightState {
+        if (obj == null) return StudioLightState.DEFAULT
+        val placementName = obj.stringOrNull("placement")
+        return StudioLightState(
+            enabled = obj.booleanOrNull("enabled") ?: false,
+            placement = StudioLightPlacement.entries.firstOrNull { it.name == placementName }
+                ?: StudioLightPlacement.KEY,
+            intensityCandela = obj.floatOrNull("intensityCandela")
+                ?: StudioLightState.DEFAULT_INTENSITY_CANDELA,
+            colorTemperatureKelvin = obj.floatOrNull("colorTemperatureKelvin")
+                ?: StudioLightState.DEFAULT_COLOR_TEMPERATURE_KELVIN,
         ).sanitized()
     }
 

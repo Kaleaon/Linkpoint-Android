@@ -407,6 +407,33 @@ class TerrainRenderer(
         instance.setParameter("uUseTriplanar", if (enabled) 1f else 0f)
     }
 
+    private var appliedUnderwaterCausticsStrength: Float = 0f
+
+    /**
+     * Pushes tier-gated procedural underwater caustics uniforms onto `terrain.mat`.
+     * When [strength] is `<= 0.001f`, zeroes `uUnderwaterCausticsStrength` once and skips all
+     * subsequent JNI parameter updates so low-end / battery-saver tiers pay zero overhead.
+     */
+    fun updateUnderwaterCaustics(
+        strength: Float,
+        timeSeconds: Float,
+        colorR: Float,
+        colorG: Float,
+        colorB: Float,
+    ) {
+        if (strength <= 0.001f) {
+            if (appliedUnderwaterCausticsStrength > 0f) {
+                instance.setParameter("uUnderwaterCausticsStrength", 0f)
+                appliedUnderwaterCausticsStrength = 0f
+            }
+            return
+        }
+        instance.setParameter("uUnderwaterCausticsStrength", strength)
+        instance.setParameter("uUnderwaterCausticsTime", timeSeconds)
+        instance.setParameter("uUnderwaterCausticsColor", colorR, colorG, colorB)
+        appliedUnderwaterCausticsStrength = strength
+    }
+
     fun setVisible(show: Boolean) {
         visible = show
         for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
@@ -507,6 +534,9 @@ class TerrainRenderer(
         instance.setParameter("uOcclusionOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
         instance.setParameter("uUseTriplanar", 0f)
+        instance.setParameter("uUnderwaterCausticsStrength", 0f)
+        instance.setParameter("uUnderwaterCausticsTime", 0f)
+        instance.setParameter("uUnderwaterCausticsColor", 0f, 0f, 0f)
         materials.registerTerrainInstance(instance)
     }
 
@@ -622,7 +652,11 @@ class TerrainRenderer(
     }
 
     /** Bind legacy diffuse or glTF 2.0 PBR terrain channels as they finish downloading. */
-    fun updateDetail(info: TerrainInfo?, textureCapabilityUrl: String? = null) {
+    fun updateDetail(
+        info: TerrainInfo?,
+        textureCapabilityUrl: String? = null,
+        pbrEnabled: Boolean = true,
+    ) {
         if (textureCapabilityUrl != lastTextureCapabilityUrl) {
             lastTextureCapabilityUrl = textureCapabilityUrl
             sliceCache.clearRetryBackoffs()
@@ -633,6 +667,7 @@ class TerrainRenderer(
             info = info,
             state = pbrState,
             fallbackTexture = materials.white,
+            pbrEnabled = pbrEnabled,
             requestMaterial = { id -> val _ = materialFetcher?.request(id) },
             peekMaterial = { id -> materialFetcher?.peek(id) },
             resolveBaseColorTexture = { id ->
@@ -1672,6 +1707,7 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     updateOcclusionUse: (FloatArray) -> Unit = {},
     updateOcclusionTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
     updateOcclusionOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
+    pbrEnabled: Boolean = true,
 ) {
     var normalUseChanged = false
     var mrUseChanged = false
@@ -1686,7 +1722,11 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     var occlusionOffsetsChanged = false
 
     for (i in 0..3) {
-        val rawMatId = info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+        val rawMatId = if (pbrEnabled) {
+            info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+        } else {
+            null
+        }
         if (state.activeMaterialIds[i] != rawMatId) {
             state.activeMaterialIds[i] = rawMatId
             state.resolvedMaterials[i] = null

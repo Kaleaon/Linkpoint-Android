@@ -688,6 +688,7 @@ open class ViewerService : Service() {
         mediaActive: Boolean,
         nowPlaying: String?,
         foregroundEligible: Boolean,
+        allowBackgroundMicrophonePromotion: Boolean = false,
         masterMuted: Boolean? = null,
         voiceConnecting: Boolean = false,
         voiceMuted: Boolean = false,
@@ -742,16 +743,25 @@ open class ViewerService : Service() {
         ) and timedOutFgsTypes.inv()
 
         if (!foregroundEligible) {
-            val demotedType = computeBackgroundDemotedForegroundServiceType(
-                sdkInt = sdkInt,
-                currentFgsType = currentFgsType,
-                desiredFgsType = desiredType,
-                baseFgsType = baseType,
-            )
-            if (demotedType != null) {
+            val targetType = if (allowBackgroundMicrophonePromotion) {
+                computeBackgroundTelecomMicrophonePromotionType(
+                    sdkInt = sdkInt,
+                    currentFgsType = currentFgsType,
+                    desiredFgsType = desiredType,
+                    baseFgsType = baseType,
+                )
+            } else {
+                computeBackgroundDemotedForegroundServiceType(
+                    sdkInt = sdkInt,
+                    currentFgsType = currentFgsType,
+                    desiredFgsType = desiredType,
+                    baseFgsType = baseType,
+                )
+            }
+            if (targetType != null) {
                 val _ = applyForegroundNotification(
                     notification = notification,
-                    requestedFgsType = demotedType,
+                    requestedFgsType = targetType,
                     baseFgsType = baseType,
                 )
             } else {
@@ -1110,6 +1120,37 @@ open class ViewerService : Service() {
             return if (dropsRestrictedType && !addsNewType) demotedType else null
         }
 
+        /**
+         * Returns the target foreground service type mask for a background Telecom `onAnswer`
+         * promotion. Preserves already-active types that remain desired and drops any
+         * no-longer-desired types, while allowing only [ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE]
+         * to be newly added when present in [desiredFgsType]. Never adds
+         * [ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK] without foreground eligibility.
+         */
+        @SuppressLint("InlinedApi")
+        internal fun computeBackgroundTelecomMicrophonePromotionType(
+            sdkInt: Int,
+            currentFgsType: Int,
+            desiredFgsType: Int,
+            baseFgsType: Int,
+        ): Int? {
+            val micFlag = if (sdkInt >= Build.VERSION_CODES.R) FGS_TYPE_MICROPHONE else 0
+            val promotedMic = desiredFgsType and micFlag
+            val keptExisting = currentFgsType and desiredFgsType
+            val targetType = keptExisting or baseFgsType or promotedMic
+            val addsMic = (promotedMic and currentFgsType.inv()) != 0
+            return if (addsMic) {
+                targetType
+            } else {
+                computeBackgroundDemotedForegroundServiceType(
+                    sdkInt = sdkInt,
+                    currentFgsType = currentFgsType,
+                    desiredFgsType = desiredFgsType,
+                    baseFgsType = baseFgsType,
+                )
+            }
+        }
+
         internal fun applyForegroundServiceWithFallback(
             sdkInt: Int,
             requestedFgsType: Int,
@@ -1400,6 +1441,7 @@ open class ViewerService : Service() {
                     speakerActionLabel = localized.getString(R.string.voice_action_speaker),
                     earpieceActionLabel = localized.getString(R.string.voice_action_earpiece),
                 )
+                val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
                 val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
                     .setContentTitle(state.contentTitle)
                     .setContentText(state.contentText)
@@ -1409,6 +1451,12 @@ open class ViewerService : Service() {
                     .setOnlyAlertOnce(true)
                     .setCategory(NotificationCompat.CATEGORY_CALL)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setStyle(
+                        VoiceCallNotifications.buildOngoingCallStyle(
+                            callerName = state.contentTitle,
+                            hangUpPending = hangUpPending,
+                        ),
+                    )
                     .addAction(
                         if (voiceMuted) android.R.drawable.ic_lock_silent_mode_off else android.R.drawable.ic_lock_silent_mode,
                         state.muteActionLabel ?: localized.getString(R.string.voice_action_mute),
@@ -1418,11 +1466,6 @@ open class ViewerService : Service() {
                         if (voiceSpeakerOn) android.R.drawable.stat_sys_headset else android.R.drawable.stat_sys_speakerphone,
                         state.speakerActionLabel ?: localized.getString(R.string.voice_action_speaker),
                         VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_SPEAKER),
-                    )
-                    .addAction(
-                        android.R.drawable.ic_menu_close_clear_cancel,
-                        localized.getString(R.string.voice_action_hang_up),
-                        VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP),
                     )
                 LiveUpdateNotificationSupport.applyLiveUpdate(builder, liveUpdateSpec)
                 return builder.build()
@@ -1660,6 +1703,7 @@ open class ViewerService : Service() {
             mediaActive: Boolean,
             nowPlaying: String?,
             foregroundEligible: Boolean,
+            allowBackgroundMicrophonePromotion: Boolean = false,
             masterMuted: Boolean? = null,
             voiceConnecting: Boolean = false,
             voiceMuted: Boolean = false,
@@ -1680,6 +1724,7 @@ open class ViewerService : Service() {
                     mediaActive = mediaActive,
                     nowPlaying = resolvedNowPlaying,
                     foregroundEligible = foregroundEligible,
+                    allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
                     masterMuted = masterMuted,
                     voiceConnecting = voiceConnecting,
                     voiceMuted = voiceMuted,

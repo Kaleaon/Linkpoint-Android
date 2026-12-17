@@ -2425,13 +2425,25 @@ internal fun ConferenceConversationView(
                             null
                         }
                         val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
-                        val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
-                            Color(resolvedSenderSet.colorArgb!!)
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
                         val isKeywordMatch = remember(line.id, line.text, line.outgoing, keywordMatcher) {
                             !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
+                        }
+                        val confCs = MaterialTheme.colorScheme
+                        val cardSurface = when {
+                            isKeywordMatch -> keywordAlertStyle.bubbleSurface
+
+                            line.outgoing -> confCs.primaryContainer
+
+                            else -> LocalLinkpointLook.current.cardSurface.takeIf { it != Color.Transparent }
+                                ?: confCs.surface
+                        }
+                        val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
+                            rememberContrastSafeContactColor(
+                                colorArgb = resolvedSenderSet.colorArgb!!,
+                                surface = cardSurface,
+                            )
+                        } else {
+                            confCs.primary
                         }
                         ThemedCard(
                             modifier = Modifier
@@ -2540,7 +2552,9 @@ internal fun ConferenceConversationView(
 
     if (showRoster) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val participants = remember(conference.participantIds, conference.participantNames, knownNames) {
+        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val defaultLocale = Locale.getDefault()
+        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, defaultLocale) {
             conference.participantIds
                 .map { pid ->
                     val resolved = conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
@@ -2548,7 +2562,10 @@ internal fun ConferenceConversationView(
                         ?: "—"
                     pid to resolved
                 }
-                .sortedBy { it.second.lowercase(Locale.ROOT) }
+                .sortedWith(
+                    compareBy<Pair<UUID, String>, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.second }
+                        .thenBy { it.first },
+                )
         }
         ThemedBottomSheet(
             onDismissRequest = { showRoster = false },
@@ -3751,7 +3768,18 @@ internal fun GroupRosterStateCollector(
     val nearby by nearbyFlow.collectAsState()
     val contacts by contactsFlow.collectAsState()
     val knownNames = knownNamesFlow?.collectAsState()?.value.orEmpty()
-    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId, liveParticipants, knownNames) {
+    val defaultLocale = Locale.getDefault()
+    val rosterParticipants = remember(
+        lines,
+        friends,
+        nearby,
+        contacts,
+        mutedIds,
+        selfId,
+        liveParticipants,
+        knownNames,
+        defaultLocale,
+    ) {
         buildGroupRosterParticipants(
             lines = lines,
             friends = friends,
@@ -3761,6 +3789,7 @@ internal fun GroupRosterStateCollector(
             selfId = selfId,
             liveParticipants = liveParticipants,
             knownNames = knownNames,
+            locale = defaultLocale,
         )
     }
     content(rosterParticipants)
@@ -4045,10 +4074,19 @@ internal fun TranscriptList(
                 }
                 val effectiveSenderHeader = senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
                 val senderColor = when {
-                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> Color(senderSetInfo.colorArgb!!)
+                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> {
+                        rememberContrastSafeContactColor(
+                            colorArgb = senderSetInfo.colorArgb!!,
+                            surface = cs.background,
+                        )
+                    }
+
                     msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.90f)
+
                     msg.isHistorical -> cs.onSurfaceVariant
+
                     msg.outgoing -> cs.primary
+
                     else -> cs.onSurface
                 }
                 val bodyColor = when {

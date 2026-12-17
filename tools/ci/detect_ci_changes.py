@@ -61,6 +61,14 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
+CI_HELPERS_RE = re.compile(
+    r"^("
+    r"tools/ci/"
+    r"|tools/opensim/"
+    r"|\.github/"
+    r")"
+)
+
 CORE_RE = re.compile(
     r"^("
     r"core/"
@@ -132,7 +140,9 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
-    r"|core/src/main/"
+    r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings\.kt$"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager)\.kt$"
@@ -164,8 +174,33 @@ OPENSIM_RE = re.compile(
     r")"
 )
 
+IMPORT_BUILD_RE = re.compile(
+    r"^("
+    r"gradle/"
+    r"|gradlew$"
+    r"|build\.gradle"
+    r"|settings\.gradle"
+    r"|gradle\.properties$"
+    r"|core/build\.gradle"
+    r"|app/build\.gradle"
+    r"|materials/"
+    r"|tools/compile_materials\.sh$"
+    r"|tools/ci/setup_filament_matc\.sh$"
+    r"|tools/ci/filament_matc\.sha256$"
+    r"|tools/ci/import_build_manifest\.py$"
+    r"|tools/ci/check_import_build_budget\.py$"
+    r"|tools/ci/export_sync_branches\.py$"
+    r"|\.github/workflows/sync-branches\.yml$"
+    r"|\.github/actions/setup-android-sdk/"
+    r"|\.github/actions/setup-filament-matc/"
+    r"|\.github/workflows/(ci|reusable-verify)\.yml$"
+    r"|tools/ci/detect_ci_changes\.py$"
+    r")"
+)
+
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
+    "ci_helpers": True,
     "spotless": True,
     "core": True,
     "mockgrid": True,
@@ -175,6 +210,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "filament_matc": True,
     "app_build": True,
     "app_instrumentation": True,
+    "import_build": True,
     "opensim": True,
 }
 
@@ -224,6 +260,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         return {key: False for key in ALL_TRUE_FLAGS}
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
+    ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
     spotless = shared_build or any(SPOTLESS_RE.search(path) for path in non_doc_files)
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
@@ -231,10 +268,12 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
+    import_build = shared_build or any(IMPORT_BUILD_RE.search(path) for path in non_doc_files)
     opensim = any(OPENSIM_RE.search(path) for path in non_doc_files)
 
     return {
         "code": True,
+        "ci_helpers": ci_helpers,
         "spotless": spotless,
         "core": core,
         "mockgrid": mockgrid,
@@ -244,6 +283,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "filament_matc": filament_matc,
         "app_build": app_build,
         "app_instrumentation": app_instrumentation,
+        "import_build": import_build,
         "opensim": opensim,
     }
 
@@ -490,6 +530,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app unit tests, and lint.")
         else:
             lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
+    elif job == "app-lint-release":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and release lint.")
+        else:
+            lines.append("Running Android SDK, Filament matc setup, and Android release lint.")
     elif job == "app-build":
         if not flags["app_build"]:
             lines.append("No production app, core main, material, or build changes detected; skipping Android SDK and release APK build.")
@@ -503,6 +548,16 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running Android SDK/GMD setup and Gradle Managed Device instrumentation tests.")
+    elif job == "import-build-compile":
+        if not flags["import_build"]:
+            lines.append(
+                "No import-build manifest, budget, exporter, shader source, material tooling, Gradle build, "
+                "or Android SDK tooling changes detected; skipping slim import-build compile check."
+            )
+        else:
+            lines.append(
+                "Exporting slim import-build tree and running Kotlin and Filament material compilation verification."
+            )
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
@@ -715,7 +770,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--job",
-        choices=("core-and-mockgrid", "app-test-and-lint", "app-build", "app-instrumentation", "opensim-live"),
+        choices=(
+            "core-and-mockgrid",
+            "app-test-and-lint",
+            "app-lint-release",
+            "app-build",
+            "app-instrumentation",
+            "import-build-compile",
+            "opensim-live",
+        ),
         default="",
         help="Optional job name for tailored skip/run log output.",
     )

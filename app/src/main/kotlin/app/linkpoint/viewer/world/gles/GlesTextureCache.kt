@@ -460,7 +460,8 @@ internal class GlesTextureCache(
     fun peekResident(
         id: UUID,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
-    ): GlesTexture? = coordinator.peekResident(id, TextureColorSpace.LINEAR, usage)
+        allowCompactRgb565: Boolean = true,
+    ): GlesTexture? = coordinator.peekResident(id, TextureColorSpace.LINEAR, usage, allowCompactRgb565)
 
     /** True when this texture is already resident on GL at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
@@ -543,6 +544,9 @@ internal class GlesTextureCache(
     ): Boolean = coordinator.updateMediaFrame(id, frameData, backgroundColorArgb, clearFirst)
 
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
+
+    /** Force-evict all resident media textures on the GL thread (e.g. explicit cache clear or grid switch). */
+    fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
 
     private fun createGlMediaTexture(
         width: Int,

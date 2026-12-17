@@ -218,6 +218,7 @@
     <string name="world_action_section_render_override">Avatar-Darstellung überschreiben</string>
     <string name="world_action_sit_blocked_rlva">Sitzen durch RLVa blockiert</string>
     <string name="world_action_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$.1f m)</string>
+    <string name="world_action_stand_blocked_rlva">Aufstehen durch RLVa blockiert</string>
     <string name="world_action_take_chip">Nehmen</string>
     <string name="world_action_take_copy_chip">Kopie nehmen</string>
     <string name="world_action_unpack_chip">Auspacken</string>
@@ -244,6 +245,7 @@
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
     <string name="world_area_search_action_beacon">Leuchtfeuer</string>
     <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
+    <string name="world_area_search_action_deselect">Auswahl aufheben</string>
     <string name="world_area_search_action_focus">Fokussieren</string>
     <string name="world_area_search_action_inspect">Objekt untersuchen</string>
     <string name="world_area_search_action_more">Weitere Aktionen</string>
@@ -257,22 +259,108 @@
     <string name="world_area_search_avatars">Avatare</string>
     <string name="world_area_search_back_to_nearby">Zurück zu In der Nähe</string>
     <string name="world_area_search_browse_nearby">In der Nähe durchsuchen</string>
+    <string name="world_area_search_build_studio_title">Bau-Studio</string>
+    <string name="world_area_search_bulk_action_blacklist">Sperrliste</string>
+    <plurals name="world_area_search_bulk_status_blacklisted">
+        <item quantity="one">%1$d Objekt auf die Sperrliste gesetzt</item>
+        <item quantity="other">%1$d Objekte auf die Sperrliste gesetzt</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_deleted">
+        <item quantity="one">%1$d Objekt gelöscht</item>
+        <item quantity="other">%1$d Objekte gelöscht</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_muted">
+        <item quantity="one">%1$d Objekt stummgeschaltet</item>
+        <item quantity="other">%1$d Objekte stummgeschaltet</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_returned">
+        <item quantity="one">%1$d Objekt zurückgegeben</item>
+        <item quantity="other">%1$d Objekte zurückgegeben</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_took">
+        <item quantity="one">%1$d Objekt genommen</item>
+        <item quantity="other">%1$d Objekte genommen</item>
+    </plurals>
     <string name="world_area_search_clear_active_beacon">Aktive Markierung löschen (%1$s)</string>
+    <plurals name="world_area_search_confirm_blacklist_message">
+        <item quantity="one">%1$d ausgewähltes Objekt dauerhaft auf die Sperrliste setzen und ausblenden?</item>
+        <item quantity="other">%1$d ausgewählte Objekte dauerhaft auf die Sperrliste setzen und ausblenden?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_blacklist_title">
+        <item quantity="one">%1$d Objekt auf die Sperrliste setzen?</item>
+        <item quantity="other">%1$d Objekte auf die Sperrliste setzen?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_message">
+        <item quantity="one">%1$d ausgewähltes Objekt dauerhaft aus der Region löschen?</item>
+        <item quantity="other">%1$d ausgewählte Objekte dauerhaft aus der Region löschen?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_title">
+        <item quantity="one">%1$d Objekt löschen?</item>
+        <item quantity="other">%1$d Objekte löschen?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_message">
+        <item quantity="one">%1$d ausgewähltes Objekt stummschalten?</item>
+        <item quantity="other">%1$d ausgewählte Objekte stummschalten?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_title">
+        <item quantity="one">%1$d Objekt stummschalten?</item>
+        <item quantity="other">%1$d Objekte stummschalten?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_message">
+        <item quantity="one">%1$d ausgewähltes Objekt an den Eigentümer zurückgeben?</item>
+        <item quantity="other">%1$d ausgewählte Objekte an ihre Eigentümer zurückgeben?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_title">
+        <item quantity="one">%1$d Objekt zurückgeben?</item>
+        <item quantity="other">%1$d Objekte zurückgeben?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_message">
+        <item quantity="one">%1$d ausgewähltes Objekt in dein Inventar nehmen?</item>
+        <item quantity="other">%1$d ausgewählte Objekte in dein Inventar nehmen?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_title">
+        <item quantity="one">%1$d Objekt nehmen?</item>
+        <item quantity="other">%1$d Objekte nehmen?</item>
+    </plurals>
     <string name="world_area_search_empty_selection">Noch kein Objekt ausgewählt. Wähle ein Objekt aus „In der Nähe“ oder prüfe das nächste Objekt.</string>
+    <string name="world_area_search_filter_creator_placeholder">Erstellername oder UUID…</string>
+    <string name="world_area_search_filter_description_placeholder">Enthält Beschreibungstext…</string>
+    <string name="world_area_search_filter_group_placeholder">Gruppenname oder UUID…</string>
+    <string name="world_area_search_filter_my_objects">Meine Objekte</string>
+    <string name="world_area_search_filter_owner_placeholder">Eigentümername oder UUID…</string>
+    <string name="world_area_search_filter_permissions_header">Berechtigungen</string>
+    <string name="world_area_search_filter_reset">Filter zurücksetzen</string>
+    <string name="world_area_search_filters_subtitle">Nach Metadaten, Berechtigungen und Verkaufspreis filtern</string>
+    <string name="world_area_search_filters_title">Bereichssuche-Filter</string>
     <string name="world_area_search_freeze_order">Einfrieren-Order</string>
     <string name="world_area_search_hover_text">Schwebetext</string>
+    <plurals name="world_area_search_hydrating_creator">
+        <item quantity="one">Ersteller-Metadaten werden geladen (noch %1$d)…</item>
+        <item quantity="other">Ersteller-Metadaten werden geladen (noch %1$d)…</item>
+    </plurals>
     <string name="world_area_search_inspect_nearest">Nächstes prüfen</string>
+    <string name="world_area_search_inspector_subtitle_empty">Objekt aus „In der Nähe“ zum Prüfen auswählen</string>
     <string name="world_area_search_lights">Lichter</string>
     <string name="world_area_search_matches_in_region">%1$d Treffer in der Region</string>
     <string name="world_area_search_matches_within">%1$d Treffer innerhalb von %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">Keine passenden Objekte oder Bewohner in der Nähe.</string>
+    <string name="world_area_search_object_inspector_title">Objektinspektor</string>
     <string name="world_area_search_objects">Objekte</string>
+    <string name="world_area_search_order_frozen">Reihenfolge eingefroren</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Region</string>
     <string name="world_area_search_scripted">Skript</string>
     <string name="world_area_search_search_name_hover_text_owner">Suchname, Hover-Text, Besitzer, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Suche in der Nähe von Objekten und Avataren</string>
+    <plurals name="world_area_search_selected_count">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <string name="world_area_search_sort_distance">Sortieren: Entfernung</string>
+    <string name="world_area_search_sort_name">Sortieren: Name (A–Z)</string>
+    <string name="world_area_search_subtitle_beacon">Bake: %1$s</string>
+    <string name="world_area_search_tag_group">Gruppe: %1$s</string>
     <string name="world_area_search_teleport_blocked_rlva">Teleport durch RLVa blockiert</string>
     <string name="world_area_search_teleport_disconnected">Vor dem Teleportieren mit einer Region verbinden</string>
     <string name="world_area_search_teleport_failed">Teleport zu diesem Ort nicht möglich</string>
@@ -891,6 +979,8 @@
     <string name="world_hud_quick_chip">Schnell</string>
     <string name="world_hud_reattach_unavailable">Erneut anlegen nicht verfügbar (nicht im Inventar)</string>
     <string name="world_hud_recenter_xr_chip">XR zentrieren</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa-Einschränkung aktiv: Getragene HUDs sind ausgeblendet (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa-Einschränkung aktiv: HUD-Interaktion ist gesperrt (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">HUD-Skalierung verkleinern</string>
     <string name="world_hud_scale_increase_cd">HUD-Skalierung vergrößern</string>
     <string name="world_hud_scale_reset_cd">HUD-Skalierung und -Position zurücksetzen</string>
@@ -916,7 +1006,11 @@
     <string name="world_lsl_script_editor_find_toggle">Suchen und Ersetzen</string>
     <string name="world_lsl_script_editor_goto_action">Gehe zu</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Zeile Nr.</string>
+    <string name="world_lsl_script_editor_indent">Einrücken</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Zu Zeile %1$d, Spalte %2$d springen</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Ihr Live-Script auf dem Server ist unverändert.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator Asset Download fehlgeschlagen</string>
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>
@@ -926,9 +1020,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">Die Skript-Asset-ID ist vom Simulator nicht verfügbar</string>
     <string name="world_lsl_script_editor_mono">Monomono</string>
+    <string name="world_lsl_script_editor_outdent">Ausrücken</string>
     <string name="world_lsl_script_editor_read_only_badge">Schreibgeschützt</string>
     <string name="world_lsl_script_editor_read_only_body">Dieses Skript gewährt keine Änderungsberechtigung. Der Quellcode kann nicht bearbeitet oder überschrieben werden, aber du kannst ihn weiterhin prüfen oder den Ausführungsstatus umschalten.</string>
     <string name="world_lsl_script_editor_read_only_title">Skript ist schreibgeschützt (kein Ändern)</string>
+    <string name="world_lsl_script_editor_redo">Wiederholen</string>
     <string name="world_lsl_script_editor_replace_action">Ersetzen</string>
     <string name="world_lsl_script_editor_replace_all_action">Alle</string>
     <string name="world_lsl_script_editor_replace_placeholder">Ersetzen durch…</string>
@@ -938,6 +1034,9 @@
     <string name="world_lsl_script_editor_running">Laufen</string>
     <string name="world_lsl_script_editor_save_compile">Speichern und Kompilieren</string>
     <string name="world_lsl_script_editor_saving">Rettung…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua wird in dieser Region nicht unterstützt</string>
+    <string name="world_lsl_script_editor_snippets">Snippet einfügen</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Compile fehlgeschlagen (%1$d-Fehler)</item>
         <item quantity="other">Compile fehlgeschlagen (%1$d-Fehler)</item>
@@ -952,6 +1051,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Speichern fehlgeschlagen</string>
     <string name="world_lsl_script_editor_status_stopped">Gestoppt · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Angehalten</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">%1$s einfügen</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Compiler-Ziel: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Rückgängig</string>
     <string name="world_lsl_script_editor_unsaved_changes">Nicht gespeicherte Änderungen</string>
     <string name="world_lsl_source_code_cd">LSL-Skript-Quellcode</string>
     <string name="world_map_action_pan_east">Pan nach Osten</string>
@@ -1159,6 +1264,10 @@
     <string name="world_phototools_shadows">Tiefen</string>
     <string name="world_phototools_sky_aurora">Polarlicht</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment Edits gesperrt von RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Farbtemperatur des Studiolichts</string>
+    <string name="world_phototools_studio_light_intensity">Studiolicht-Intensität</string>
+    <string name="world_phototools_studio_light_summary">Nur lokales Porträtlicht — wird nie ans Grid gesendet</string>
+    <string name="world_phototools_studio_light_title">Studiolicht</string>
     <string name="world_phototools_studio_portrait_backdrop">Studio-Porträt &amp; Hintergrund</string>
     <string name="world_phototools_sun_azimuth">Sonnenazimut</string>
     <string name="world_phototools_sun_elevation">Sonnenhöhe</string>
@@ -1322,9 +1431,11 @@
     <string name="world_sound_explorer_blacklisted">Gesperrt</string>
     <string name="world_sound_explorer_category_avatar">Avatar</string>
     <string name="world_sound_explorer_category_object">Objekt</string>
+    <string name="world_sound_explorer_collapse_details">Details einklappen</string>
     <string name="world_sound_explorer_copy_uuid">Ton-UUID kopieren</string>
     <string name="world_sound_explorer_empty">Keine aktuellen Töne in dieser Region aufgezeichnet.</string>
     <string name="world_sound_explorer_empty_filtered">Keine Töne entsprechen dem aktuellen Filter.</string>
+    <string name="world_sound_explorer_expand_details">Details ausklappen</string>
     <string name="world_sound_explorer_filter_all">Alle</string>
     <string name="world_sound_explorer_filter_avatars">Avatare</string>
     <string name="world_sound_explorer_filter_objects">Objekte</string>
