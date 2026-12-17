@@ -2597,7 +2597,10 @@ class WorldRenderer(
                         cubemap.center.x.toDouble(), cubemap.center.y.toDouble(), cubemap.center.z.toDouble(),
                         cubemap.up.x.toDouble(), cubemap.up.y.toDouble(), cubemap.up.z.toDouble(),
                     )
-                    renderer.render(view)
+                    WaterRefractionPassScope.renderPanoramaPass(
+                        unbindRefraction = { bindWaterRefractionMap(null) },
+                        renderPanoramaView = { renderer.render(view) },
+                    )
                     lastAppliedFov = -1.0 // force restore after cubemap capture finishes
                 } else if (stereoPreviewEnabled && viewportWidth >= 2) {
                     // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
@@ -2785,196 +2788,205 @@ class WorldRenderer(
                             eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
                             near = CAMERA_NEAR,
                         )
-                    if (runRefraction) {
-                        val redrawMono = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                            hasValidTarget = monoRefractionTargetValid && refractionPass.isReady,
-                            wasActivePreviousFrame = refractionPassActiveNow,
-                            framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
-                            previousPose = monoRefractionLastPose,
-                            currentPose = lastCameraPose,
-                            moderateLoad = moderateLoad,
-                            waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
-                        )
-                        if (redrawMono) {
-                            refractionPass.render(renderer)
-                            monoRefractionTargetValid = refractionPass.isReady
-                            monoRefractionLastPose = lastCameraPose
-                            monoRefractionFramesSinceRedraw = 0
-                            monoRefractionLastWaterBoundsCount = waterBoundsCount
-                        } else {
-                            monoRefractionFramesSinceRedraw++
-                        }
-                        bindWaterRefractionMap(refractionPass.texture)
-                        refractionPassActiveNow = true
-                    } else {
-                        bindWaterRefractionMap(null)
-                        refractionPassActiveNow = false
-                        monoRefractionFramesSinceRedraw = 0
-                        monoRefractionLastWaterBoundsCount = waterBoundsCount
-                        if (FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)) {
-                            releaseRefractionTargets()
-                        }
-                    }
-                    // Amortized local reflection probe cubemap capture (1 face/frame into double-buffered staging).
-                    val allowLocalProbe = FilamentRenderPolicy.shouldRunLocalProbeCapture(
-                        dynamicSkyIbl = dynamicSkyIbl,
-                        isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                        deviceTier = deviceTier,
-                        powerPolicy = powerPolicy,
-                        allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
-                    )
-                    if (allowLocalProbe) {
-                        val probeObj = enclosingLocalProbeObj
-                        val probeParams = probeObj?.reflectionProbe
-                        val probeCenter = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
-                            session.scene.worldTransform(probeObj)?.first
-                        } else {
-                            null
-                        }
-                        val nextLocalProbe = localProbeCapturePass.stepAndRender(
-                            renderer = renderer,
-                            probeLocalId = probeObj?.localId,
-                            probeCenter = probeCenter,
-                            probe = probeParams,
-                            structuralVersion = session.scene.structuralVersion,
-                            cameraNear = CAMERA_NEAR,
-                            cameraFar = CAMERA_FAR,
-                            moderateLoad = moderateLoad,
-                            allowCapture = true,
-                            allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
-                        )
-                        val nextLocalCubemap = nextLocalProbe?.texture
-                        val nextLocalSh = nextLocalProbe?.shIrradiance
-                        if (nextLocalCubemap !== activeLocalProbeTexture || nextLocalSh !== activeLocalProbeSh) {
-                            activeLocalProbeTexture = nextLocalCubemap
-                            activeLocalProbeSh = nextLocalSh
-                            if (ibl.updateReflections(
-                                    engine = engine,
-                                    scene = scene,
-                                    reflections = nextLocalCubemap ?: reflections.reflections,
-                                    shOverride = nextLocalSh,
+                    WaterRefractionPassScope.renderMonoPasses(
+                        runRefraction = runRefraction,
+                        unbindRefraction = { bindWaterRefractionMap(null) },
+                        renderRefractionPass = {
+                            if (runRefraction) {
+                                val redrawMono = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                                    hasValidTarget = monoRefractionTargetValid && refractionPass.isReady,
+                                    wasActivePreviousFrame = refractionPassActiveNow,
+                                    framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
+                                    previousPose = monoRefractionLastPose,
+                                    currentPose = lastCameraPose,
+                                    moderateLoad = moderateLoad,
+                                    waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
                                 )
-                            ) {
-                                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                                if (redrawMono) {
+                                    refractionPass.render(renderer)
+                                    monoRefractionTargetValid = refractionPass.isReady
+                                    monoRefractionLastPose = lastCameraPose
+                                    monoRefractionFramesSinceRedraw = 0
+                                    monoRefractionLastWaterBoundsCount = waterBoundsCount
+                                } else {
+                                    monoRefractionFramesSinceRedraw++
+                                }
+                                refractionPassActiveNow = true
+                            } else {
+                                refractionPassActiveNow = false
+                                monoRefractionFramesSinceRedraw = 0
+                                monoRefractionLastWaterBoundsCount = waterBoundsCount
+                                if (FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)) {
+                                    releaseRefractionTargets()
+                                }
                             }
-                        }
-                        localProbeCapturePass.destroyRetired()
-                    } else {
-                        if (activeLocalProbeTexture != null || activeLocalProbeSh != null) {
-                            activeLocalProbeTexture = null
-                            activeLocalProbeSh = null
-                            if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections, shOverride = null)) {
-                                stats = stats.copy(iblRebuilds = ibl.rebuilds)
-                            }
-                        }
-                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                        },
+                        renderLocalProbePass = {
+                            // Amortized local reflection probe cubemap capture (1 face/frame into double-buffered staging).
+                            val allowLocalProbe = FilamentRenderPolicy.shouldRunLocalProbeCapture(
                                 dynamicSkyIbl = dynamicSkyIbl,
+                                isolatedObject = renderDebugFilter.isolatedLocalId != null,
                                 deviceTier = deviceTier,
                                 powerPolicy = powerPolicy,
                                 allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
-                            ) &&
-                            localProbeCapturePass.hasAllocatedTargets
-                        ) {
-                            localProbeCapturePass.releaseTargets()
-                        }
-                    }
-                    // Dedicated half-res planar mirror reflection pass (MIRROR_LAYER excluded on pass view).
-                    val allowPlanarMirror = FilamentRenderPolicy.shouldRunPlanarMirrorPass(
-                        isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                        shadowDetail = shadowDetail,
-                        deviceTier = deviceTier,
-                        powerPolicy = powerPolicy,
-                        allowPlanarMirrors = currentBudget.allowPlanarMirrors,
-                    ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
-                    val visibleMirror = if (allowPlanarMirror) {
-                        val mirrorCuller = FrustumCuller.fromCamera(
-                            pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
-                            aspect = aspect.toFloat().coerceAtLeast(0.2f),
-                            near = CAMERA_NEAR,
-                            far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
-                        )
-                        PlanarMirrorMath.findNearestVisibleMirror(
-                            scene = session.scene,
-                            cameraEye = lastCameraPose.eye,
-                            drawDistanceMeters = effectiveDrawDistanceMeters(),
-                            culler = mirrorCuller,
-                        )
-                    } else {
-                        null
-                    }
-                    if (visibleMirror != null) {
-                        val structuralVer = session.scene.structuralVersion
-                        val redrawMirror = FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
-                            hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror,
-                            wasActivePreviousFrame = planarMirrorWasActive,
-                            framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
-                            previousMirrorLocalId = planarMirrorLastLocalId,
-                            currentMirrorLocalId = visibleMirror.localId,
-                            previousPose = planarMirrorLastPose,
-                            currentPose = lastCameraPose,
-                            structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
-                            moderateLoad = moderateLoad,
-                        )
-                        if (redrawMirror) {
-                            // Unbind before writing to prevent a read/write feedback loop.
-                            materials.bindPlanarMirrorMap(null, null)
-                            val matrix = planarMirrorPass.render(
-                                renderer = renderer,
-                                mainCameraPose = lastCameraPose,
-                                fovYDegrees = fovDegrees.toDouble(),
-                                aspect = aspect,
-                                mirror = visibleMirror,
-                                cameraNear = CAMERA_NEAR,
-                                cameraFar = CAMERA_FAR,
                             )
-                            if (matrix != null && planarMirrorPass.isReady) {
-                                val copied = matrix.copyOf()
-                                materials.bindPlanarMirrorMap(
-                                    texture = planarMirrorPass.texture,
-                                    mirrorMatrix = copied,
-                                    activeMirrorLocalId = visibleMirror.localId,
+                            if (allowLocalProbe) {
+                                val probeObj = enclosingLocalProbeObj
+                                val probeParams = probeObj?.reflectionProbe
+                                val probeCenter = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                                    session.scene.worldTransform(probeObj)?.first
+                                } else {
+                                    null
+                                }
+                                val nextLocalProbe = localProbeCapturePass.stepAndRender(
+                                    renderer = renderer,
+                                    probeLocalId = probeObj?.localId,
+                                    probeCenter = probeCenter,
+                                    probe = probeParams,
+                                    structuralVersion = session.scene.structuralVersion,
+                                    cameraNear = CAMERA_NEAR,
+                                    cameraFar = CAMERA_FAR,
+                                    moderateLoad = moderateLoad,
+                                    allowCapture = true,
+                                    allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
                                 )
-                                planarMirrorLastMatrix = copied
-                                planarMirrorTargetValid = true
-                                planarMirrorLastLocalId = visibleMirror.localId
-                                planarMirrorLastPose = lastCameraPose
-                                planarMirrorFramesSinceRedraw = 0
-                                planarMirrorLastStructuralVersion = structuralVer
+                                val nextLocalCubemap = nextLocalProbe?.texture
+                                val nextLocalSh = nextLocalProbe?.shIrradiance
+                                if (nextLocalCubemap !== activeLocalProbeTexture || nextLocalSh !== activeLocalProbeSh) {
+                                    activeLocalProbeTexture = nextLocalCubemap
+                                    activeLocalProbeSh = nextLocalSh
+                                    if (ibl.updateReflections(
+                                            engine = engine,
+                                            scene = scene,
+                                            reflections = nextLocalCubemap ?: reflections.reflections,
+                                            shOverride = nextLocalSh,
+                                        )
+                                    ) {
+                                        stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                                    }
+                                }
+                                localProbeCapturePass.destroyRetired()
                             } else {
-                                planarMirrorTargetValid = false
-                                planarMirrorLastMatrix = null
+                                if (activeLocalProbeTexture != null || activeLocalProbeSh != null) {
+                                    activeLocalProbeTexture = null
+                                    activeLocalProbeSh = null
+                                    if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections, shOverride = null)) {
+                                        stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                                    }
+                                }
+                                if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                                        dynamicSkyIbl = dynamicSkyIbl,
+                                        deviceTier = deviceTier,
+                                        powerPolicy = powerPolicy,
+                                        allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                                    ) &&
+                                    localProbeCapturePass.hasAllocatedTargets
+                                ) {
+                                    localProbeCapturePass.releaseTargets()
+                                }
                             }
-                        } else {
-                            planarMirrorFramesSinceRedraw++
-                            val cachedMatrix = planarMirrorLastMatrix
-                            if (cachedMatrix != null) {
-                                materials.bindPlanarMirrorMap(
-                                    texture = planarMirrorPass.texture,
-                                    mirrorMatrix = cachedMatrix,
-                                    activeMirrorLocalId = visibleMirror.localId,
-                                )
-                            }
-                        }
-                        planarMirrorWasActive = true
-                    } else {
-                        materials.bindPlanarMirrorMap(null, null)
-                        planarMirrorWasActive = false
-                        planarMirrorLastLocalId = null
-                        planarMirrorFramesSinceRedraw = 0
-                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                        },
+                        renderPlanarMirrorPass = {
+                            // Dedicated half-res planar mirror reflection pass (MIRROR_LAYER excluded on pass view).
+                            val allowPlanarMirror = FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+                                isolatedObject = renderDebugFilter.isolatedLocalId != null,
                                 shadowDetail = shadowDetail,
                                 deviceTier = deviceTier,
                                 powerPolicy = powerPolicy,
                                 allowPlanarMirrors = currentBudget.allowPlanarMirrors,
-                            ) &&
-                            planarMirrorPass.isReady
-                        ) {
-                            planarMirrorPass.releaseTarget()
-                            planarMirrorTargetValid = false
-                            planarMirrorLastMatrix = null
-                        }
-                    }
-                    renderer.render(view)
+                            ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
+                            val visibleMirror = if (allowPlanarMirror) {
+                                val mirrorCuller = FrustumCuller.fromCamera(
+                                    pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
+                                    aspect = aspect.toFloat().coerceAtLeast(0.2f),
+                                    near = CAMERA_NEAR,
+                                    far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
+                                )
+                                PlanarMirrorMath.findNearestVisibleMirror(
+                                    scene = session.scene,
+                                    cameraEye = lastCameraPose.eye,
+                                    drawDistanceMeters = effectiveDrawDistanceMeters(),
+                                    culler = mirrorCuller,
+                                )
+                            } else {
+                                null
+                            }
+                            if (visibleMirror != null) {
+                                val structuralVer = session.scene.structuralVersion
+                                val redrawMirror = FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                                    hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror,
+                                    wasActivePreviousFrame = planarMirrorWasActive,
+                                    framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
+                                    previousMirrorLocalId = planarMirrorLastLocalId,
+                                    currentMirrorLocalId = visibleMirror.localId,
+                                    previousPose = planarMirrorLastPose,
+                                    currentPose = lastCameraPose,
+                                    structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
+                                    moderateLoad = moderateLoad,
+                                )
+                                if (redrawMirror) {
+                                    // Unbind before writing to prevent a read/write feedback loop.
+                                    materials.bindPlanarMirrorMap(null, null)
+                                    val matrix = planarMirrorPass.render(
+                                        renderer = renderer,
+                                        mainCameraPose = lastCameraPose,
+                                        fovYDegrees = fovDegrees.toDouble(),
+                                        aspect = aspect,
+                                        mirror = visibleMirror,
+                                        cameraNear = CAMERA_NEAR,
+                                        cameraFar = CAMERA_FAR,
+                                    )
+                                    if (matrix != null && planarMirrorPass.isReady) {
+                                        val copied = matrix.copyOf()
+                                        materials.bindPlanarMirrorMap(
+                                            texture = planarMirrorPass.texture,
+                                            mirrorMatrix = copied,
+                                            activeMirrorLocalId = visibleMirror.localId,
+                                        )
+                                        planarMirrorLastMatrix = copied
+                                        planarMirrorTargetValid = true
+                                        planarMirrorLastLocalId = visibleMirror.localId
+                                        planarMirrorLastPose = lastCameraPose
+                                        planarMirrorFramesSinceRedraw = 0
+                                        planarMirrorLastStructuralVersion = structuralVer
+                                    } else {
+                                        planarMirrorTargetValid = false
+                                        planarMirrorLastMatrix = null
+                                    }
+                                } else {
+                                    planarMirrorFramesSinceRedraw++
+                                    val cachedMatrix = planarMirrorLastMatrix
+                                    if (cachedMatrix != null) {
+                                        materials.bindPlanarMirrorMap(
+                                            texture = planarMirrorPass.texture,
+                                            mirrorMatrix = cachedMatrix,
+                                            activeMirrorLocalId = visibleMirror.localId,
+                                        )
+                                    }
+                                }
+                                planarMirrorWasActive = true
+                            } else {
+                                materials.bindPlanarMirrorMap(null, null)
+                                planarMirrorWasActive = false
+                                planarMirrorLastLocalId = null
+                                planarMirrorFramesSinceRedraw = 0
+                                if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                                        shadowDetail = shadowDetail,
+                                        deviceTier = deviceTier,
+                                        powerPolicy = powerPolicy,
+                                        allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+                                    ) &&
+                                    planarMirrorPass.isReady
+                                ) {
+                                    planarMirrorPass.releaseTarget()
+                                    planarMirrorTargetValid = false
+                                    planarMirrorLastMatrix = null
+                                }
+                            }
+                        },
+                        bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture) },
+                        renderMainView = { renderer.render(view) },
+                    )
                     if (!pictureInPictureMode) {
                         hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
                     }
