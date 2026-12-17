@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -11,10 +11,12 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.espresso.Espresso
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -210,7 +212,12 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfit_rename_$outfitAId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("outfit_delete_$outfitAId").assertIsEnabled()
-            Espresso.pressBack()
+            // Espresso is not on the unit-test classpath; dismiss the overflow
+            // menu with Escape on its always-enabled refresh-thumbnail item.
+            val refreshThumbItem = composeRule.onNodeWithTag("outfit_refresh_thumb_$outfitAId")
+            val _ = refreshThumbItem.requestFocus()
+            composeRule.waitForIdle()
+            val _ = refreshThumbItem.performKeyInput { pressKey(Key.Escape) }
             composeRule.waitForIdle()
 
             // Strip & take-off controls enabled when connected & idle.
@@ -247,7 +254,10 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfit_rename_$outfitAId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("outfit_delete_$outfitAId").assertIsNotEnabled()
-            Espresso.pressBack()
+            val refreshThumbItemBusy = composeRule.onNodeWithTag("outfit_refresh_thumb_$outfitAId")
+            val _ = refreshThumbItemBusy.requestFocus()
+            composeRule.waitForIdle()
+            val _ = refreshThumbItemBusy.performKeyInput { pressKey(Key.Escape) }
             composeRule.waitForIdle()
             val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfits_save_in_place_button"))
             composeRule.waitForIdle()

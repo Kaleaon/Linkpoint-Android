@@ -959,6 +959,7 @@ class LitMaterialTest {
             "prim_lit.mat" to "transparent",
             "prim_lit_mask.mat" to "transparent",
             "prim_lit_blend.mat" to "add",
+            "prim_lit_blend_2pass.mat" to "add",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "add",
         )

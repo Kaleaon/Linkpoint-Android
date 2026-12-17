@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.GroupNoticeSummary
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -28,6 +29,7 @@ object GroupNoticeSortFilter {
         query: String = "",
         attachmentsOnly: Boolean = false,
         sortMode: GroupNoticeSortMode = GroupNoticeSortMode.DATE_DESC,
+        locale: Locale = Locale.getDefault(),
     ): List<GroupNoticeSummary> {
         val normalizedQuery = query.trim()
         val filtered = notices.filter { notice ->
@@ -39,27 +41,23 @@ object GroupNoticeSortFilter {
         }
         if (filtered.size <= 1) return filtered
 
+        val textComparator = LocaleFormatters.stringComparator(locale = locale)
         val comparator = Comparator<GroupNoticeSummary> { a, b ->
             val primary = when (sortMode) {
                 GroupNoticeSortMode.DATE_DESC -> b.timestamp.compareTo(a.timestamp)
-
                 GroupNoticeSortMode.DATE_ASC -> a.timestamp.compareTo(b.timestamp)
-
-                GroupNoticeSortMode.SUBJECT_ASC ->
-                    a.subject.lowercase(Locale.ROOT).compareTo(b.subject.lowercase(Locale.ROOT))
-
-                GroupNoticeSortMode.SENDER_ASC ->
-                    a.fromName.lowercase(Locale.ROOT).compareTo(b.fromName.lowercase(Locale.ROOT))
+                GroupNoticeSortMode.SUBJECT_ASC -> textComparator.compare(a.subject, b.subject)
+                GroupNoticeSortMode.SENDER_ASC -> textComparator.compare(a.fromName, b.fromName)
             }
             if (primary != 0) return@Comparator primary
 
             val tsTie = b.timestamp.compareTo(a.timestamp)
             if (tsTie != 0) return@Comparator tsTie
 
-            val subjectTie = a.subject.lowercase(Locale.ROOT).compareTo(b.subject.lowercase(Locale.ROOT))
+            val subjectTie = textComparator.compare(a.subject, b.subject)
             if (subjectTie != 0) return@Comparator subjectTie
 
-            val senderTie = a.fromName.lowercase(Locale.ROOT).compareTo(b.fromName.lowercase(Locale.ROOT))
+            val senderTie = textComparator.compare(a.fromName, b.fromName)
             if (senderTie != 0) return@Comparator senderTie
 
             a.noticeId.toString().compareTo(b.noticeId.toString())

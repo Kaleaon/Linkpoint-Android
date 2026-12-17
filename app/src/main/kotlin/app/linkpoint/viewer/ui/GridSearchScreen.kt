@@ -1867,7 +1867,7 @@ fun GridSearchScreen(host: ViewerHost) {
             subtitle = listOf(
                 detail.parcelName.takeIf { it.isNotBlank() },
                 detail.simName.takeIf { it.isNotBlank() },
-                "L$${detail.priceForListing}",
+                LocaleFormatters.formatLinden(detail.priceForListing, template = "L$%s"),
             ).filterNotNull().joinToString(" · "),
             onDismissRequest = { selectedClassified = null },
             maxWidth = 520.dp,

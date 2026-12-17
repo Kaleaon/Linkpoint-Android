@@ -203,6 +203,48 @@ class InventoryStateIndexTest {
     }
 
     @Test
+    fun `landmark link resolves through landmark index without initializing itemById`() {
+        val landmarksId = UUID(0, 3)
+        val favoritesId = UUID(0, 23)
+        val landmarkId = UUID(1, 3)
+        val landmarkAssetId = UUID(2, 3)
+        val landmark = InventoryItem(
+            id = landmarkId,
+            parentId = landmarksId,
+            name = "Alpha Plaza",
+            assetType = 3,
+            invType = 3,
+            description = "",
+            assetId = landmarkAssetId,
+        )
+        val favoriteLink = InventoryItem(
+            id = UUID(1, 23),
+            parentId = favoritesId,
+            name = "Alpha Plaza",
+            assetType = 24,
+            invType = 3,
+            description = "",
+            assetId = landmarkId,
+        )
+        val inv = InventoryState(
+            rootId = UUID(0, 1),
+            folders = mapOf(
+                landmarksId to InventoryFolder(landmarksId, UUID(0, 1), "Landmarks", typeDefault = 3, version = 1),
+                favoritesId to InventoryFolder(favoritesId, UUID(0, 1), "Favorites", typeDefault = 23, version = 1),
+            ),
+            items = mapOf(landmarksId to listOf(landmark), favoritesId to listOf(favoriteLink)),
+            loaded = setOf(landmarksId, favoritesId),
+        )
+
+        assertEquals(landmark, inv.resolveItem(favoriteLink))
+        assertEquals(landmarkId, inv.linkTargetId(favoriteLink))
+        assertFalse(
+            "tracked landmark link resolution must not initialize itemById",
+            inv.isItemByIdInitialized(),
+        )
+    }
+
+    @Test
     fun `subtreeFolderIds handles cyclic parent pointers without looping`() {
         val a = UUID(0, 100)
         val b = UUID(0, 101)

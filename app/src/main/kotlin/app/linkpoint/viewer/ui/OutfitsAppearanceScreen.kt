@@ -70,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -134,6 +135,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
@@ -144,6 +146,7 @@ internal data class InventoryTextureProjection(
 
 internal fun projectInventoryTextures(
     items: Map<UUID, List<InventoryItem>>,
+    locale: Locale = Locale.getDefault(),
 ): InventoryTextureProjection {
     if (items.isEmpty()) return InventoryTextureProjection()
     val seen = HashSet<UUID>()
@@ -156,7 +159,7 @@ internal fun projectInventoryTextures(
             }
         }
     }
-    textures.sortWith(compareBy<InventoryItem> { it.name.lowercase() })
+    textures.sortWith(InventoryActionLogic.itemNameComparator(locale = locale))
     val nameByAssetId = HashMap<UUID, String>((textures.size * 4) / 3 + 1)
     for (item in textures) {
         val assetId = item.assetId ?: continue
@@ -171,8 +174,9 @@ internal fun projectInventoryTextures(
 internal suspend fun projectInventoryTexturesOffMainThread(
     items: Map<UUID, List<InventoryItem>>,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    locale: Locale = Locale.getDefault(),
 ): InventoryTextureProjection = withContext(dispatcher) {
-    projectInventoryTextures(items)
+    projectInventoryTextures(items, locale = locale)
 }
 
 /**
@@ -2442,9 +2446,13 @@ internal fun AppearanceEditorTab(
             )
         }
     val textureSlots = remember(selectedSlot) { VisualParams.textureSlotsFor(selectedSlot) }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     val textureProjection by produceState(
         initialValue = InventoryTextureProjection(),
         key1 = inv.items,
+        key2 = activeLocaleTags,
+        key3 = defaultLocale,
     ) {
         value = projectInventoryTexturesOffMainThread(inv.items, Dispatchers.Default)
     }
