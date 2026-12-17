@@ -469,13 +469,17 @@
     <string name="inventory_properties_group_everyone">Groupe &amp; Tout le monde</string>
     <string name="inventory_properties_identifiers">Identifiants</string>
     <string name="inventory_properties_item_uuid">UUID de l\'objet</string>
+    <string name="inventory_properties_linked_target_uuid">UUID de la cible liée</string>
     <string name="inventory_properties_next_owner">Prochaines permissions du propriétaire</string>
     <string name="inventory_properties_owner">Propriétaire</string>
     <string name="inventory_properties_owner_perms">Vos permissions</string>
     <string name="inventory_properties_perm_copy">Copier</string>
     <string name="inventory_properties_perm_modify">Modifier</string>
     <string name="inventory_properties_perm_transfer">Transfert</string>
+    <string name="inventory_properties_readonly_current_outfit_notice">Lecture seule : les éléments de la tenue actuelle ne peuvent pas être modifiés directement.</string>
+    <string name="inventory_properties_readonly_link_notice">Lecture seule : les liens d\'inventaire ne peuvent pas être modifiés. Modifiez plutôt l\'élément lié.</string>
     <string name="inventory_properties_readonly_notice">Lecture seule : les éléments de la bibliothèque ne peuvent pas être modifiés.</string>
+    <string name="inventory_properties_readonly_trash_notice">Lecture seule : sortez cet élément de la corbeille avant de modifier ses propriétés.</string>
     <string name="inventory_properties_sale_contents">Table des matières</string>
     <string name="inventory_properties_sale_copy">Copier</string>
     <string name="inventory_properties_sale_none">Pas à vendre</string>
@@ -907,6 +911,7 @@
     <string name="snapshot_preview_default_folder">Album de photos</string>
     <string name="snapshot_preview_description_label">Désignation des marchandises</string>
     <string name="snapshot_preview_destination">Destination: %1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (envoi SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Encodage JPEG2000 &amp; demande de devis…</string>
     <string name="snapshot_preview_fee_free">Frais: Gratuit</string>
     <string name="snapshot_preview_fee_paid">Payé: L$%1$d</string>

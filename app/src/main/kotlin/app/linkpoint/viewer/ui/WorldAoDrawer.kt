@@ -241,15 +241,15 @@ fun WorldAoDrawer(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThemedSwitchRow(
-                title = "Client-Side AO Enabled",
-                summary = "Overrides Stand, Walk, Run, Fly, Hover, and Sit without scripted HUDs",
+                title = stringResource(R.string.world_ao_client_enabled_title),
+                summary = stringResource(R.string.world_ao_client_enabled_summary),
                 checked = profile.enabled,
                 onCheckedChange = host::setAoEnabled,
                 modifier = Modifier.testTag("ao_master_toggle"),
             )
 
             // AO Set selector + create/delete controls
-            ThemedSectionTitle("AO Sets")
+            ThemedSectionTitle(stringResource(R.string.world_ao_section_sets))
             ThemedFlowActionRow(
                 horizontalSpacing = 6.dp,
             ) {
@@ -262,7 +262,7 @@ fun WorldAoDrawer(
                     )
                 }
                 ThemedHudChip(
-                    label = "New Set",
+                    label = stringResource(R.string.world_ao_new_set_chip),
                     icon = Icons.Filled.Add,
                     onClick = {
                         newSetName = ""
@@ -298,7 +298,7 @@ fun WorldAoDrawer(
                     ) {
                         Icon(
                             Icons.Filled.DeleteOutline,
-                            contentDescription = "Delete active AO set",
+                            contentDescription = stringResource(R.string.world_ao_delete_active_set_cd),
                             tint = cs.error,
                         )
                     }
@@ -312,7 +312,7 @@ fun WorldAoDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
-                    label = "Next Stand",
+                    label = stringResource(R.string.world_ao_next_stand_chip),
                     icon = Icons.Filled.SkipNext,
                     enabled = profile.enabled && activeSet.animationsFor(AoSlot.STAND).size > 1,
                     onClick = host::cycleAoStandNow,
@@ -341,16 +341,16 @@ fun WorldAoDrawer(
             )
 
             ThemedSwitchRow(
-                title = "Override Furniture Sits",
-                summary = "Off yields cleanly to chairs and poseballs when seated",
+                title = stringResource(R.string.world_ao_override_furniture_title),
+                summary = stringResource(R.string.world_ao_override_furniture_summary),
                 checked = activeSet.overrideSits,
                 onCheckedChange = { host.updateAoSetOptions(activeSet.id, overrideSits = it) },
                 modifier = Modifier.testTag("ao_override_sits_switch"),
             )
 
             ThemedSwitchRow(
-                title = "Yield to Worn HUD AO",
-                summary = "Pauses client AO when a worn scripted HUD animates your avatar",
+                title = stringResource(R.string.world_ao_yield_hud_title),
+                summary = stringResource(R.string.world_ao_yield_hud_summary),
                 checked = activeSet.yieldToHudAo,
                 onCheckedChange = { host.updateAoSetOptions(activeSet.id, yieldToHudAo = it) },
                 modifier = Modifier.testTag("ao_yield_hud_switch"),
@@ -359,7 +359,7 @@ fun WorldAoDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Locomotion slot selector & assigned animations
-            ThemedSectionTitle("Animation Slots")
+            ThemedSectionTitle(stringResource(R.string.world_ao_section_animation_slots))
             ThemedFlowActionRow(
                 horizontalSpacing = 6.dp,
             ) {
@@ -387,7 +387,7 @@ fun WorldAoDrawer(
                     color = cs.onSurface,
                 )
                 ThemedHudChip(
-                    label = "Add Animation",
+                    label = stringResource(R.string.world_ao_add_animation_chip),
                     icon = Icons.Filled.Add,
                     active = true,
                     onClick = {
@@ -474,7 +474,7 @@ fun WorldAoDrawer(
                                 ) {
                                     Icon(
                                         Icons.Filled.Close,
-                                        contentDescription = "Remove ${entry.name} from ${selectedSlot.label}",
+                                        contentDescription = stringResource(R.string.world_ao_remove_from_slot_cd, entry.name, selectedSlot.label),
                                     )
                                 }
                             }

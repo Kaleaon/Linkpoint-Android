@@ -373,12 +373,24 @@
         <item quantity="other">Resolving %1$d object names…</item>
     </plurals>
     <string name="shell_bug_report_a_sanitized_crash_report_is">A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.</string>
+    <string name="shell_bug_report_all_count">All (%1$d)</string>
+    <string name="shell_bug_report_attach_scene_summary">Includes all region objects, attachments, faces, active render filters, shaders &amp; mesh anomalies.</string>
+    <string name="shell_bug_report_attach_scene_title">Attach Full 3D Scene Report</string>
+    <string name="shell_bug_report_attach_snapshot_title">Attach Viewport / Photo Snapshot</string>
+    <string name="shell_bug_report_auto_capture_summary">Captures uncaught exceptions, Android 11+ native/ANR exits, coroutine failures, and shader errors automatically.</string>
+    <string name="shell_bug_report_auto_capture_title">Automatic Crash, ANR &amp; Error Capture</string>
+    <string name="shell_bug_report_auto_save_summary">Automatically saves sanitized Markdown copies to Downloads/Linkpoint when crashes or errors are captured (Android 10+).</string>
+    <string name="shell_bug_report_auto_save_title">Auto-Save Reports to Downloads</string>
+    <string name="shell_bug_report_auto_upload_summary">Automatically POSTs sanitized Schema v1 JSON bug reports in the background at launch, after capture, on login, and when connectivity returns.</string>
+    <string name="shell_bug_report_auto_upload_title">Auto-Upload to Logging / Reporting Endpoint</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpoint</string>
     <string name="shell_bug_report_capabilities">Capabilities (%1$s): %2$s</string>
+    <string name="shell_bug_report_captured_section">Captured Reports (%1$d)</string>
     <string name="shell_bug_report_circuit">Circuit: %1$s</string>
     <string name="shell_bug_report_clear">Clear</string>
     <string name="shell_bug_report_clear_all">Clear All</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
+    <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Cleared %1$d captured report</item>
         <item quantity="other">Cleared %1$d captured reports</item>
@@ -390,9 +402,16 @@
     <string name="shell_bug_report_copy_report">Copy Report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.</string>
     <string name="shell_bug_report_details">Details</string>
+    <string name="shell_bug_report_device_summary">Device: %1$s · Android %2$s · %3$s
+Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
+    <string name="shell_bug_report_dismiss_crash_prompt_cd">Dismiss crash report prompt</string>
     <string name="shell_bug_report_downloads">Downloads: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">Endpoint must be a valid https:// URL (or http://localhost for local testing).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Enter the 3D World tab to initialize Filament and populate live material metrics.</string>
+    <plurals name="shell_bug_report_env_profile_matches">
+        <item quantity="one">Environment Profile: %1$s · %2$d matching report</item>
+        <item quantity="other">Environment Profile: %1$s · %2$d matching reports</item>
+    </plurals>
     <string name="shell_bug_report_full_3d_scene_report_scene">Full 3D Scene Report (%1$s scene objs · %2$s drawn):</string>
     <string name="shell_bug_report_included_diagnostics">Included diagnostics: %1$s</string>
     <string name="shell_bug_report_includes">Includes: %1$s</string>
@@ -402,23 +421,41 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.</string>
+    <string name="shell_bug_report_mesh_anomaly_counts">• Reversed Normals / Winding: %1$d
+• Inverted UV Coordinates: %2$d
+• Negative Scaling / Bind-Shape Determinant: %3$d</string>
+    <string name="shell_bug_report_mesh_asset_detail">Asset ID: %1$s
+Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">No 3D assets matched the active filter (%1$s).</string>
     <string name="shell_bug_report_no_bug_reports_captured_yet">No bug reports captured yet. Any crash, ANR, shader error, or network failure will appear here automatically.</string>
     <string name="shell_bug_report_not_now">Not now</string>
     <string name="shell_bug_report_notes">Notes: %1$s</string>
+    <string name="shell_bug_report_pick_snapshot_cd">Pick snapshot image from device gallery</string>
+    <string name="shell_bug_report_preview_of_cd">Preview of %1$s</string>
     <string name="shell_bug_report_recent_breadcrumbs">Recent Breadcrumbs:</string>
     <string name="shell_bug_report_region_handle">Region: %1$s (handle %2$s)</string>
     <string name="shell_bug_report_reporting">Reporting: %1$s</string>
     <string name="shell_bug_report_save">Save</string>
     <string name="shell_bug_report_save_all">Save All</string>
+    <string name="shell_bug_report_save_all_downloads_cd">Save all captured bug reports to Downloads folder</string>
+    <string name="shell_bug_report_save_crash_downloads_cd">Save crash report to Downloads folder</string>
     <string name="shell_bug_report_save_endpoint">Save Endpoint</string>
+    <string name="shell_bug_report_save_manual_downloads_cd">Save manual bug report to Downloads folder</string>
     <string name="shell_bug_report_save_snapshot">Save Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Save to Downloads</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.</string>
     <string name="shell_bug_report_send_bug_report">Send bug report</string>
     <string name="shell_bug_report_send_bug_report_2">Send Bug Report</string>
+    <string name="shell_bug_report_send_crash_endpoint_cd">Send crash report to reporting endpoint</string>
+    <string name="shell_bug_report_send_endpoint_cd">Send bug report to reporting endpoint</string>
+    <string name="shell_bug_report_send_github_cd">Send bug report to GitHub</string>
+    <string name="shell_bug_report_send_mesh_diag_cd">Send 3D mesh diagnostic report to reporting endpoint</string>
+    <string name="shell_bug_report_send_named_endpoint_cd">Send bug report %1$s to reporting endpoint</string>
+    <string name="shell_bug_report_send_named_github_cd">Send bug report %1$s to GitHub</string>
+    <string name="shell_bug_report_send_pending_now_cd">Send pending bug reports to configured logging endpoint now</string>
     <string name="shell_bug_report_share">Share</string>
     <string name="shell_bug_report_short_summary">Short summary</string>
+    <string name="shell_bug_report_snapshot_attached_cd">Snapshot attached to %1$s</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Steps to reproduce &amp; what happened</string>
     <string name="shell_bug_report_test_capture">Test Capture</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total Scanned: %1$s   ·   Healthy: %2$s   ·   Flagged: %3$s</string>
@@ -441,6 +478,7 @@
     <string name="shell_error_recovery_retry">Retry</string>
     <string name="shell_error_recovery_return_to_login">Return to Login</string>
     <string name="shell_error_recovery_safe_home">Safe Home</string>
+    <string name="shell_error_recovery_send_report_cd">Send recovery error bug report to reporting endpoint</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_tried_of_3_times">Tried %1$s of 3 times</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
@@ -448,12 +486,14 @@
     <string name="shell_grid_splash_endpoint_help">Help</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
+    <string name="shell_grid_splash_endpoints">Endpoints</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinations Guide URL is configured for %1$s.</string>
     <string name="shell_grid_splash_note">Note: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Open Destinations Guide</string>
     <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
     <string name="shell_grid_splash_open_splash_page">Open Splash Page</string>
     <string name="shell_grid_splash_querying_live_grid_status">Querying live grid status…</string>
+    <string name="shell_grid_splash_refresh_info_cd">Refresh grid info</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
@@ -588,6 +628,9 @@
     <string name="shell_login_world_offline_planet_desc">Your own offline planet, generated from seed %1$d. Walk all the way around it — over both poles. No account needed.</string>
     <string name="shell_login_world_seed">World · seed %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Grid Access</string>
+    <string name="shell_mcp_enable_server">Enable MCP Server</string>
+    <string name="shell_mcp_live_audit_trail">Live Audit Trail (%1$d)</string>
+    <string name="shell_mcp_per_tool_permissions">Per-Tool Permissions (%1$d Tools)</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
     <string name="shell_more_add_block">Add block</string>
@@ -667,6 +710,7 @@
     <string name="shell_root_confirm_logout_title">Log Out?</string>
     <string name="shell_root_connecting">Connecting…</string>
     <string name="shell_root_contents">CONTENTS</string>
+    <string name="shell_root_disconnected_reason">Disconnected: %1$s</string>
     <string name="shell_root_external_link">External link</string>
     <string name="shell_root_external_link_host">External link · %1$s</string>
     <string name="shell_root_grid_host">Grid host: %1$s</string>
@@ -706,6 +750,12 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
+    <string name="shell_skin_switch_metro_off">Off</string>
+    <string name="shell_skin_switch_metro_on">On</string>
+    <string name="shell_skin_switch_off">OFF</string>
+    <string name="shell_skin_switch_on">ON</string>
+    <string name="shell_skin_switch_terminal_off">[OFF]</string>
+    <string name="shell_skin_switch_terminal_on">[ ON ]</string>
     <string name="shell_slider_decrease_cd">Decrease %1$s</string>
     <string name="shell_slider_increase_cd">Increase %1$s</string>
     <string name="shell_slider_numeric_dialog_label">Value</string>

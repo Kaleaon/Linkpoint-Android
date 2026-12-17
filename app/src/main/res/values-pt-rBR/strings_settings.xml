@@ -128,8 +128,10 @@
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa desativado</string>
     <string name="settings_appearance_colour_presets_title">Predefinições de cor (%1$d)</string>
+    <string name="settings_appearance_corners_value">Cantos: %1$s</string>
     <string name="settings_appearance_crt_summary">Textura CRT retrô sutil sobre o visual Pip-Boy</string>
     <string name="settings_appearance_crt_title">Linhas CRT e vinheta de fósforo</string>
+    <string name="settings_appearance_density_value">Densidade: %1$s</string>
     <string name="settings_appearance_effects_paused_note">Pausado enquanto a Economia de bateria ou a proteção térmica estiver ativa</string>
     <string name="settings_appearance_expand_all">Expandir tudo</string>
     <string name="settings_appearance_featured_combos_title">Combinações de design em destaque</string>
@@ -137,6 +139,7 @@
     <string name="settings_appearance_glass_title">Vidro refrativo e desfoque especular</string>
     <string name="settings_appearance_layout_pack_title">Pacote de layout (%1$d)</string>
     <string name="settings_appearance_minimize_all">Recolher tudo</string>
+    <string name="settings_appearance_motion_value">Movimento: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Paleta escura</string>
     <string name="settings_appearance_palette_light_cd">Paleta clara</string>
     <string name="settings_appearance_panel_title">Estúdio de tema e layout</string>
@@ -155,6 +158,12 @@
     <string name="settings_background_keep_wifi_on_summary_on">Activo: mantém uma trava Wi-Fi de baixa latência enquanto faz login para reduzir as gotas de fundo.</string>
     <string name="settings_background_keep_wifi_on_title">Mantenha o Wi-Fi acordado enquanto conectado.</string>
     <string name="settings_brand_header_title">Configurações do Linkpoint</string>
+    <string name="settings_cache_breakdown_chart_cd">Gráfico de uso do cache mostrando %1$s usados de %2$s</string>
+    <plurals name="settings_cache_bucket_usage_entries">
+        <item quantity="many">%1$s / %2$s · %3$d entradas</item>
+        <item quantity="one">%1$s / %2$s · %3$d entrada</item>
+        <item quantity="other">%1$s / %2$s · %3$d entradas</item>
+    </plurals>
     <string name="settings_cache_cached_grids_active_badge">Ativo</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Isso exclui os arquivos em cache armazenados em disco para %1$s (%2$s). Seu grid ativo e os outros grids em cache permanecem intactos.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -170,6 +179,7 @@
     <string name="settings_cache_confirm_switch_root_title">Mudar a localização do cache e limpar a raiz velha?</string>
     <string name="settings_cache_limit_error_gb">Entre 0,25 a 100 GB.</string>
     <string name="settings_cache_limit_error_mb">Digite 256 a 102400 MB</string>
+    <string name="settings_cache_refresh_stats_cd">Atualizar estatísticas de cache</string>
     <string name="settings_cache_settings_apply">Aplicar.</string>
     <string name="settings_cache_settings_auto_purged_older_asset_s">Auto-purgado %1$s mais antigo (%2$s) esta sessão.</string>
     <string name="settings_cache_settings_automatic_disk_space_purging">Purga automática de disco-espaço</string>
@@ -260,9 +270,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL Padrão</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL padrão: %1$s · atual: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Desencadeie.</string>
+    <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
     <string name="settings_controls_clear_pad_undo">Limpamos todas as ligações do gamepad.</string>
+    <string name="settings_controls_gamepad_button_cd">%1$s, botão do controle para %2$s</string>
     <string name="settings_controls_panel_title">Controles e entrada</string>
+    <string name="settings_controls_primary_key_cd">%1$s, tecla principal de %2$s</string>
     <string name="settings_controls_reset_defaults_undo">Reinicie as ligações de teclado e gamepad para os padrões.</string>
+    <string name="settings_controls_scan_controllers_cd">Procurar controles</string>
     <string name="settings_controls_settings_bind_esc">Vincular Esc</string>
     <string name="settings_controls_settings_bind_tab">Vincular Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflito de ligação</string>
@@ -282,6 +296,16 @@
     <string name="settings_controls_settings_stick_deadzone">Stic Deadzone: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Toque em qualquer chave ou chip de botão de controle para religar</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas se movem, Shift+A/D strafe, E/C salto/crouch, F mosca, M olhar para o mouse</string>
+    <string name="settings_dev_activate_3d_hud">Ativar HUD de diagnóstico 3D</string>
+    <string name="settings_dev_activate_file_log_export">Ativar exportação de arquivo de log para Downloads</string>
+    <string name="settings_dev_activate_perf_overlay">Ativar sobreposição do monitor de desempenho</string>
+    <string name="settings_dev_auto_crash_capture">Captura automática de falhas e erros</string>
+    <string name="settings_dev_export_bug_reports_cd">Exportar todos os relatórios de bug capturados para Downloads</string>
+    <string name="settings_dev_export_session_log_cd">Exportar arquivo de log da sessão atual e telemetria para Downloads</string>
+    <string name="settings_dev_open_bug_reports_cd">Abrir visualização completa de relatórios de bug e diagnóstico de shaders</string>
+    <string name="settings_dev_open_mcp_cd">Abrir central de controle do servidor MCP</string>
+    <string name="settings_dev_open_offline_grid_cd">Abrir controles de host sandbox do Grid offline</string>
+    <string name="settings_dev_open_telemetry_console_cd">Abrir console de telemetria do Grid ao vivo</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">As mudanças se aplicam imediatamente na visão mundial 3D e persistem entre as sessões, todos os registros exportados automaticamente retiram senhas, fichas de autenticação, IDs de sessão, URLs de capacidade e IPs públicos.</string>
     <string name="settings_developer_settings_configured_render_profile">Perfil de Render configurado</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s · Eco=%2$s · Pré-carregado=%3$s em fila / %4$s pronto / %5$s completo</string>
@@ -301,6 +325,7 @@
         <item quantity="many">%1$d relatórios registrados · captura automática ligada</item>
         <item quantity="other">%1$d relatórios registrados · captura automática ligada</item>
     </plurals>
+    <string name="settings_enable_rlva_title">Ativar RLVa (API RestrainedLove)</string>
     <string name="settings_estate_tools_abandon_land">Abandonar terreno</string>
     <string name="settings_estate_tools_broadcast">Transmissão</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Mensagem de Aviso da Região de Transmissão</string>
@@ -364,6 +389,7 @@
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x ficam desativados em dispositivos limitados; Nenhum e FXAA continuam disponíveis</string>
     <string name="settings_graphics_aa_summary_gles">Modos anti-aliasing requerem o motor Filament PBR</string>
     <string name="settings_graphics_aa_title">Anti-Aliasing</string>
+    <string name="settings_graphics_atmospheric_sky">Iluminação atmosférica / dinâmica do céu</string>
     <string name="settings_graphics_badge_battery_saver">Economia de bateria</string>
     <string name="settings_graphics_badge_constrained_tier">Nível limitado</string>
     <string name="settings_graphics_badge_filament_only">Somente Filament</string>
@@ -371,6 +397,8 @@
     <string name="settings_graphics_bloom_strength_summary_constrained">Desativado em dispositivos limitados enquanto o bloom estiver bloqueado</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Ative Brilho / Bloom acima para aplicar a intensidade do bloom</string>
     <string name="settings_graphics_bloom_strength_summary_on">Ajusta a intensidade do bloom no OpenGL ES e no Filament</string>
+    <string name="settings_graphics_delete_preset_cd">Excluir predefinição salva %1$s</string>
+    <string name="settings_graphics_dynamic_res_scaling">Escala dinâmica de resolução</string>
     <string name="settings_graphics_dynamic_res_summary_battery_saver" formatted="false">Gerenciado pela Economia de bateria — escala 3D limitada a 50%–72% e 30 FPS</string>
     <string name="settings_graphics_dynamic_res_summary_constrained">Mantido ativado (escala de %1$d%%–%2$d%%) em dispositivos básicos e com pouca RAM para manter FPS estáveis</string>
     <string name="settings_graphics_dynamic_res_summary_off">Desativado — sempre renderiza na resolução nativa</string>
@@ -380,17 +408,24 @@
     <string name="settings_graphics_game_mode_custom">Personalizado</string>
     <string name="settings_graphics_game_mode_performance">Desempenho</string>
     <string name="settings_graphics_game_mode_standard">Padrão</string>
+    <string name="settings_graphics_glow_bloom">Brilho / bloom</string>
     <string name="settings_graphics_glow_summary_battery_saver">Pausado durante a Economia de bateria para preservar a autonomia</string>
     <string name="settings_graphics_glow_summary_constrained">Desativado em dispositivos limitados para manter a taxa de preenchimento da GPU dentro do orçamento</string>
     <string name="settings_graphics_glow_summary_off">Desativado — desliga a etapa de pós-processamento bloom</string>
     <string name="settings_graphics_glow_summary_on">Superfícies luminosas brilham — emissivos fortes se suavizam na cena</string>
+    <string name="settings_graphics_god_rays">Raios crepusculares do sol e da lua</string>
     <string name="settings_graphics_god_rays_summary">Feixes de luz crepusculares ao redor do sol e da lua no OpenGL ES e no Filament</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">Pausado durante a Economia de bateria para preservar a autonomia</string>
     <string name="settings_graphics_god_rays_summary_constrained">Desativado em dispositivos limitados enquanto os efeitos opcionais estiverem bloqueados</string>
+    <string name="settings_graphics_hw_bone_skinning">Skinning de ossos por hardware (GPU)</string>
+    <string name="settings_graphics_imu_head_tracking">Rastreamento de cabeça por IMU de hardware</string>
+    <string name="settings_graphics_keep_world_bg">Manter mundo 3D pronto em segundo plano</string>
+    <string name="settings_graphics_openxr_stereo">Modo OpenXR / estéreo binocular</string>
     <string name="settings_graphics_panel_title">Gráficos e qualidade</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Economia de bateria ativa — os controles de raios solares, aurora e bloom ficam pausados até desativá-la.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Nível de dispositivo limitado ativo — os controles de raios solares, aurora e bloom ficam desativados para proteger o desempenho.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nível de dispositivo limitado ativo — TAA, 4x MSAA, SSAO e SSR ficam desativados; Nenhum e FXAA continuam disponíveis no Filament.</string>
+    <string name="settings_graphics_predictive_preload">Pré-carregamento preditivo de texturas</string>
     <string name="settings_graphics_preset_high">Alto</string>
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
     <string name="settings_graphics_preset_low">Baixo</string>
@@ -398,6 +433,14 @@
     <string name="settings_graphics_preset_mid">Médio</string>
     <string name="settings_graphics_preset_mid_high">Médio-Alto</string>
     <string name="settings_graphics_preset_ultra">Máximo</string>
+    <string name="settings_graphics_progressive_avatar_summary">Carrega seu avatar, residentes próximos e anexos vestidos antes do cenário</string>
+    <string name="settings_graphics_progressive_avatar_title">Carregamento progressivo de avatares</string>
+    <string name="settings_graphics_section_aurora_shaders">Atmosfera aurora e shaders</string>
+    <string name="settings_graphics_section_custom">Configurações gráficas personalizadas</string>
+    <string name="settings_graphics_section_quality_speed">Qualidade e velocidade (Baixa a Ultra)</string>
+    <string name="settings_graphics_section_render_engine">Motor de renderização 3D</string>
+    <string name="settings_graphics_section_saved_presets">Predefinições gráficas salvas (%1$d/%2$d)</string>
+    <string name="settings_graphics_section_vsync">V-Sync e ritmo de quadros</string>
     <string name="settings_graphics_settings_detected_tier">Nível do dispositivo detectado: %1$s · Recomendado: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Alvo ativo: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nome predefinido (por exemplo, clube, foto)</string>
@@ -408,6 +451,7 @@
     <string name="settings_graphics_settings_save_graphics_preset">Salvar os gráficos predefinidos</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Guarde sua atual distância de desenho, LOD, Sombras, Glow, Sky, VRAM, e ARC como uma predefinição reutilizável.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Troque entre Filament PBR e Linkpoint Lumiya-inspirado OpenGL ES 3.0 motor (com automático ES 2.0 retorno).</string>
+    <string name="settings_graphics_sky_aurora">Aurora noturna e crepuscular</string>
     <string name="settings_graphics_sky_aurora_summary">Cortinas animadas de aurora boreal nos céus noturnos e crepusculares</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Pausado durante a Economia de bateria para preservar a autonomia</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Desativado em dispositivos limitados enquanto os efeitos opcionais estiverem bloqueados</string>
@@ -863,6 +907,7 @@
     <string name="settings_rlva_trusted_owner_invalid">Digite um válido não-zero UUID (por exemplo, a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">Proprietário confiável UUID</string>
     <string name="settings_rlva_trusted_owners_header">UUIDs do proprietário confiável (%1$d)</string>
+    <string name="settings_run_local_region">Executar região local</string>
     <string name="settings_search_clear_cd">Limpar busca</string>
     <string name="settings_search_empty_message">Nenhum painel de configurações corresponde a \"%1$s\".</string>
     <string name="settings_search_empty_title">Nenhuma configuração correspondente</string>
@@ -928,6 +973,13 @@
     <string name="settings_sell_land_uuid_invalid">Informe um UUID de residente válido.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto, não é feito por, afiliado ou endossado pelo Laboratório Linden.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>
+    <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
+    <string name="settings_sound_music_stream_title">Fluxo de música</string>
+    <string name="settings_sound_parcel_media">Áudio e vídeo de mídia do terreno</string>
+    <string name="settings_sound_reconnect_stream_cd">Reconectar fluxo</string>
+    <string name="settings_sound_spatialize_camera">Espacializar pela câmera (ouvidos na câmera)</string>
+    <string name="settings_tactile_haptic_feedback">Resposta tátil háptica</string>
     <string name="settings_world_haptics_intensity_label">Intensidade da háptica do mundo</string>
     <string name="settings_world_haptics_intensity_summary">Ajusta a força das ondas do telefone e da vibração do controle Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Desativado — as vibrações do mundo seguem o controle de intensidade e Não perturbe</string>

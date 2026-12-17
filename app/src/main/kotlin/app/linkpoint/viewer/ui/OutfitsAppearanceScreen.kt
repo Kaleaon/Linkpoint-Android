@@ -912,7 +912,7 @@ private fun OutfitsAndWornTab(
                     ) {
                         Icon(
                             Icons.Filled.Refresh,
-                            contentDescription = "Refresh outfits",
+                            contentDescription = stringResource(R.string.world_outfits_refresh_cd),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1428,7 +1428,7 @@ private fun OutfitsAndWornTab(
                             .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                     ThemedHudChip(
-                        label = "Take Off",
+                        label = stringResource(R.string.social_info_take_off),
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
@@ -1501,7 +1501,7 @@ private fun OutfitsAndWornTab(
                         )
                     }
                     ThemedHudChip(
-                        label = "Take Off",
+                        label = stringResource(R.string.social_info_take_off),
                         icon = Icons.Filled.RemoveCircleOutline,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", entry.name),
                         onClick = {

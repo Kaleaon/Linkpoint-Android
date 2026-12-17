@@ -1275,12 +1275,13 @@ fun InventoryScreen(host: ViewerHost) {
                     val breadcrumbText = remember(inv, current, libraryMissing) {
                         if (libraryMissing) "" else inv.folderBreadcrumb(current)
                     }
+                    val breadcrumbCd = stringResource(R.string.social_info_current_folder_path_cd, breadcrumbText)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(breadcrumbScroll)
                             .padding(horizontal = 12.dp, vertical = 2.dp)
-                            .semantics { contentDescription = "Current folder path: $breadcrumbText" }
+                            .semantics { contentDescription = breadcrumbCd }
                             .testTag("inventory_breadcrumb_row"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1353,7 +1354,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 onClick = { clearSearchAndFilters() },
                                 enabled = !mutationBusy,
                             ) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.inventory_share_clear_search_cd))
                             }
                         }
                     },
@@ -1565,7 +1566,7 @@ fun InventoryScreen(host: ViewerHost) {
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedHudChip(
-                            label = "Replace ($wearableCountInFolder)",
+                            label = stringResource(R.string.social_info_replace_count, wearableCountInFolder),
                             icon = Icons.Filled.Checkroom,
                             active = true,
                             enabled = !isOutfitSwapBusy,
@@ -1591,7 +1592,7 @@ fun InventoryScreen(host: ViewerHost) {
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_wear_current_folder"),
                         )
                         ThemedHudChip(
-                            label = "Add ($wearableCountInFolder)",
+                            label = stringResource(R.string.social_info_add_count, wearableCountInFolder),
                             icon = Icons.Filled.Layers,
                             enabled = !isOutfitSwapBusy,
                             onClick = {
@@ -3209,10 +3210,10 @@ private fun FolderRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
-                    Icon(Icons.Filled.Folder, contentDescription = "Folder")
+                    Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
                 }
             } else {
-                Icon(Icons.Filled.Folder, contentDescription = "Folder")
+                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
             }
         },
         trailingContent = if (isMultiSelectMode) {
@@ -4303,14 +4304,16 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_GESTURE -> {
                             if (caps.canUseItemActions) {
                                 SafeListItem(
-                                    headlineContent = { Text("Edit Gesture") },
+                                    headlineContent = { Text(stringResource(R.string.social_info_edit_gesture)) },
                                     supportingContent = {
                                         Text(
-                                            if (inv.isLibraryItem(resolved) || !resolved.canModify) {
-                                                "View trigger and steps (read-only)"
-                                            } else {
-                                                "Edit trigger, replacement, and steps"
-                                            },
+                                            stringResource(
+                                                if (inv.isLibraryItem(resolved) || !resolved.canModify) {
+                                                    R.string.social_info_edit_gesture_readonly
+                                                } else {
+                                                    R.string.social_info_edit_gesture_editable
+                                                },
+                                            ),
                                         )
                                     },
                                     leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
@@ -4754,7 +4757,9 @@ private fun InventoryDestinationFolderPickerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
+                            leadingContent = {
+                                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                            },
                             modifier = if (isCurrentParent && disableCurrentParent) {
                                 Modifier.fillMaxWidth()
                             } else {
@@ -4963,7 +4968,7 @@ fun GroupsScreen(host: ViewerHost) {
                     }
                 }
                 item(key = "roles_list_header") {
-                    ThemedSectionTitle("Group Roles (${roleList.size})")
+                    ThemedSectionTitle(stringResource(R.string.social_info_group_roles_count, roleList.size))
                 }
                 if (roleList.isEmpty()) {
                     item(key = "roles_loading") {
@@ -5496,7 +5501,7 @@ fun GroupsScreen(host: ViewerHost) {
 
                             if (groupLiveNotices.isNotEmpty()) {
                                 item(key = "grp_live_notice_cards_hdr") {
-                                    ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
+                                    ThemedSectionTitle(stringResource(R.string.social_info_received_notices_count, groupLiveNotices.size))
                                 }
                                 items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
                                     GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
@@ -5504,7 +5509,7 @@ fun GroupsScreen(host: ViewerHost) {
                             }
 
                             item(key = "grp_notices_hdr") {
-                                ThemedSectionTitle("Group Notices (${archivedNotices.size})")
+                                ThemedSectionTitle(stringResource(R.string.social_info_group_notices_count, archivedNotices.size))
                             }
                             if (archivedNotices.isEmpty()) {
                                 item(key = "grp_no_notices") {
@@ -5946,7 +5951,7 @@ fun GroupsScreen(host: ViewerHost) {
                             )
                             if (activeGroupId != null) {
                                 ThemedHudChip(
-                                    label = "Clear Active Group Tag",
+                                    label = stringResource(R.string.social_info_clear_active_group_tag),
                                     icon = Icons.Filled.Badge,
                                     onClick = { host.session.activateGroup(null) },
                                 )

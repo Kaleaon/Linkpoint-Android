@@ -1783,7 +1783,16 @@ fun OfflineGridScreen(
                                         headlineContent = { Text(prim.name, fontWeight = FontWeight.Medium) },
                                         supportingContent = {
                                             Text(
-                                                text = "ID ${prim.localId} · (${prim.x.roundToInt()}, ${prim.y.roundToInt()}, ${prim.z.roundToInt()}) · scale ${prim.sx}×${prim.sy}×${prim.sz}",
+                                                text = stringResource(
+                                                    R.string.world_prim_local_scale_summary,
+                                                    prim.localId,
+                                                    prim.x.roundToInt(),
+                                                    prim.y.roundToInt(),
+                                                    prim.z.roundToInt(),
+                                                    prim.sx.toString(),
+                                                    prim.sy.toString(),
+                                                    prim.sz.toString(),
+                                                ),
                                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                             )
                                         },
@@ -1835,7 +1844,13 @@ fun OfflineGridScreen(
                                         headlineContent = { Text(stat.bucket.label, fontWeight = FontWeight.Medium) },
                                         supportingContent = {
                                             Text(
-                                                text = "${AssetCacheManager.formatBytes(stat.bytesUsed)} / ${AssetCacheManager.formatBytes(stat.limitBytes)} · ${stat.entryCount} entries",
+                                                text = pluralStringResource(
+                                                    R.plurals.settings_cache_bucket_usage_entries,
+                                                    stat.entryCount,
+                                                    AssetCacheManager.formatBytes(stat.bytesUsed),
+                                                    AssetCacheManager.formatBytes(stat.limitBytes),
+                                                    stat.entryCount,
+                                                ),
                                                 style = MaterialTheme.typography.labelSmall,
                                             )
                                         },

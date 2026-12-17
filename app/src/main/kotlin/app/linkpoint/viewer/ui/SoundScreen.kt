@@ -261,8 +261,8 @@ fun SoundScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSwitchRow(
-                            title = "Music stream",
-                            summary = "Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS & .pls/.m3u",
+                            title = stringResource(R.string.settings_sound_music_stream_title),
+                            summary = stringResource(R.string.settings_sound_music_stream_summary),
                             checked = cfg.musicOn,
                             onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
                             modifier =
@@ -275,7 +275,7 @@ fun SoundScreen(host: ViewerHost) {
                                 onClick = { host.parcelAudio.reconnectMusic() },
                                 modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_music_reconnect"),
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Reconnect stream")
+                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_sound_reconnect_stream_cd))
                             }
                         }
                     }
@@ -440,7 +440,7 @@ fun SoundScreen(host: ViewerHost) {
                     subtitle = if (cfg.effectiveSoundOn) "$playing active channel(s) · Short & 30s loops" else "Off",
                 ) {
                     ThemedSwitchRow(
-                        title = "3D object & ambient sounds",
+                        title = stringResource(R.string.settings_sound_3d_ambient),
                         summary =
                         "Distance rolloff + constant-power stereo panning; " +
                             "hybrid engine plays both short effects and 10–30s ambient loops.",
@@ -457,7 +457,7 @@ fun SoundScreen(host: ViewerHost) {
                         sliderModifier = Modifier.testTag("sound_3d_slider"),
                     )
                     ThemedSwitchRow(
-                        title = "Spatialize from Camera (Ears at Camera)",
+                        title = stringResource(R.string.settings_sound_spatialize_camera),
                         summary = if (cfg.earsAtCamera) {
                             "3D panning follows your camera position & look direction"
                         } else {
@@ -782,7 +782,7 @@ fun SoundScreen(host: ViewerHost) {
                     },
                 ) {
                     ThemedSwitchRow(
-                        title = "Parcel media audio & video",
+                        title = stringResource(R.string.settings_sound_parcel_media),
                         checked = cfg.mediaOn,
                         onCheckedChange = { on -> host.setAudio { it.copy(mediaOn = on) } },
                         modifier = Modifier.testTag("sound_media_switch"),

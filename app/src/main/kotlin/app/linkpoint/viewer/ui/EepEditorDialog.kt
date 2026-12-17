@@ -458,7 +458,7 @@ fun EepEditorDialog(
         ) {
             when (activeTab) {
                 EepTab.SKY -> {
-                    ThemedSectionTitle("Sun & Moon Geometry")
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_sun_moon_geometry))
                     EepSliderRow("Sun Azimuth", draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
                         updateDraftAndPreview { d -> d.copy(sunAzimuth = it) }
                     }
@@ -473,7 +473,7 @@ fun EepEditorDialog(
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    ThemedSectionTitle("Sunlight & Horizon Colors")
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_sunlight_horizon))
                     EepSliderRow("Sunlight Red", draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
                         updateDraftAndPreview { d -> d.copy(sunlightR = it) }
                     }
@@ -497,7 +497,7 @@ fun EepEditorDialog(
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    ThemedSectionTitle("Atmosphere, Clouds & IBL")
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_atmosphere_clouds_ibl))
                     EepSliderRow("Haze Horizon", draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
                         updateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
                     }
@@ -519,7 +519,7 @@ fun EepEditorDialog(
                 }
 
                 EepTab.WATER -> {
-                    ThemedSectionTitle("Water Absorption & Fog")
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_water_absorption_fog))
                     EepSliderRow("Water Fog Red", draft.fogR, 0f..1f, fmt2(draft.fogR), "eep_water_r") {
                         updateDraftAndPreview { d -> d.copy(fogR = it) }
                     }
@@ -537,7 +537,7 @@ fun EepEditorDialog(
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    ThemedSectionTitle("Surface Reflections & Waves")
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_surface_reflections))
                     EepSliderRow("Fresnel Scale", draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
                         updateDraftAndPreview { d -> d.copy(fresnelScale = it) }
                     }
@@ -553,7 +553,7 @@ fun EepEditorDialog(
                 }
 
                 EepTab.DAY_CYCLE -> {
-                    ThemedSectionTitle("Day Cycle Mode & Scrubber")
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_day_cycle_scrubber))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedChip(
                             selected = !draft.useFourPhaseCycle,
@@ -594,7 +594,7 @@ fun EepEditorDialog(
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    ThemedSectionTitle("Save Settings Asset to Inventory")
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_save_settings_asset))
                     ThemedTextField(
                         value = assetName,
                         onValueChange = { assetName = it.take(63) },

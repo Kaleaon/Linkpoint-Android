@@ -409,7 +409,7 @@ fun PhototoolsDrawer(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSectionTitle(
-                            title = "Capture & Export",
+                            title = stringResource(R.string.world_phototools_section_capture_export),
                             modifier = Modifier.weight(1f),
                         )
                         Surface(
@@ -554,7 +554,7 @@ fun PhototoolsDrawer(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ThemedSectionTitle("EEP Sky & Lighting")
+                        ThemedSectionTitle(stringResource(R.string.world_phototools_section_eep_sky))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -909,8 +909,8 @@ fun PhototoolsDrawer(
                             sliderModifier = Modifier.testTag("phototools_weather_lightning"),
                         )
                         ThemedSwitchRow(
-                            title = "Indoor Roof Shelter Culling",
-                            summary = "Hide precipitation under solid ceilings and underwater",
+                            title = stringResource(R.string.world_phototools_indoor_shelter_title),
+                            summary = stringResource(R.string.world_phototools_indoor_shelter_summary),
                             checked = weatherSettings.shelterCullingEnabled,
                             onCheckedChange = {
                                 host.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
@@ -1077,7 +1077,7 @@ fun PhototoolsDrawer(
                             sliderModifier = Modifier.testTag("phototools_highlights"),
                         )
                         ThemedSwitchRow(
-                            title = "Depth of Field (Bokeh)",
+                            title = stringResource(R.string.world_phototools_dof_bokeh_title),
                             summary = stringResource(R.string.phototools_dof_summary),
                             checked = cinematicLook.dofEnabled,
                             enabled = offscreenPostEnabled,
@@ -1178,8 +1178,8 @@ fun PhototoolsDrawer(
                     ) {
                         ThemedSectionTitle(stringResource(R.string.world_phototools_studio_portrait_backdrop))
                         ThemedSwitchRow(
-                            title = "Isolate Self Avatar Only",
-                            summary = "Hide other avatars for clean studio portraits",
+                            title = stringResource(R.string.world_phototools_isolate_self_title),
+                            summary = stringResource(R.string.world_phototools_isolate_self_summary),
                             checked = cinematicLook.isolateSelfOnly,
                             onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
                             modifier = Modifier.testTag("phototools_isolate_self"),
@@ -1296,7 +1296,7 @@ fun PhototoolsDrawer(
 
                 PhototoolsTab.CAMERA -> {
                     if (cameraRig != null) {
-                        ThemedSectionTitle("Camera Lens & Rig")
+                        ThemedSectionTitle(stringResource(R.string.world_phototools_section_camera_lens))
 
                         ThemedFlowActionRow(
                             modifier = Modifier.selectableGroup(),

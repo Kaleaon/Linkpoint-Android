@@ -15,6 +15,8 @@ string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short
 string:commerce_grid_search_maturity_m_short
 string:diagnostics_ping_rtt_label
+string:experiences_detail_slurl_label
+string:experiences_detail_uuid_label
 string:frame_rate_cap_24
 string:frame_rate_cap_30
 string:frame_rate_cap_45
@@ -73,6 +75,7 @@ string:world_world_action_uuid
 [values-es]
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:experiences_maturity_general
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_tab_roles
@@ -99,6 +102,7 @@ string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
+string:world_sound_explorer_category_avatar
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
 
@@ -134,6 +138,7 @@ string:world_build_studio_rot_z
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_shared_media_face_chip
+string:world_sound_explorer_category_avatar
 string:world_world_menu
 string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
@@ -194,6 +199,8 @@ string:world_build_studio_position_section
 string:world_build_studio_rotation
 string:world_places_tab_destinations
 string:world_quick_prefs_joystick_horizontal_section
+string:world_sound_explorer_category_avatar
+string:world_sound_explorer_filter_avatars
 string:world_tools_photo
 string:world_world_cam
 string:world_world_menu
@@ -272,6 +279,7 @@ string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
 string:world_quick_prefs_joystick_horizontal_section
+string:world_sound_explorer_category_avatar
 string:world_tools_poser
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
@@ -332,6 +340,7 @@ string:world_map_sim_status_online
 string:world_phototools_quality_aa_label
 string:world_shared_media_chip_label
 string:world_shared_media_live
+string:world_sound_explorer_category_avatar
 string:world_tools_poser
 string:world_tools_poser_on
 string:world_world_cam

@@ -44,6 +44,7 @@
     <string name="commerce_grid_search_invite_only">Solo su invito</string>
     <string name="commerce_grid_search_joining_group">Adesione…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">L\'adesione a %1$s prevede una quota di L$%2$s. Tocca Conferma adesione per procedere.</string>
+    <string name="commerce_grid_search_land_type">Tipo di terreno</string>
     <string name="commerce_grid_search_loading">Caricamento</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Adulti (A)</string>
@@ -70,6 +71,7 @@
     <string name="commerce_grid_search_reset_filters">Reimposta</string>
     <string name="commerce_grid_search_search">Cerca %1$s</string>
     <string name="commerce_grid_search_show_on_map">Mostra sulla mappa</string>
+    <string name="commerce_grid_search_sort">Ordina</string>
     <string name="commerce_grid_search_teleport">Teletrasporto</string>
     <string name="commerce_guardrail_ack_label">Ho letto questo avviso e voglio continuare</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Questo pagamento porta la spesa di oggi a L$ %1$d, superando il limite giornaliero di L$ %2$d.</string>
@@ -78,6 +80,14 @@
     <string name="commerce_guardrail_hard_block_title">Bloccato dal limite di spesa</string>
     <string name="commerce_guardrail_single_limit_exceeded">Questo pagamento (L$ %1$d) raggiunge o supera la soglia singola di L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Avviso limite di spesa</string>
+    <string name="commerce_inv_alpha_chip">Canale alfa</string>
+    <string name="commerce_inv_dismiss_unpack_cd">Chiudi stato estrazione</string>
+    <string name="commerce_inv_pan_down_cd">Sposta in basso</string>
+    <string name="commerce_inv_pan_left_cd">Sposta a sinistra</string>
+    <string name="commerce_inv_pan_right_cd">Sposta a destra</string>
+    <string name="commerce_inv_pan_up_cd">Sposta in alto</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">Ripristina zoom e spostamento</string>
+    <string name="commerce_inv_texture_preview_cd">Anteprima texture di %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Le modifiche alle proprietà di \"%1$s\" non sono ancora state salvate. Chiudendo ora verranno scartate.</string>
     <string name="commerce_inventory_properties_discard_title">Scartare le modifiche non salvate?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s byte UTF-8</string>
@@ -147,6 +157,8 @@
     <string name="commerce_object_buy_remaining_label">"Residuo: "</string>
     <string name="commerce_object_buy_sale_type">"Tipo vendita: %1$s · "</string>
     <string name="commerce_object_buy_your_balance_label">"Il tuo saldo: "</string>
+    <string name="commerce_refresh_linden_balance_cd">Aggiorna saldo L$</string>
+    <string name="commerce_session_payment_notices_section">Avvisi di pagamento della sessione (%1$d)</string>
     <string name="commerce_spend_today_summary">Speso oggi: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">Speso oggi: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Priorità animazione (0–6)</string>

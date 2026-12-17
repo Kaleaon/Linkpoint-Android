@@ -517,13 +517,17 @@
     <string name="inventory_properties_group_everyone">المجموعة والجميع</string>
     <string name="inventory_properties_identifiers">المعرّفات</string>
     <string name="inventory_properties_item_uuid">UUID للعنصر</string>
+    <string name="inventory_properties_linked_target_uuid">معرّف UUID للهدف المرتبط</string>
     <string name="inventory_properties_next_owner">الرخصة التالية للمالك</string>
     <string name="inventory_properties_owner">المالك</string>
     <string name="inventory_properties_owner_perms">إذنك</string>
     <string name="inventory_properties_perm_copy">نسخ</string>
     <string name="inventory_properties_perm_modify">تعديل</string>
     <string name="inventory_properties_perm_transfer">التحويل</string>
+    <string name="inventory_properties_readonly_current_outfit_notice">للقراءة فقط: لا يمكن تعديل العناصر في الزي الحالي مباشرة.</string>
+    <string name="inventory_properties_readonly_link_notice">للقراءة فقط: لا يمكن تعديل روابط المخزون. عدّل العنصر المرتبط بدلاً من ذلك.</string>
     <string name="inventory_properties_readonly_notice">للقراءة فقط: لا يمكن تعديل عناصر المكتبة.</string>
+    <string name="inventory_properties_readonly_trash_notice">للقراءة فقط: انقل هذا العنصر خارج سلة المهملات قبل تعديل خصائصه.</string>
     <string name="inventory_properties_sale_contents">المحتويات</string>
     <string name="inventory_properties_sale_copy">نسخ</string>
     <string name="inventory_properties_sale_none">ليس للبيع</string>
@@ -979,6 +983,7 @@
     <string name="snapshot_preview_default_folder">ألبوم الصور</string>
     <string name="snapshot_preview_description_label">الوصف</string>
     <string name="snapshot_preview_destination">الوجهة: %1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (عالم SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">(تدبير (جي بي جي 2000 طلب الاقتباس من الرسوم</string>
     <string name="snapshot_preview_fee_free">الرسوم: مجانية</string>
     <string name="snapshot_preview_fee_paid">مدفوع: مدفع من طراز L$%1$d</string>

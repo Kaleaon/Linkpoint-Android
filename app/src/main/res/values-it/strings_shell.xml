@@ -6,10 +6,12 @@
     <string name="blacklist_filter_all">Tutti</string>
     <string name="blacklist_filter_permanent">Permanenti</string>
     <string name="blacklist_filter_temporary">Temporanei</string>
+    <string name="blacklist_play_sound">Riproduci suono</string>
     <string name="blacklist_restore">Ripristina</string>
     <string name="blacklist_scope_permanent">Permanente</string>
     <string name="blacklist_scope_temporary">Temporaneo</string>
     <string name="blacklist_search_label">Cerca per nome, UUID o regione</string>
+    <string name="blacklist_stop_sound">Ferma</string>
     <string name="blacklist_summary_counts">%1$s · %2$s</string>
     <plurals name="blacklist_summary_permanent_count">
         <item quantity="one">%1$d permanente</item>
@@ -375,12 +377,24 @@
         <item quantity="other">Risoluzione di %1$d nomi oggetti…</item>
     </plurals>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un report di arresto anomalo anonimizzato è pronto. Invialo all\'endpoint di segnalazione, a GitHub Issues, in Download o ispeziona i dettagli.</string>
+    <string name="shell_bug_report_all_count">Tutti (%1$d)</string>
+    <string name="shell_bug_report_attach_scene_summary">Include tutti gli oggetti della regione, allegati, facce, filtri di rendering attivi, shader e anomalie mesh.</string>
+    <string name="shell_bug_report_attach_scene_title">Allega report completo della scena 3D</string>
+    <string name="shell_bug_report_attach_snapshot_title">Allega istantanea vista / foto</string>
+    <string name="shell_bug_report_auto_capture_summary">Acquisisce automaticamente eccezioni non gestite, uscite native/ANR su Android 11+, errori di coroutine ed errori shader.</string>
+    <string name="shell_bug_report_auto_capture_title">Acquisizione automatica di crash, ANR ed errori</string>
+    <string name="shell_bug_report_auto_save_summary">Salva automaticamente copie Markdown ripulite in Downloads/Linkpoint quando vengono acquisiti crash o errori (Android 10+).</string>
+    <string name="shell_bug_report_auto_save_title">Salva automaticamente i report in Download</string>
+    <string name="shell_bug_report_auto_upload_summary">Invia automaticamente in background report JSON Schema v1 ripuliti all’avvio, dopo l’acquisizione, all’accesso e al ripristino della connessione.</string>
+    <string name="shell_bug_report_auto_upload_title">Caricamento automatico all’endpoint di log / segnalazione</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Endpoint HTTPS raccolta bug</string>
     <string name="shell_bug_report_capabilities">Capacità (%1$s): %2$s</string>
+    <string name="shell_bug_report_captured_section">Segnalazioni acquisite (%1$d)</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Cancella</string>
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Svuota cache shader mobile .filamat</string>
+    <string name="shell_bug_report_clear_snapshot_cd">Rimuovi immagine istantanea selezionata</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Cancellata %1$d segnalazione acquisita</item>
         <item quantity="many">Cancellate %1$d segnalazioni acquisite</item>
@@ -393,9 +407,17 @@
     <string name="shell_bug_report_copy_report">Copia report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Gli shader .mat personalizzati vengono compilati nativamente sul dispositivo in binari OpenGL ES .filamat e salvati nella cache.</string>
     <string name="shell_bug_report_details">Dettagli</string>
+    <string name="shell_bug_report_device_summary">Dispositivo: %1$s · Android %2$s · %3$s
+Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
+    <string name="shell_bug_report_dismiss_crash_prompt_cd">Chiudi avviso report di crash</string>
     <string name="shell_bug_report_downloads">Download: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">L\'endpoint deve essere un URL https:// valido (oppure http://localhost per test locali).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Apri la scheda Mondo 3D per inizializzare Filament e popolare le metriche dei materiali in tempo reale.</string>
+    <plurals name="shell_bug_report_env_profile_matches">
+        <item quantity="many">Profilo ambiente: %1$s · %2$d segnalazioni corrispondenti</item>
+        <item quantity="one">Profilo ambiente: %1$s · %2$d segnalazione corrispondente</item>
+        <item quantity="other">Profilo ambiente: %1$s · %2$d segnalazioni corrispondenti</item>
+    </plurals>
     <string name="shell_bug_report_full_3d_scene_report_scene">Report completo scena 3D (%1$s ogg. scena · %2$s disegnati):</string>
     <string name="shell_bug_report_included_diagnostics">Diagnostica inclusa: %1$s</string>
     <string name="shell_bug_report_includes">Include: %1$s</string>
@@ -405,23 +427,41 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint si è arrestato in modo anomalo durante la sessione precedente. Password, token di autenticazione, ID sessione, URL di capacità e IP pubblici sono stati oscurati automaticamente.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s facce · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Gli stack trace lunghi verranno troncati per rispettare i limiti URL di GitHub; il report completo anonimizzato verrà anche copiato automaticamente negli appunti.</string>
+    <string name="shell_bug_report_mesh_anomaly_counts">• Normali / avvolgimento invertiti: %1$d
+• Coordinate UV invertite: %2$d
+• Scala negativa / determinante Bind-Shape: %3$d</string>
+    <string name="shell_bug_report_mesh_asset_detail">ID risorsa: %1$s
+Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">Nessuna risorsa 3D corrisponde al filtro attivo (%1$s).</string>
     <string name="shell_bug_report_no_bug_reports_captured_yet">Nessuna segnalazione bug acquisita. Eventuali arresti anomali, ANR, errori shader o di rete appariranno qui automaticamente.</string>
     <string name="shell_bug_report_not_now">Non ora</string>
     <string name="shell_bug_report_notes">Note: %1$s</string>
+    <string name="shell_bug_report_pick_snapshot_cd">Scegli immagine istantanea dalla galleria del dispositivo</string>
+    <string name="shell_bug_report_preview_of_cd">Anteprima di %1$s</string>
     <string name="shell_bug_report_recent_breadcrumbs">Breadcrumb recenti:</string>
     <string name="shell_bug_report_region_handle">Regione: %1$s (handle %2$s)</string>
     <string name="shell_bug_report_reporting">Segnalazione: %1$s</string>
     <string name="shell_bug_report_save">Salva</string>
     <string name="shell_bug_report_save_all">Salva tutto</string>
+    <string name="shell_bug_report_save_all_downloads_cd">Salva tutte le segnalazioni acquisite nella cartella Download</string>
+    <string name="shell_bug_report_save_crash_downloads_cd">Salva report di crash nella cartella Download</string>
     <string name="shell_bug_report_save_endpoint">Salva endpoint</string>
+    <string name="shell_bug_report_save_manual_downloads_cd">Salva segnalazione manuale nella cartella Download</string>
     <string name="shell_bug_report_save_snapshot">Salva istantanea</string>
     <string name="shell_bug_report_save_to_downloads">Salva in Download</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scansiona mesh 3D caricate, mappe sculpt, prim procedurali e matrici bind-shape del rig per normali/avvolgimento invertiti, coordinate UV invertite e scala negativa.</string>
     <string name="shell_bug_report_send_bug_report">Invia segnalazione bug</string>
     <string name="shell_bug_report_send_bug_report_2">Invia segnalazione bug</string>
+    <string name="shell_bug_report_send_crash_endpoint_cd">Invia report di crash all’endpoint di segnalazione</string>
+    <string name="shell_bug_report_send_endpoint_cd">Invia segnalazione bug all’endpoint di segnalazione</string>
+    <string name="shell_bug_report_send_github_cd">Invia segnalazione bug a GitHub</string>
+    <string name="shell_bug_report_send_mesh_diag_cd">Invia report diagnostico mesh 3D all’endpoint di segnalazione</string>
+    <string name="shell_bug_report_send_named_endpoint_cd">Invia segnalazione %1$s all’endpoint di segnalazione</string>
+    <string name="shell_bug_report_send_named_github_cd">Invia segnalazione %1$s a GitHub</string>
+    <string name="shell_bug_report_send_pending_now_cd">Invia ora le segnalazioni in sospeso all’endpoint di log configurato</string>
     <string name="shell_bug_report_share">Condividi</string>
     <string name="shell_bug_report_short_summary">Breve riepilogo</string>
+    <string name="shell_bug_report_snapshot_attached_cd">Istantanea allegata a %1$s</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Passaggi per riprodurre e cosa è successo</string>
     <string name="shell_bug_report_test_capture">Test acquisizione</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Totale scansionati: %1$s   ·   Sani: %2$s   ·   Segnalati: %3$s</string>
@@ -444,6 +484,7 @@
     <string name="shell_error_recovery_retry">Riprova</string>
     <string name="shell_error_recovery_return_to_login">Torna all\'accesso</string>
     <string name="shell_error_recovery_safe_home">Casa sicura</string>
+    <string name="shell_error_recovery_send_report_cd">Invia segnalazione errore di ripristino all’endpoint di segnalazione</string>
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
     <string name="shell_error_recovery_tried_of_3_times">Tentato %1$s volte su 3</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
@@ -451,12 +492,14 @@
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reimposta password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
+    <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Nessun URL Guida alle destinazioni configurato per %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Apri guida destinazioni</string>
     <string name="shell_grid_splash_open_in_browser">Apri nel browser</string>
     <string name="shell_grid_splash_open_splash_page">Apri pagina iniziale</string>
     <string name="shell_grid_splash_querying_live_grid_status">Interrogazione stato grid in tempo reale…</string>
+    <string name="shell_grid_splash_refresh_info_cd">Aggiorna info griglia</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Aggiorna info grid live</string>
     <string name="shell_grid_splash_reload">Ricarica</string>
     <string name="shell_grid_splash_start_destination_selected">Destinazione iniziale selezionata</string>
@@ -591,6 +634,9 @@
     <string name="shell_login_world_offline_planet_desc">Il tuo pianeta offline personale, generato dal seme %1$d. Cammina tutto intorno — passando per entrambi i poli. Nessun account richiesto.</string>
     <string name="shell_login_world_seed">Mondo · seme %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Accesso grid</string>
+    <string name="shell_mcp_enable_server">Attiva server MCP</string>
+    <string name="shell_mcp_live_audit_trail">Registro di controllo in tempo reale (%1$d)</string>
+    <string name="shell_mcp_per_tool_permissions">Permessi per strumento (%1$d strumenti)</string>
     <string name="shell_more_a_compact_single_region_opensim">Una sandbox compatta a regione singola compatibile con OpenSim, con terreno, oggetti, chat locale e inventario iniziale. I nomi residenti e le identità di inventario vengono salvati su questo dispositivo. Dopo l\'avvio, scegli Regione locale sul dispositivo nella schermata di accesso. Hosting su Internet pubblico, script e fisica non sono disponibili in questo primo runtime.</string>
     <string name="shell_more_access">Accesso</string>
     <string name="shell_more_add_block">Aggiungi blocco</string>
@@ -670,6 +716,7 @@
     <string name="shell_root_confirm_logout_title">Disconnetterti?</string>
     <string name="shell_root_connecting">Connessione in corso…</string>
     <string name="shell_root_contents">CONTENUTI</string>
+    <string name="shell_root_disconnected_reason">Disconnesso: %1$s</string>
     <string name="shell_root_external_link">Collegamento esterno</string>
     <string name="shell_root_external_link_host">Collegamento esterno · %1$s</string>
     <string name="shell_root_grid_host">Host grid: %1$s</string>
@@ -710,6 +757,12 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voce (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controlli vocali</string>
+    <string name="shell_skin_switch_metro_off">Disattivo</string>
+    <string name="shell_skin_switch_metro_on">Attivo</string>
+    <string name="shell_skin_switch_off">NO</string>
+    <string name="shell_skin_switch_on">SÌ</string>
+    <string name="shell_skin_switch_terminal_off">[NO]</string>
+    <string name="shell_skin_switch_terminal_on">[ SÌ ]</string>
     <string name="shell_slider_decrease_cd">Diminuisci %1$s</string>
     <string name="shell_slider_increase_cd">Aumenta %1$s</string>
     <string name="shell_slider_numeric_dialog_label">Valore</string>

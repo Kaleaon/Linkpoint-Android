@@ -118,8 +118,10 @@
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 無効</string>
     <string name="settings_appearance_colour_presets_title">カラープリセット (%1$d)</string>
+    <string name="settings_appearance_corners_value">角丸: %1$s</string>
     <string name="settings_appearance_crt_summary">Pip-Boy 外観に繊細なレトロ CRT 質感を重ねます</string>
     <string name="settings_appearance_crt_title">CRT スキャンラインと蛍光ビネット</string>
+    <string name="settings_appearance_density_value">密度: %1$s</string>
     <string name="settings_appearance_effects_paused_note">バッテリーセーバーまたは発熱保護の有効中は一時停止されます</string>
     <string name="settings_appearance_expand_all">すべて展開</string>
     <string name="settings_appearance_featured_combos_title">おすすめデザイン構成</string>
@@ -127,6 +129,7 @@
     <string name="settings_appearance_glass_title">屈折ガラスと鏡面ブラー</string>
     <string name="settings_appearance_layout_pack_title">レイアウトパック (%1$d)</string>
     <string name="settings_appearance_minimize_all">すべて折りたたむ</string>
+    <string name="settings_appearance_motion_value">モーション: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">ダークパレット</string>
     <string name="settings_appearance_palette_light_cd">ライトパレット</string>
     <string name="settings_appearance_panel_title">テーマとレイアウトスタジオ</string>
@@ -145,6 +148,10 @@
     <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
     <string name="settings_background_keep_wifi_on_title">接続中に Wi-Fi をスリープさせない</string>
     <string name="settings_brand_header_title">Linkpoint設定</string>
+    <string name="settings_cache_breakdown_chart_cd">キャッシュ使用量の内訳グラフ (%2$s 中 %1$s 使用)</string>
+    <plurals name="settings_cache_bucket_usage_entries">
+        <item quantity="other">%1$s / %2$s · %3$d 件</item>
+    </plurals>
     <string name="settings_cache_cached_grids_active_badge">使用中</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -158,6 +165,7 @@
     <string name="settings_cache_confirm_switch_root_title">スイッチキャッシュの場所とワイプ古いルート?</string>
     <string name="settings_cache_limit_error_gb">0.25 から 100 GB に入力して下さい</string>
     <string name="settings_cache_limit_error_mb">256 から 102400 メガバイト</string>
+    <string name="settings_cache_refresh_stats_cd">キャッシュ統計を更新</string>
     <string name="settings_cache_settings_apply">申し込み</string>
     <string name="settings_cache_settings_auto_purged_older_asset_s">このセッションで%1$sの古い資産(s)(%2$s)を自動購入しました。</string>
     <string name="settings_cache_settings_automatic_disk_space_purging">自動ディスク スペースの浄化</string>
@@ -246,9 +254,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL デフォルト</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL デフォルト: %1$s · 電流: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">アンバインド</string>
+    <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
     <string name="settings_controls_clear_pad_undo">すべてのゲームパッドの結合をクリア</string>
+    <string name="settings_controls_gamepad_button_cd">%1$s、%2$s のコントローラーボタン</string>
     <string name="settings_controls_panel_title">操作と入力</string>
+    <string name="settings_controls_primary_key_cd">%1$s、%2$s のメインキー</string>
     <string name="settings_controls_reset_defaults_undo">キーボードとゲームパッドのバインディングをデフォルトにリセット</string>
+    <string name="settings_controls_scan_controllers_cd">コントローラーをスキャン</string>
     <string name="settings_controls_settings_bind_esc">ビンドエスク</string>
     <string name="settings_controls_settings_bind_tab">ビンタブ</string>
     <string name="settings_controls_settings_binding_conflict">結合の紛争</string>
@@ -268,6 +280,16 @@
     <string name="settings_controls_settings_stick_deadzone">棒のデッドゾーン: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">キーまたはコントローラーボタンチップをタップして、リバインド</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD/矢印移動、シフト+A/Dストレーフェ、E/Cジャンプ/クロッシング、Fフライ、マウスルック</string>
+    <string name="settings_dev_activate_3d_hud">3D 診断 HUD を有効化</string>
+    <string name="settings_dev_activate_file_log_export">ダウンロードへのログファイル出力を有効化</string>
+    <string name="settings_dev_activate_perf_overlay">パフォーマンスモニターオーバーレイを有効化</string>
+    <string name="settings_dev_auto_crash_capture">クラッシュとエラーの自動記録</string>
+    <string name="settings_dev_export_bug_reports_cd">記録済みの全バグレポートをダウンロードに出力</string>
+    <string name="settings_dev_export_session_log_cd">現在のセッションとテレメトリのログをダウンロードに出力</string>
+    <string name="settings_dev_open_bug_reports_cd">バグレポートとシェーダー診断の詳細画面を開く</string>
+    <string name="settings_dev_open_mcp_cd">MCP エージェントサーバー管理画面を開く</string>
+    <string name="settings_dev_open_offline_grid_cd">オフライングリッドのサンドボックス設定を開く</string>
+    <string name="settings_dev_open_telemetry_console_cd">ライブグリッドテレメトリコンソールを開く</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">変更は、セッション間で3Dワールドビューとパーシストを渡るすぐに適用されます。すべてのエクスポートされたログは、パスワード、authトークン、セッションID、機能URL、パブリックIPを自動的に除去します。</string>
     <string name="settings_developer_settings_configured_render_profile">構成されたレンダリングのプロフィール</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s・エコ=%2$s・プリロード=%3$sキュード/%4$s対応/%5$sフル</string>
@@ -283,6 +305,7 @@
     <plurals name="settings_diagnostics_subtitle_auto_capture_on">
         <item quantity="other">%1$d 件記録済み · 自動キャプチャ有効</item>
     </plurals>
+    <string name="settings_enable_rlva_title">RLVa (RestrainedLove API) を有効化</string>
     <string name="settings_estate_tools_abandon_land">土地を放棄</string>
     <string name="settings_estate_tools_broadcast">ブロードキャスト</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">放送局の通知メッセージ</string>
@@ -344,6 +367,7 @@
     <string name="settings_graphics_aa_summary_constrained">制約端末では TAA と 4x MSAA は無効です。なし と FXAA は引き続き選択できます</string>
     <string name="settings_graphics_aa_summary_gles">アンチエイリアシングモードはFilament PBRエンジンを必要とします</string>
     <string name="settings_graphics_aa_title">アンチエイリアシング</string>
+    <string name="settings_graphics_atmospheric_sky">大気 / 動的スカイライティング</string>
     <string name="settings_graphics_badge_battery_saver">バッテリーセーバー</string>
     <string name="settings_graphics_badge_constrained_tier">制約ティア</string>
     <string name="settings_graphics_badge_filament_only">Filament のみ</string>
@@ -351,6 +375,8 @@
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">ブルーム強度を適用するには上のグロー / ブルームを有効にしてください</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES と Filament のブルーム強度を調整します</string>
+    <string name="settings_graphics_delete_preset_cd">保存済みプリセット「%1$s」を削除</string>
+    <string name="settings_graphics_dynamic_res_scaling">動的解像度スケーリング</string>
     <string name="settings_graphics_dynamic_res_summary_battery_saver" formatted="false">バッテリーセーバーにより管理中 — 3D 描画スケールを 50%–72%、30 FPS に制限</string>
     <string name="settings_graphics_dynamic_res_summary_constrained">低容量・低価格端末では滑らかなフレームレート維持のため常時オン（%1$d%%–%2$d%% スケール）に固定されます</string>
     <string name="settings_graphics_dynamic_res_summary_off">オフ — 常にネイティブ解像度で描画します</string>
@@ -360,17 +386,24 @@
     <string name="settings_graphics_game_mode_custom">カスタム</string>
     <string name="settings_graphics_game_mode_performance">パフォーマンス</string>
     <string name="settings_graphics_game_mode_standard">標準</string>
+    <string name="settings_graphics_glow_bloom">グロー / ブルーム</string>
     <string name="settings_graphics_glow_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_glow_summary_constrained">GPU フィルレートを予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_glow_summary_off">オフ — ブルームのポストプロセスを無効にします</string>
     <string name="settings_graphics_glow_summary_on">発光面がブルーム表現され、明るい発光がシーンになじみます</string>
+    <string name="settings_graphics_god_rays">太陽と月のゴッドレイ</string>
     <string name="settings_graphics_god_rays_summary">OpenGL ES と Filament で太陽や月の周囲に放射状の光条を描画します</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_god_rays_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
+    <string name="settings_graphics_hw_bone_skinning">ハードウェアボーンスキニング (GPU)</string>
+    <string name="settings_graphics_imu_head_tracking">ハードウェア IMU ヘッドトラッキング</string>
+    <string name="settings_graphics_keep_world_bg">バックグラウンドで 3D ワールドを待機維持</string>
+    <string name="settings_graphics_openxr_stereo">OpenXR / ステレオ両眼モード</string>
     <string name="settings_graphics_panel_title">グラフィックと品質</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
+    <string name="settings_graphics_predictive_preload">予測テクスチャ事前読み込み</string>
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_high_ultra">高〜最高</string>
     <string name="settings_graphics_preset_low">低</string>
@@ -378,6 +411,14 @@
     <string name="settings_graphics_preset_mid">中</string>
     <string name="settings_graphics_preset_mid_high">中〜高</string>
     <string name="settings_graphics_preset_ultra">最高</string>
+    <string name="settings_graphics_progressive_avatar_summary">自分のアバター、近くの住民、装着品を周囲の風景より優先して読み込みます</string>
+    <string name="settings_graphics_progressive_avatar_title">アバターの段階的読み込み</string>
+    <string name="settings_graphics_section_aurora_shaders">オーロラ大気とシェーダー</string>
+    <string name="settings_graphics_section_custom">カスタムグラフィック設定</string>
+    <string name="settings_graphics_section_quality_speed">品質と速度 (低〜ウルトラ)</string>
+    <string name="settings_graphics_section_render_engine">3D レンダーエンジン</string>
+    <string name="settings_graphics_section_saved_presets">保存済みグラフィックプリセット (%1$d/%2$d)</string>
+    <string name="settings_graphics_section_vsync">V-Sync とフレームペーシング</string>
     <string name="settings_graphics_settings_detected_tier">検出されたデバイス層: %1$s · 推奨: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. ライブターゲット: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">プリセット名(例:クラブ、写真)</string>
@@ -388,6 +429,7 @@
     <string name="settings_graphics_settings_save_graphics_preset">グラフィックプリセットを保存</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">現在のDraw距離、LOD、Shadows、Glow、Sky、VRAM、ARCを再利用可能なプリセットとして保存します。</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Filament PBRとLinkpointのLumiyaインスパイアOpenGL ES 3.0エンジン(自動ES 2.0フォールバック付き)の間で切り替えます。</string>
+    <string name="settings_graphics_sky_aurora">夜間・薄明時のオーロラ</string>
     <string name="settings_graphics_sky_aurora_summary">夜空や薄明の空に揺らめくオーロラのカーテンを描画します</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
@@ -829,6 +871,7 @@
     <string name="settings_rlva_trusted_owner_invalid">有効なゼロ以外の UUID（例: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6）を入力してください。</string>
     <string name="settings_rlva_trusted_owner_uuid_label">信頼の所有者 UUID</string>
     <string name="settings_rlva_trusted_owners_header">信頼できる所有者UUID(%1$d)</string>
+    <string name="settings_run_local_region">ローカルリージョンを実行</string>
     <string name="settings_search_clear_cd">検索をクリア</string>
     <string name="settings_search_empty_message">「%1$s」に一致する設定パネルはありません。</string>
     <string name="settings_search_empty_title">一致する設定がありません</string>
@@ -894,6 +937,13 @@
     <string name="settings_sell_land_uuid_invalid">有効な住人 UUID を入力してください。</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint はオープンソースのサードパーティビューアです。 リンデン・ラボの提携、または承認されていません。 Second Life は、リンデン・ラボの商標です。</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>
+    <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>
+    <string name="settings_sound_music_stream_summary">Media3 エンジン · SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS、.pls/.m3u 対応</string>
+    <string name="settings_sound_music_stream_title">音楽ストリーム</string>
+    <string name="settings_sound_parcel_media">区画メディアの音声と動画</string>
+    <string name="settings_sound_reconnect_stream_cd">ストリームに再接続</string>
+    <string name="settings_sound_spatialize_camera">カメラ位置から立体音響化 (カメラ視点で聴く)</string>
+    <string name="settings_tactile_haptic_feedback">触覚ハプティックフィードバック</string>
     <string name="settings_world_haptics_intensity_label">ワールド触覚の強さ</string>
     <string name="settings_world_haptics_intensity_summary">ワールドイベント時の端末波形とBluetoothゲームパッド振動の強さを調整します</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">オフ — ワールドイベント振動は強度スライダーとおやすみモードに従います</string>

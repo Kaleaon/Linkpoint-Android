@@ -437,13 +437,17 @@
     <string name="inventory_properties_group_everyone">グループ&amp;みんな</string>
     <string name="inventory_properties_identifiers">識別子</string>
     <string name="inventory_properties_item_uuid">アイテムUUID</string>
+    <string name="inventory_properties_linked_target_uuid">リンク先UUID</string>
     <string name="inventory_properties_next_owner">次所有者の許可</string>
     <string name="inventory_properties_owner">スタッフ</string>
     <string name="inventory_properties_owner_perms">あなたの許可</string>
     <string name="inventory_properties_perm_copy">コピー</string>
     <string name="inventory_properties_perm_modify">変更する</string>
     <string name="inventory_properties_perm_transfer">トランスファー</string>
+    <string name="inventory_properties_readonly_current_outfit_notice">読み取り専用：現在のアウトフィット内のアイテムは直接編集できません。</string>
+    <string name="inventory_properties_readonly_link_notice">読み取り専用：インベントリリンクは編集できません。リンク先のアイテムを編集してください。</string>
     <string name="inventory_properties_readonly_notice">読み取り専用: ライブラリアイテムは編集できません。</string>
+    <string name="inventory_properties_readonly_trash_notice">読み取り専用：プロパティを編集する前に、このアイテムをゴミ箱から移動してください。</string>
     <string name="inventory_properties_sale_contents">コンテンツ</string>
     <string name="inventory_properties_sale_copy">コピー</string>
     <string name="inventory_properties_sale_none">販売のため</string>
@@ -742,7 +746,7 @@
     <string name="qs_tile_away_label">Linkpoint とにかく</string>
     <string name="qs_tile_busy_label">Linkpoint 取り込み中</string>
     <string name="qs_tile_content_description">%1$s、%2$s</string>
-    <string name="qs_tile_privacy_shield_label">プライバシーシールド</string>
+    <string name="qs_tile_privacy_shield_label">プライバシー保護</string>
     <string name="qs_tile_privacy_shield_off">オフ</string>
     <string name="qs_tile_privacy_shield_on">保護中</string>
     <string name="qs_tile_privacy_shield_recording">自動（録画中）</string>
@@ -859,6 +863,7 @@
     <string name="snapshot_preview_default_folder">フォトアルバム</string>
     <string name="snapshot_preview_description_label">説明:</string>
     <string name="snapshot_preview_destination">宛先: %1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL送信用)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">JPEG2000 のリクエストと手数料の見積りをエンコードする…</string>
     <string name="snapshot_preview_fee_free">料金:無料</string>
     <string name="snapshot_preview_fee_paid">有料: L$%1$d</string>

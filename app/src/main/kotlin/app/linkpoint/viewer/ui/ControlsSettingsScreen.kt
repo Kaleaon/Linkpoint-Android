@@ -257,7 +257,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("controls_refresh_gamepads"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Scan for controllers")
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_controls_scan_controllers_cd))
                         }
                     },
                 ) {
@@ -302,14 +302,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     title = stringResource(R.string.world_quick_prefs_double_tap_land_section),
                     subtitle = stringResource(R.string.world_quick_prefs_double_tap_land_summary),
                 ) {
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 8.dp,
                     ) {
                         for (action in DoubleTapLandAction.entries) {
                             ThemedChip(
@@ -770,6 +765,9 @@ private fun BindingRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clearAndSetSemantics {},
             )
+            val primaryKeyCd = stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel, action.label)
+            val alternateKeyCd = stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel, action.label)
+            val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, action.label)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -786,7 +784,7 @@ private fun BindingRow(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "$primaryVisibleLabel, ${action.label} Primary Key"
+                            contentDescription = primaryKeyCd
                             stateDescription = primaryState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Primary Key") {
@@ -805,7 +803,7 @@ private fun BindingRow(
                         .weight(0.85f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "$secondaryVisibleLabel, ${action.label} Alternate Key"
+                            contentDescription = alternateKeyCd
                             stateDescription = secondaryState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Alternate Key") {
@@ -826,7 +824,7 @@ private fun BindingRow(
                         .weight(0.95f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "$gamepadVisibleLabel, ${action.label} Controller Button"
+                            contentDescription = gamepadButtonCd
                             stateDescription = gamepadState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Controller Button") {

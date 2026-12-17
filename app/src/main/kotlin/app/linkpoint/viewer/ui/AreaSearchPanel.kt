@@ -349,7 +349,7 @@ fun AreaSearchPanel(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "No object selected yet. Choose an object from Nearby or inspect the closest object.",
+                        text = stringResource(R.string.world_area_search_empty_selection),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -360,7 +360,7 @@ fun AreaSearchPanel(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Text("Browse Nearby")
+                            Text(stringResource(R.string.world_area_search_browse_nearby))
                         }
                         if (nearestObject != null) {
                             ThemedButton(
@@ -380,7 +380,7 @@ fun AreaSearchPanel(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
-                                Text("Inspect Nearest")
+                                Text(stringResource(R.string.world_area_search_inspect_nearest))
                             }
                         }
                     }
@@ -494,14 +494,14 @@ fun AreaSearchPanel(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Text("Focus")
+                            Text(stringResource(R.string.world_area_search_action_focus))
                         }
                         ThemedButton(
                             onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Text("Back to Nearby")
+                            Text(stringResource(R.string.world_area_search_back_to_nearby))
                         }
                     }
                     sitStandStatus?.let { status ->
@@ -524,7 +524,7 @@ fun AreaSearchPanel(
                 trailingIcon = {
                     if (queryText.isNotEmpty()) {
                         ThemedIconButton(onClick = { queryText = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.radar_search_clear_cd))
                         }
                     }
                 },
@@ -602,7 +602,7 @@ fun AreaSearchPanel(
 
             if (activeBeacon != null) {
                 ThemedHudChip(
-                    label = "Clear Active Beacon (${activeBeacon!!.label})",
+                    label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon!!.label),
                     icon = Icons.Filled.Clear,
                     active = true,
                     accent = cs.tertiary,

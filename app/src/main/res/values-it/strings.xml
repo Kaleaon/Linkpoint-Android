@@ -469,13 +469,17 @@
     <string name="inventory_properties_group_everyone">Gruppo e tutti</string>
     <string name="inventory_properties_identifiers">Identificatori</string>
     <string name="inventory_properties_item_uuid">UUID elemento</string>
+    <string name="inventory_properties_linked_target_uuid">UUID destinazione collegata</string>
     <string name="inventory_properties_next_owner">Permessi prossimo proprietario</string>
     <string name="inventory_properties_owner">Proprietario</string>
     <string name="inventory_properties_owner_perms">I tuoi permessi</string>
     <string name="inventory_properties_perm_copy">Copia</string>
     <string name="inventory_properties_perm_modify">Modifica</string>
     <string name="inventory_properties_perm_transfer">Trasferisci</string>
+    <string name="inventory_properties_readonly_current_outfit_notice">Sola lettura: gli elementi in Abito attuale non possono essere modificati direttamente.</string>
+    <string name="inventory_properties_readonly_link_notice">Sola lettura: i collegamenti di inventario non possono essere modificati. Modifica invece l\'elemento collegato.</string>
     <string name="inventory_properties_readonly_notice">Sola lettura: gli elementi della libreria non possono essere modificati.</string>
+    <string name="inventory_properties_readonly_trash_notice">Sola lettura: sposta questo elemento fuori dal Cestino prima di modificarne le proprietà.</string>
     <string name="inventory_properties_sale_contents">Contenuti</string>
     <string name="inventory_properties_sale_copy">Copia</string>
     <string name="inventory_properties_sale_none">Non in vendita</string>
@@ -907,6 +911,7 @@
     <string name="snapshot_preview_default_folder">Album foto</string>
     <string name="snapshot_preview_description_label">Descrizione</string>
     <string name="snapshot_preview_destination">Destinazione: %1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (invio SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Codifica JPEG2000 e richiesta preventivo…</string>
     <string name="snapshot_preview_fee_free">Costo: Gratis</string>
     <string name="snapshot_preview_fee_paid">Pagato: L$%1$d</string>

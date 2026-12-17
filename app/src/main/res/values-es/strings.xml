@@ -469,13 +469,17 @@
     <string name="inventory_properties_group_everyone">Grupo y todos</string>
     <string name="inventory_properties_identifiers">Identificadores</string>
     <string name="inventory_properties_item_uuid">UUID del objeto</string>
+    <string name="inventory_properties_linked_target_uuid">UUID de destino vinculado</string>
     <string name="inventory_properties_next_owner">Permisos del siguiente propietario</string>
     <string name="inventory_properties_owner">Propietario</string>
     <string name="inventory_properties_owner_perms">Sus permisos</string>
     <string name="inventory_properties_perm_copy">Copiado</string>
     <string name="inventory_properties_perm_modify">Modificar</string>
     <string name="inventory_properties_perm_transfer">Transferencia</string>
+    <string name="inventory_properties_readonly_current_outfit_notice">Solo lectura: Los elementos de Atuendo actual no se pueden editar directamente.</string>
+    <string name="inventory_properties_readonly_link_notice">Solo lectura: Los enlaces de inventario no se pueden editar. Edita el elemento vinculado en su lugar.</string>
     <string name="inventory_properties_readonly_notice">Solo lectura: los elementos de la biblioteca no se pueden editar.</string>
+    <string name="inventory_properties_readonly_trash_notice">Solo lectura: Mueve este elemento fuera de la Papelera antes de editar sus propiedades.</string>
     <string name="inventory_properties_sale_contents">Índice</string>
     <string name="inventory_properties_sale_copy">Copiado</string>
     <string name="inventory_properties_sale_none">No a la venta</string>
@@ -907,6 +911,7 @@
     <string name="snapshot_preview_default_folder">Álbum de fotos</string>
     <string name="snapshot_preview_description_label">Descripción</string>
     <string name="snapshot_preview_destination">Destino: %1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (carga SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Codificando JPEG2000 y solicitando cotización de tarifa…</string>
     <string name="snapshot_preview_fee_free">Fee: Gratis</string>
     <string name="snapshot_preview_fee_paid">Pagado: L$%1$d</string>

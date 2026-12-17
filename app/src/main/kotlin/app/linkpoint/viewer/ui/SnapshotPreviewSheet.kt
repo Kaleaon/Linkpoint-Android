@@ -508,7 +508,14 @@ fun SnapshotPreviewSheet(
                     }
 
                     Text(
-                        text = "$j2kW × $j2kH · JPEG2000 (SL)  ·  $localW × $localH · ${selectedFormat.label}",
+                        text = stringResource(
+                            R.string.snapshot_preview_dimensions_summary,
+                            j2kW,
+                            j2kH,
+                            localW,
+                            localH,
+                            selectedFormat.label,
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = cs.onSurfaceVariant,
                         modifier = Modifier

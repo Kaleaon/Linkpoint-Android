@@ -44,6 +44,7 @@
     <string name="commerce_grid_search_invite_only">Только по приглашению</string>
     <string name="commerce_grid_search_joining_group">Вступление…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">Вступление в %1$s стоит L$%2$s. Нажмите «Подтвердить вступление», чтобы продолжить.</string>
+    <string name="commerce_grid_search_land_type">Тип земли</string>
     <string name="commerce_grid_search_loading">Загрузка</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Взрослый (A)</string>
@@ -70,6 +71,7 @@
     <string name="commerce_grid_search_reset_filters">Сбросить</string>
     <string name="commerce_grid_search_search">Поиск: %1$s</string>
     <string name="commerce_grid_search_show_on_map">Показать на карте</string>
+    <string name="commerce_grid_search_sort">Сортировка</string>
     <string name="commerce_grid_search_teleport">Телепорт</string>
     <string name="commerce_guardrail_ack_label">Я проверил предупреждение и хочу продолжить</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Этот платеж увеличит расход за сегодня до L$ %1$d, превысив дневной лимит L$ %2$d.</string>
@@ -78,6 +80,14 @@
     <string name="commerce_guardrail_hard_block_title">Заблокировано лимитом расходов</string>
     <string name="commerce_guardrail_single_limit_exceeded">Этот платеж (L$ %1$d) достигает или превышает порог разового платежа L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Предупреждение о лимите расходов</string>
+    <string name="commerce_inv_alpha_chip">Альфа</string>
+    <string name="commerce_inv_dismiss_unpack_cd">Скрыть статус распаковки</string>
+    <string name="commerce_inv_pan_down_cd">Сдвинуть вниз</string>
+    <string name="commerce_inv_pan_left_cd">Сдвинуть влево</string>
+    <string name="commerce_inv_pan_right_cd">Сдвинуть вправо</string>
+    <string name="commerce_inv_pan_up_cd">Сдвинуть вверх</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">Сбросить масштаб и смещение</string>
+    <string name="commerce_inv_texture_preview_cd">Предпросмотр текстуры %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s байт UTF-8</string>
@@ -148,6 +158,8 @@
     <string name="commerce_object_buy_remaining_label">"Остаток: "</string>
     <string name="commerce_object_buy_sale_type">"Тип продажи: %1$s · "</string>
     <string name="commerce_object_buy_your_balance_label">"Ваш баланс: "</string>
+    <string name="commerce_refresh_linden_balance_cd">Обновить баланс L$</string>
+    <string name="commerce_session_payment_notices_section">Уведомления об оплате в сессии (%1$d)</string>
     <string name="commerce_spend_today_summary">Расход сегодня: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">Расход сегодня: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Приоритет анимации (0–6)</string>

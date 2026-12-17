@@ -44,6 +44,7 @@
     <string name="commerce_grid_search_invite_only">Só para convidar.</string>
     <string name="commerce_grid_search_joining_group">Entrando…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">Se juntar ao %1$s tem uma taxa de inscrição de L$%2$s.</string>
+    <string name="commerce_grid_search_land_type">Tipo de terreno</string>
     <string name="commerce_grid_search_loading">Carregando</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Adulto (A)</string>
@@ -70,6 +71,7 @@
     <string name="commerce_grid_search_reset_filters">Redefinir</string>
     <string name="commerce_grid_search_search">Pesquisa %1$s</string>
     <string name="commerce_grid_search_show_on_map">Mostrar no mapa</string>
+    <string name="commerce_grid_search_sort">Ordenar</string>
     <string name="commerce_grid_search_teleport">Teletransporte</string>
     <string name="commerce_guardrail_ack_label">Revisei este aviso e quero continuar</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Este pagamento eleva o gasto de hoje para L$ %1$d, excedendo seu limite diário de L$ %2$d.</string>
@@ -78,6 +80,14 @@
     <string name="commerce_guardrail_hard_block_title">Bloqueado pelo limite de gasto</string>
     <string name="commerce_guardrail_single_limit_exceeded">Este pagamento (L$ %1$d) atinge ou excede seu limite único de L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Aviso de limite de gasto</string>
+    <string name="commerce_inv_alpha_chip">Canal alfa</string>
+    <string name="commerce_inv_dismiss_unpack_cd">Dispensar status de desempacotamento</string>
+    <string name="commerce_inv_pan_down_cd">Mover para baixo</string>
+    <string name="commerce_inv_pan_left_cd">Mover para a esquerda</string>
+    <string name="commerce_inv_pan_right_cd">Mover para a direita</string>
+    <string name="commerce_inv_pan_up_cd">Mover para cima</string>
+    <string name="commerce_inv_reset_zoom_pan_cd">Redefinir zoom e posição</string>
+    <string name="commerce_inv_texture_preview_cd">Prévia da textura de %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">bytes %1$s UTF-8</string>
@@ -147,6 +157,8 @@
     <string name="commerce_object_buy_remaining_label">\"Continuando: \"</string>
     <string name="commerce_object_buy_sale_type">\"Tipo de venda: %1$s ·\"</string>
     <string name="commerce_object_buy_your_balance_label">\"Seu equilíbrio: \"</string>
+    <string name="commerce_refresh_linden_balance_cd">Atualizar saldo de L$</string>
+    <string name="commerce_session_payment_notices_section">Avisos de pagamento da sessão (%1$d)</string>
     <string name="commerce_spend_today_summary">Gasto hoje: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">Gasto hoje: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Prioridade de Animação (0–6)</string>

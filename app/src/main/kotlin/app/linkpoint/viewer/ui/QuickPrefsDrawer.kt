@@ -162,7 +162,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Presence quick bar
-            ThemedSectionTitle("Presence")
+            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -181,7 +181,7 @@ fun QuickPrefsDrawer(
             ThemedChip(
                 selected = presenceCfg.autoResponseEnabled,
                 onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
-                label = { Text("Auto-Response") },
+                label = { Text(stringResource(R.string.world_quick_prefs_auto_response)) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_prefs_presence_auto_response"),
@@ -321,12 +321,9 @@ fun QuickPrefsDrawer(
 
             // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (action in DoubleTapLandAction.entries) {
                     ThemedChip(
@@ -343,7 +340,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // EEP Sky Quick Presets
-            ThemedSectionTitle("Sky & Lighting")
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_sky_lighting))
             if (envLockedByRlva) {
                 Text(
                     text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
@@ -397,7 +394,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Graphics & Performance Sliders
-            ThemedSectionTitle("Graphics & Performance")
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
             ThemedLabeledSlider(
                 label = "Draw Distance",
                 value = drawDistance,
@@ -417,13 +414,13 @@ fun QuickPrefsDrawer(
                 sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
             )
             ThemedSwitchRow(
-                title = "Glow / Bloom",
+                title = stringResource(R.string.settings_graphics_glow_bloom),
                 checked = glowOn,
                 onCheckedChange = host::setGlowOn,
                 modifier = Modifier.testTag("quick_prefs_glow"),
             )
             ThemedSwitchRow(
-                title = "Battery Saver (30 FPS)",
+                title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
                 checked = batterySaver,
                 onCheckedChange = host::setBatterySaverEnabled,
                 modifier = Modifier.testTag("quick_prefs_battery_saver"),

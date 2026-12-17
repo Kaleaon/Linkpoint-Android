@@ -374,7 +374,10 @@ internal fun ProfileScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "Born: ${p.bornOn.takeIf { it.isNotBlank() } ?: "—"}",
+                                    text = stringResource(
+                                        R.string.social_profile_born_on,
+                                        p.bornOn.takeIf { it.isNotBlank() } ?: "—",
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.primary,
                                 )

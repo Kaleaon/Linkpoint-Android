@@ -673,6 +673,7 @@ internal fun ContactSetsManagerContent(
                     ) {
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
+                            val swatchCd = stringResource(R.string.social_contact_set_color_swatch_cd, idx + 1)
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
@@ -680,7 +681,7 @@ internal fun ContactSetsManagerContent(
                                     .clickable(role = Role.Button) { selectedColor = argb }
                                     .semantics {
                                         this.selected = isPicked
-                                        contentDescription = "Color swatch ${idx + 1}"
+                                        contentDescription = swatchCd
                                     }
                                     .testTag("contact_set_color_$idx"),
                                 contentAlignment = Alignment.Center,

@@ -434,7 +434,7 @@ fun WorldMinimapOverlay(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_close_button"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close Mini-Map", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -634,7 +634,7 @@ fun WorldMinimapOverlay(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_close_button"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close Mini-Map", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -1580,7 +1580,7 @@ fun WaypointAutopilotStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(Icons.Filled.Navigation, contentDescription = "Autopilot Waypoint", modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.Navigation, contentDescription = stringResource(R.string.world_minimap_autopilot_waypoint_cd), modifier = Modifier.size(16.dp))
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
@@ -1595,7 +1595,7 @@ fun WaypointAutopilotStrip(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = "Stop Autopilot", modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Stop, contentDescription = stringResource(R.string.world_minimap_stop_autopilot_cd), modifier = Modifier.size(18.dp))
             }
         }
     }

@@ -223,7 +223,7 @@ fun GridSplashPanel(
                 onClick = liveState.onRefresh,
                 modifier = Modifier.testTag("grid_splash_refresh").minimumInteractiveComponentSize(),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh grid info", modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.shell_grid_splash_refresh_info_cd), modifier = Modifier.size(18.dp))
             }
         },
     ) {
@@ -586,7 +586,7 @@ internal fun GridInfoDetails(
         }
 
         if (showEndpoints) {
-            ThemedSectionTitle("Endpoints")
+            ThemedSectionTitle(stringResource(R.string.shell_grid_splash_endpoints))
             val splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
                 .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) }
             val destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl)

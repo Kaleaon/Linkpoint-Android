@@ -299,7 +299,7 @@ fun PresenceSettingsDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ThemedSectionTitle("Current Status")
+            ThemedSectionTitle(stringResource(R.string.social_presence_current_status))
             FlowRow(
                 modifier =
                 Modifier
@@ -347,21 +347,21 @@ fun PresenceSettingsDialog(
                     .testTag("presence_busy_message_input"),
             )
             ThemedSwitchRow(
-                title = "Auto-decline teleports when Busy",
-                summary = "Automatically refuses incoming teleport offers while Busy",
+                title = stringResource(R.string.social_presence_auto_decline_tp_title),
+                summary = stringResource(R.string.social_presence_auto_decline_tp_summary),
                 checked = autoDeclineTp,
                 onCheckedChange = { autoDeclineTp = it },
                 modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
             )
             ThemedSwitchRow(
-                title = "Auto-decline inventory offers when Busy",
-                summary = "Automatically refuses live inventory offers while Busy",
+                title = stringResource(R.string.social_presence_auto_decline_inv_title),
+                summary = stringResource(R.string.social_presence_auto_decline_inv_summary),
                 checked = autoDeclineInventory,
                 onCheckedChange = { autoDeclineInventory = it },
                 modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Auto-Away on Inactivity")
+            ThemedSectionTitle(stringResource(R.string.social_presence_auto_away_section))
             FlowRow(
                 modifier =
                 Modifier
@@ -383,17 +383,17 @@ fun PresenceSettingsDialog(
                 }
             }
             ThemedSwitchRow(
-                title = "Auto-away when app is backgrounded",
-                summary = "Immediately mark Away when switching apps and restore Online on return",
+                title = stringResource(R.string.social_presence_auto_away_bg_title),
+                summary = stringResource(R.string.social_presence_auto_away_bg_summary),
                 checked = autoAwayOnBackground,
                 onCheckedChange = { autoAwayOnBackground = it },
                 modifier = Modifier.testTag("presence_auto_away_background_switch"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Granular IM Auto-Response")
+            ThemedSectionTitle(stringResource(R.string.social_presence_auto_response_section))
             ThemedSwitchRow(
-                title = "Standalone Auto-Response",
-                summary = "Reply automatically to live IMs while staying Online",
+                title = stringResource(R.string.social_presence_standalone_auto_response_title),
+                summary = stringResource(R.string.social_presence_standalone_auto_response_summary),
                 checked = autoResponseEnabled,
                 onCheckedChange = { autoResponseEnabled = it },
                 modifier = Modifier.testTag("presence_auto_response_switch"),
@@ -402,7 +402,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseDraft,
                     onValueChange = { autoResponseDraft = it },
-                    label = { Text("Standalone auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_standalone_auto_reply)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -412,8 +412,8 @@ fun PresenceSettingsDialog(
                 )
             }
             ThemedSwitchRow(
-                title = "Auto-Response to Non-Friends",
-                summary = "Reply automatically to live IMs from residents not on your friends list",
+                title = stringResource(R.string.social_presence_non_friends_auto_response_title),
+                summary = stringResource(R.string.social_presence_non_friends_auto_response_summary),
                 checked = autoResponseNonFriendsEnabled,
                 onCheckedChange = { autoResponseNonFriendsEnabled = it },
                 modifier = Modifier.testTag("presence_auto_response_non_friends_switch"),
@@ -422,7 +422,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseNonFriendsDraft,
                     onValueChange = { autoResponseNonFriendsDraft = it },
-                    label = { Text("Non-friend auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_non_friend_auto_reply)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -432,8 +432,8 @@ fun PresenceSettingsDialog(
                 )
             }
             ThemedSwitchRow(
-                title = "Auto-Response to Muted Residents",
-                summary = "Send an auto-reply to live IMs from muted residents while keeping messages hidden",
+                title = stringResource(R.string.social_presence_muted_auto_response_title),
+                summary = stringResource(R.string.social_presence_muted_auto_response_summary),
                 checked = autoResponseMutedEnabled,
                 onCheckedChange = { autoResponseMutedEnabled = it },
                 modifier = Modifier.testTag("presence_auto_response_muted_switch"),
@@ -442,7 +442,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseMutedDraft,
                     onValueChange = { autoResponseMutedDraft = it },
-                    label = { Text("Muted resident auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_muted_auto_reply)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -626,7 +626,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_save_button"),
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = "Save logs as text file")
+                    Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
                 }
                 ThemedIconButton(
                     onClick = {
@@ -689,7 +689,7 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_share_button"),
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = "Share chat logs")
+                    Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
                 }
                 ThemedIconButton(
                     onClick = { confirmClear = true },
@@ -699,21 +699,21 @@ fun ChatLogHistorySheet(
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_clear_button"),
                 ) {
-                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Clear chat logs", tint = cs.error)
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = cs.error)
                 }
             }
 
             ThemedSwitchRow(
-                title = "Record Local Chat, IMs & Group Chat",
-                summary = "Saved privately on this device per resident account",
+                title = stringResource(R.string.social_logs_record_title),
+                summary = stringResource(R.string.social_logs_record_summary),
                 checked = logsEnabled,
                 onCheckedChange = { host.setChatLogsEnabled(it) },
                 modifier = Modifier.testTag("chat_logs_enable_switch"),
             )
 
             ThemedSwitchRow(
-                title = "Sync Server Direct Message History",
-                summary = "Merge recent Second Life 1-to-1 IMs in session memory without writing to local logs",
+                title = stringResource(R.string.social_logs_sync_dm_title),
+                summary = stringResource(R.string.social_logs_sync_dm_summary),
                 checked = serverDmSyncEnabled,
                 onCheckedChange = { host.setServerDmHistorySyncEnabled(it) },
                 modifier = Modifier.testTag("server_dm_history_sync_switch"),
@@ -728,7 +728,7 @@ fun ChatLogHistorySheet(
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear log search")
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
                         }
                     }
                 },
@@ -922,7 +922,12 @@ fun ChatLogHistorySheet(
                                         variant = ThemedButtonVariant.TEXT,
                                         modifier = Modifier.testTag("chat_logs_load_more_button"),
                                     ) {
-                                        Text("Load older entries (${window.totalMatchingCount - filtered.size} more)")
+                                        Text(
+                                            stringResource(
+                                                R.string.social_logs_load_older_entries,
+                                                window.totalMatchingCount - filtered.size,
+                                            ),
+                                        )
                                     }
                                 }
                             }
@@ -1031,7 +1036,7 @@ fun AltAccountSwitcherDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                ThemedSectionTitle("Presence Status")
+                ThemedSectionTitle(stringResource(R.string.social_presence_status_section))
                 ThemedButton(
                     onClick = {
                         onDismiss()
@@ -1066,7 +1071,7 @@ fun AltAccountSwitcherDialog(
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Saved Accounts")
+            ThemedSectionTitle(stringResource(R.string.shell_login_saved_accounts))
 
             biometricSwitchError?.let { errText ->
                 Text(
@@ -1236,7 +1241,7 @@ private fun SavedAccountRow(
                     if (hasSavedPassword) {
                         Icon(
                             imageVector = Icons.Filled.Key,
-                            contentDescription = "Saved password",
+                            contentDescription = stringResource(R.string.social_accounts_saved_password_cd),
                             tint = cs.primary,
                             modifier = Modifier.size(12.dp),
                         )
@@ -1262,7 +1267,7 @@ private fun SavedAccountRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
-                    contentDescription = "Remove ${profile.residentName}",
+                    contentDescription = stringResource(R.string.social_accounts_remove_resident_cd, profile.residentName),
                     tint = cs.onSurfaceVariant,
                 )
             }

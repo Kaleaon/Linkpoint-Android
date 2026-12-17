@@ -509,7 +509,7 @@ fun LindenPaymentModal(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Refresh L$ balance",
+                                    contentDescription = stringResource(R.string.commerce_refresh_linden_balance_cd),
                                     tint = cs.primary,
                                 )
                             }
@@ -1242,7 +1242,7 @@ fun BalanceAndPaymentsDialog(
             }
         }
 
-        ThemedSectionTitle("Session Payment Notices (${notices.size})")
+        ThemedSectionTitle(stringResource(R.string.commerce_session_payment_notices_section, notices.size))
 
         if (notices.isEmpty()) {
             Text(

@@ -118,8 +118,10 @@
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 已禁用</string>
     <string name="settings_appearance_colour_presets_title">配色预设 (%1$d)</string>
+    <string name="settings_appearance_corners_value">圆角：%1$s</string>
     <string name="settings_appearance_crt_summary">在 Pip-Boy 界面上叠加细腻复古 CRT 质感</string>
     <string name="settings_appearance_crt_title">CRT 扫描线与荧光暗角</string>
+    <string name="settings_appearance_density_value">密度：%1$s</string>
     <string name="settings_appearance_effects_paused_note">省电模式或温控保护启用时已暂停</string>
     <string name="settings_appearance_expand_all">全部展开</string>
     <string name="settings_appearance_featured_combos_title">精选设计组合</string>
@@ -127,6 +129,7 @@
     <string name="settings_appearance_glass_title">折射玻璃与高光模糊</string>
     <string name="settings_appearance_layout_pack_title">布局包 (%1$d)</string>
     <string name="settings_appearance_minimize_all">全部收起</string>
+    <string name="settings_appearance_motion_value">动效：%1$s</string>
     <string name="settings_appearance_palette_dark_cd">深色调色板</string>
     <string name="settings_appearance_palette_light_cd">浅色调色板</string>
     <string name="settings_appearance_panel_title">主题与布局工作室</string>
@@ -145,6 +148,10 @@
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
     <string name="settings_brand_header_title">Linkpoint 设置</string>
+    <string name="settings_cache_breakdown_chart_cd">缓存存储分布图表：已使用 %1$s / 共 %2$s</string>
+    <plurals name="settings_cache_bucket_usage_entries">
+        <item quantity="other">%1$s / %2$s · %3$d 条记录</item>
+    </plurals>
     <string name="settings_cache_cached_grids_active_badge">当前</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -158,6 +165,7 @@
     <string name="settings_cache_confirm_switch_root_title">切换缓存位置并擦除旧根 ?</string>
     <string name="settings_cache_limit_error_gb">输入0.25至100GB</string>
     <string name="settings_cache_limit_error_mb">输入 256 至 102400 MB</string>
+    <string name="settings_cache_refresh_stats_cd">刷新缓存统计</string>
     <string name="settings_cache_settings_apply">应用</string>
     <string name="settings_cache_settings_auto_purged_older_asset_s">本届大会上,自动清理了%1$s旧资产(%2$s)。</string>
     <string name="settings_cache_settings_automatic_disk_space_purging">自动磁盘- 空间清理</string>
@@ -246,9 +254,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL 默认</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL 默认值: %1$s → 当前值: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">取消对齐</string>
+    <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
     <string name="settings_controls_clear_pad_undo">清除所有游戏纸绑定</string>
+    <string name="settings_controls_gamepad_button_cd">%1$s，%2$s 手柄按钮</string>
     <string name="settings_controls_panel_title">控制与输入</string>
+    <string name="settings_controls_primary_key_cd">%1$s，%2$s 主按键</string>
     <string name="settings_controls_reset_defaults_undo">重置键盘和游戏盘绑定默认值</string>
+    <string name="settings_controls_scan_controllers_cd">扫描手柄</string>
     <string name="settings_controls_settings_bind_esc">绑定 Esc</string>
     <string name="settings_controls_settings_bind_tab">绑定标签</string>
     <string name="settings_controls_settings_binding_conflict">具有约束力的冲突</string>
@@ -268,6 +280,16 @@
     <string name="settings_controls_settings_stick_deadzone">死区: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">点击任意键或控制器按钮芯片进行重置</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / 箭头移动, Shift+A/D strafe, E/C 跳出/ crouch, F fly, M 鼠标外观</string>
+    <string name="settings_dev_activate_3d_hud">启用 3D 诊断 HUD</string>
+    <string name="settings_dev_activate_file_log_export">启用日志文件导出到下载目录</string>
+    <string name="settings_dev_activate_perf_overlay">启用性能监控悬浮层</string>
+    <string name="settings_dev_auto_crash_capture">自动捕获崩溃与错误</string>
+    <string name="settings_dev_export_bug_reports_cd">将所有已捕获的错误报告导出到下载目录</string>
+    <string name="settings_dev_export_session_log_cd">将当前会话和遥测日志文件导出到下载目录</string>
+    <string name="settings_dev_open_bug_reports_cd">打开完整的错误报告和着色器诊断视图</string>
+    <string name="settings_dev_open_mcp_cd">打开 MCP 代理服务器控制中心</string>
+    <string name="settings_dev_open_offline_grid_cd">打开离线网格沙盒主机控制</string>
+    <string name="settings_dev_open_telemetry_console_cd">打开实时网格遥测控制台</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">更改立即适用于3D World视图,并在会话间持续。所有导出日志都会自动去除密码、 认证令牌、 会话ID、 能力 URL 和 公共 IP 。</string>
     <string name="settings_developer_settings_configured_render_profile">已配置的渲染配置文件</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">动态分辨率=%1$s · 节能=%2$s · 预加载=%3$s 排队 / %4$s 就绪 / %5$s 完整</string>
@@ -283,6 +305,7 @@
     <plurals name="settings_diagnostics_subtitle_auto_capture_on">
         <item quantity="other">已记录 %1$d 份报告 · 自动捕获已开启</item>
     </plurals>
+    <string name="settings_enable_rlva_title">启用 RLVa（RestrainedLove API）</string>
     <string name="settings_estate_tools_abandon_land">放弃土地</string>
     <string name="settings_estate_tools_broadcast">广播</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">广播区域通知信件</string>
@@ -344,6 +367,7 @@
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
     <string name="settings_graphics_aa_summary_gles">反变异模式需要 Filament PBR引擎</string>
     <string name="settings_graphics_aa_title">反联络</string>
+    <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
     <string name="settings_graphics_badge_battery_saver">省电模式</string>
     <string name="settings_graphics_badge_constrained_tier">受限档位</string>
     <string name="settings_graphics_badge_filament_only">仅限 Filament</string>
@@ -351,6 +375,8 @@
     <string name="settings_graphics_bloom_strength_summary_constrained">受限设备已关闭泛光，因此不可调节</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">请先在上方开启发光 / 泛光以应用泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_on">调节 OpenGL ES 与 Filament 的泛光强度</string>
+    <string name="settings_graphics_delete_preset_cd">删除已保存的预设 %1$s</string>
+    <string name="settings_graphics_dynamic_res_scaling">动态分辨率缩放</string>
     <string name="settings_graphics_dynamic_res_summary_battery_saver" formatted="false">由省电模式接管 — 3D 渲染缩放限制在 50%–72% 与 30 FPS</string>
     <string name="settings_graphics_dynamic_res_summary_constrained">在入门或低内存设备上已锁定开启（%1$d%%–%2$d%% 渲染缩放）以维持流畅帧率</string>
     <string name="settings_graphics_dynamic_res_summary_off">关闭 — 始终以原生视口分辨率渲染</string>
@@ -360,17 +386,24 @@
     <string name="settings_graphics_game_mode_custom">自定义</string>
     <string name="settings_graphics_game_mode_performance">性能</string>
     <string name="settings_graphics_game_mode_standard">标准</string>
+    <string name="settings_graphics_glow_bloom">辉光 / 泛光</string>
     <string name="settings_graphics_glow_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_glow_summary_constrained">受限设备已禁用以控制 GPU 填充率开销</string>
     <string name="settings_graphics_glow_summary_off">关闭 — 禁用泛光后处理通道</string>
     <string name="settings_graphics_glow_summary_on">发光表面呈现泛光 — 明亮自发光会柔和融入场景</string>
+    <string name="settings_graphics_god_rays">日月体积光束</string>
     <string name="settings_graphics_god_rays_summary">在 OpenGL ES 与 Filament 中围绕太阳和月亮渲染丁达尔光束</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_god_rays_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
+    <string name="settings_graphics_hw_bone_skinning">硬件骨骼蒙皮（GPU）</string>
+    <string name="settings_graphics_imu_head_tracking">硬件 IMU 头部追踪</string>
+    <string name="settings_graphics_keep_world_bg">在后台保持 3D 世界就绪</string>
+    <string name="settings_graphics_openxr_stereo">OpenXR / 双眼立体模式</string>
     <string name="settings_graphics_panel_title">图形与画质</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">省电模式已开启 — 关闭省电模式前，光束、极光与泛光调节已暂停。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">当前处于受限设备档位 — 为保障帧率，光束、极光与泛光调节已禁用。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">当前处于受限设备档位 — TAA、4x MSAA、SSAO 与 SSR 已禁用；Filament 下仍可选择无和 FXAA。</string>
+    <string name="settings_graphics_predictive_preload">预测性纹理预加载</string>
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_high_ultra">超高</string>
     <string name="settings_graphics_preset_low">低</string>
@@ -378,6 +411,14 @@
     <string name="settings_graphics_preset_mid">中</string>
     <string name="settings_graphics_preset_mid_high">中高</string>
     <string name="settings_graphics_preset_ultra">极致</string>
+    <string name="settings_graphics_progressive_avatar_summary">优先于世界场景流式加载您的化身、附近居民及穿戴附件</string>
+    <string name="settings_graphics_progressive_avatar_title">渐进式化身加载</string>
+    <string name="settings_graphics_section_aurora_shaders">极光大气与着色器</string>
+    <string name="settings_graphics_section_custom">自定义画质设置</string>
+    <string name="settings_graphics_section_quality_speed">画质与速度（低至超高）</string>
+    <string name="settings_graphics_section_render_engine">3D 渲染引擎</string>
+    <string name="settings_graphics_section_saved_presets">已保存的画质预设 (%1$d/%2$d)</string>
+    <string name="settings_graphics_section_vsync">垂直同步与帧率平滑</string>
     <string name="settings_graphics_settings_detected_tier">检测到的设备等级：%1$s · 推荐：%2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. 活靶:%2$s(%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">预设名称( 如 Clubbbing, Photo)</string>
@@ -388,6 +429,7 @@
     <string name="settings_graphics_settings_save_graphics_preset">保存图形预设</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">存储您的当前 Draw District, LOD, Shadows, Glow, Sky, VRAM, 和 ARC 作为可重复使用的预置.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">在Filament PBR和Linkpoint的Lumiya-励志OpenGL ES 3.0引擎之间切换(带有自动ES 2.0回落).</string>
+    <string name="settings_graphics_sky_aurora">夜间与暮光极光</string>
     <string name="settings_graphics_sky_aurora_summary">在夜空与暮色天空中呈现动态极光幕布</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
@@ -829,6 +871,7 @@
     <string name="settings_rlva_trusted_owner_invalid">输入有效的非零 UUID(例如:a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">受托拥有者 UUID</string>
     <string name="settings_rlva_trusted_owners_header">受托所有者 UUID( %1$d)</string>
+    <string name="settings_run_local_region">运行本地区域</string>
     <string name="settings_search_clear_cd">清除搜索</string>
     <string name="settings_search_empty_message">没有与“%1$s”匹配的设置面板。</string>
     <string name="settings_search_empty_title">没有匹配的设置</string>
@@ -894,6 +937,13 @@
     <string name="settings_sell_land_uuid_invalid">请输入有效的居民 UUID。</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint是一个开源第三方取景器,它不是由林登实验室制作,附属于林登实验室,也不是林登实验室的认可. Second Life是林登实验室的商标.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_sound_3d_ambient">3D 对象与环境音效</string>
+    <string name="settings_sound_music_stream_summary">Media3 引擎 · 支持 SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS 与 .pls/.m3u</string>
+    <string name="settings_sound_music_stream_title">音乐流</string>
+    <string name="settings_sound_parcel_media">地块媒体音频与视频</string>
+    <string name="settings_sound_reconnect_stream_cd">重新连接音频流</string>
+    <string name="settings_sound_spatialize_camera">以摄像机为听音点进行空间音频定位</string>
+    <string name="settings_tactile_haptic_feedback">触觉振动反馈</string>
     <string name="settings_world_haptics_intensity_label">世界触觉强度</string>
     <string name="settings_world_haptics_intensity_summary">调节世界事件手机波形与蓝牙手柄震动的强度</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">已关闭 — 世界事件振动遵循强度滑块和免打扰状态</string>

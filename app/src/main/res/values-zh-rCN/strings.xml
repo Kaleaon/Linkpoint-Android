@@ -437,13 +437,17 @@
     <string name="inventory_properties_group_everyone">组( E)</string>
     <string name="inventory_properties_identifiers">标识符</string>
     <string name="inventory_properties_item_uuid">物品 UUID</string>
+    <string name="inventory_properties_linked_target_uuid">链接目标 UUID</string>
     <string name="inventory_properties_next_owner">下一个所有者权限</string>
     <string name="inventory_properties_owner">拥有者</string>
     <string name="inventory_properties_owner_perms">您的权限</string>
     <string name="inventory_properties_perm_copy">复制</string>
     <string name="inventory_properties_perm_modify">修改</string>
     <string name="inventory_properties_perm_transfer">转让</string>
+    <string name="inventory_properties_readonly_current_outfit_notice">只读：无法直接编辑当前装扮中的物品。</string>
+    <string name="inventory_properties_readonly_link_notice">只读：无法编辑库存链接。请改为编辑链接的物品。</string>
     <string name="inventory_properties_readonly_notice">只读：无法编辑库项目。</string>
+    <string name="inventory_properties_readonly_trash_notice">只读：请先将此物品移出回收站，再编辑其属性。</string>
     <string name="inventory_properties_sale_contents">目录</string>
     <string name="inventory_properties_sale_copy">复制</string>
     <string name="inventory_properties_sale_none">不出售</string>
@@ -859,6 +863,7 @@
     <string name="snapshot_preview_default_folder">相册</string>
     <string name="snapshot_preview_description_label">说明</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000（SL 上传） ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">编码 JPEG2000 请求费用报价( A)…</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>

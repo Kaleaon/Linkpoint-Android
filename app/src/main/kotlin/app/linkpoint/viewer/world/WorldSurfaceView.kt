@@ -17,6 +17,7 @@ import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeProviderCompat
+import app.linkpoint.viewer.R
 
 /**
  * Projected 2D screen node exposed through [WorldSurfaceView]'s [ExploreByTouchHelper]
@@ -114,7 +115,7 @@ class WorldSurfaceView @JvmOverloads constructor(
     init {
         isFocusable = true
         isFocusableInTouchMode = true
-        contentDescription = "3D World Viewport"
+        contentDescription = context.getString(R.string.world_viewport_3d_cd)
         if (importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         }
@@ -441,7 +442,7 @@ class WorldSurfaceView @JvmOverloads constructor(
                 super.onInitializeAccessibilityNodeInfo(host, root)
                 root.className = SurfaceView::class.java.name
                 if (root.contentDescription.isNullOrBlank()) {
-                    root.contentDescription = "3D World Viewport"
+                    root.contentDescription = host.context.getString(R.string.world_viewport_3d_cd)
                 }
                 for (child in currentNodes()) {
                     root.addChild(host, child.virtualId)

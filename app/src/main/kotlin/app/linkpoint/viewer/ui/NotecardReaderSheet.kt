@@ -572,7 +572,7 @@ internal fun NotecardReaderBottomSheet(
                                 ThemedSectionTitle(stringResource(R.string.notecard_embedded_slurls_header))
                                 for (dest in embeddedSlurls) {
                                     ThemedHudChip(
-                                        label = "TP: ${dest.toDisplayLabel()}",
+                                        label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
                                         icon = Icons.Filled.TravelExplore,
                                         active = true,
                                         onClick = { onTeleportSlurl(dest) },

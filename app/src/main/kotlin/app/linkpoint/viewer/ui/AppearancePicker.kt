@@ -1223,7 +1223,7 @@ private fun LiveDesignPreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Corners: ${activeLayout.cornerProfile.label}",
+                    text = stringResource(R.string.settings_appearance_corners_value, activeLayout.cornerProfile.label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1233,7 +1233,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = "Density: ${activeLayout.densityProfile.label}",
+                    text = stringResource(R.string.settings_appearance_density_value, activeLayout.densityProfile.label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1243,7 +1243,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = "Motion: ${activeLayout.motionProfile.label}",
+                    text = stringResource(R.string.settings_appearance_motion_value, activeLayout.motionProfile.label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )

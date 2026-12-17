@@ -285,7 +285,7 @@ fun AttachmentPointPickerDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ThemedHudChip(
-                label = "Add",
+                label = stringResource(R.string.world_outfit_lookbook_add),
                 selected = addMode,
                 role = Role.RadioButton,
                 onClick = { addMode = true },
@@ -295,7 +295,7 @@ fun AttachmentPointPickerDialog(
                     .testTag("attach_picker_mode_add"),
             )
             ThemedHudChip(
-                label = "Replace",
+                label = stringResource(R.string.world_outfit_replace_chip),
                 selected = !addMode,
                 role = Role.RadioButton,
                 onClick = { addMode = false },

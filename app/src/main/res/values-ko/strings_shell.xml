@@ -6,10 +6,12 @@
     <string name="blacklist_filter_all">의 모든 것</string>
     <string name="blacklist_filter_permanent">영구</string>
     <string name="blacklist_filter_temporary">임시</string>
+    <string name="blacklist_play_sound">소리 재생</string>
     <string name="blacklist_restore">관련 상품</string>
     <string name="blacklist_scope_permanent">영구</string>
     <string name="blacklist_scope_temporary">임시</string>
     <string name="blacklist_search_label">이름, UUID, 또는 지역으로 찾기</string>
+    <string name="blacklist_stop_sound">중지</string>
     <string name="blacklist_summary_counts">%1$s · %2$s</string>
     <plurals name="blacklist_summary_permanent_count">
         <item quantity="other">%1$d 영구</item>
@@ -363,12 +365,24 @@
         <item quantity="other">%1$d 객체 이름을 해결 …</item>
     </plurals>
     <string name="shell_bug_report_a_sanitized_crash_report_is">질화 된 추락 보고서가 준비되었습니다. 보고서 엔드포인트, GitHub Issues, 다운로드 또는 세부 사항을 검사하십시오.</string>
+    <string name="shell_bug_report_all_count">전체 (%1$d)</string>
+    <string name="shell_bug_report_attach_scene_summary">모든 지역 오브젝트, 부착물, 면, 활성 렌더 필터, 셰이더 및 메시 이상 정보를 포함합니다.</string>
+    <string name="shell_bug_report_attach_scene_title">전체 3D 장면 보고서 첨부</string>
+    <string name="shell_bug_report_attach_snapshot_title">뷰포트 / 사진 스냅샷 첨부</string>
+    <string name="shell_bug_report_auto_capture_summary">처리되지 않은 예외, Android 11+ 네이티브/ANR 종료, 코루틴 실패 및 셰이더 오류를 자동으로 캡처합니다.</string>
+    <string name="shell_bug_report_auto_capture_title">충돌, ANR 및 오류 자동 캡처</string>
+    <string name="shell_bug_report_auto_save_summary">충돌이나 오류가 캡처되면 민감 정보가 제거된 Markdown 사본을 Downloads/Linkpoint에 자동 저장합니다 (Android 10+).</string>
+    <string name="shell_bug_report_auto_save_title">다운로드 폴더에 보고서 자동 저장</string>
+    <string name="shell_bug_report_auto_upload_summary">실행 시, 캡처 후, 로그인 시 및 연결 복구 시 백그라운드에서 민감 정보가 제거된 Schema v1 JSON 보고서를 자동 전송합니다.</string>
+    <string name="shell_bug_report_auto_upload_title">로깅 / 보고 엔드포인트에 자동 업로드</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">버팀대 HTTPS 엔드포인트</string>
     <string name="shell_bug_report_capabilities">기능 (%1$s): %2$s</string>
+    <string name="shell_bug_report_captured_section">캡처된 보고서 (%1$d)</string>
     <string name="shell_bug_report_circuit">회로: %1$s</string>
     <string name="shell_bug_report_clear">지우기</string>
     <string name="shell_bug_report_clear_all">모든 것</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
+    <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="other">%1$d 캡처 된 보고서 정리</item>
     </plurals>
@@ -379,9 +393,15 @@
     <string name="shell_bug_report_copy_report">관련 링크</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">사용자 정의 .mat 쉐이더는 모바일 OpenGL ES .filamat binaries 및 캐시의 persist로 기본적으로 On-device를 컴파일합니다.</string>
     <string name="shell_bug_report_details">제품 정보</string>
+    <string name="shell_bug_report_device_summary">기기: %1$s · Android %2$s · %3$s
+지역: %4$s · 테마: %5$s/%6$s · 머티리얼: %7$d</string>
+    <string name="shell_bug_report_dismiss_crash_prompt_cd">충돌 보고서 알림 닫기</string>
     <string name="shell_bug_report_downloads">다운로드: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">엔드포인트는 유효한 https:// URL(또는 로컬 테스트용 http://localhost)이어야 합니다.</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Filament를 초기화하기 위해 3D 세계 탭을 입력하고 라이브 자료 메트릭스를 포괄합니다.</string>
+    <plurals name="shell_bug_report_env_profile_matches">
+        <item quantity="other">환경 프로필: %1$s · 일치하는 보고서 %2$d건</item>
+    </plurals>
     <string name="shell_bug_report_full_3d_scene_report_scene">가득 차있는 3D 장면 보고 (%1$s 장면 objs · %2$s 그려):</string>
     <string name="shell_bug_report_included_diagnostics">포함되는 진단: %1$s</string>
     <string name="shell_bug_report_includes">포함: %1$s</string>
@@ -391,23 +411,41 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint는 이전 세션 동안 충돌했습니다. 암호, 오스틴 토큰, 세션 ID, 기능 URL 및 공개 IP는 자동으로 적색되었습니다.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s 얼굴 (s) · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">긴 더미 추적은 GitHub URL 제한에 맞게 트리밍됩니다. 전체 위생 된 보고서는 클립 보드에 자동으로 복사됩니다.</string>
+    <string name="shell_bug_report_mesh_anomaly_counts">• 반전된 노멀 / 와인딩: %1$d
+• 반전된 UV 좌표: %2$d
+• 음수 스케일 / Bind-Shape 행렬식: %3$d</string>
+    <string name="shell_bug_report_mesh_asset_detail">에셋 ID: %1$s
+스케일: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">활성 필터 (%1$s)를 일치하는 3D 자산 없음.</string>
     <string name="shell_bug_report_no_bug_reports_captured_yet">아직 캡처되지 않았습니다. 충돌, ANR, 음영 오류, 또는 네트워크 실패가 자동으로 나타납니다.</string>
     <string name="shell_bug_report_not_now">나중에</string>
     <string name="shell_bug_report_notes">주: %1$s</string>
+    <string name="shell_bug_report_pick_snapshot_cd">기기 갤러리에서 스냅샷 이미지 선택</string>
+    <string name="shell_bug_report_preview_of_cd">%1$s 미리보기</string>
     <string name="shell_bug_report_recent_breadcrumbs">최근 Breadcrumbs:</string>
     <string name="shell_bug_report_region_handle">지역: %1$s (핸들 %2$s)</string>
     <string name="shell_bug_report_reporting">보고: %1$s</string>
     <string name="shell_bug_report_save">저장</string>
     <string name="shell_bug_report_save_all">모두 저장</string>
+    <string name="shell_bug_report_save_all_downloads_cd">캡처된 모든 버그 보고서를 다운로드 폴더에 저장</string>
+    <string name="shell_bug_report_save_crash_downloads_cd">다운로드 폴더에 충돌 보고서 저장</string>
     <string name="shell_bug_report_save_endpoint">Endpoint를 저장하십시오</string>
+    <string name="shell_bug_report_save_manual_downloads_cd">다운로드 폴더에 수동 버그 보고서 저장</string>
     <string name="shell_bug_report_save_snapshot">Snapshot을 저장</string>
     <string name="shell_bug_report_save_to_downloads">다운로드</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">3D 메쉬, 조각 맵, 조각 prims 및 rig 바인드 샤프 매트릭스를 역방향 정상적인 / 와인딩, 거꾸로 UV 좌표 및 부정적인 스케일링에로드 스캔.</string>
     <string name="shell_bug_report_send_bug_report">버그 신고</string>
     <string name="shell_bug_report_send_bug_report_2">버그 보고서를 보내</string>
+    <string name="shell_bug_report_send_crash_endpoint_cd">보고 엔드포인트로 충돌 보고서 보내기</string>
+    <string name="shell_bug_report_send_endpoint_cd">보고 엔드포인트로 버그 보고서 보내기</string>
+    <string name="shell_bug_report_send_github_cd">GitHub로 버그 보고서 보내기</string>
+    <string name="shell_bug_report_send_mesh_diag_cd">3D 메시 진단 보고서를 보고 엔드포인트로 보내기</string>
+    <string name="shell_bug_report_send_named_endpoint_cd">버그 보고서 %1$s을(를) 보고 엔드포인트로 보내기</string>
+    <string name="shell_bug_report_send_named_github_cd">버그 보고서 %1$s을(를) GitHub로 보내기</string>
+    <string name="shell_bug_report_send_pending_now_cd">대기 중인 버그 보고서를 설정된 로깅 엔드포인트로 지금 전송</string>
     <string name="shell_bug_report_share">공유</string>
     <string name="shell_bug_report_short_summary">짧은 요약</string>
+    <string name="shell_bug_report_snapshot_attached_cd">%1$s에 첨부된 스냅샷</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">퇴직 단계 &amp; 무슨 일이 있었</string>
     <string name="shell_bug_report_test_capture">관련 기사</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">검사되는 합계: %1$s · 건강한: %2$s · 조각: %3$s</string>
@@ -430,6 +468,7 @@
     <string name="shell_error_recovery_retry">다시 시도</string>
     <string name="shell_error_recovery_return_to_login">로그인하기</string>
     <string name="shell_error_recovery_safe_home">안전 홈</string>
+    <string name="shell_error_recovery_send_report_cd">복구 오류 보고서를 보고 엔드포인트로 보내기</string>
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
     <string name="shell_error_recovery_tried_of_3_times">3 배의 %1$s</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
@@ -437,12 +476,14 @@
     <string name="shell_grid_splash_endpoint_help">도움말</string>
     <string name="shell_grid_splash_endpoint_reset_password">비밀번호 재설정</string>
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
+    <string name="shell_grid_splash_endpoints">엔드포인트</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">대상 가이드 URL이 %1$s에 대해 구성되지 않습니다.</string>
     <string name="shell_grid_splash_note">주: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">오시는 길</string>
     <string name="shell_grid_splash_open_in_browser">브라우저에서 열기</string>
     <string name="shell_grid_splash_open_splash_page">비밀번호 찾기</string>
     <string name="shell_grid_splash_querying_live_grid_status">Querying 살아있는 그리드 상태 …</string>
+    <string name="shell_grid_splash_refresh_info_cd">그리드 정보 새로고침</string>
     <string name="shell_grid_splash_refresh_live_grid_info">실시간 그리드 정보 새로고침</string>
     <string name="shell_grid_splash_reload">제품 설명</string>
     <string name="shell_grid_splash_start_destination_selected">선택된 목적지</string>
@@ -575,6 +616,9 @@
     <string name="shell_login_world_offline_planet_desc">시드 %1$d에서 생성된 나만의 오프라인 행성입니다. 양 극지방을 넘어 한 바퀴 모두 걸어볼 수 있습니다. 계정이 필요하지 않습니다.</string>
     <string name="shell_login_world_seed">월드 · 시드 %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM 크로스미디어 · 그리드 액세스</string>
+    <string name="shell_mcp_enable_server">MCP 서버 활성화</string>
+    <string name="shell_mcp_live_audit_trail">실시간 감사 로그 (%1$d)</string>
+    <string name="shell_mcp_per_tool_permissions">도구별 권한 (%1$d개 도구)</string>
     <string name="shell_more_a_compact_single_region_opensim">지형, 오브젝트, 로컬 채팅 및 기본 인벤토리를 갖춘 소형 단일 리전 OpenSim 호환 샌드박스입니다. 주민 이름과 인벤토리 ID는 이 기기에 저장됩니다. 시작한 후 로그인 화면에서 기기 내 로컬 리전을 선택하세요. 이 초기 런타임에서는 공용 인터넷 호스팅, 스크립트 및 물리 엔진을 사용할 수 없습니다.</string>
     <string name="shell_more_access">오시는 길</string>
     <string name="shell_more_add_block">블록 추가</string>
@@ -654,6 +698,7 @@
     <string name="shell_root_confirm_logout_title">로그 아웃?</string>
     <string name="shell_root_connecting">연결 …</string>
     <string name="shell_root_contents">- 연혁</string>
+    <string name="shell_root_disconnected_reason">연결 끊김: %1$s</string>
     <string name="shell_root_external_link">외부 링크</string>
     <string name="shell_root_external_link_host">외부 링크 · %1$s</string>
     <string name="shell_root_grid_host">격자 주인: %1$s</string>
@@ -692,6 +737,12 @@
     <string name="shell_root_uid">모델 번호: %1$s</string>
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
+    <string name="shell_skin_switch_metro_off">꺼짐</string>
+    <string name="shell_skin_switch_metro_on">켜짐</string>
+    <string name="shell_skin_switch_off">꺼짐</string>
+    <string name="shell_skin_switch_on">켜짐</string>
+    <string name="shell_skin_switch_terminal_off">[꺼짐]</string>
+    <string name="shell_skin_switch_terminal_on">[ 켜짐 ]</string>
     <string name="shell_slider_decrease_cd">%1$s 감소</string>
     <string name="shell_slider_increase_cd">%1$s 증가</string>
     <string name="shell_slider_numeric_dialog_label">값</string>

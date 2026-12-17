@@ -204,6 +204,8 @@ internal object TexturePreviewAccessibility {
         }
     }
 
+    private fun formatPreviewDescription(itemName: String): String = "Texture preview of $itemName"
+
     fun buildPreviewSemantics(
         itemName: String,
         zoom: Float,
@@ -212,8 +214,9 @@ internal object TexturePreviewAccessibility {
         onZoomOut: () -> Unit,
         onPan: (dx: Float, dy: Float) -> Unit,
         onReset: () -> Unit,
+        previewDescription: String = formatPreviewDescription(itemName),
     ): SemanticsPropertyReceiver.() -> Unit = {
-        contentDescription = "Texture preview of $itemName"
+        contentDescription = previewDescription
         stateDescription = formatZoomState(zoom, pan)
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
@@ -494,6 +497,7 @@ fun InventoryTexturePreviewDialog(
                             onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
                             onPan = applyPan,
                             onReset = resetView,
+                            previewDescription = stringResource(R.string.commerce_inv_texture_preview_cd, item.name),
                         ),
                     )
                     .pointerInput(previewBitmap) {
@@ -557,7 +561,7 @@ fun InventoryTexturePreviewDialog(
                         previewBitmap != null -> {
                             Image(
                                 bitmap = previewBitmap!!,
-                                contentDescription = "Preview of ${item.name}",
+                                contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, item.name),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -599,7 +603,7 @@ fun InventoryTexturePreviewDialog(
                     }
                     Spacer(Modifier.weight(1f))
                     ThemedHudChip(
-                        label = "Alpha",
+                        label = stringResource(R.string.commerce_inv_alpha_chip),
                         icon = Icons.Filled.GridOn,
                         checked = showCheckerboard,
                         onClick = { showCheckerboard = !showCheckerboard },
@@ -618,7 +622,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_left"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan left")
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.commerce_inv_pan_left_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(0f, TexturePreviewAccessibility.PAN_STEP) },
@@ -626,7 +630,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_up"),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan up")
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.commerce_inv_pan_up_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(0f, -TexturePreviewAccessibility.PAN_STEP) },
@@ -634,7 +638,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_down"),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan down")
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.commerce_inv_pan_down_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(-TexturePreviewAccessibility.PAN_STEP, 0f) },
@@ -642,7 +646,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_right"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Pan right")
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.commerce_inv_pan_right_cd))
                         }
                         ThemedIconButton(
                             onClick = resetView,
@@ -650,7 +654,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_reset"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Reset zoom and pan")
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_inv_reset_zoom_pan_cd))
                         }
                     }
                 }
@@ -1224,7 +1228,7 @@ fun InventoryUnpackStatusBanner(
                         .minimumInteractiveComponentSize()
                         .testTag("inventory_unpack_banner_dismiss"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Dismiss unpack status", tint = content)
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.commerce_inv_dismiss_unpack_cd), tint = content)
                 }
             }
         }

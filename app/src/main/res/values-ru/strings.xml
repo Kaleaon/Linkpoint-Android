@@ -485,13 +485,17 @@
     <string name="inventory_properties_group_everyone">Группа и все</string>
     <string name="inventory_properties_identifiers">Идентификаторы</string>
     <string name="inventory_properties_item_uuid">UUID предмета</string>
+    <string name="inventory_properties_linked_target_uuid">UUID связанного объекта</string>
     <string name="inventory_properties_next_owner">Права следующего владельца</string>
     <string name="inventory_properties_owner">Владелец</string>
     <string name="inventory_properties_owner_perms">Ваши права</string>
     <string name="inventory_properties_perm_copy">Копирование</string>
     <string name="inventory_properties_perm_modify">Изменение</string>
     <string name="inventory_properties_perm_transfer">Передача</string>
+    <string name="inventory_properties_readonly_current_outfit_notice">Только чтение: элементы в текущем наряде нельзя редактировать напрямую.</string>
+    <string name="inventory_properties_readonly_link_notice">Только чтение: ссылки в инвентаре нельзя редактировать. Отредактируйте связанный объект.</string>
     <string name="inventory_properties_readonly_notice">Только чтение: элементы библиотеки нельзя редактировать.</string>
+    <string name="inventory_properties_readonly_trash_notice">Только чтение: переместите этот объект из Корзины перед изменением его свойств.</string>
     <string name="inventory_properties_sale_contents">Содержимое</string>
     <string name="inventory_properties_sale_copy">Копия</string>
     <string name="inventory_properties_sale_none">Не продаётся</string>
@@ -931,6 +935,7 @@
     <string name="snapshot_preview_default_folder">Фотоальбом</string>
     <string name="snapshot_preview_description_label">Описание</string>
     <string name="snapshot_preview_destination">Назначение: %1$s</string>
+    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (загрузка SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Кодирование JPEG2000 и запрос стоимости…</string>
     <string name="snapshot_preview_fee_free">Стоимость: Бесплатно</string>
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>

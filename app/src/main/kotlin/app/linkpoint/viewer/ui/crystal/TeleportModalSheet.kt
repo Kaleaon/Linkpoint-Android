@@ -456,6 +456,7 @@ fun TeleportModalSheetContent(
                                         properties = AccessibleControlsDefaults.buildMilestoneSemantics(
                                             label = stage.label,
                                             state = milestoneState,
+                                            description = stringResource(R.string.world_slider_milestone_cd, stage.label),
                                         ),
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
