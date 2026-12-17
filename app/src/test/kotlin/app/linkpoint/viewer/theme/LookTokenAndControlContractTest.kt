@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -87,7 +88,7 @@ class LookTokenAndControlContractTest {
         assertEquals(SegStyle.FILL, LayoutPacks.TERMINAL.look.seg)
         assertTrue(LayoutPacks.TERMINAL.look.chips)
 
-        assertEquals(CardStyle.BOX, LayoutPacks.PIP_BOY.look.card)
+        assertEquals(CardStyle.CRT, LayoutPacks.PIP_BOY.look.card)
         assertEquals(HeadStyle.STACK, LayoutPacks.PIP_BOY.look.head)
         assertEquals(SegStyle.FILL, LayoutPacks.PIP_BOY.look.seg)
 
@@ -143,11 +144,80 @@ class LookTokenAndControlContractTest {
         assertTrue(LayoutPacks.isCanonical("retro_os"))
         assertTrue(LayoutPacks.isCanonical("retro-os"))
         assertTrue(LayoutPacks.isCanonical("win95"))
-        assertEquals(HeadStyle.STACK, LayoutPacks.WIN95.look.head)
-        assertEquals(CardStyle.BOX, LayoutPacks.WIN95.look.card)
+        assertEquals(HeadStyle.TITLEBAR, LayoutPacks.WIN95.look.head)
+        assertEquals(CardStyle.BEVEL, LayoutPacks.WIN95.look.card)
         assertEquals(SegStyle.FILL, LayoutPacks.WIN95.look.seg)
         assertTrue(LayoutPacks.WIN95.look.chips)
         assertEquals(8.dp, LayoutPacks.WIN95.look.gap)
+    }
+
+    @Test
+    fun sharpBevelWin95PreservesZeroDpCornersAndElevationWhileSkeuomorphStaysRounded() {
+        val win95 = LayoutPacks.WIN95
+        val skeuomorph = LayoutPacks.SKEUOMORPH
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        assertTrue("Win95 must trigger isSharpBevel", LookResolver.isSharpBevel(win95))
+        assertFalse("Skeuomorph must not trigger isSharpBevel", LookResolver.isSharpBevel(skeuomorph))
+        assertFalse("Pip-Boy CRT must not trigger isSharpBevel", LookResolver.isSharpBevel(pipBoy))
+
+        // Win95 sharp bevel: RectangleShape across all shapes and 0.dp elevation
+        assertEquals(RectangleShape, LookResolver.buttonShapeFor(win95))
+        assertEquals(RectangleShape, LookResolver.badgeShapeFor(win95))
+        assertEquals(RectangleShape, LookResolver.cardShapeFor(win95))
+        assertEquals(RectangleShape, LookResolver.panelShapeFor(win95))
+        assertEquals(RectangleShape, LookResolver.inputShapeFor(win95))
+        assertEquals(RectangleShape, LookResolver.trackShapeFor(win95))
+
+        // Skeuomorph rounded bevel: RoundedCornerShape preserved across all shapes
+        assertTrue(LookResolver.buttonShapeFor(skeuomorph) is RoundedCornerShape)
+        assertTrue(LookResolver.badgeShapeFor(skeuomorph) is RoundedCornerShape)
+        assertTrue(LookResolver.cardShapeFor(skeuomorph) is RoundedCornerShape)
+        assertTrue(LookResolver.panelShapeFor(skeuomorph) is RoundedCornerShape)
+        assertTrue(LookResolver.inputShapeFor(skeuomorph) is RoundedCornerShape)
+        assertTrue(LookResolver.trackShapeFor(skeuomorph) is RoundedCornerShape)
+
+        // Pip-Boy CRT: crisp 2dp RoundedCornerShape across shapes
+        assertTrue(LookResolver.buttonShapeFor(pipBoy) is RoundedCornerShape)
+        assertTrue(LookResolver.badgeShapeFor(pipBoy) is RoundedCornerShape)
+        assertTrue(LookResolver.cardShapeFor(pipBoy) is RoundedCornerShape)
+        assertTrue(LookResolver.panelShapeFor(pipBoy) is RoundedCornerShape)
+        assertTrue(LookResolver.inputShapeFor(pipBoy) is RoundedCornerShape)
+        assertTrue(LookResolver.trackShapeFor(pipBoy) is RoundedCornerShape)
+
+        for (palette in Palettes.ALL) {
+            val win95Cs = buildLinkpointColorScheme(palette, win95)
+            val win95Extra = buildLinkpointExtraColors(palette, win95)
+            val win95Look = LookResolver.resolve(win95, win95Cs, win95Extra)
+            assertEquals("Win95 cardElevation must be 0.dp for ${palette.key}", 0.dp, win95Look.cardElevation)
+            assertEquals(RectangleShape, win95Look.cardShape)
+            assertEquals(RectangleShape, win95Look.panelShape)
+            assertEquals(RectangleShape, win95Look.buttonShape)
+            assertEquals(RectangleShape, win95Look.badgeShape)
+            assertEquals(RectangleShape, win95Look.inputShape)
+            assertEquals(RectangleShape, win95Look.tileShape)
+            assertEquals(RectangleShape, win95Look.feedShape)
+            val (win95HeaderFg, win95HeaderBg) = LookResolver.headerColorsFor(win95, win95Cs.primary, win95Cs, win95Extra)
+            assertEquals("Win95 TITLEBAR header bg must use opaque accent", win95Cs.primary.copy(alpha = 1f), win95HeaderBg)
+            assertTrue(
+                "Win95 TITLEBAR header contrast must meet WCAG AA for ${palette.key}",
+                ColorContrast.contrastRatio(win95HeaderFg, win95HeaderBg) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val skeuoCs = buildLinkpointColorScheme(palette, skeuomorph)
+            val skeuoExtra = buildLinkpointExtraColors(palette, skeuomorph)
+            val skeuoLook = LookResolver.resolve(skeuomorph, skeuoCs, skeuoExtra)
+            assertEquals("Skeuomorph cardElevation must remain 2.dp for ${palette.key}", 2.dp, skeuoLook.cardElevation)
+            assertTrue(skeuoLook.cardShape is RoundedCornerShape)
+            assertTrue(skeuoLook.tileShape is RoundedCornerShape)
+            assertTrue(skeuoLook.feedShape is RoundedCornerShape)
+
+            val pipBoyCs = buildLinkpointColorScheme(palette, pipBoy)
+            val pipBoyExtra = buildLinkpointExtraColors(palette, pipBoy)
+            val pipBoyLook = LookResolver.resolve(pipBoy, pipBoyCs, pipBoyExtra)
+            assertEquals("Pip-Boy CRT cardElevation must be 0.dp for ${palette.key}", 0.dp, pipBoyLook.cardElevation)
+            assertNotNull("Pip-Boy CRT must resolve cardBorder for ${palette.key}", pipBoyLook.cardBorder)
+        }
     }
 
     @Test
@@ -651,13 +721,26 @@ class LookTokenAndControlContractTest {
             }
         }
 
-        // List spacing must directly preserve pack density from layout.look.gap
-        assertEquals(0.dp, LookResolver.listSpacingFor(LayoutPacks.RULE_RAIL))
-        assertEquals(0.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
-        assertEquals(2.dp, LookResolver.listSpacingFor(LayoutPacks.METRO))
-        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
-        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
-        assertEquals(16.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
+        assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
+        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(
+                "${pack.key} listSpacing must match densityTokens.listSpacing",
+                resolved.densityTokens.listSpacing,
+                resolved.listSpacing,
+            )
+            assertEquals(
+                "${pack.key} listSpacingFor must match densityTokens.listSpacing",
+                resolved.densityTokens.listSpacing,
+                LookResolver.listSpacingFor(pack),
+            )
+        }
     }
 
     @Test
@@ -850,9 +933,54 @@ class LookTokenAndControlContractTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, scheme, extra)
             assertEquals(LookResolver.densityTokensFor(pack), resolved.densityTokens)
+            assertEquals(resolved.densityTokens.listSpacing, resolved.listSpacing)
             assertEquals(LookResolver.checkboxShapeFor(pack), resolved.checkboxShape)
             assertTrue("${pack.key} touch target floor must be >= 48.dp", resolved.densityTokens.minTouchTarget >= 48.dp)
         }
+    }
+
+    @Test
+    fun themedClickableSurfaceDimsContainerContentAndBorderWhenDisabled() {
+        val enabledBorder = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF336699))
+        val enabledColors = resolveThemedClickableSurfaceColors(
+            enabled = true,
+            color = Color(0xFF222222),
+            contentColor = Color(0xFFEEEEEE),
+            border = enabledBorder,
+        )
+        assertEquals(Color(0xFF222222), enabledColors.containerColor)
+        assertEquals(Color(0xFFEEEEEE), enabledColors.contentColor)
+        assertEquals(enabledBorder, enabledColors.border)
+
+        val disabledColors = resolveThemedClickableSurfaceColors(
+            enabled = false,
+            color = Color(0xFF222222),
+            contentColor = Color(0xFFEEEEEE),
+            border = enabledBorder,
+        )
+        assertTrue(
+            "Disabled container alpha should be dimmed below enabled alpha",
+            disabledColors.containerColor.alpha < enabledColors.containerColor.alpha,
+        )
+        assertTrue(
+            "Disabled content alpha should be dimmed below enabled alpha",
+            disabledColors.contentColor.alpha < enabledColors.contentColor.alpha,
+        )
+        val disabledBorderColor = (disabledColors.border?.brush as? androidx.compose.ui.graphics.SolidColor)?.value
+        assertNotNull("Disabled border should remain a SolidColor stroke", disabledBorderColor)
+        assertTrue(
+            "Disabled border alpha should be dimmed below enabled alpha",
+            (disabledBorderColor?.alpha ?: 1f) < 1f,
+        )
+
+        val transparentDisabled = resolveThemedClickableSurfaceColors(
+            enabled = false,
+            color = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            border = null,
+        )
+        assertEquals(Color.Transparent, transparentDisabled.containerColor)
+        assertNull(transparentDisabled.border)
     }
 
     private fun assertMinContrast(

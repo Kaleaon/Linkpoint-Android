@@ -86,6 +86,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
+    "tools/ci/verify_gradle_memory_budget.py"
     "tools/opensim/install_libgdiplus.sh"
 )
 
@@ -1466,7 +1467,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["refresh-verification"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-build", "app-instrumentation"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-release", "app-build", "app-instrumentation", "import-build-compile"],
   "publish.yml" => ["build"]
 }
 

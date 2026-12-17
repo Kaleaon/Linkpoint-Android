@@ -9,7 +9,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -53,11 +55,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "LICENSE": ("Apache-2.0\n", False),
             ".gitignore": ("build/\n", False),
             ".gitattributes": ("* text=auto\n", False),
+            "tools/compile_materials.sh": ("#!/usr/bin/env bash\necho compile\n", True),
+            "tools/ci/filament_matc.sha256": ("0" * 64 + "  filament-v1.81.1-linux.tgz\n", False),
+            "tools/ci/setup_filament_matc.sh": ("#!/usr/bin/env bash\necho setup\n", True),
             # import-build allowlisted directories
             "app/src/main/kotlin/App.kt": ("class App\n", False),
             "app/src/debug/AndroidManifest.xml": ("<manifest/>\n", False),
             "core/src/main/kotlin/Core.kt": ("class Core\n", False),
             "gradle/libs.versions.toml": ("[versions]\n", False),
+            "materials/prim.mat": ("material { name : Prim }\n", False),
             # tests-only allowlisted directories
             "app/src/test/kotlin/AppTest.kt": ("class AppTest\n", False),
             "app/src/androidTest/kotlin/AppAndroidTest.kt": ("class AppAndroidTest\n", False),
@@ -122,13 +128,19 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 14)
+        self.assertEqual(len(import_files), 18)
         self.assertIn("app/src/main/kotlin/App.kt", import_files)
         self.assertIn("app/src/debug/AndroidManifest.xml", import_files)
         self.assertIn("core/src/main/kotlin/Core.kt", import_files)
         self.assertIn("gradle/libs.versions.toml", import_files)
+        self.assertIn("materials/prim.mat", import_files)
+        self.assertIn("tools/compile_materials.sh", import_files)
+        self.assertIn("tools/ci/filament_matc.sha256", import_files)
+        self.assertIn("tools/ci/setup_filament_matc.sh", import_files)
         self.assertIn("gradlew", import_files)
         self.assertTrue(os.access(import_dir / "gradlew", os.X_OK))
+        self.assertTrue(os.access(import_dir / "tools/compile_materials.sh", os.X_OK))
+        self.assertTrue(os.access(import_dir / "tools/ci/setup_filament_matc.sh", os.X_OK))
 
         # Ensure excluded paths and untracked files never appear in import-build.
         for forbidden in (
@@ -164,7 +176,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 14)
+        self.assertEqual(manifest["import_build_file_count"], 18)
         self.assertEqual(manifest["tests_only_file_count"], 11)
         self.assertEqual(manifest["tests_only_total_files"], 12)
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
@@ -212,8 +224,18 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 14)
+        self.assertEqual(len(remote_import_files), 18)
         self.assertIn("gradlew", remote_import_files)
+        self.assertIn("materials/prim.mat", remote_import_files)
+        self.assertIn("tools/compile_materials.sh", remote_import_files)
+        self.assertIn("tools/ci/filament_matc.sha256", remote_import_files)
+        self.assertIn("tools/ci/setup_filament_matc.sh", remote_import_files)
+        remote_import_modes = {
+            line.split("\t", 1)[1]: line.split(" ", 1)[0]
+            for line in self._git(remote, "ls-tree", "-r", "import-build").splitlines()
+        }
+        self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
+        self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
         self.assertEqual(len(remote_tests_files), 12)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
@@ -276,6 +298,16 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertNotIn("/src/benchmarkTest/", rel)
             self.assertNotIn("/src/liveTest/", rel)
             self.assertNotIn("/src/testFixtures/", rel)
+
+        self.assertTrue(
+            any(rel.startswith("materials/") and rel.endswith(".mat") for rel in result.import_build_files),
+            msg="import-build export must include materials/*.mat shader sources",
+        )
+        self.assertIn("tools/compile_materials.sh", result.import_build_files)
+        self.assertIn("tools/ci/filament_matc.sha256", result.import_build_files)
+        self.assertIn("tools/ci/setup_filament_matc.sh", result.import_build_files)
+        self.assertTrue(os.access(result.import_build_dir / "tools/compile_materials.sh", os.X_OK))
+        self.assertTrue(os.access(result.import_build_dir / "tools/ci/setup_filament_matc.sh", os.X_OK))
 
         self.assertTrue(
             any(rel.startswith("tools/opensim/") for rel in result.tests_only_files),
@@ -541,14 +573,20 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(repo_budget, repo_manifest)
 
     def test_missing_required_build_file_fails_export(self) -> None:
-        _, work, _ = self._create_synthetic_repo()
-        self._git(work, "rm", "app/build.gradle.kts")
-        self._git(work, "commit", "-m", "drop required build file")
+        for req_file in (
+            "app/build.gradle.kts",
+            "tools/compile_materials.sh",
+            "tools/ci/filament_matc.sha256",
+        ):
+            with self.subTest(required_file=req_file):
+                _, work, _ = self._create_synthetic_repo()
+                self._git(work, "rm", req_file)
+                self._git(work, "commit", "-m", f"drop {req_file}")
 
-        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "missing-req"
-        with self.assertRaises(export_sync_branches.ExportError) as ctx:
-            export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
-        self.assertIn("app/build.gradle.kts", str(ctx.exception))
+                out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "missing-req"
+                with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                    export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+                self.assertIn(req_file, str(ctx.exception))
 
     def test_external_tests_repo_mirroring_and_secret_redaction(self) -> None:
         remote, work, sha1 = self._create_synthetic_repo()
@@ -782,12 +820,109 @@ class ExportSyncBranchesTest(unittest.TestCase):
         mirror_section, sep, verify_section = text.partition("\n  verify-import-build:")
         self.assertTrue(sep, msg="separate opt-in verify-import-build job must be defined")
         self.assertNotIn("./.github/actions/setup-android-sdk", mirror_section)
+        self.assertNotIn("./.github/actions/setup-filament-matc", mirror_section)
         self.assertNotIn("./gradlew", mirror_section)
         self.assertIn("inputs.verify_build == true", verify_section)
         self.assertIn("./.github/actions/setup-android-sdk", verify_section)
+        self.assertIn("./.github/actions/setup-filament-matc", verify_section)
         self.assertIn(":app:assembleDebug", verify_section)
         self.assertIn(":app:assembleRelease", verify_section)
         self.assertIn("--dependency-verification=strict", verify_section)
+        self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", verify_section)
+        self.assertIn("app/build/outputs/apk/release/app-release.apk", verify_section)
+        self.assertIn("assets/materials/", verify_section)
+        self.assertIn(".filamat", verify_section)
+
+    def _extract_verify_import_build_shader_script(self) -> str:
+        text = SYNC_WORKFLOW.read_text(encoding="utf-8")
+        _, sep, verify_section = text.partition("\n  verify-import-build:")
+        self.assertTrue(sep, msg="verify-import-build job must be defined")
+        marker = "python3 - <<'PY'\n"
+        self.assertIn(marker, verify_section)
+        _, after_start = verify_section.split(marker, 1)
+        script_body, end_sep, _ = after_start.partition("\n          PY")
+        self.assertTrue(end_sep, msg="Expected heredoc terminator for shader verification snippet")
+        return textwrap.dedent(script_body)
+
+    def _write_apk_with_entries(self, apk_path: Path, entries: tuple[str, ...]) -> None:
+        apk_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(apk_path, "w") as zf:
+            for entry in entries:
+                zf.writestr(entry, b"stub")
+
+    def test_verify_import_build_shader_step_handles_unsigned_and_signed_release_apks(self) -> None:
+        script = self._extract_verify_import_build_shader_script()
+
+        def setup_workspace() -> Path:
+            ws = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            (ws / "materials").mkdir(parents=True, exist_ok=True)
+            (ws / "materials/prim.mat").write_text("material { name : Prim }\n", encoding="utf-8")
+            self._write_apk_with_entries(
+                ws / "app/build/outputs/apk/debug/app-debug.apk",
+                ("assets/materials/prim.filamat",),
+            )
+            return ws
+
+        # 1. Unsigned release APK (produced by :app:assembleRelease without RELEASE_KEYSTORE_*).
+        ws_unsigned = setup_workspace()
+        self._write_apk_with_entries(
+            ws_unsigned / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_unsigned,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", proc.stdout)
+
+        # 2. Signed release APK fallback when unsigned APK is absent.
+        ws_signed = setup_workspace()
+        self._write_apk_with_entries(
+            ws_signed / "app/build/outputs/apk/release/app-release.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_signed,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("app/build/outputs/apk/release/app-release.apk", proc.stdout)
+
+        # 3. Neither release APK exists -> fails clearly listing both candidates.
+        ws_missing = setup_workspace()
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_missing,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("app-release-unsigned.apk", proc.stderr)
+        self.assertIn("app-release.apk", proc.stderr)
+
+        # 4. Unsigned release APK missing expected compiled shader -> fails clearly.
+        ws_missing_shader = setup_workspace()
+        self._write_apk_with_entries(
+            ws_missing_shader / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/other.txt",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_missing_shader,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("assets/materials/prim.filamat", proc.stderr)
 
 
 if __name__ == "__main__":

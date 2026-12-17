@@ -141,6 +141,9 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
 
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -186,3 +189,43 @@ jobs:
             --build-cache \
             --no-daemon \
             --stacktrace
+
+      - name: Verify debug and release APKs package all compiled Filament shaders
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/sync-verify-staging/import-build"
+          python3 - <<'PY'
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          expected = sorted(f"assets/materials/{p.stem}.filamat" for p in Path("materials").glob("*.mat"))
+          if not expected:
+              sys.exit("ERROR: No .mat shader sources found under materials/")
+
+          release_candidates = (
+              Path("app/build/outputs/apk/release/app-release-unsigned.apk"),
+              Path("app/build/outputs/apk/release/app-release.apk"),
+          )
+          release_apk = next((p for p in release_candidates if p.is_file()), None)
+          if release_apk is None:
+              tried = ", ".join(str(p) for p in release_candidates)
+              sys.exit(f"ERROR: Expected release APK not found (checked: {tried})")
+
+          apks = (
+              Path("app/build/outputs/apk/debug/app-debug.apk"),
+              release_apk,
+          )
+          for apk in apks:
+              if not apk.is_file():
+                  sys.exit(f"ERROR: Expected APK not found: {apk}")
+              with zipfile.ZipFile(apk) as zf:
+                  names = set(zf.namelist())
+              missing = [entry for entry in expected if entry not in names]
+              if missing:
+                  sys.exit(
+                      f"ERROR: {apk} is missing {len(missing)}/{len(expected)} compiled Filament "
+                      f"shader asset(s): {', '.join(missing)}"
+                  )
+              print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
+          PY

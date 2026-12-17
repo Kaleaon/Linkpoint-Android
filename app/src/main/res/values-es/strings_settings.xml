@@ -448,6 +448,7 @@
     <string name="settings_graphics_badge_battery_saver">Ahorro de batería</string>
     <string name="settings_graphics_badge_constrained_tier">Nivel limitado</string>
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">En pausa mientras el ahorro de batería está activo</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Desactivado en dispositivos limitados mientras el resplandor está restringido</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Activa Brillo / Bloom arriba para aplicar la intensidad del resplandor</string>
@@ -477,6 +478,10 @@
     <string name="settings_graphics_keep_world_bg">Mantener mundo 3D listo en segundo plano</string>
     <string name="settings_graphics_openxr_stereo">Modo OpenXR / estéreo binocular</string>
     <string name="settings_graphics_panel_title">Gráficos y calidad</string>
+    <string name="settings_graphics_pbr_materials_summary_off">Desactivado — usa materiales difusos y terreno clásicos estándar</string>
+    <string name="settings_graphics_pbr_materials_summary_on">Activo — renderiza materiales glTF 2.0 PBR y capas de terreno PBR</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Desactivado automáticamente en %1$s (requiere Vulkan 1.2+) — usando materiales y terreno estándar sin PBR</string>
+    <string name="settings_graphics_pbr_materials_title">Materiales y terreno PBR</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Ahorro de batería activo — los controles de rayos solares, aurora y bloom están en pausa hasta desactivarlo.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Nivel de dispositivo limitado activo — los controles de rayos solares, aurora y bloom están desactivados para proteger los FPS.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nivel de dispositivo limitado activo — TAA, 4x MSAA, SSAO y SSR están desactivados; Ninguno y FXAA siguen disponibles en Filament.</string>
@@ -963,6 +968,9 @@
     <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
     <string name="settings_parcel_script_info_unavailable">La información de scripts de la parcela no está disponible en esta red o sin conexión.</string>
     <string name="settings_parcel_terraform_mode_tab">Pincel de terraformación</string>
+    <string name="settings_privacy_system_search_summary_off">Desactivado. Se borran todos los hitos, amigos y atuendos indexados de la búsqueda de Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Indexa hitos guardados, amigos y atuendos para la búsqueda de Android. Nunca se indexan mensajes de chat ni credenciales.</string>
+    <string name="settings_privacy_system_search_title">Indexación en búsqueda del sistema</string>
     <string name="settings_reduce_motion">Reducir el movimiento</string>
     <string name="settings_reduce_motion_disabled_summary">Sigue Android Eliminar Animaciones configuración; encender para deshabilitar movimiento no esencial en Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Activado: las animaciones de marca y recuperación decorativas se ajustan a los marcos estáticos inmediatamente</string>
@@ -1131,6 +1139,9 @@
     <string name="theme_studio_color_picker_hex_label">Color hexadecimal</string>
     <string name="theme_studio_color_picker_hue">Tono</string>
     <string name="theme_studio_color_picker_saturation">Saturación</string>
+    <string name="theme_studio_contrast_err_bg">Peligro sobre fondo</string>
+    <string name="theme_studio_contrast_err_surf">Peligro sobre superficie</string>
+    <string name="theme_studio_contrast_err_surf2">Peligro sobre superficie elevada</string>
     <string name="theme_studio_contrast_ink2_bg">Texto atenuado sobre fondo</string>
     <string name="theme_studio_contrast_ink2_surf">Texto atenuado sobre superficie</string>
     <string name="theme_studio_contrast_ink2_surf2">Texto atenuado sobre superficie elevada</string>
@@ -1147,6 +1158,9 @@
     <string name="theme_studio_contrast_muted_bg">Texto de marca de tiempo sobre fondo</string>
     <string name="theme_studio_contrast_muted_surf">Texto de marca de tiempo sobre superficie</string>
     <string name="theme_studio_contrast_muted_surf2">Texto de marca de tiempo sobre superficie elevada</string>
+    <string name="theme_studio_contrast_ok_bg">Éxito sobre fondo</string>
+    <string name="theme_studio_contrast_ok_surf">Éxito sobre superficie</string>
+    <string name="theme_studio_contrast_ok_surf2">Éxito sobre superficie elevada</string>
     <string name="theme_studio_contrast_onerr_err">Texto de peligro sobre peligro</string>
     <string name="theme_studio_contrast_onok_ok">Texto de éxito sobre éxito</string>
     <string name="theme_studio_contrast_onwarn_warn">Texto de advertencia sobre advertencia</string>
@@ -1156,6 +1170,9 @@
     <string name="theme_studio_contrast_sec2_surf">Acento sobre superficie</string>
     <string name="theme_studio_contrast_sec_bg">Secundario sobre fondo</string>
     <string name="theme_studio_contrast_sec_surf">Secundario sobre superficie</string>
+    <string name="theme_studio_contrast_warn_bg">Advertencia sobre fondo</string>
+    <string name="theme_studio_contrast_warn_surf">Advertencia sobre superficie</string>
+    <string name="theme_studio_contrast_warn_surf2">Advertencia sobre superficie elevada</string>
     <string name="theme_studio_dismiss_error">Descartar error</string>
     <string name="theme_studio_error_empty_input">El archivo está vacío o su contenido no es válido.</string>
     <string name="theme_studio_error_export_failed">Error al exportar: %1$s</string>

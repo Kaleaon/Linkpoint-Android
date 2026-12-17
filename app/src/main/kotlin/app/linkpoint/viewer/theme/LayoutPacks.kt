@@ -98,6 +98,7 @@ enum class HeadStyle {
     PIVOT,
     RULE,
     EDITORIAL,
+    TITLEBAR,
 }
 
 /**
@@ -105,6 +106,7 @@ enum class HeadStyle {
  */
 enum class CardStyle {
     BOX,
+    CRT,
     FLAT,
     SOFT,
     BEVEL,

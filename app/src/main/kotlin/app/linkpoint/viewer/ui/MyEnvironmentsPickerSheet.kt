@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 enum class MyEnvironmentsFilter {
     ALL,
@@ -99,8 +101,10 @@ fun MyEnvironmentsPickerSheet(
     var loadingItemId by remember { mutableStateOf<java.util.UUID?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val allSettingsItems = remember(inv, query) {
-        InventoryActionLogic.collectSettingsItems(inv, query = query)
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val allSettingsItems = remember(inv, query, activeLocaleTags, defaultLocale) {
+        InventoryActionLogic.collectSettingsItems(inv, query = query, locale = defaultLocale)
     }
     val visibleItems = remember(allSettingsItems, activeFilter, inv, cacheRevision) {
         allSettingsItems.filter { item ->

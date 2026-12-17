@@ -12,11 +12,20 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.ServerDmHistoryClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -420,5 +430,321 @@ class ServerDmHistoryTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun testPeerId(index: Int): UUID = UUID.fromString("44444444-4444-4444-8444-%012x".format(index + 1))
+
+    private fun testTimeUuid(index: Int): String = "%08x-0000-11f1-8000-%012x".format(index + 1, index + 1)
+
+    private fun conversationsXml(me: UUID, peers: List<UUID>): ByteArray {
+        val payload = peers.mapIndexed { idx, peer ->
+            mapOf(
+                "conversation_type" to "direct",
+                "conversation_id" to ServerDmHistoryClient.directConversationId(me, peer),
+                "other_participant_id" to peer.toString(),
+                "last_msg_id" to testTimeUuid(idx),
+            )
+        }
+        return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun historyPageXml(me: UUID, peer: UUID, idx: Int): ByteArray {
+        val convId = ServerDmHistoryClient.directConversationId(me, peer)
+        val payload = mapOf(
+            "conversation_id" to convId,
+            "limit" to ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+            "messages" to listOf(
+                mapOf(
+                    "conversation_id" to convId,
+                    "msg_id" to testTimeUuid(idx),
+                    "from_id" to peer.toString(),
+                    "from_name" to "Peer $idx",
+                    "message" to "Hello from peer $idx",
+                    "dialog" to 0,
+                    "created_at" to "2026-11-24T18:%02d:00Z".format(idx % 60),
+                ),
+            ),
+        )
+        return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun extractRequestedConversationId(body: ByteArray): String {
+        val parsed = Llsd.parseXml(body) as Map<*, *>
+        return parsed["conversation_id"] as String
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fetchInitialServerDmHistory bounds concurrency, runs in parallel waves, and emits once`() = runTest {
+        val threadCount = ViewerSession.MAX_INITIAL_SERVER_DM_THREADS
+        val peers = (0 until threadCount).map { testPeerId(it) }
+        val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val convUrl = "https://sim.agni.lindenlab.com/cap/convs"
+        val histUrl = "https://sim.agni.lindenlab.com/cap/history"
+        val perRequestDelayMs = 100L
+
+        val inFlight = AtomicInteger(0)
+        val maxInFlight = AtomicInteger(0)
+        val postCalls = AtomicInteger(0)
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postCalls.incrementAndGet()
+                val active = inFlight.incrementAndGet()
+                val _ = maxInFlight.accumulateAndGet(active, ::maxOf)
+                try {
+                    delay(perRequestDelayMs)
+                    val convId = extractRequestedConversationId(body)
+                    val (idx, peer) = peerByConvId.getValue(convId)
+                    return HttpResponse(200, historyPageXml(agentId, peer, idx))
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+        }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(agentId = agentId)
+
+        val historyEmissions = AtomicInteger(0)
+        val hasMoreEmissions = AtomicInteger(0)
+        val chatEmissions = AtomicInteger(0)
+        val collectorDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val historyCollector = backgroundScope.launch(collectorDispatcher) {
+            session.serverDmHistory.drop(1).collect { val _ = historyEmissions.incrementAndGet() }
+        }
+        val hasMoreCollector = backgroundScope.launch(collectorDispatcher) {
+            session.serverDmHasMore.drop(1).collect { val _ = hasMoreEmissions.incrementAndGet() }
+        }
+        val chatCollector = backgroundScope.launch(collectorDispatcher) {
+            session.chat.drop(1).collect { val _ = chatEmissions.incrementAndGet() }
+        }
+
+        val startVirtualMs = currentTime
+        session.fetchInitialServerDmHistory(
+            conversationsUrl = convUrl,
+            historyUrl = histUrl,
+            me = agentId,
+        )
+        val elapsedVirtualMs = currentTime - startVirtualMs
+
+        historyCollector.cancel()
+        hasMoreCollector.cancel()
+        chatCollector.cancel()
+
+        assertEquals(threadCount, postCalls.get())
+        assertEquals(
+            "Peak concurrent fetchHistoryPage calls must equal SERVER_DM_FETCH_CONCURRENCY",
+            ViewerSession.SERVER_DM_FETCH_CONCURRENCY,
+            maxInFlight.get(),
+        )
+        val expectedWaves = (threadCount + ViewerSession.SERVER_DM_FETCH_CONCURRENCY - 1) / ViewerSession.SERVER_DM_FETCH_CONCURRENCY
+        assertEquals(
+            "20 threads must complete in ceil(20 / SERVER_DM_FETCH_CONCURRENCY) wave times",
+            expectedWaves * perRequestDelayMs,
+            elapsedVirtualMs,
+        )
+        assertEquals("_serverDmHistory must emit once for the entire initial batch", 1, historyEmissions.get())
+        assertEquals("_serverDmHasMore must emit once for the entire initial batch", 1, hasMoreEmissions.get())
+        assertEquals("_chat must emit once for the entire initial batch", 1, chatEmissions.get())
+        assertEquals(peers.toSet(), session.serverDmHistory.value.keys)
+        assertEquals(threadCount, session.chat.value.size)
+    }
+
+    @Test
+    fun `fetchInitialServerDmHistory filters muted residents upfront before launching HTTP requests`() = runTest {
+        val peers = (0 until 6).map { testPeerId(it) }
+        val mutedPeers = setOf(peers[1], peers[4])
+        val unmutedPeers = peers.filterNot { it in mutedPeers }
+        val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val requestedConvIds = Collections.synchronizedList(mutableListOf<String>())
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val convId = extractRequestedConversationId(body)
+                val _ = requestedConvIds.add(convId)
+                val (idx, peer) = peerByConvId.getValue(convId)
+                return HttpResponse(200, historyPageXml(agentId, peer, idx))
+            }
+        }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(agentId = agentId, mutedIds = mutedPeers)
+
+        session.fetchInitialServerDmHistory(
+            conversationsUrl = "https://sim.agni.lindenlab.com/cap/convs",
+            historyUrl = "https://sim.agni.lindenlab.com/cap/history",
+            me = agentId,
+        )
+
+        val mutedConvIds = mutedPeers.map { ServerDmHistoryClient.directConversationId(agentId, it) }.toSet()
+        assertTrue("Muted residents must never trigger fetchHistoryPage requests", requestedConvIds.none { it in mutedConvIds })
+        assertEquals(unmutedPeers.size, requestedConvIds.size)
+        assertEquals(unmutedPeers.toSet(), session.serverDmHistory.value.keys)
+        assertEquals(unmutedPeers.size, session.chat.value.size)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fetchInitialServerDmHistory isolates per-thread failures without aborting sibling fetches`() = runTest {
+        val peers = (0 until 10).map { testPeerId(it) }
+        val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val failingIndices = setOf(1, 3, 5, 7)
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val convId = extractRequestedConversationId(body)
+                val (idx, peer) = peerByConvId.getValue(convId)
+                return when (idx) {
+                    1 -> HttpResponse(500, ByteArray(0))
+                    3 -> throw IOException("Read timed out")
+                    5 -> HttpResponse(200, "<not-valid-llsd".toByteArray(Charsets.UTF_8))
+                    7 -> throw IllegalStateException("Unexpected error")
+                    else -> HttpResponse(200, historyPageXml(agentId, peer, idx))
+                }
+            }
+        }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(agentId = agentId)
+
+        val historyEmissions = AtomicInteger(0)
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            session.serverDmHistory.drop(1).collect { val _ = historyEmissions.incrementAndGet() }
+        }
+
+        session.fetchInitialServerDmHistory(
+            conversationsUrl = "https://sim.agni.lindenlab.com/cap/convs",
+            historyUrl = "https://sim.agni.lindenlab.com/cap/history",
+            me = agentId,
+        )
+        collector.cancel()
+
+        val expectedHealthyPeers = peers.filterIndexed { idx, _ -> idx !in failingIndices }.toSet()
+        assertEquals(1, historyEmissions.get())
+        assertEquals(expectedHealthyPeers, session.serverDmHistory.value.keys)
+        assertEquals(expectedHealthyPeers.size, session.chat.value.size)
+    }
+
+    @Test
+    fun `disabling sync or disconnecting mid-sync cancels in-flight fetches and leaves history empty`() = runBlocking {
+        suspend fun verifyMidSyncCancellation(triggerCancel: suspend (ViewerSession) -> Unit) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val peers = (0 until ViewerSession.MAX_INITIAL_SERVER_DM_THREADS).map { testPeerId(it) }
+                val inFlight = AtomicInteger(0)
+                val cancelled = AtomicInteger(0)
+                val firstWaveActive = CompletableDeferred<Unit>()
+                val holdGate = CompletableDeferred<Unit>()
+                val allExited = CompletableDeferred<Unit>()
+
+                val mockHttp = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        val active = inFlight.incrementAndGet()
+                        if (active >= ViewerSession.SERVER_DM_FETCH_CONCURRENCY) {
+                            val _ = firstWaveActive.complete(Unit)
+                        }
+                        try {
+                            holdGate.await()
+                            return HttpResponse(200, ByteArray(0))
+                        } catch (e: CancellationException) {
+                            val _ = cancelled.incrementAndGet()
+                            throw e
+                        } finally {
+                            if (inFlight.decrementAndGet() == 0 && firstWaveActive.isCompleted) {
+                                val _ = allExited.complete(Unit)
+                            }
+                        }
+                    }
+                }
+
+                val session = createTestViewerSession(http = mockHttp, scope = scope)
+                session.configureConnectedForServerDmTest(agentId = agentId)
+                session.launchServerDmHistoryHydration(
+                    mapOf(
+                        Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS to "https://sim.agni.lindenlab.com/cap/convs",
+                        Caps.CAP_PERSISTENT_CHAT_HISTORY to "https://sim.agni.lindenlab.com/cap/history",
+                    ),
+                )
+
+                withTimeout(2_000L) { firstWaveActive.await() }
+                triggerCancel(session)
+                withTimeout(2_000L) { allExited.await() }
+
+                assertTrue(
+                    "All in-flight wave fetches must be cancelled, got ${cancelled.get()}",
+                    cancelled.get() >= ViewerSession.SERVER_DM_FETCH_CONCURRENCY,
+                )
+                assertTrue("serverDmHistory must remain empty after mid-sync cancel", session.serverDmHistory.value.isEmpty())
+                assertTrue("chat must remain empty after mid-sync cancel", session.chat.value.isEmpty())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        verifyMidSyncCancellation { session -> session.setServerDmSyncEnabled(false) }
+        verifyMidSyncCancellation { session -> session.logout() }
     }
 }
