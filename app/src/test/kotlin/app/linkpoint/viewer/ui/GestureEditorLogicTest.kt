@@ -319,4 +319,54 @@ class GestureEditorLogicTest {
             GestureEditorLogic.stepTypeLabelRes(GestureStep.Wait(1f)),
         )
     }
+
+    @Test
+    fun validateWaitSecondsAcceptsRangeAndRejectsInvalidInputs() {
+        val zero = GestureEditorLogic.validateWaitSeconds("0", locale = Locale.US)
+        assertTrue(zero.isValid)
+        assertEquals(0f, zero.seconds)
+        assertNull(zero.error)
+
+        val fractional = GestureEditorLogic.validateWaitSeconds(" 2.5 ", locale = Locale.US)
+        assertTrue(fractional.isValid)
+        assertEquals(2.5f, fractional.seconds)
+        assertNull(fractional.error)
+
+        val germanFractional = GestureEditorLogic.validateWaitSeconds(" 2,5 ", locale = Locale.GERMANY)
+        assertTrue(germanFractional.isValid)
+        assertEquals(2.5f, germanFractional.seconds)
+        assertNull(germanFractional.error)
+
+        val max = GestureEditorLogic.validateWaitSeconds("30", locale = Locale.US)
+        assertTrue(max.isValid)
+        assertEquals(30f, max.seconds)
+        assertNull(max.error)
+
+        for (invalid in listOf("", "   ", "abc", "-1", "45", "NaN", "Infinity")) {
+            val result = GestureEditorLogic.validateWaitSeconds(invalid, locale = Locale.US)
+            assertFalse("Expected '$invalid' to be invalid", result.isValid)
+            assertNull("Expected '$invalid' to have null seconds", result.seconds)
+            assertNotNull("Expected '$invalid' to produce an error", result.error)
+        }
+    }
+
+    @Test
+    fun restoreStepReinsertsAtOriginalIndexAndClampsSafely() {
+        val first = GestureStep.Chat("First")
+        val second = GestureStep.Chat("Second")
+        val third = GestureStep.Chat("Third")
+        val initial = listOf(first, second, third)
+
+        val afterDelete = GestureEditorLogic.removeStep(initial, 1)
+        assertEquals(listOf(first, third), afterDelete)
+
+        val restored = GestureEditorLogic.restoreStep(afterDelete, DeletedGestureStep(second, index = 1))
+        assertEquals(initial, restored)
+
+        val clamped = GestureEditorLogic.restoreStep(listOf(first), DeletedGestureStep(third, index = 9))
+        assertEquals(listOf(first, third), clamped)
+
+        val full = (0 until GestureEditorLogic.MAX_STEPS).map { GestureStep.Chat("step $it") }
+        assertEquals(full, GestureEditorLogic.restoreStep(full, DeletedGestureStep(first, index = 0)))
+    }
 }

@@ -44,7 +44,7 @@ fun GesturesScreen(host: ViewerHost) {
     val targetGestureFolderId = remember(inv) { GestureEditorLogic.resolveTargetGestureFolderId(inv) }
 
     var creatingGestureFolderId by remember { mutableStateOf<UUID?>(null) }
-    var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingGestureTarget by remember { mutableStateOf<GestureEditorTarget?>(null) }
 
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
     LaunchedEffect(inv.folders.size) {
@@ -166,16 +166,16 @@ fun GesturesScreen(host: ViewerHost) {
                                 }
                                 ThemedIconButton(
                                     onClick = {
-                                        editingGestureItem = inv.findItem(g.itemId) ?: InventoryItem(
-                                            id = g.itemId,
-                                            parentId = targetGestureFolderId ?: UUID(0L, 0L),
-                                            name = gestureName,
-                                            assetType = InventoryActionLogic.ASSET_GESTURE,
-                                            invType = 20,
-                                            description = "",
-                                            assetId = g.assetId,
-                                            ownerMask = 0L,
-                                        )
+                                        val cached = inv.findItem(g.itemId)
+                                        editingGestureTarget = if (cached != null) {
+                                            GestureEditorTarget.Item(cached)
+                                        } else {
+                                            GestureEditorTarget.ActiveItem(
+                                                itemId = g.itemId,
+                                                displayName = gestureName,
+                                                assetId = g.assetId,
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.testTag("gesture_edit_${g.itemId}").minimumInteractiveComponentSize(),
                                 ) {
@@ -238,7 +238,7 @@ fun GesturesScreen(host: ViewerHost) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = "Play $itemName")
                                 }
                                 ThemedIconButton(
-                                    onClick = { editingGestureItem = item },
+                                    onClick = { editingGestureTarget = GestureEditorTarget.Item(item) },
                                     modifier = Modifier.testTag("gesture_inv_edit_${item.id}").minimumInteractiveComponentSize(),
                                 ) {
                                     Icon(
@@ -279,11 +279,11 @@ fun GesturesScreen(host: ViewerHost) {
         )
     }
 
-    editingGestureItem?.let { item ->
+    editingGestureTarget?.let { target ->
         GestureEditorLoaderDialog(
             host = host,
-            item = item,
-            onDismiss = { editingGestureItem = null },
+            target = target,
+            onDismiss = { editingGestureTarget = null },
         )
     }
 }
