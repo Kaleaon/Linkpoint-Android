@@ -25,6 +25,7 @@ import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,6 +128,7 @@ class NotificationChannelRotationRobolectricTest {
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, null)
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, "   ")
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, systemDefaultUri)
+        runBlocking { host.awaitPendingToneRotations() }
 
         assertEquals(1, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertEquals(1, host.prefs.notificationChannelRevision(BackgroundNotificationChannel.PRIVATE_IM.channelId))
@@ -136,6 +138,8 @@ class NotificationChannelRotationRobolectricTest {
         // Selecting a custom tone rotates v1 -> v2
         val customTone = "content://media/internal/audio/media/55"
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, customTone)
+        assertEquals(customTone, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertEquals(customTone, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertNull(nm.getNotificationChannel("private_im_v1"))
@@ -143,12 +147,14 @@ class NotificationChannelRotationRobolectricTest {
 
         // Confirming the exact same custom tone must not rotate again
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, "  $customTone  ")
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertNotNull(nm.getNotificationChannel("private_im_v2"))
         assertNull(nm.getNotificationChannel("private_im_v3"))
 
         // Switching back to system default rotates v2 -> v3 and stores null
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, systemDefaultUri)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertNull(host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertNull(nm.getNotificationChannel("private_im_v2"))
@@ -224,6 +230,7 @@ class NotificationChannelRotationRobolectricTest {
 
         val customTone = "content://media/internal/audio/media/88"
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, customTone)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertEquals(1, host.notificationChannelRevisions.value[BackgroundNotificationChannel.GROUP_CHAT])
 
@@ -280,6 +287,7 @@ class NotificationChannelRotationRobolectricTest {
 
         // Re-selecting system default must detect the OS override and rotate v1 -> v2.
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, null)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertNull(nm.getNotificationChannel("private_im_v1"))
         val v2 = nm.getNotificationChannel("private_im_v2")
@@ -288,6 +296,7 @@ class NotificationChannelRotationRobolectricTest {
 
         // Switch to Silent -> rotates v2 -> v3 with null OS channel sound.
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, Prefs.NOTIFICATION_TONE_SILENT)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         val v3 = nm.getNotificationChannel("private_im_v3")
         assertNotNull(v3)
@@ -304,6 +313,7 @@ class NotificationChannelRotationRobolectricTest {
 
         // Re-selecting Silent must detect the OS override and rotate v3 -> v4 with null sound.
         host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, Prefs.NOTIFICATION_TONE_SILENT)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertNull(nm.getNotificationChannel("private_im_v3"))
         val v4 = nm.getNotificationChannel("private_im_v4")
@@ -440,6 +450,8 @@ class NotificationChannelRotationRobolectricTest {
         // Setting a custom ringtone rotates v2 -> v3 and deletes v2.
         val customRingtone = "content://media/internal/audio/media/321"
         host.setIncomingVoiceCallRingtone(customRingtone)
+        assertEquals(customRingtone, host.incomingVoiceCallRingtoneUri.value)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(3, host.incomingVoiceCallChannelRevision.value)
         assertEquals(customRingtone, host.incomingVoiceCallRingtoneUri.value)
         assertNull(nm.getNotificationChannel("voice_incoming_call_v2"))
@@ -457,6 +469,7 @@ class NotificationChannelRotationRobolectricTest {
 
         // Setting Silent rotates v3 -> v4 with null sound.
         host.setIncomingVoiceCallRingtone(Prefs.NOTIFICATION_TONE_SILENT)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(4, host.incomingVoiceCallChannelRevision.value)
         assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.incomingVoiceCallRingtoneUri.value)
         assertNull(nm.getNotificationChannel("voice_incoming_call_v3"))
@@ -525,6 +538,7 @@ class NotificationChannelRotationRobolectricTest {
 
         val customTone = "content://media/internal/audio/media/412"
         host.setAppUpdatesTone(customTone)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(2, host.appUpdatesChannelRevision.value)
         assertEquals(customTone, host.appUpdatesToneUri.value)
         assertNull(nm.getNotificationChannel("app_updates_v1"))
@@ -546,6 +560,7 @@ class NotificationChannelRotationRobolectricTest {
 
         // Silent tone rotates v2 -> v3 with null sound.
         host.setAppUpdatesTone(Prefs.NOTIFICATION_TONE_SILENT)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(3, host.appUpdatesChannelRevision.value)
         assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.appUpdatesToneUri.value)
         assertNull(nm.getNotificationChannel("app_updates_v2"))
@@ -617,6 +632,7 @@ class NotificationChannelRotationRobolectricTest {
 
         val customTone = "content://media/internal/audio/media/519"
         host.setMissedVoiceCallTone(customTone)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(2, host.missedVoiceCallChannelRevision.value)
         assertEquals(customTone, host.missedVoiceCallToneUri.value)
         assertNull(nm.getNotificationChannel("voice_missed_call_v1"))
@@ -649,6 +665,7 @@ class NotificationChannelRotationRobolectricTest {
 
         // Silent tone + backup/reset/undo sync.
         host.setMissedVoiceCallTone(Prefs.NOTIFICATION_TONE_SILENT)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(3, host.missedVoiceCallChannelRevision.value)
         assertNull(nm.getNotificationChannel("voice_missed_call_v3")?.sound)
 
@@ -734,6 +751,7 @@ class RadarImportanceMigrationRobolectricTest {
             BackgroundNotificationChannel.RADAR_ALERTS,
             "content://media/internal/audio/media/42",
         )
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.RADAR_ALERTS])
         assertNull(nm.getNotificationChannel("radar_alerts_v2"))
         val rotatedV3 = nm.getNotificationChannel("radar_alerts_v3")
