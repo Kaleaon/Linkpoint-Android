@@ -40,7 +40,9 @@ class EditHistoryStackTest {
         assertEquals(3, stack.undoCount)
 
         assertEquals(2, stack.undo())
+        assertEquals(3, stack.nextRedo)
         assertEquals(1, stack.undo())
+        assertEquals(2, stack.nextRedo)
         assertTrue(stack.canUndo)
         assertTrue(stack.canRedo)
         assertEquals(1, stack.undoCount)
@@ -48,11 +50,13 @@ class EditHistoryStackTest {
 
         // Redo restores forward branch.
         assertEquals(2, stack.redo())
+        assertEquals(3, stack.nextRedo)
         assertEquals(1, stack.redoCount)
 
         // Pushing a new edit truncates the remaining redo branch (3).
         stack.push(99)
         assertFalse("New edit must truncate redo branch", stack.canRedo)
+        assertNull(stack.nextRedo)
         assertEquals(0, stack.redoCount)
         assertEquals(99, stack.current)
         assertEquals(2, stack.undo())

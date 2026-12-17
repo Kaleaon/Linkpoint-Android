@@ -201,6 +201,7 @@
     <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
     <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
     <string name="teleport_maturity_settings">Impostazioni classificazione</string>
+    <string name="teleport_progress_cd">Avanzamento teletrasporto</string>
     <string name="world_action_accordion_collapsed">Compresso</string>
     <string name="world_action_accordion_expanded">Espanso</string>
     <string name="world_action_buy_linden">Acquista L$%1$d</string>
@@ -311,7 +312,15 @@
     <string name="world_build_axis_decrease_cd">Diminuisci %1$s di %2$s</string>
     <string name="world_build_axis_increase_cd">Aumenta %1$s di %2$s</string>
     <string name="world_build_axis_step_group_cd">Ampiezza passo</string>
+    <string name="world_build_edit_kind_features">Funzioni</string>
+    <string name="world_build_edit_kind_object_flags">Flag oggetto</string>
+    <string name="world_build_edit_kind_object_sale">Impostazioni vendita</string>
+    <string name="world_build_edit_kind_shape">Forma</string>
+    <string name="world_build_edit_kind_texture">Texture</string>
+    <string name="world_build_edit_kind_transform">Trasformazione</string>
     <string name="world_build_redo_applied">Modifica oggetto ripetuta</string>
+    <string name="world_build_redo_kind_applied">Modifica %1$s ripristinata</string>
+    <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_studio_add_item">Aggiungi elemento</string>
     <string name="world_build_studio_add_item_empty">Nessun elemento caricato corrisponde. Apri le cartelle nell\'Inventario per caricare gli elementi.</string>
     <string name="world_build_studio_add_item_search">Filtra elementi dell\'inventario caricati</string>
@@ -521,8 +530,12 @@
     <string name="world_build_studio_script_reset_status">%1$s ripristinato</string>
     <string name="world_build_studio_script_run">Avvia script</string>
     <string name="world_build_studio_script_started_status">%1$s avviato</string>
+    <string name="world_build_studio_script_status_checking">Verifica stato…</string>
+    <string name="world_build_studio_script_status_checking_cd">Verifica stato dello script</string>
     <string name="world_build_studio_script_status_running">In esecuzione</string>
     <string name="world_build_studio_script_status_stopped">Fermato</string>
+    <string name="world_build_studio_script_status_unknown">Stato sconosciuto</string>
+    <string name="world_build_studio_script_status_unknown_cd">Stato dello script sconosciuto</string>
     <string name="world_build_studio_script_stop">Ferma script</string>
     <string name="world_build_studio_script_stopped_status">%1$s fermato</string>
     <string name="world_build_studio_scripts_reset_all">Ripristina tutti</string>
@@ -583,6 +596,8 @@
     <string name="world_build_studio_texture_uuid">UUID texture</string>
     <string name="world_build_studio_update_name_description">Aggiorna nome e descrizione</string>
     <string name="world_build_undo_applied">Ultima modifica oggetto annullata</string>
+    <string name="world_build_undo_kind_applied">Modifica %1$s annullata</string>
+    <string name="world_build_undo_kind_cd">Annulla %1$s</string>
     <string name="world_cam_pitch_down_cd">Inclina telecamera verso il basso</string>
     <string name="world_cam_pitch_up_cd">Inclina telecamera verso l\'alto</string>
     <string name="world_cam_reset_pill_cd">%1$s, riporta la fotocamera dietro l\'avatar</string>
