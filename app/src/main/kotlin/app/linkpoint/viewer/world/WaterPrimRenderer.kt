@@ -195,14 +195,17 @@ class WaterPrimRenderer(
      * texture identity moves; a prim created after a bind starts in the bound state — see [create].
      */
     fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
-        val effectiveDepth = resolveEffectiveRefractionDepthTexture(texture, depthTexture)
-        val colorBind = resolveEnvironmentMapBind(texture, appliedRefractionMap)
-        val depthBind = resolveEnvironmentMapBind(effectiveDepth, appliedRefractionDepthMap)
-        if (colorBind.changed || depthBind.changed) {
-            for (pw in prims.values) pw.water.bindRefractionMap(texture, effectiveDepth)
+        val bind = resolveRefractionTextureBind(
+            requestedColor = texture,
+            appliedColor = appliedRefractionMap,
+            requestedDepth = depthTexture,
+            appliedDepth = appliedRefractionDepthMap,
+        )
+        if (bind.colorChanged || bind.depthChanged) {
+            for (pw in prims.values) pw.water.bindRefractionMap(bind.colorTexture, bind.depthTexture)
         }
-        appliedRefractionMap = texture
-        appliedRefractionDepthMap = effectiveDepth
+        appliedRefractionMap = bind.colorTexture
+        appliedRefractionDepthMap = bind.depthTexture
     }
 
     /**

@@ -182,7 +182,7 @@ internal data class StaticInstanceBatchKey(
     val geometryKey: SharedGeometryKey,
     val materialSignature: Int,
     val castShadows: Boolean,
-    val renderPriority: Int,
+    val renderPriority: Int = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
     val nonCasterLayer: Boolean = false,
     val hasMixedBlendCompanion: Boolean = false,
 )
@@ -210,6 +210,19 @@ internal object StaticInstancingPolicy {
         if (o.textureAnim?.isEnabled == true) return false
         for (i in o.mediaTextureIds.indices) {
             if (o.mediaTextureIds[i] != FaceAppearance.NULL_ID) return false
+        }
+        return true
+    }
+
+    /**
+     * Returns true when every resolved face shader path is eligible for static hardware
+     * instancing (opaque, alpha-masked, or hidden). Any alpha-blended face disqualifies the
+     * object so it stays on the per-object renderable path for accurate back-to-front sorting.
+     */
+    fun areShaderPathsEligibleForStaticInstancing(shaderPaths: Array<String>): Boolean {
+        if (shaderPaths.isEmpty()) return false
+        for (path in shaderPaths) {
+            if (WorldRenderOptimization.isBlendShaderPath(path)) return false
         }
         return true
     }
@@ -945,10 +958,14 @@ class WorldRenderer(
      */
     private var refractionPassLeft: RefractionPass? = null
     private var refractionPassRight: RefractionPass? = null
-    private var appliedRefractionGuardBandEnabled: Boolean = false
+    private val refractionGuardBandSync = RefractionGuardBandSync()
 
     private fun syncRefractionGuardBand(enabled: Boolean) {
-        appliedRefractionGuardBandEnabled = enabled
+        if (refractionGuardBandSync.update(enabled)) {
+            monoRefractionTargetValid = false
+            leftRefractionTargetValid = false
+            rightRefractionTargetValid = false
+        }
         refractionPass.setGuardBandEnabled(enabled)
         refractionPassLeft?.setGuardBandEnabled(enabled)
         refractionPassRight?.setGuardBandEnabled(enabled)
@@ -960,14 +977,14 @@ class WorldRenderer(
             scene,
             camera,
             textureDestroyer = textureDestroyer,
-            guardBandEnabled = appliedRefractionGuardBandEnabled,
+            guardBandEnabled = refractionGuardBandSync.enabled,
         ).also { refractionPassLeft = it }
         val right = refractionPassRight ?: RefractionPass(
             engine,
             scene,
             camera,
             textureDestroyer = textureDestroyer,
-            guardBandEnabled = appliedRefractionGuardBandEnabled,
+            guardBandEnabled = refractionGuardBandSync.enabled,
         ).also { refractionPassRight = it }
         return left to right
     }
@@ -3970,7 +3987,6 @@ class WorldRenderer(
                     faces = faces,
                     geomKind = geomKind,
                     assetStr = assetStr,
-                    cameraEye = eyeForAlpha,
                 )
                 if (prepared != null) {
                     pendingStaticInstances += prepared.batchKey to prepared
@@ -6463,7 +6479,6 @@ class WorldRenderer(
         faces: List<GpuFace>,
         geomKind: String,
         assetStr: String?,
-        cameraEye: Vec3,
     ): PendingStaticInstance? {
         if (faces.isEmpty()) return null
         val o = candidate.obj
@@ -6674,16 +6689,10 @@ class WorldRenderer(
             matSig = matSig * 31 + miHandle.hashCode()
             matSig = matSig * 31 + shaderLabel.hashCode()
         }
-        // Keep all-blend objects containing the camera on the per-object buildDrawn path so Issue #51 hiding stays exact.
-        if (CameraInsideAlphaPolicy.shouldHide(
-                shaderPaths = shaderPaths,
-                isAvatarOrAttachment = false,
-                eye = cameraEye,
-                center = candidate.pos,
-                halfExtents = worldHalfExtents,
-                worldRot = candidate.rot,
-            )
-        ) {
+        // Route any candidate with an alpha-blended face to the per-object buildDrawn path so
+        // Filament sorts individual transparent instances back-to-front and Issue #51 hiding stays exact.
+        val hasBlendFace = !StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths)
+        if (hasBlendFace) {
             return null
         }
         val splitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
