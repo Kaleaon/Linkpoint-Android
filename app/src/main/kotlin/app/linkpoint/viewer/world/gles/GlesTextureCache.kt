@@ -521,11 +521,14 @@ internal class GlesTextureCache(
     }
 
     /**
-     * Return a resident media texture for [id] without triggering asset fetches or priority
-     * queueing when no media frame has arrived yet. Refreshes media last-used timestamp and LRU
-     * recency on hit.
+     * Return a resident media texture for [id] in [colorSpace] without triggering asset fetches or
+     * priority queueing when no media frame has arrived yet. Refreshes media last-used timestamp
+     * and LRU recency on hit.
      */
-    fun getResidentMedia(id: UUID): GlesTexture? = coordinator.getResidentMedia(id)
+    fun getResidentMedia(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): GlesTexture? = coordinator.getResidentMedia(id, colorSpace)
 
     fun updateMediaFrame(
         id: UUID,
