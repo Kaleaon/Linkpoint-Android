@@ -444,6 +444,63 @@
     <string name="world_beacon_width_label">Beacon Width</string>
     <string name="world_beacons_highlights_section">Beacons &amp; Highlights</string>
     <string name="world_beacons_highlights_subtitle">Highlight transparent surfaces and locate scripted, physical, sound, particle, or media objects in 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">Skipped %1$d locked or non-modifiable linkset</item>
+        <item quantity="other">Skipped all %1$d locked or non-modifiable linksets</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Selected linksets are already aligned</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Already aligned · Skipped %1$d locked</item>
+        <item quantity="other">Already aligned · Skipped %1$d locked</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Anchor to root (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Anchor to root</string>
+    <string name="world_build_align_axis_section">World Axis</string>
+    <string name="world_build_align_distribute_action">Distribute Evenly</string>
+    <string name="world_build_align_distribute_section">Spacing</string>
+    <string name="world_build_align_edge_center">Center</string>
+    <string name="world_build_align_edge_max">Max</string>
+    <string name="world_build_align_edge_min">Min</string>
+    <string name="world_build_align_edge_section">Align Edge</string>
+    <string name="world_build_align_edit_kind">Align</string>
+    <string name="world_build_align_mode_distribute">Distribute</string>
+    <string name="world_build_align_mode_flush">Flush</string>
+    <string name="world_build_align_mode_section">Alignment Mode</string>
+    <string name="world_build_align_mode_stack">Stack</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Redid alignment (%1$d linkset updated)</item>
+        <item quantity="other">Redid alignment (%1$d linksets updated)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">Distributed %1$d linkset along %2$s · Tap Undo to revert</item>
+        <item quantity="other">Distributed %1$d linksets along %2$s · Tap Undo to revert</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">Distributed %1$d linkset along %2$s · Skipped %3$d locked</item>
+        <item quantity="other">Distributed %1$d linksets along %2$s · Skipped %3$d locked</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">Aligned %1$d linkset to %2$s · Tap Undo to revert</item>
+        <item quantity="other">Aligned %1$d linksets to %2$s · Tap Undo to revert</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">Aligned %1$d linkset to %2$s · Skipped %3$d locked</item>
+        <item quantity="other">Aligned %1$d linksets to %2$s · Skipped %3$d locked</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">Stacked %1$d linkset along %2$s · Tap Undo to revert</item>
+        <item quantity="other">Stacked %1$d linksets along %2$s · Tap Undo to revert</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">Stacked %1$d linkset along %2$s · Skipped %3$d locked</item>
+        <item quantity="other">Stacked %1$d linksets along %2$s · Skipped %3$d locked</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Select 3 or more linksets to distribute evenly.</string>
+    <string name="world_build_align_select_two_hint">Select 2 or more prims to align or stack.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Undid alignment (%1$d linkset restored)</item>
+        <item quantity="other">Undid alignment (%1$d linksets restored)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
@@ -758,6 +815,7 @@
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
     <string name="world_build_studio_size_z">Size Z</string>
+    <string name="world_build_studio_tab_align">Align</string>
     <string name="world_build_studio_tab_contents">Contents</string>
     <string name="world_build_studio_tab_create">Create</string>
     <string name="world_build_studio_tab_features">Features</string>

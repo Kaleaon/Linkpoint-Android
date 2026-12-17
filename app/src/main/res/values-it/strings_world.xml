@@ -467,6 +467,73 @@
     <string name="world_beacon_width_label">Larghezza fari</string>
     <string name="world_beacons_highlights_section">Fari ed evidenziazioni</string>
     <string name="world_beacons_highlights_subtitle">Evidenzia superfici trasparenti e individua oggetti con script, fisici, sonori, particellari o multimediali in 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">Ignorato %1$d linkset bloccato</item>
+        <item quantity="many">Ignorati %1$d linkset bloccati</item>
+        <item quantity="other">Ignorati %1$d linkset bloccati</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">I linkset selezionati sono già allineati</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Già allineato · %1$d bloccato ignorato</item>
+        <item quantity="many">Già allineato · %1$d bloccati ignorati</item>
+        <item quantity="other">Già allineato · %1$d bloccati ignorati</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Ancora alla radice (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Ancora alla radice</string>
+    <string name="world_build_align_axis_section">Asse mondo</string>
+    <string name="world_build_align_distribute_action">Distribuisci equamente</string>
+    <string name="world_build_align_distribute_section">Spaziatura</string>
+    <string name="world_build_align_edge_center">Centro</string>
+    <string name="world_build_align_edge_max">Fine</string>
+    <string name="world_build_align_edge_min">Inizio</string>
+    <string name="world_build_align_edge_section">Bordo di allineamento</string>
+    <string name="world_build_align_edit_kind">Allinea</string>
+    <string name="world_build_align_mode_distribute">Distribuisci</string>
+    <string name="world_build_align_mode_flush">A filo</string>
+    <string name="world_build_align_mode_section">Modalità allineamento</string>
+    <string name="world_build_align_mode_stack">Impila</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Allineamento ripetuto (%1$d linkset aggiornato)</item>
+        <item quantity="many">Allineamento ripetuto (%1$d linkset aggiornati)</item>
+        <item quantity="other">Allineamento ripetuto (%1$d linkset aggiornati)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d linkset distribuito su %2$s · Tocca Annulla</item>
+        <item quantity="many">%1$d linkset distribuiti su %2$s · Tocca Annulla</item>
+        <item quantity="other">%1$d linkset distribuiti su %2$s · Tocca Annulla</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d linkset distribuito su %2$s · %3$d ignorati</item>
+        <item quantity="many">%1$d linkset distribuiti su %2$s · %3$d ignorati</item>
+        <item quantity="other">%1$d linkset distribuiti su %2$s · %3$d ignorati</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d linkset allineato a %2$s · Tocca Annulla</item>
+        <item quantity="many">%1$d linkset allineati a %2$s · Tocca Annulla</item>
+        <item quantity="other">%1$d linkset allineati a %2$s · Tocca Annulla</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d linkset allineato a %2$s · %3$d ignorati</item>
+        <item quantity="many">%1$d linkset allineati a %2$s · %3$d ignorati</item>
+        <item quantity="other">%1$d linkset allineati a %2$s · %3$d ignorati</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d linkset impilato su %2$s · Tocca Annulla</item>
+        <item quantity="many">%1$d linkset impilati su %2$s · Tocca Annulla</item>
+        <item quantity="other">%1$d linkset impilati su %2$s · Tocca Annulla</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d linkset impilato su %2$s · %3$d ignorati</item>
+        <item quantity="many">%1$d linkset impilati su %2$s · %3$d ignorati</item>
+        <item quantity="other">%1$d linkset impilati su %2$s · %3$d ignorati</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Seleziona almeno 3 linkset da distribuire.</string>
+    <string name="world_build_align_select_two_hint">Seleziona almeno 2 prim da allineare o impilare.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Allineamento annullato (%1$d linkset ripristinato)</item>
+        <item quantity="many">Allineamento annullato (%1$d linkset ripristinati)</item>
+        <item quantity="other">Allineamento annullato (%1$d linkset ripristinati)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Diminuisci %1$s di %2$s</string>
     <string name="world_build_axis_increase_cd">Aumenta %1$s di %2$s</string>
     <string name="world_build_axis_step_group_cd">Ampiezza passo</string>
@@ -787,6 +854,7 @@
     <string name="world_build_studio_size_x">Dim. X</string>
     <string name="world_build_studio_size_y">Dim. Y</string>
     <string name="world_build_studio_size_z">Dim. Z</string>
+    <string name="world_build_studio_tab_align">Allinea</string>
     <string name="world_build_studio_tab_contents">Contenuti</string>
     <string name="world_build_studio_tab_create">Crea</string>
     <string name="world_build_studio_tab_features">Funzioni</string>

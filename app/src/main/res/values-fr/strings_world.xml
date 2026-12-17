@@ -467,6 +467,73 @@
     <string name="world_beacon_width_label">Largeur des balises</string>
     <string name="world_beacons_highlights_section">Balises et surbrillance</string>
     <string name="world_beacons_highlights_subtitle">Met en évidence les surfaces transparentes et repère les objets scriptés, physiques, sonores, de particules ou multimédias en 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">%1$d ensemble verrouillé ignoré</item>
+        <item quantity="many">%1$d ensembles verrouillés ignorés</item>
+        <item quantity="other">%1$d ensembles verrouillés ignorés</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Les ensembles sélectionnés sont déjà alignés</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Déjà aligné · %1$d verrouillé ignoré</item>
+        <item quantity="many">Déjà aligné · %1$d verrouillés ignorés</item>
+        <item quantity="other">Déjà aligné · %1$d verrouillés ignorés</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Ancrer à la racine (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Ancrer à la racine</string>
+    <string name="world_build_align_axis_section">Axe du monde</string>
+    <string name="world_build_align_distribute_action">Répartir régulièrement</string>
+    <string name="world_build_align_distribute_section">Espacement</string>
+    <string name="world_build_align_edge_center">Centre</string>
+    <string name="world_build_align_edge_max">Fin</string>
+    <string name="world_build_align_edge_min">Début</string>
+    <string name="world_build_align_edge_section">Bord d\'alignement</string>
+    <string name="world_build_align_edit_kind">Alignement</string>
+    <string name="world_build_align_mode_distribute">Répartir</string>
+    <string name="world_build_align_mode_flush">Aligner</string>
+    <string name="world_build_align_mode_section">Mode d\'alignement</string>
+    <string name="world_build_align_mode_stack">Empiler</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Alignement rétabli (%1$d ensemble mis à jour)</item>
+        <item quantity="many">Alignement rétabli (%1$d ensembles mis à jour)</item>
+        <item quantity="other">Alignement rétabli (%1$d ensembles mis à jour)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d ensemble réparti sur %2$s · Appuyez sur Annuler</item>
+        <item quantity="many">%1$d ensembles répartis sur %2$s · Appuyez sur Annuler</item>
+        <item quantity="other">%1$d ensembles répartis sur %2$s · Appuyez sur Annuler</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d ensemble réparti sur %2$s · %3$d ignorés</item>
+        <item quantity="many">%1$d ensembles répartis sur %2$s · %3$d ignorés</item>
+        <item quantity="other">%1$d ensembles répartis sur %2$s · %3$d ignorés</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d ensemble aligné sur %2$s · Appuyez sur Annuler</item>
+        <item quantity="many">%1$d ensembles alignés sur %2$s · Appuyez sur Annuler</item>
+        <item quantity="other">%1$d ensembles alignés sur %2$s · Appuyez sur Annuler</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d ensemble aligné sur %2$s · %3$d ignorés</item>
+        <item quantity="many">%1$d ensembles alignés sur %2$s · %3$d ignorés</item>
+        <item quantity="other">%1$d ensembles alignés sur %2$s · %3$d ignorés</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d ensemble empilé sur %2$s · Appuyez sur Annuler</item>
+        <item quantity="many">%1$d ensembles empilés sur %2$s · Appuyez sur Annuler</item>
+        <item quantity="other">%1$d ensembles empilés sur %2$s · Appuyez sur Annuler</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d ensemble empilé sur %2$s · %3$d ignorés</item>
+        <item quantity="many">%1$d ensembles empilés sur %2$s · %3$d ignorés</item>
+        <item quantity="other">%1$d ensembles empilés sur %2$s · %3$d ignorés</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Sélectionnez au moins 3 ensembles à répartir.</string>
+    <string name="world_build_align_select_two_hint">Sélectionnez au moins 2 prims à aligner ou empiler.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Alignement annulé (%1$d ensemble restauré)</item>
+        <item quantity="many">Alignement annulé (%1$d ensembles restaurés)</item>
+        <item quantity="other">Alignement annulé (%1$d ensembles restaurés)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Diminuer %1$s de %2$s</string>
     <string name="world_build_axis_increase_cd">Augmenter %1$s de %2$s</string>
     <string name="world_build_axis_step_group_cd">Taille du pas</string>
@@ -787,6 +854,7 @@
     <string name="world_build_studio_size_x">Taille X</string>
     <string name="world_build_studio_size_y">Taille Y</string>
     <string name="world_build_studio_size_z">Taille Z</string>
+    <string name="world_build_studio_tab_align">Aligner</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>
     <string name="world_build_studio_tab_create">Créer</string>
     <string name="world_build_studio_tab_features">Fonctions</string>

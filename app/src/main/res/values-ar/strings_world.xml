@@ -533,6 +533,103 @@
     <string name="world_beacon_width_label">عرض المنارات</string>
     <string name="world_beacons_highlights_section">المنارات والتمييز الشفاف</string>
     <string name="world_beacons_highlights_subtitle">تمييز الأسطح الشفافة وتحديد مواقع الكائنات النصية والفيزيائية والصوتية والجسيمات والوسائط ثلاثية الأبعاد</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="zero">تم تخطي %1$d مجموعات مقفلة</item>
+        <item quantity="one">تم تخطي %1$d مجموعة مقفلة</item>
+        <item quantity="two">تم تخطي %1$d مجموعات مقفلة</item>
+        <item quantity="few">تم تخطي %1$d مجموعات مقفلة</item>
+        <item quantity="many">تم تخطي %1$d مجموعات مقفلة</item>
+        <item quantity="other">تم تخطي %1$d مجموعات مقفلة</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">العناصر المحددة محاذية بالفعل</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="zero">محاذاة بالفعل · تم تخطي %1$d مقفلة</item>
+        <item quantity="one">محاذاة بالفعل · تم تخطي %1$d مقفل</item>
+        <item quantity="two">محاذاة بالفعل · تم تخطي %1$d مقفلة</item>
+        <item quantity="few">محاذاة بالفعل · تم تخطي %1$d مقفلة</item>
+        <item quantity="many">محاذاة بالفعل · تم تخطي %1$d مقفلة</item>
+        <item quantity="other">محاذاة بالفعل · تم تخطي %1$d مقفلة</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">تثبيت بالجذر (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">تثبيت بالجذر</string>
+    <string name="world_build_align_axis_section">محور العالم</string>
+    <string name="world_build_align_distribute_action">توزيع بالتساوي</string>
+    <string name="world_build_align_distribute_section">التباعد</string>
+    <string name="world_build_align_edge_center">وسط</string>
+    <string name="world_build_align_edge_max">أقصى</string>
+    <string name="world_build_align_edge_min">أدنى</string>
+    <string name="world_build_align_edge_section">حافة المحاذاة</string>
+    <string name="world_build_align_edit_kind">محاذاة</string>
+    <string name="world_build_align_mode_distribute">توزيع</string>
+    <string name="world_build_align_mode_flush">محاذاة</string>
+    <string name="world_build_align_mode_section">وضع المحاذاة</string>
+    <string name="world_build_align_mode_stack">تكديس</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="zero">تمت إعادة المحاذاة (%1$d مجموعات)</item>
+        <item quantity="one">تمت إعادة المحاذاة (%1$d مجموعة)</item>
+        <item quantity="two">تمت إعادة المحاذاة (%1$d مجموعات)</item>
+        <item quantity="few">تمت إعادة المحاذاة (%1$d مجموعات)</item>
+        <item quantity="many">تمت إعادة المحاذاة (%1$d مجموعات)</item>
+        <item quantity="other">تمت إعادة المحاذاة (%1$d مجموعات)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="zero">تم توزيع %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="one">تم توزيع %1$d مجموعة على %2$s · اضغط تراجع</item>
+        <item quantity="two">تم توزيع %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="few">تم توزيع %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="many">تم توزيع %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="other">تم توزيع %1$d مجموعات على %2$s · اضغط تراجع</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="zero">تم توزيع %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="one">تم توزيع %1$d مجموعة على %2$s · تم تخطي %3$d مقفل</item>
+        <item quantity="two">تم توزيع %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="few">تم توزيع %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="many">تم توزيع %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="other">تم توزيع %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="zero">تمت محاذاة %1$d مجموعات إلى %2$s · اضغط تراجع</item>
+        <item quantity="one">تمت محاذاة %1$d مجموعة إلى %2$s · اضغط تراجع</item>
+        <item quantity="two">تمت محاذاة %1$d مجموعات إلى %2$s · اضغط تراجع</item>
+        <item quantity="few">تمت محاذاة %1$d مجموعات إلى %2$s · اضغط تراجع</item>
+        <item quantity="many">تمت محاذاة %1$d مجموعات إلى %2$s · اضغط تراجع</item>
+        <item quantity="other">تمت محاذاة %1$d مجموعات إلى %2$s · اضغط تراجع</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="zero">تمت محاذاة %1$d مجموعات إلى %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="one">تمت محاذاة %1$d مجموعة إلى %2$s · تم تخطي %3$d مقفل</item>
+        <item quantity="two">تمت محاذاة %1$d مجموعات إلى %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="few">تمت محاذاة %1$d مجموعات إلى %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="many">تمت محاذاة %1$d مجموعات إلى %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="other">تمت محاذاة %1$d مجموعات إلى %2$s · تم تخطي %3$d مقفلة</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="zero">تم تكديس %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="one">تم تكديس %1$d مجموعة على %2$s · اضغط تراجع</item>
+        <item quantity="two">تم تكديس %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="few">تم تكديس %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="many">تم تكديس %1$d مجموعات على %2$s · اضغط تراجع</item>
+        <item quantity="other">تم تكديس %1$d مجموعات على %2$s · اضغط تراجع</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="zero">تم تكديس %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="one">تم تكديس %1$d مجموعة على %2$s · تم تخطي %3$d مقفل</item>
+        <item quantity="two">تم تكديس %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="few">تم تكديس %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="many">تم تكديس %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+        <item quantity="other">تم تكديس %1$d مجموعات على %2$s · تم تخطي %3$d مقفلة</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">اختر 3 مجموعات أو أكثر للتوزيع بالتساوي.</string>
+    <string name="world_build_align_select_two_hint">اختر عنصرين أو أكثر للمحاذاة أو التكديس.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="zero">تم التراجع عن المحاذاة (%1$d مجموعات)</item>
+        <item quantity="one">تم التراجع عن المحاذاة (%1$d مجموعة)</item>
+        <item quantity="two">تم التراجع عن المحاذاة (%1$d مجموعات)</item>
+        <item quantity="few">تم التراجع عن المحاذاة (%1$d مجموعات)</item>
+        <item quantity="many">تم التراجع عن المحاذاة (%1$d مجموعات)</item>
+        <item quantity="other">تم التراجع عن المحاذاة (%1$d مجموعات)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">تقليل %1$s بمقدار %2$s</string>
     <string name="world_build_axis_increase_cd">زيادة %1$s بمقدار %2$s</string>
     <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
@@ -871,6 +968,7 @@
     <string name="world_build_studio_size_x">الحجم X</string>
     <string name="world_build_studio_size_y">الحجم Y</string>
     <string name="world_build_studio_size_z">الحجم Z</string>
+    <string name="world_build_studio_tab_align">محاذاة</string>
     <string name="world_build_studio_tab_contents">المحتويات</string>
     <string name="world_build_studio_tab_create">الإبداع</string>
     <string name="world_build_studio_tab_features">الميزات</string>
