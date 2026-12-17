@@ -775,7 +775,7 @@ internal class GlesEnvironmentPasses(
             return
         }
 
-        System.arraycopy(shadowLightViewScratch, 0, shadowLightView, 0, 16)
+        shadowLightViewScratch.copyInto(shadowLightView, destinationOffset = 0, startIndex = 0, endIndex = 16)
         Matrix.orthoM(
             shadowLightProj,
             0,

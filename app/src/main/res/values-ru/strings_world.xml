@@ -1359,7 +1359,12 @@
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Цветовая температура студийного света</string>
     <string name="world_phototools_studio_light_intensity">Интенсивность студийного света</string>
+    <string name="world_phototools_studio_light_placement_fill">Заполняющий</string>
+    <string name="world_phototools_studio_light_placement_front">Фронтальный</string>
+    <string name="world_phototools_studio_light_placement_key">Ключевой</string>
+    <string name="world_phototools_studio_light_placement_overhead">Верхний</string>
     <string name="world_phototools_studio_light_summary">Портретный свет только на клиенте — никогда не отправляется в грид</string>
+    <string name="world_phototools_studio_light_thermal_cap">Тепловая защита ограничивает студийный свет до %1$d кд.</string>
     <string name="world_phototools_studio_light_title">Студийный свет</string>
     <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>

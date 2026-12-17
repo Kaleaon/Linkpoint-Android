@@ -15,18 +15,27 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupNoticeSummary
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.net.InetSocketAddress
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -36,12 +45,41 @@ class GroupNoticesTabComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private var activeCircuit: Circuit? = null
+
+    @After
+    fun tearDown() {
+        activeCircuit?.close()
+        activeCircuit = null
+        testScope.cancel()
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         val flow = field.get(session) as MutableStateFlow<T>
         flow.value = value
+    }
+
+    private fun configureConnectedSession(session: ViewerSession) {
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        agentField.isAccessible = true
+        agentField.set(session, UUID.randomUUID())
+        val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+        sessionField.isAccessible = true
+        sessionField.set(session, UUID.randomUUID())
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        activeCircuit?.close()
+        activeCircuit = Circuit(
+            scope = testScope,
+            remote = InetSocketAddress("127.0.0.1", 9000),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuitField.set(session, activeCircuit)
     }
 
     @Test
@@ -80,6 +118,7 @@ class GroupNoticesTabComposeRobolectricTest {
             assetType = 0,
         )
 
+        configureConnectedSession(app.host.session)
         setSessionFlow(
             app.host.session,
             "_groups",

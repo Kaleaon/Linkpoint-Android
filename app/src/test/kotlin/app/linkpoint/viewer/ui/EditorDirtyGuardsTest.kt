@@ -94,6 +94,40 @@ class EditorDirtyGuardsTest {
                 attachmentsChanged = true,
             ),
         )
+        // Size ceiling and connection guards.
+        assertTrue(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Test Item",
+                body = "Hello world!",
+                initialBody = "Hello world",
+                saving = false,
+                byteCount = 65_536,
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Test Item",
+                body = "Hello world!",
+                initialBody = "Hello world",
+                saving = false,
+                byteCount = 65_537,
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Test Item",
+                body = "Hello world!",
+                initialBody = "Hello world",
+                saving = false,
+                byteCount = 12,
+                isConnected = false,
+            ),
+        )
 
         // Dismiss action: saving always blocks; dirty prompts; clean dismisses immediately.
         assertEquals(

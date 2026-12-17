@@ -2855,6 +2855,10 @@ class Prefs(
         get() = readMcpEnabled()
         set(v) = writeMcpEnabled(v)
 
+    var mcpAppFunctionsEnabled: Boolean
+        get() = readMcpAppFunctionsEnabled()
+        set(v) = writeMcpAppFunctionsEnabled(v)
+
     var mcpLanEnabled: Boolean
         get() = readMcpLanEnabled()
         set(v) = writeMcpLanEnabled(v)

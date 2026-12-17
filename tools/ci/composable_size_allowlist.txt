@@ -24,7 +24,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt:GridSearchScreen
 app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt:InventoryActionBottomSheet 1205
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt:LindenPaymentModal 854
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt:LslScriptEditorDialogContent 1195
-app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt:McpControlCenterScreen 1111
+app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt:McpControlCenterScreen 1121
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt:AssetUploadScreen 1322
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt:MoreScreen 717
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt:NotificationCard 708
@@ -34,7 +34,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:OutfitsAn
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelAdminScreen 1837
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelBoundsSelectorSection 784
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt:FriendsScreen 815
-app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt:PhototoolsDrawer 1596
+app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt:PhototoolsDrawer 1615
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt:PlacesDrawer 1221
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt:PlanetScreen 713
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt:ProfileExtrasDialog 1785
@@ -51,5 +51,5 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt:WorldActionSheet
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt:WorldAoDrawer 761
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt:WorldChatBar 863
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt:WorldMinimapOverlay 905
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt:WorldScreen 5676
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt:WorldScreen 5719
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt:ThemedLabeledSlider 619

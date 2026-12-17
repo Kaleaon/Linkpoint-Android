@@ -65,6 +65,7 @@ import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
+import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -219,6 +220,7 @@ fun PhototoolsDrawer(
     onStartVideoRecording: () -> Unit = {},
     onStopVideoRecording: () -> Unit = {},
     onShareVideoClip: (SavedVideoClip) -> Unit = {},
+    studioLightThermalCapActive: Boolean = false,
 ) {
     val bookmarks by host.cameraBookmarks.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
@@ -1260,7 +1262,7 @@ fun PhototoolsDrawer(
                                                 ),
                                             )
                                         },
-                                        label = { Text(placement.label) },
+                                        label = { Text(stringResource(studioLightPlacementLabelRes(placement))) },
                                         modifier = Modifier.testTag(
                                             "phototools_studio_light_${placement.name.lowercase()}",
                                         ),
@@ -1283,6 +1285,24 @@ fun PhototoolsDrawer(
                                 valueFormatter = { v -> "%.0f cd".format(v) },
                                 sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
                             )
+                            if (
+                                shouldShowStudioLightThermalCapNotice(
+                                    studioLightEnabled = cinematicLook.studioLight.enabled,
+                                    thermalCapActive = studioLightThermalCapActive,
+                                )
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.world_phototools_studio_light_thermal_cap,
+                                        StudioLightState.THERMAL_CAP_CANDELA.toInt(),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag(
+                                        "phototools_studio_light_thermal_cap",
+                                    ),
+                                )
+                            }
                             ThemedLabeledSlider(
                                 label = stringResource(
                                     R.string.world_phototools_studio_light_color_temperature,
@@ -1931,3 +1951,22 @@ internal suspend fun runPhototools2dSnapshot(
         onCapturingChanged(false)
     }
 }
+
+/** Localized chip label for a studio light placement preset. */
+private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int =
+    when (placement) {
+        StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
+        StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
+        StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
+        StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
+    }
+
+/**
+ * The thermal-cap notice shows only while the studio light is on and the
+ * renderer reports it is actually reducing the requested intensity; a
+ * stale cap signal after the light is switched off must not surface.
+ */
+internal fun shouldShowStudioLightThermalCapNotice(
+    studioLightEnabled: Boolean,
+    thermalCapActive: Boolean,
+): Boolean = studioLightEnabled && thermalCapActive

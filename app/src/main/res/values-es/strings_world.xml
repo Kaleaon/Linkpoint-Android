@@ -1326,7 +1326,12 @@
     <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Temperatura de color de la luz de estudio</string>
     <string name="world_phototools_studio_light_intensity">Intensidad de la luz de estudio</string>
+    <string name="world_phototools_studio_light_placement_fill">Relleno</string>
+    <string name="world_phototools_studio_light_placement_front">Frontal</string>
+    <string name="world_phototools_studio_light_placement_key">Principal</string>
+    <string name="world_phototools_studio_light_placement_overhead">Cenital</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato solo local: nunca se envía a la red</string>
+    <string name="world_phototools_studio_light_thermal_cap">La protección térmica limita la luz de estudio a %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Luz de estudio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato y fondo de estudio</string>
     <string name="world_phototools_sun_azimuth">Acimut solar</string>
