@@ -5,6 +5,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.classifyDeviceTier
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
@@ -18,6 +19,7 @@ import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -693,7 +695,8 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `shouldHideTransparentFace hides invisible and zero-alpha faces while preserving BoM and PBR opaque rules`() {
-        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) always hide in world view.
+        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) hide non-opaque faces in world view,
+        // while explicit glTF PBR AlphaMode.OPAQUE takes precedence and never hides.
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
@@ -704,6 +707,24 @@ class WorldRenderOptimizationTest {
             ),
         )
         assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+            ),
+        )
+        assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
                 isInvisibleTexture = true,
@@ -849,6 +870,7 @@ class WorldRenderOptimizationTest {
                                     val expectedNeedsMask = filamentShader == WorldRenderOptimization.FilamentFaceShader.HIDDEN ||
                                         filamentShader == WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
                                     val expectedNeedsUnlit = filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ||
+                                        filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ||
                                         filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
                                     val expectedNeedsBlendOrUnlit = filamentShader == WorldRenderOptimization.FilamentFaceShader.BLEND_LIT
 
@@ -906,10 +928,15 @@ class WorldRenderOptimizationTest {
                                         expectedNeedsUnlit || expectedNeedsBlendOrUnlit,
                                         reqWhenNoBlendOrUnlit,
                                     )
-                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK && !fullbright) {
+                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK) {
+                                        val expectedMaskShader = if (fullbright) {
+                                            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK
+                                        } else {
+                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
+                                        }
                                         assertEquals(
-                                            "Non-fullbright MASK (including glowing) should route to MASKED_LIT for $ctx",
-                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+                                            "MASK shader routing mismatch for $ctx",
+                                            expectedMaskShader,
                                             filamentShader,
                                         )
                                     }
@@ -1038,6 +1065,83 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldEmitParticles allows held body attachments and blocks head-region attachments in HIDE_HEAD_ONLY mouselook`() {
+        val hideHeadFilter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+
+        // Held Right Hand (6) weapon/tool attachment continues emitting particles in Mouselook.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 100L,
+                filter = hideHeadFilter,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 6,
+            ),
+        )
+        // Torso Chest (1) attachment continues emitting particles in Mouselook.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 101L,
+                filter = hideHeadFilter,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 1,
+            ),
+        )
+        // Head-region Skull (2) and Mouth (11) attachments are suppressed in HIDE_HEAD_ONLY Mouselook.
+        for (headSlot in listOf(2, 11, 17, 47, 52)) {
+            assertFalse(
+                "Expected head-region slot $headSlot particles to be suppressed in HIDE_HEAD_ONLY Mouselook",
+                WorldRenderOptimization.shouldEmitParticles(
+                    localId = 102L,
+                    filter = hideHeadFilter,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    ownerJellyDolled = false,
+                    distSq = 1f,
+                    maxDistanceMeters = 64f,
+                    attachmentPoint = headSlot,
+                ),
+            )
+        }
+        // isolatedLocalId still overrides HIDE_HEAD_ONLY for a head-region emitter.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 102L,
+                filter = hideHeadFilter.copy(isolatedLocalId = 102L),
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 2,
+            ),
+        )
+    }
+
+    @Test
     fun `unified core Filament materials parse cleanly without skinning variantFilter and pack tangents`() {
         val materialsDir = listOfNotNull(
             System.getProperty("linkpoint.materials.dir")?.let { java.io.File(it) },
@@ -1064,7 +1168,7 @@ class WorldRenderOptimizationTest {
             "uKhrEmissiveRotation",
         )
         val litCorePrimNames = setOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")
-        val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_blend.mat")
+        val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_mask.mat", "prim_blend.mat")
         for (name in corePrimNames) {
             val expanded = readExpanded(name)
             val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
@@ -1095,6 +1199,11 @@ class WorldRenderOptimizationTest {
         assertEquals("lit", blendLitMat.shadingModel)
         assertEquals("transparent", blendLitMat.blending)
         assertEquals(false, blendLitMat.depthWrite)
+
+        val unlitMaskMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_mask.mat"))
+        assertEquals("unlit", unlitMaskMat.shadingModel)
+        assertEquals("masked", unlitMaskMat.blending)
+        assertTrue(unlitMaskMat.parameters.any { it.name == "uFullbright" })
 
         val unlitBlendMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_blend.mat"))
         assertEquals("unlit", unlitBlendMat.shadingModel)
@@ -1708,9 +1817,8 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
         )
         assertTrue(
-            "WorldRenderer must sync planarMirrorPass exposure, invalidate cached mirror targets when exposure changes, and keep localProbeCapturePass at fixed baseline exposure",
-            "planarMirrorPass.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)" in rendererSrc &&
-                "planarMirrorTargetValid = false" in rendererSrc &&
+            "WorldRenderer must keep planarMirrorPass and localProbeCapturePass at fixed baseline exposure",
+            "planarMirrorPass.setExposure(" !in rendererSrc &&
                 "localProbeCapturePass.setExposure(" !in rendererSrc,
         )
 
@@ -1722,13 +1830,12 @@ class WorldRenderOptimizationTest {
 
         val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
         assertTrue(
-            "PlanarMirrorPass must initialize camera.setExposure with FilamentRenderPolicy 1.0 baseline constants, expose setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
+            "PlanarMirrorPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
             "camera.setExposure(" in planarMirrorSrc &&
                 "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
-                "fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float)" in planarMirrorSrc &&
-                "fun setExposure(plan: FilamentCameraExposurePlan)" in planarMirrorSrc &&
+                "fun setExposure(" !in planarMirrorSrc &&
                 "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in planarMirrorSrc &&
                 "PlanarMirrorMath.buildObliqueProjectionMatrix(" in planarMirrorSrc &&
                 "camera.setCustomProjection(" in planarMirrorSrc &&
@@ -2907,5 +3014,201 @@ class WorldRenderOptimizationTest {
         )
         assertEquals("Steady-state profiles must compare equal to avoid redundant JNI writes", highProfileA, highProfileB)
         assertTrue("HIGH -> HIGH_ULTRA SSCT transition must break equality so dirty tracking re-syncs", highProfileA != highUltraProfile)
+    }
+
+    @Test
+    fun `resolveSsctLightDirection negates and normalizes active sun and moon vectors`() {
+        val overhead = resolveSsctLightDirection(floatArrayOf(0f, 0f, 1f))
+        assertEquals(0f, overhead[0], 1e-6f)
+        assertEquals(0f, overhead[1], 1e-6f)
+        assertEquals(-1f, overhead[2], 1e-6f)
+
+        val scaledSun = resolveSsctLightDirection(floatArrayOf(3f, 4f, 0f))
+        assertEquals(-0.6f, scaledSun[0], 1e-5f)
+        assertEquals(-0.8f, scaledSun[1], 1e-5f)
+        assertEquals(0f, scaledSun[2], 1e-5f)
+        val scaledLen = kotlin.math.sqrt(
+            scaledSun[0] * scaledSun[0] + scaledSun[1] * scaledSun[1] + scaledSun[2] * scaledSun[2],
+        )
+        assertEquals(1f, scaledLen, 1e-5f)
+
+        val angledMoon = resolveSsctLightDirection(floatArrayOf(-0.4f, 0.3f, 0.85f))
+        val expectedLen = kotlin.math.sqrt(0.4 * 0.4 + 0.3 * 0.3 + 0.85 * 0.85).toFloat()
+        assertEquals(0.4f / expectedLen, angledMoon[0], 1e-5f)
+        assertEquals(-0.3f / expectedLen, angledMoon[1], 1e-5f)
+        assertEquals(-0.85f / expectedLen, angledMoon[2], 1e-5f)
+    }
+
+    @Test
+    fun `resolveSsctLightDirection falls back to downward Z for degenerate vectors`() {
+        val degenerateInputs = listOf(
+            "empty" to floatArrayOf(),
+            "short" to floatArrayOf(1f, 0f),
+            "zero" to floatArrayOf(0f, 0f, 0f),
+            "near-zero" to floatArrayOf(1e-8f, -1e-8f, 1e-8f),
+            "NaN" to floatArrayOf(Float.NaN, 0f, 1f),
+            "positive-infinity" to floatArrayOf(Float.POSITIVE_INFINITY, 0f, 1f),
+            "negative-infinity" to floatArrayOf(0f, Float.NEGATIVE_INFINITY, 1f),
+        )
+        for ((label, input) in degenerateInputs) {
+            val resolved = resolveSsctLightDirection(input)
+            assertEquals("$label fallback X", 0f, resolved[0], 1e-6f)
+            assertEquals("$label fallback Y", 0f, resolved[1], 1e-6f)
+            assertEquals("$label fallback Z", -1f, resolved[2], 1e-6f)
+        }
+    }
+
+    @Test
+    fun `shouldUpdateSsctLightDirection applies hysteresis around 0_999 dot threshold`() {
+        val base = floatArrayOf(0f, 0f, -1f)
+
+        assertTrue("Null applied vector must trigger update", shouldUpdateSsctLightDirection(null, base))
+        assertTrue("Short applied vector must trigger update", shouldUpdateSsctLightDirection(floatArrayOf(0f, 0f), base))
+        assertTrue("Short candidate vector must trigger update", shouldUpdateSsctLightDirection(base, floatArrayOf(0f, 0f)))
+        assertTrue("Non-finite vector must trigger update", shouldUpdateSsctLightDirection(base, floatArrayOf(Float.NaN, 0f, -1f)))
+
+        assertFalse("Identical unit vector must not trigger update", shouldUpdateSsctLightDirection(base, floatArrayOf(0f, 0f, -1f)))
+
+        // ~1 degree tilt: cos(1 deg) ~= 0.99985 >= 0.999 -> skip update.
+        val smallAngleRad = Math.toRadians(1.0)
+        val smallDrift = floatArrayOf(
+            kotlin.math.sin(smallAngleRad).toFloat(),
+            0f,
+            -kotlin.math.cos(smallAngleRad).toFloat(),
+        )
+        assertFalse(
+            "Small 1-degree drift above 0.999 dot threshold must not trigger update",
+            shouldUpdateSsctLightDirection(base, smallDrift),
+        )
+
+        // ~3 degree tilt: cos(3 deg) ~= 0.99863 < 0.999 -> trigger update.
+        val largeAngleRad = Math.toRadians(3.0)
+        val largeDrift = floatArrayOf(
+            kotlin.math.sin(largeAngleRad).toFloat(),
+            0f,
+            -kotlin.math.cos(largeAngleRad).toFloat(),
+        )
+        assertTrue(
+            "3-degree movement below 0.999 dot threshold must trigger update",
+            shouldUpdateSsctLightDirection(base, largeDrift),
+        )
+
+        // Opposite hemisphere flip (e.g. sun setting and moon rising) must trigger update.
+        val opposite = floatArrayOf(0f, 0f, 1f)
+        assertTrue(
+            "Sun-to-moon direction flip must trigger update",
+            shouldUpdateSsctLightDirection(base, opposite),
+        )
+    }
+
+    @Test
+    fun `live maxTextureDimension preserves LOW for customized 256px snapshots and matches HIGH through ULTRA at 1024px`() {
+        val lowExact = GraphicsPreset.LOW.toSnapshot()
+        assertEquals(GraphicsPreset.LOW, WorldRenderOptimization.matchingPreset(lowExact))
+        assertEquals(GraphicsPreset.LOW.level, WorldRenderOptimization.nearestPresetLevel(lowExact))
+        assertNull(
+            "Omitting 256px maxTextureDimension (falling back to 512px) breaks exact LOW match",
+            WorldRenderOptimization.matchingPreset(
+                lowExact.copy(maxTextureDimension = WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION),
+            ),
+        )
+
+        val customizedLow256 = lowExact.copy(
+            drawDistanceMeters = 80f,
+            maxDrawnObjects = 550,
+            dynamicSkyIbl = true,
+        )
+        assertNull(WorldRenderOptimization.matchingPreset(customizedLow256))
+        assertEquals(
+            GraphicsPreset.LOW.level,
+            WorldRenderOptimization.nearestPresetLevel(customizedLow256),
+        )
+        assertEquals(
+            "Defaulting to 512px biases the same customized LOW snapshot toward LOW_MID",
+            GraphicsPreset.LOW_MID.level,
+            WorldRenderOptimization.nearestPresetLevel(
+                customizedLow256.copy(maxTextureDimension = WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION),
+            ),
+        )
+
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            val snapshot1024 = preset.toSnapshot()
+            assertEquals(1024, snapshot1024.maxTextureDimension)
+            assertEquals(preset, WorldRenderOptimization.matchingPreset(snapshot1024))
+            assertEquals(preset.level, WorldRenderOptimization.nearestPresetLevel(snapshot1024))
+            assertNull(
+                "${preset.name} must not exact-match when maxTextureDimension falls back to 512px",
+                WorldRenderOptimization.matchingPreset(
+                    snapshot1024.copy(maxTextureDimension = WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `unified live-cap snapshot keeps SharedEffectsBudgetResolver, resolveAnisotropyLevel, and FilamentRenderPolicy aligned`() {
+        val fullGovernorBudget = AdaptiveFrameGovernor().currentSnapshot
+
+        val customizedLow256 = GraphicsPreset.LOW.toSnapshot().copy(
+            drawDistanceMeters = 80f,
+            maxDrawnObjects = 550,
+            dynamicSkyIbl = true,
+        )
+        val resolvedLowPreset = GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(customizedLow256))
+        assertEquals(GraphicsPreset.LOW, resolvedLowPreset)
+
+        val lowEffects = SharedEffectsBudgetResolver.resolve(
+            preset = resolvedLowPreset,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = customizedLow256.drawDistanceMeters,
+            governorBudget = fullGovernorBudget,
+        )
+        assertEquals(GraphicsPreset.LOW.maxFilamentLocalLights, lowEffects.maxFilamentLocalLights)
+        assertEquals(GraphicsPreset.LOW.maxGlesLocalLights, lowEffects.maxGlesLocalLights)
+        assertEquals(GraphicsPreset.LOW.maxParticles, lowEffects.maxParticles)
+        assertEquals(GraphicsPreset.LOW.maxWeatherDrops, lowEffects.maxWeatherDrops)
+
+        val lowAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(resolvedLowPreset)
+        assertEquals(0f, lowAnisotropy, 0.001f)
+
+        val lowViewQuality = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = resolvedLowPreset.level,
+            dynamicSkyIbl = customizedLow256.dynamicSkyIbl,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(lowViewQuality.ssaoEnabled)
+        assertEquals(0f, lowViewQuality.ssaoIntensity, 0.001f)
+
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            val snap = preset.toSnapshot()
+            val resolvedPreset = GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(snap))
+            assertEquals(preset, resolvedPreset)
+
+            val effects = SharedEffectsBudgetResolver.resolve(
+                preset = resolvedPreset,
+                deviceTier = DeviceTier.HIGH_END,
+                drawDistanceMeters = snap.drawDistanceMeters,
+                governorBudget = fullGovernorBudget,
+            )
+            assertEquals(preset.maxFilamentLocalLights, effects.maxFilamentLocalLights)
+            assertEquals(preset.maxGlesLocalLights, effects.maxGlesLocalLights)
+            assertEquals(preset.maxParticles, effects.maxParticles)
+            assertEquals(preset.maxWeatherDrops, effects.maxWeatherDrops)
+
+            assertEquals(8f, WorldRenderOptimization.resolveAnisotropyLevel(resolvedPreset), 0.001f)
+
+            val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = resolvedPreset.level,
+                dynamicSkyIbl = snap.dynamicSkyIbl,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertTrue("${preset.name} should enable SSR", viewQuality.ssrEnabled)
+            assertTrue("${preset.name} should enable SSAO bent normals", viewQuality.ssaoBentNormals)
+            assertEquals(
+                "${preset.name} SSCT flag should match preset tier",
+                preset.level >= GraphicsPreset.HIGH_ULTRA.level,
+                viewQuality.ssaoSsctEnabled,
+            )
+        }
     }
 }
