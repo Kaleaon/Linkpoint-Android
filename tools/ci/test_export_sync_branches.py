@@ -9,7 +9,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -826,8 +828,101 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn(":app:assembleDebug", verify_section)
         self.assertIn(":app:assembleRelease", verify_section)
         self.assertIn("--dependency-verification=strict", verify_section)
+        self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", verify_section)
+        self.assertIn("app/build/outputs/apk/release/app-release.apk", verify_section)
         self.assertIn("assets/materials/", verify_section)
         self.assertIn(".filamat", verify_section)
+
+    def _extract_verify_import_build_shader_script(self) -> str:
+        text = SYNC_WORKFLOW.read_text(encoding="utf-8")
+        _, sep, verify_section = text.partition("\n  verify-import-build:")
+        self.assertTrue(sep, msg="verify-import-build job must be defined")
+        marker = "python3 - <<'PY'\n"
+        self.assertIn(marker, verify_section)
+        _, after_start = verify_section.split(marker, 1)
+        script_body, end_sep, _ = after_start.partition("\n          PY")
+        self.assertTrue(end_sep, msg="Expected heredoc terminator for shader verification snippet")
+        return textwrap.dedent(script_body)
+
+    def _write_apk_with_entries(self, apk_path: Path, entries: tuple[str, ...]) -> None:
+        apk_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(apk_path, "w") as zf:
+            for entry in entries:
+                zf.writestr(entry, b"stub")
+
+    def test_verify_import_build_shader_step_handles_unsigned_and_signed_release_apks(self) -> None:
+        script = self._extract_verify_import_build_shader_script()
+
+        def setup_workspace() -> Path:
+            ws = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            (ws / "materials").mkdir(parents=True, exist_ok=True)
+            (ws / "materials/prim.mat").write_text("material { name : Prim }\n", encoding="utf-8")
+            self._write_apk_with_entries(
+                ws / "app/build/outputs/apk/debug/app-debug.apk",
+                ("assets/materials/prim.filamat",),
+            )
+            return ws
+
+        # 1. Unsigned release APK (produced by :app:assembleRelease without RELEASE_KEYSTORE_*).
+        ws_unsigned = setup_workspace()
+        self._write_apk_with_entries(
+            ws_unsigned / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_unsigned,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", proc.stdout)
+
+        # 2. Signed release APK fallback when unsigned APK is absent.
+        ws_signed = setup_workspace()
+        self._write_apk_with_entries(
+            ws_signed / "app/build/outputs/apk/release/app-release.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_signed,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("app/build/outputs/apk/release/app-release.apk", proc.stdout)
+
+        # 3. Neither release APK exists -> fails clearly listing both candidates.
+        ws_missing = setup_workspace()
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_missing,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("app-release-unsigned.apk", proc.stderr)
+        self.assertIn("app-release.apk", proc.stderr)
+
+        # 4. Unsigned release APK missing expected compiled shader -> fails clearly.
+        ws_missing_shader = setup_workspace()
+        self._write_apk_with_entries(
+            ws_missing_shader / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/other.txt",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_missing_shader,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("assets/materials/prim.filamat", proc.stderr)
 
 
 if __name__ == "__main__":

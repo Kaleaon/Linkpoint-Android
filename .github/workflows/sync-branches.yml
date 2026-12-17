@@ -203,9 +203,18 @@ jobs:
           if not expected:
               sys.exit("ERROR: No .mat shader sources found under materials/")
 
+          release_candidates = (
+              Path("app/build/outputs/apk/release/app-release-unsigned.apk"),
+              Path("app/build/outputs/apk/release/app-release.apk"),
+          )
+          release_apk = next((p for p in release_candidates if p.is_file()), None)
+          if release_apk is None:
+              tried = ", ".join(str(p) for p in release_candidates)
+              sys.exit(f"ERROR: Expected release APK not found (checked: {tried})")
+
           apks = (
               Path("app/build/outputs/apk/debug/app-debug.apk"),
-              Path("app/build/outputs/apk/release/app-release.apk"),
+              release_apk,
           )
           for apk in apks:
               if not apk.is_file():
