@@ -182,21 +182,22 @@ class HudRenderer(
             }
         }
 
-        if (!syncGate.shouldRunSync(
-                structuralVersion = structuralVersion,
-                hudStateRevision = hudStateRevision,
-                aspect = aspect,
-                mediaFrameCreated = mediaFrameCreated,
-                allowStreamPoll = allowStreamPoll,
-                motionOverflow = motionOverflow,
-                anyMotionHit = anyMotionHit,
-            )
-        ) {
+        val visibleIdsChanged = visibleIds != syncGate.lastVisibleIds
+        val shouldSync = syncGate.shouldRunSync(
+            structuralVersion = structuralVersion,
+            hudStateRevision = hudStateRevision,
+            aspect = aspect,
+            mediaFrameCreated = mediaFrameCreated,
+            allowStreamPoll = allowStreamPoll,
+            motionOverflow = motionOverflow,
+            anyMotionHit = anyMotionHit,
+        )
+        if (!shouldSync && !visibleIdsChanged) {
             return
         }
 
-        var snapshotsDirty = syncGate.hudStateChanged && visibleIds != syncGate.lastVisibleIds
-        if (syncGate.hudStateChanged || syncGate.structuralChanged) {
+        var snapshotsDirty = visibleIdsChanged
+        if (syncGate.hudStateChanged || syncGate.structuralChanged || visibleIdsChanged) {
             val visibleSet = visibleIds.toHashSet()
             val iter = slots.entries.iterator()
             while (iter.hasNext()) {

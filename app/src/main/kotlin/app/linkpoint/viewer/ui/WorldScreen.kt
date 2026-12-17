@@ -817,6 +817,9 @@ fun WorldScreen(
     val rlvaCanUnsit = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canUnsit()
     }
+    val rlvaCanShowHud = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHud()
+    }
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
@@ -1290,8 +1293,9 @@ fun WorldScreen(
                 activeTool = ActiveWorldTool.NONE
             }
         }
-        if (rlvaEnabled && !host.session.rlva.canShowHud() && hudEditLayoutMode) {
+        if (rlvaEnabled && !host.session.rlva.canShowHud()) {
             hudEditLayoutMode = false
+            hudPanExpanded = false
         }
         renderer.onRlvaRestrictionsChanged()
     }
@@ -3483,7 +3487,7 @@ fun WorldScreen(
                 }
 
                 // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
-                if (!zenMode && hudEditLayoutMode && displayedHud != null) {
+                if (!zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null) {
                     val guideColor = cs.primary.copy(alpha = 0.42f)
                     val cornerColor = cs.primary.copy(alpha = 0.78f)
                     Canvas(
@@ -3529,7 +3533,7 @@ fun WorldScreen(
 
                 // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
                 val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
-                    hudAdjustActive = !zenMode && hudEditLayoutMode && displayedHud != null,
+                    hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
                     diagnosticPickActive = !zenMode && diagnosticPickMode,
                     mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
                     lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
@@ -4164,7 +4168,7 @@ fun WorldScreen(
                         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (displayedHud != null) {
+                        if (displayedHud != null && rlvaCanShowHud) {
                             AnimatedVisibility(
                                 visible = hudPanExpanded || hudEditLayoutMode,
                                 enter = fadeIn() + expandVertically(),
