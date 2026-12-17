@@ -1264,6 +1264,10 @@
     <string name="world_phototools_shadows">Tiefen</string>
     <string name="world_phototools_sky_aurora">Polarlicht</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment Edits gesperrt von RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Farbtemperatur des Studiolichts</string>
+    <string name="world_phototools_studio_light_intensity">Studiolicht-Intensität</string>
+    <string name="world_phototools_studio_light_summary">Nur lokales Porträtlicht — wird nie ans Grid gesendet</string>
+    <string name="world_phototools_studio_light_title">Studiolicht</string>
     <string name="world_phototools_studio_portrait_backdrop">Studio-Porträt &amp; Hintergrund</string>
     <string name="world_phototools_sun_azimuth">Sonnenazimut</string>
     <string name="world_phototools_sun_elevation">Sonnenhöhe</string>
