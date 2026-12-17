@@ -1079,6 +1079,7 @@ internal fun M3ExpressiveShell(
                     NavigationBar(
                         containerColor = cs.surfaceContainerHigh,
                         tonalElevation = 4.dp,
+                        windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                         modifier = Modifier.testTag("shell_m3_expressive_dock"),
                     ) {
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
