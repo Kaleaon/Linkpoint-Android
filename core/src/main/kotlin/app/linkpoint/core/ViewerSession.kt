@@ -19456,7 +19456,7 @@ class ViewerSession(
 
     /**
      * Post an outgoing group notice (`ImDialog.GROUP_NOTICE`, dialog = 32) with [subject], [body],
-     * and an optional inventory item [attachment] encoded via [Messages.encodeGroupNoticeBucket].
+     * and an optional inventory item [attachment] encoded via [Messages.encodeOutboundGroupNoticeBucket].
      */
     fun sendGroupNotice(
         groupId: UUID,
@@ -19468,13 +19468,21 @@ class ViewerSession(
         val cleanSubject = subject.trim()
         val cleanBody = body.trim()
         require(cleanSubject.isNotEmpty()) { "Notice subject must not be empty" }
+        val bucket =
+            if (attachment != null) {
+                require(!attachment.isLink) { "Inventory links cannot be attached to a group notice" }
+                require(attachment.canOwnerCopy && attachment.canOwnerTransfer) {
+                    "Group notice attachments must have Copy and Transfer permissions"
+                }
+                val resolvedOwnerId = if (attachment.ownerId != Messages.NULL_UUID) attachment.ownerId else agentId
+                Messages.encodeOutboundGroupNoticeBucket(
+                    itemId = attachment.id,
+                    ownerId = resolvedOwnerId,
+                )
+            } else {
+                Messages.encodeOutboundGroupNoticeBucket()
+            }
         val payload = "$cleanSubject|$cleanBody"
-        val bucket = Messages.encodeGroupNoticeBucket(
-            groupId = groupId,
-            hasAttachment = attachment != null,
-            assetType = attachment?.assetType ?: 0,
-            itemName = attachment?.name.orEmpty(),
-        )
         circuit!!.send(
             Messages.instantMessage(
                 agentId = agentId,

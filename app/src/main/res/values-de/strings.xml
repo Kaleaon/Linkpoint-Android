@@ -312,6 +312,7 @@
     <string name="group_post_notice_no_items">Öffnen Sie zunächst das Inventar, um anhängbare Gegenstände zu laden.</string>
     <string name="group_post_notice_pick_attachment">Wählen Sie Item</string>
     <string name="group_post_notice_send">Übermittlungsbekanntmachung</string>
+    <string name="group_post_notice_send_failed">Gruppenmitteilung konnte nicht gesendet werden.</string>
     <string name="group_post_notice_subject">Thema</string>
     <string name="group_post_notice_title">Gruppenmitteilung</string>
     <string name="group_pref_mute_chat">Gruppenchat stummschalten</string>
