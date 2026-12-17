@@ -1144,7 +1144,7 @@ class WorldRenderer(
     private val rm get() = engine.renderableManager
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
-    private val weatherRenderer = WeatherRenderer(engine, scene, materials)
+    private val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
@@ -9729,10 +9729,11 @@ class WorldRenderer(
             camera.getUpVector(u)
         }
         var total = 0
+        val particleLimits = resolveFilamentParticleBufferLimits(deviceTier)
         // One batch per (texture, additive) pair; evict inactive empty batches if capacity is reached.
         for (key in groups.keys) {
             if (key in particleBatches) continue
-            if (particleBatches.size >= MAX_PARTICLE_BATCHES) {
+            if (particleBatches.size >= particleLimits.maxBatches) {
                 val inactiveKey = particleBatches.keys.firstOrNull { it !in groups.keys } ?: break
                 particleBatches.remove(inactiveKey)?.let { (batch, mi) ->
                     batch.destroy()
@@ -9746,7 +9747,7 @@ class WorldRenderer(
             val mi = (if (key.second) materials.particleAdd else materials.particle).createInstance()
             mi.setParameter("uUseTexture", 0f)
             mi.setParameter("uTexture", materials.white, materials.sampler)
-            particleBatches[key] = ParticleBatch(engine, scene, mi) to mi
+            particleBatches[key] = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity) to mi
         }
         if (groups.isNotEmpty()) {
             sharedPool.pumpAsyncStreams(textureFetcherRef)
@@ -9798,6 +9799,21 @@ class WorldRenderer(
             total += pair.first.update(drawnSprites, -l[0], -l[1], -l[2], u[0], u[1], u[2], particleEye.x, particleEye.y, particleEye.z)
         }
         stats = stats.copy(particles = total)
+    }
+
+    private fun destroyParticleBatches(touchTextures: Boolean = true) {
+        if (touchTextures) {
+            for (key in particleBatchTextures.keys) {
+                gpuTextures.touch(key.first)
+            }
+        }
+        for ((batch, mi) in particleBatches.values) {
+            batch.destroy()
+            engine.destroyMaterialInstance(mi)
+        }
+        particleBatches.clear()
+        particleTextureApplied.clear()
+        particleBatchTextures.clear()
     }
 
     private fun rebindParticleBatchTexture(
@@ -9943,6 +9959,8 @@ class WorldRenderer(
         val tier = pendingTrim.consumeTier() ?: return
         val aggressive = tier.isAggressive
         destroyCategoryBeaconResources()
+        destroyParticleBatches()
+        weatherRenderer.destroy()
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
@@ -10010,6 +10028,9 @@ class WorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        destroyParticleBatches()
+        weatherRenderer.destroy()
+        weatherRenderer.updateDeviceTier(nextTier)
         gpuTextures.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         materials.updateDeviceTier(nextTier)
@@ -10548,13 +10569,7 @@ class WorldRenderer(
         meshCache.destroyAll { it.destroy(engine) }
         riggedMeshCache.destroyAll { it.destroy(engine) }
         sculptCache.destroyAll { it.destroy(engine) }
-        for ((batch, mi) in particleBatches.values) {
-            batch.destroy()
-            engine.destroyMaterialInstance(mi)
-        }
-        particleBatches.clear()
-        particleTextureApplied.clear()
-        particleBatchTextures.clear()
+        destroyParticleBatches(touchTextures = false)
         particleStepCoordinator.clear()
         particleStepGroups.clear()
         predictivePreloadCoordinator.clearWarmQueue()
@@ -10628,7 +10643,6 @@ class WorldRenderer(
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
         const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
-        const val MAX_PARTICLE_BATCHES = 12
         const val MAX_VIRTUAL_SCENE_NODES = 20
         const val MAX_A11Y_SCENE_DISTANCE = 64f
         const val A11Y_SYNC_INTERVAL_NS = 1_000_000_000L
