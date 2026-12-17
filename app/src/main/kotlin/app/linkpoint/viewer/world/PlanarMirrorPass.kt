@@ -62,10 +62,12 @@ class PlanarMirrorPass(
             FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
         )
         // Render default world geometry, water, and non-shadow-casting effects/sky,
-        // but exclude MIRROR_LAYER so planar mirrors never reflect themselves.
+        // but exclude MIRROR_LAYER so planar mirrors never reflect themselves and
+        // SCREEN_OVERLAY_LAYER so mono screen-space god rays never stamp onto mirrors.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
         view.isPostProcessingEnabled = false
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false

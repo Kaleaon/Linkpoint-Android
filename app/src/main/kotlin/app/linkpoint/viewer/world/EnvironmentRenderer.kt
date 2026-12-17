@@ -488,8 +488,9 @@ class EnvironmentRenderer(
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, mi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_GOD_RAYS).castShadows(false).receiveShadows(false)
-            // Keep sky god rays out of the projector shadow pass.
-            .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            // Isolate screen-space god rays on SCREEN_OVERLAY_LAYER so they only render in the
+            // mono main View and never leak into offscreen, panorama, stereo, or shadow passes.
+            .layerMask(WaterRenderLayers.SCREEN_OVERLAY_LAYER_SELECT, WaterRenderLayers.SCREEN_OVERLAY_LAYER_VALUES)
             .build(engine, e)
         godRaysEntity = e
         godRaysVb = vb

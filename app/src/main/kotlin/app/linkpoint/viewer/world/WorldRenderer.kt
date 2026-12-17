@@ -1313,6 +1313,7 @@ class WorldRenderer(
 
     private var lastAppliedFov = 60.0
     private var lastStereoApplied = false
+    private var screenOverlayLayerEnabled = true
 
     @Volatile private var lastCameraPose = CameraPose(Vec3(120f, 128f, 32f), Vec3(128f, 128f, 31f), Vec3(0f, 0f, 1f))
     private val pickingSupport = SharedWorldPickingSupport(
@@ -1853,12 +1854,13 @@ class WorldRenderer(
         view.scene = scene
         view.camera = camera
         // A View shows only layer 0 by default — water entities live on layer 1,
-        // planar mirror prims live on layer 2, and non-shadow-casting
-        // effects/translucent prims live on layer 3, so opt the main View into
-        // all three (see WaterRenderLayers).
+        // planar mirror prims live on layer 2, non-shadow-casting effects/translucent
+        // prims live on layer 3, and mono screen-space overlays (god rays) live on
+        // layer 4, so opt the main View into all four (see WaterRenderLayers).
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
@@ -2240,6 +2242,12 @@ class WorldRenderer(
             externalViewportHeight > 0
     }
 
+    private fun setScreenOverlayLayerEnabled(enabled: Boolean) {
+        if (screenOverlayLayerEnabled == enabled) return
+        screenOverlayLayerEnabled = enabled
+        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, enabled)
+    }
+
     /**
      * Renders the 3D scene directly onto the external `Presentation` [SwapChain] while skipping
      * redundant primary-screen 3D rendering in Touch Cockpit mode.
@@ -2283,6 +2291,7 @@ class WorldRenderer(
                     Camera.Fov.VERTICAL,
                 )
                 lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
+                setScreenOverlayLayerEnabled(true)
                 renderer.render(view)
                 if (showWornHudsOnExternalDisplay && !pictureInPictureMode) {
                     hudRenderer.setViewport(extW, extH)
@@ -2686,6 +2695,7 @@ class WorldRenderer(
                 val cubemap = cubemapPoseOverride
                 if (cubemap != null) {
                     // 360-degree panorama cubemap capture pass: 90° square projection.
+                    setScreenOverlayLayerEnabled(false)
                     val side = minOf(viewportWidth, viewportHeight).coerceAtLeast(1)
                     val x0 = (viewportWidth - side) / 2
                     val y0 = (viewportHeight - side) / 2
@@ -2703,6 +2713,7 @@ class WorldRenderer(
                     lastAppliedFov = -1.0 // force restore after cubemap capture finishes
                 } else if (stereoPreviewEnabled && viewportWidth >= 2) {
                     // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
+                    setScreenOverlayLayerEnabled(false)
                     val (leftPass, rightPass) = ensureStereoRefractionPasses()
                     val halfW = viewportWidth / 2
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
@@ -2843,6 +2854,7 @@ class WorldRenderer(
                     refractionPassActiveNow = runLeftRefraction || runRightRefraction
                     lastStereoApplied = true
                 } else {
+                    setScreenOverlayLayerEnabled(true)
                     if (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05) {
                         view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
                         camera.setProjection(fovDegrees.toDouble(), aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
