@@ -34,6 +34,7 @@ import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
@@ -1806,12 +1807,17 @@ class ViewerHost(
         modelDirectoriesProvider = { TranslationModelGovernance.defaultModelDirectories(app) },
     )
     val chatTranslationController = ChatTranslationController(
-        engine = MlKitChatTranslationEngine(governance = translationModelGovernance),
+        engine = MlKitChatTranslationEngine(
+            cache = BoundedTranslationCache(maxEntries = prefs.deviceTierDefaults.translationCacheMaxEntries),
+            governance = translationModelGovernance,
+            maxCachedTranslators = prefs.deviceTierDefaults.maxLiveTranslators,
+        ),
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
         isMeteredNetworkProvider = { networkMonitor.isMetered.value },
         governance = translationModelGovernance,
+        maxMessageStates = prefs.deviceTierDefaults.maxTranslationMessageStates,
     ).also { chatTranslationControllerRef = it }
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
@@ -9886,6 +9892,7 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
+        chatTranslationController.trimMemory(tier)
         if (aggressive) {
             terrainTilePipeline.clear()
             meshes.trimMemory()
