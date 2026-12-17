@@ -868,6 +868,7 @@
     <string name="world_places_empty_landmarks">尚未装入地标 。 将您在世界地图上的当前位置标记为创建 。</string>
     <string name="world_places_favorites_bar_toggle">显示偏好栏</string>
     <string name="world_places_filter_landmarks">过滤地标…</string>
+    <string name="world_places_invalid_slurl">请输入区域名称、Region/x/y/z 或有效的 SLurl（例如 secondlife://Ahern/128/128/30）。</string>
     <string name="world_places_landmark_actions_cd">%1$s 的更多操作</string>
     <string name="world_places_landmark_create_failed">无法创建地标。</string>
     <string name="world_places_landmark_created">地标已保存</string>
@@ -882,7 +883,6 @@
     <string name="world_places_landmark_update_failed">无法更新地标。</string>
     <string name="world_places_landmark_updated">地标已更新</string>
     <string name="world_places_no_favorites_chip">位置上的平子最爱</string>
-    <string name="world_places_save_here">保存此处</string>
     <string name="world_places_slurl_copied">已将 SLurl 复制到剪贴板</string>
     <string name="world_places_tab_destinations">目的地</string>
     <string name="world_places_tab_favorites">爱好</string>

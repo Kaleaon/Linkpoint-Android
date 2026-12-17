@@ -913,6 +913,7 @@
     <string name="world_places_empty_landmarks">Закладки пока не загружены. Сохраните текущее место на Карте мира, чтобы создать закладку.</string>
     <string name="world_places_favorites_bar_toggle">Показать панель Избранного</string>
     <string name="world_places_filter_landmarks">Фильтр закладок…</string>
+    <string name="world_places_invalid_slurl">Введите название региона, Регион/x/y/z или корректный SLurl (например, secondlife://Ahern/128/128/30).</string>
     <string name="world_places_landmark_actions_cd">Другие действия для %1$s</string>
     <string name="world_places_landmark_create_failed">Не удалось создать закладку.</string>
     <string name="world_places_landmark_created">Закладка сохранена</string>
@@ -927,7 +928,6 @@
     <string name="world_places_landmark_update_failed">Не удалось обновить закладку.</string>
     <string name="world_places_landmark_updated">Закладка обновлена</string>
     <string name="world_places_no_favorites_chip">Закрепите избранное в «Местах»</string>
-    <string name="world_places_save_here">Сохранить здесь</string>
     <string name="world_places_slurl_copied">SLurl скопирован в буфер обмена</string>
     <string name="world_places_tab_destinations">Места</string>
     <string name="world_places_tab_favorites">Избранное</string>
