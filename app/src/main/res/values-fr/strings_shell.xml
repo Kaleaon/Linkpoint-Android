@@ -66,15 +66,8 @@
     <string name="dest_offline_grid_oar_runtime_status">État du simulateur : %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Mise en page des bacs à sable à une seule région</string>
     <string name="dest_offline_grid_oar_title">OAR État mondial</string>
-    <string name="dest_teleport_clear_history">Effacer l\' historique</string>
     <string name="dest_teleport_go">Téléportation</string>
-    <string name="dest_teleport_landmarks_empty">Aucun repère chargé dans l\'inventaire.</string>
-    <string name="dest_teleport_landmarks_heading">Marques routières (%1$d)</string>
-    <string name="dest_teleport_recent_empty">Pas encore de téléportation.</string>
-    <string name="dest_teleport_recent_heading">Historique récent des téléportations (%1$d)</string>
     <string name="dest_teleport_slurl_label">Région, SLurl, ou Région/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, emplacements et points de repère récents</string>
-    <string name="dest_teleport_title">Téléportation</string>
     <string name="dest_transactions_subtitle">Journal de transfert de l\'équilibre et de la session en direct</string>
     <string name="dest_transactions_title">Opérations L$</string>
     <string name="dev_open_grid_console">Console de télémétrie ouverte en réseau</string>
@@ -316,6 +309,7 @@
     <string name="parcel_audio_stop">Arrête.</string>
     <string name="parcel_audio_volume_label">Volume de musique de parcelle</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
     <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
@@ -797,6 +791,7 @@
     <string name="shell_update_retry">Réessayer</string>
     <string name="shell_update_skip_version">Sauter cette version</string>
     <string name="shell_update_up_to_date">Vous êtes sur la dernière version — v%1$s</string>
+    <string name="state_block_loading_progress_cd">Progression du chargement</string>
     <string name="system_dialog_experience_allow">Autoriser</string>
     <string name="system_dialog_experience_allow_cd">Autoriser l\'expérience %1$s (Propriétaire : %2$s)</string>
     <string name="system_dialog_experience_block">Bloquer</string>

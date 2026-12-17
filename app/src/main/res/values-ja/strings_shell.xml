@@ -58,15 +58,8 @@
     <string name="dest_offline_grid_oar_runtime_status">シミュレーターの状態:%1$s</string>
     <string name="dest_offline_grid_oar_subtitle">バンドルされたシングルレギオンサンドボックスレイアウト</string>
     <string name="dest_offline_grid_oar_title">OAR世界状態</string>
-    <string name="dest_teleport_clear_history">明確な歴史</string>
     <string name="dest_teleport_go">テレポート</string>
-    <string name="dest_teleport_landmarks_empty">在庫にはまだ積み込まれるランドマーク無し。</string>
-    <string name="dest_teleport_landmarks_heading">ランドマーク(%1$d)</string>
-    <string name="dest_teleport_recent_empty">最近のレポートはまだ記録されていません。</string>
-    <string name="dest_teleport_recent_heading">最近の通信履歴(%1$d)</string>
     <string name="dest_teleport_slurl_label">地域、SLurl、または地域/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl、最近の場所とランドマーク</string>
-    <string name="dest_teleport_title">テレポート</string>
     <string name="dest_transactions_subtitle">ライブバランスとセッション転送ログ</string>
     <string name="dest_transactions_title">L$取引</string>
     <string name="dev_open_grid_console">グリッドテレメトリーコンソールを開く</string>
@@ -300,6 +293,7 @@
     <string name="parcel_audio_stop">ストップ</string>
     <string name="parcel_audio_volume_label">小包の音楽の音量</string>
     <string name="parcel_prim_usage_label">プライム %1$s/%2$s</string>
+    <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="privacy_shield_redacted_notification_body">プライバシーシールド有効中は非表示です</string>
     <string name="privacy_shield_redacted_notification_title">非公開の通知</string>
     <string name="privacy_shield_screenshot_banner_body">プライバシーシールドはオフです。オンにすると残高・地域名・チャットプレビューを隠せます。</string>
@@ -771,6 +765,7 @@
     <string name="shell_update_retry">再試行</string>
     <string name="shell_update_skip_version">このバージョンをスキップする</string>
     <string name="shell_update_up_to_date">最新バージョン - v%1$s</string>
+    <string name="state_block_loading_progress_cd">読み込みの進行状況</string>
     <string name="system_dialog_experience_allow">許可</string>
     <string name="system_dialog_experience_allow_cd">エクスペリエンス %1$s を許可（オーナー: %2$s）</string>
     <string name="system_dialog_experience_block">ブロック</string>

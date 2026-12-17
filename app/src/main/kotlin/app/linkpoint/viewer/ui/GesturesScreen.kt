@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -48,7 +49,7 @@ fun GesturesScreen(host: ViewerHost) {
 
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
     LaunchedEffect(inv.folders.size) {
-        val gestureFolder = inv.folders.values.firstOrNull { it.typeDefault == 21 }?.id
+        val gestureFolder = inv.personalSystemFolderId(21)
         if (gestureFolder != null && gestureFolder !in inv.loaded) {
             try {
                 host.session.fetchInventoryFolder(gestureFolder)
@@ -79,11 +80,14 @@ fun GesturesScreen(host: ViewerHost) {
         hasLoadedGestures = true
     }
 
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        maxWidth = 720.dp,
+    ) {
         ThemedToolPanel(
             title = "Gestures",
             subtitle = "${activeGestures.size} active · chat triggers fire automatically in local chat",
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).testTag("gestures_screen"),
+            modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
             headerActions = {
                 ThemedButton(
                     enabled = targetGestureFolderId != null,

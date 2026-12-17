@@ -958,21 +958,9 @@ internal class AndroidBackgroundNotificationPoster(
 
     private fun activeChannelId(channel: BackgroundNotificationChannel): String = channel.versionedChannelId(channelConfigProvider(channel).normalizedRevision)
 
-    private fun notificationAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
+    private fun notificationAudioAttributes(): AudioAttributes = Companion.notificationAudioAttributes()
 
-    private fun resolveSoundUri(toneUri: String?): Uri? {
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull()
-        val parsed = toneUri?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
-            runCatching { raw.toUri() }.getOrNull()
-        } ?: return defaultUri
-        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-        return if (playable) parsed else defaultUri
-    }
+    private fun resolveSoundUri(toneUri: String?): Uri? = Companion.resolveSoundUri(context, toneUri)
 
     private fun createVersionedChannel(
         nm: NotificationManager,
@@ -1746,6 +1734,22 @@ internal class AndroidBackgroundNotificationPoster(
 
     companion object {
         const val RECONNECT_REQUEST_CODE_OFFSET = 300_000
+
+        internal fun notificationAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        internal fun resolveSoundUri(context: Context, toneUri: String?): Uri? {
+            val defaultUri = runCatching {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            }.getOrNull()
+            val parsed = toneUri?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                runCatching { raw.toUri() }.getOrNull()
+            } ?: return defaultUri
+            val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
+            return if (playable) parsed else defaultUri
+        }
 
         /**
          * Applies a tri-state [toneUri] (`null` = Default, [Prefs.NOTIFICATION_TONE_SILENT] = Silent,

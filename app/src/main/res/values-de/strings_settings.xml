@@ -150,6 +150,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
     <string name="settings_brand_header_title">Linkpoint-Einstellungen</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s-Cache-Nutzung</string>
     <string name="settings_cache_cached_grids_active_badge">Aktiv</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Dadurch werden zwischengespeicherte Dateien auf dem Datenträger für %1$s (%2$s) gelöscht. Dein aktives Grid und andere zwischengespeicherte Grids bleiben erhalten.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -162,6 +163,7 @@
     <string name="settings_cache_confirm_switch_root_action">Wechseln &amp; löschen</string>
     <string name="settings_cache_confirm_switch_root_message">Durch das Verschieben von Caches in %1$s werden aktive Streaming-Buffer gelöscht und das vorherige Cache-Root-Verzeichnis gelöscht.</string>
     <string name="settings_cache_confirm_switch_root_title">Cache-Ort wechseln &amp; alten Ordner löschen?</string>
+    <string name="settings_cache_grid_share_cd">%1$s-Cache-Anteil</string>
     <string name="settings_cache_limit_error_gb">0,25 bis 100 GB eingeben</string>
     <string name="settings_cache_limit_error_mb">256 bis 102400 MB</string>
     <string name="settings_cache_settings_apply">Beantragen</string>
@@ -748,9 +750,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Auswahl zurückgeben</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Gibt alle Objekte auf dieser Parzelle, die den ausgewählten Einwohnern oder Gruppen gehören (ausgewählt: %1$d), in deren Inventar zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Objekte der ausgewählten Eigentümer zurückgeben?</string>
+    <string name="settings_parcel_admin_conflict_notice">Der Simulator hat diese Parzelle aktualisiert, während ungespeicherte Änderungen vorliegen.</string>
     <string name="settings_parcel_admin_description">Beschreibung</string>
     <string name="settings_parcel_admin_details_section_title">Parzellendetails</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Verwerfen und neue Parzelle laden</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
+    <string name="settings_parcel_admin_keep_editing">Weiter bearbeiten</string>
+    <string name="settings_parcel_admin_keep_local_edits">Lokale Änderungen behalten</string>
     <string name="settings_parcel_admin_landing_anywhere">Überall</string>
     <string name="settings_parcel_admin_landing_apply">Landepunkt anwenden</string>
     <string name="settings_parcel_admin_landing_blocked">Blockiert</string>
@@ -773,6 +779,7 @@
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
     <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">Du bist auf eine andere Parzelle (%1$s) gewechselt, während ungespeicherte Änderungen vorliegen.</string>
     <string name="settings_parcel_admin_pass_apply">Pass-Einstellungen anwenden</string>
     <string name="settings_parcel_admin_pass_confirmed">Parzellen-Pass-Einstellungen aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Gib eine positive Dauer in Stunden ein (z. B. 1 oder 2.5).</string>
@@ -785,6 +792,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>
+    <string name="settings_parcel_admin_reload_server_values">Serverwerte neu laden</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">Resident UUID (fortgeschritten)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Suche nach Resident Name oder Paste UUID</string>
     <string name="settings_parcel_admin_return_group">Rückgabegruppe</string>

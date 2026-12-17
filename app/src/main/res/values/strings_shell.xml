@@ -63,15 +63,8 @@
     <string name="dest_offline_grid_oar_runtime_status">Simulator status: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Bundled single-region sandbox layout</string>
     <string name="dest_offline_grid_oar_title">OAR World State</string>
-    <string name="dest_teleport_clear_history">Clear history</string>
     <string name="dest_teleport_go">Teleport</string>
-    <string name="dest_teleport_landmarks_empty">No landmarks loaded in inventory yet.</string>
-    <string name="dest_teleport_landmarks_heading">Landmarks (%1$d)</string>
-    <string name="dest_teleport_recent_empty">No recent teleports recorded yet.</string>
-    <string name="dest_teleport_recent_heading">Recent Teleport History (%1$d)</string>
     <string name="dest_teleport_slurl_label">Region, SLurl, or Region/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, recent locations &amp; landmarks</string>
-    <string name="dest_teleport_title">Teleport</string>
     <string name="dest_transactions_subtitle">Live balance &amp; session transfer log</string>
     <string name="dest_transactions_title">L$ Transactions</string>
     <string name="dev_open_grid_console">Open Grid Telemetry Console</string>
@@ -311,6 +304,7 @@
     <string name="parcel_audio_stop">Stop</string>
     <string name="parcel_audio_volume_label">Parcel music volume</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_notification_title">Private notification</string>
@@ -789,6 +783,7 @@
     <string name="shell_update_retry">Retry</string>
     <string name="shell_update_skip_version">Skip this version</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
+    <string name="state_block_loading_progress_cd">Loading progress</string>
     <string name="system_dialog_experience_allow">Allow</string>
     <string name="system_dialog_experience_allow_cd">Allow Experience %1$s (Owner: %2$s)</string>
     <string name="system_dialog_experience_block">Block</string>

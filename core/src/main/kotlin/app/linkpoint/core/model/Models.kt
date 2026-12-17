@@ -1220,16 +1220,27 @@ data class InventoryState(
         inLibrary
     }
 
+    private val personalFoldersByTypeDefault: Map<Int, List<InventoryFolder>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptyMap()
+        val grouped = HashMap<Int, ArrayList<InventoryFolder>>()
+        for (folder in folders.values) {
+            if (folder.typeDefault < 0) continue
+            if (isLibraryFolder(folder.id)) continue
+            grouped.getOrPut(folder.typeDefault) { ArrayList(1) }.add(folder)
+        }
+        grouped
+    }
+
     private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.values.firstOrNull { it.typeDefault == 14 && !isLibraryFolder(it.id) }?.id
+        personalSystemFolderId(14)
     }
 
     private val lostAndFoundFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.values.firstOrNull { it.typeDefault == 16 && !isLibraryFolder(it.id) }?.id
+        personalSystemFolderId(16)
     }
 
     private val favoritesFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.values.firstOrNull { it.typeDefault == 23 }?.id
+        personalSystemFolderId(23)
     }
 
     private val trashSubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -1441,6 +1452,15 @@ data class InventoryState(
         }
     }
 
+    /** Returns the first personal (non-Library) system folder matching [typeDefault], or `null` if absent. */
+    fun personalSystemFolder(typeDefault: Int): InventoryFolder? = if (typeDefault < 0) null else personalFoldersByTypeDefault[typeDefault]?.firstOrNull()
+
+    /** Returns the UUID of the first personal (non-Library) system folder matching [typeDefault], or `null` if absent. */
+    fun personalSystemFolderId(typeDefault: Int): UUID? = personalSystemFolder(typeDefault)?.id
+
+    /** Returns all personal (non-Library) system folders matching [typeDefault] in folder iteration order. */
+    fun personalSystemFolders(typeDefault: Int): List<InventoryFolder> = if (typeDefault < 0) emptyList() else personalFoldersByTypeDefault[typeDefault].orEmpty()
+
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
 
@@ -1517,10 +1537,10 @@ data class InventoryState(
     }
 
     /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
-    fun receivedItemsFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 50 && !isLibraryFolder(it.id) }?.id
+    fun receivedItemsFolderId(): UUID? = personalSystemFolderId(50)
 
     /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
-    fun currentOutfitFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 46 && !isLibraryFolder(it.id) }?.id
+    fun currentOutfitFolderId(): UUID? = personalSystemFolderId(46)
 
     /** Deduplicated list of all currently loaded items across loaded folders. Excludes Library items by default. */
     fun allLoadedItems(
@@ -2175,6 +2195,9 @@ object GroupPowers {
     /** Subdivide and join group-owned land parcels (`GP_LAND_DIVIDE_JOIN = 0x1 << 15`). */
     const val GP_LAND_DIVIDE_JOIN: Long = 1L shl 15
 
+    /** Deed objects to group (`GP_OBJECT_DEED = 0x1 << 36`). */
+    const val GP_OBJECT_DEED: Long = 1L shl 36
+
     /** Moderate group chat and voice sessions (`GP_SESSION_MODERATOR = 0x1 << 37`). */
     const val SESSION_MODERATE: Long = 1L shl 37
 
@@ -2209,6 +2232,9 @@ data class GroupInfo(
 
     /** True when the resident holds the `GP_LAND_DEED` ability to buy or deed land for this group. */
     val canBuyLandForGroup: Boolean get() = (powers and GroupPowers.GP_LAND_DEED) != 0L
+
+    /** True when the resident holds the `GP_OBJECT_DEED` ability to deed objects to this group. */
+    val canDeedObjectsToGroup: Boolean get() = (powers and GroupPowers.GP_OBJECT_DEED) != 0L
 }
 
 /**

@@ -6,7 +6,6 @@ import app.linkpoint.core.model.InventoryState
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import java.util.Random
@@ -15,8 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Behavioral tests for bounded top-80 task-inventory candidate selection and
- * `TeleportScreen` landmark projection via `InventoryState.extractAllLandmarks()`.
+ * Behavioral tests for bounded top-80 task-inventory candidate selection.
  */
 class InventoryPickerOffloadAndIndexTest {
 
@@ -164,124 +162,5 @@ class InventoryPickerOffloadAndIndexTest {
         } finally {
             executor.shutdownNow()
         }
-    }
-
-    @Test
-    fun projectTeleportLandmarksUsesExtractAllLandmarksWithoutInitializingItemById() {
-        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000701")
-        val landmarksId = UUID.fromString("00000000-0000-4000-8000-000000000702")
-        val favoritesId = UUID.fromString("00000000-0000-4000-8000-000000000703")
-        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000704")
-        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000705")
-
-        val harborAssetId = UUID.fromString("20000000-0000-4000-8000-000000000701")
-        val plazaAssetId = UUID.fromString("20000000-0000-4000-8000-000000000702")
-        val favOnlyAssetId = UUID.fromString("20000000-0000-4000-8000-000000000703")
-
-        val harborLm = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000701"),
-            parentId = landmarksId,
-            name = "Harbor View",
-            assetType = InventoryActionLogic.ASSET_LANDMARK,
-            invType = InventoryActionLogic.ASSET_LANDMARK,
-            description = "Waterfront",
-            assetId = harborAssetId,
-        )
-        val alphaLm = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000702"),
-            parentId = landmarksId,
-            name = "alpha Plaza",
-            assetType = InventoryActionLogic.ASSET_LANDMARK,
-            invType = InventoryActionLogic.ASSET_LANDMARK,
-            description = "Center",
-            assetId = plazaAssetId,
-        )
-        val nullAssetLm = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000703"),
-            parentId = landmarksId,
-            name = "Broken Landmark",
-            assetType = InventoryActionLogic.ASSET_LANDMARK,
-            invType = InventoryActionLogic.ASSET_LANDMARK,
-            description = "",
-            assetId = null,
-        )
-        val dupFavLm = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000704"),
-            parentId = favoritesId,
-            name = "Harbor View",
-            assetType = InventoryActionLogic.ASSET_LANDMARK,
-            invType = InventoryActionLogic.ASSET_LANDMARK,
-            description = "Waterfront",
-            assetId = harborAssetId,
-        )
-        val favOnlyLm = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000705"),
-            parentId = favoritesId,
-            name = "Cafe Spot",
-            assetType = InventoryActionLogic.ASSET_LANDMARK,
-            invType = InventoryActionLogic.ASSET_LANDMARK,
-            description = "",
-            assetId = favOnlyAssetId,
-        )
-        val trashLm = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000706"),
-            parentId = trashId,
-            name = "Deleted Landmark",
-            assetType = InventoryActionLogic.ASSET_LANDMARK,
-            invType = InventoryActionLogic.ASSET_LANDMARK,
-            description = "",
-            assetId = UUID.fromString("20000000-0000-4000-8000-000000000706"),
-        )
-        val libLm = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000707"),
-            parentId = libRootId,
-            name = "Library Landmark",
-            assetType = InventoryActionLogic.ASSET_LANDMARK,
-            invType = InventoryActionLogic.ASSET_LANDMARK,
-            description = "",
-            assetId = UUID.fromString("20000000-0000-4000-8000-000000000707"),
-        )
-        val nonLandmark = InventoryItem(
-            id = UUID.fromString("10000000-0000-4000-8000-000000000708"),
-            parentId = landmarksId,
-            name = "Not A Landmark",
-            assetType = InventoryActionLogic.ASSET_TEXTURE,
-            invType = 0,
-            description = "",
-            assetId = UUID.fromString("20000000-0000-4000-8000-000000000708"),
-        )
-
-        val state = InventoryState(
-            rootId = rootId,
-            libraryRootId = libRootId,
-            folders = mapOf(
-                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
-                landmarksId to InventoryFolder(landmarksId, rootId, "Landmarks", 3, 1),
-                favoritesId to InventoryFolder(favoritesId, rootId, "Favorites", 23, 1),
-                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
-                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
-            ),
-            items = mapOf(
-                landmarksId to listOf(harborLm, alphaLm, nullAssetLm, nonLandmark),
-                favoritesId to listOf(dupFavLm, favOnlyLm),
-                trashId to listOf(trashLm),
-                libRootId to listOf(libLm),
-            ),
-            loaded = setOf(rootId, landmarksId, favoritesId, trashId, libRootId),
-        )
-
-        val isItemByIdInitialized = InventoryState::class.java
-            .declaredMethods
-            .first { it.name.startsWith("isItemByIdInitialized") && it.parameterCount == 0 }
-        assertFalse(isItemByIdInitialized.invoke(state) as Boolean)
-        val projected = projectTeleportLandmarks(state)
-        assertFalse(
-            "projectTeleportLandmarks must use extractAllLandmarks() without initializing itemById",
-            isItemByIdInitialized.invoke(state) as Boolean,
-        )
-        assertEquals(
-            listOf(alphaLm.id, favOnlyLm.id, harborLm.id),
-            projected.map { it.id },
-        )
     }
 }

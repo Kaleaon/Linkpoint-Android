@@ -38,6 +38,10 @@ class EditHistoryStack<T>(
     val current: T?
         get() = if (cursor in entries.indices) entries[cursor] else null
 
+    /** The next snapshot that would be re-applied by [redo], or `null` if [canRedo] is `false`. */
+    val nextRedo: T?
+        get() = if (canRedo) entries[cursor + 1] else null
+
     /** True when no snapshots are stored. */
     val isEmpty: Boolean
         get() = entries.isEmpty()

@@ -169,8 +169,9 @@ class InventoryLibraryUiTest {
         }
         composeRule.waitForIdle()
 
-        // Write controls, folder actions overflow menu, and multi-select must be hidden in Library,
+        // Write controls, create menu, folder actions overflow menu, and multi-select must be hidden in Library,
         // while Refresh and Filters remain directly accessible.
+        composeRule.onNodeWithTag("inventory_create_menu").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_new_folder").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_upload_asset").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_new_notecard").assertDoesNotExist()
@@ -219,12 +220,13 @@ class InventoryLibraryUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("This grid did not provide a Library.").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_new_folder").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_create_menu").assertDoesNotExist()
 
         // Switching back to personal inventory restores the folder actions overflow menu with creation actions and refresh.
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("My Builds").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_create_menu").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_folder_actions_menu").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_new_folder").assertIsDisplayed()

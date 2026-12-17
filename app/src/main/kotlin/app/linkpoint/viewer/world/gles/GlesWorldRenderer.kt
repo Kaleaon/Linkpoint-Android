@@ -5018,6 +5018,7 @@ class GlesWorldRenderer(
             textures?.flushCachedTextures()
         }
         if (request.flushGeometry) {
+            hudPass?.clearMembers()
             val it = drawn.entries.iterator()
             while (it.hasNext()) {
                 val entry = it.next()
