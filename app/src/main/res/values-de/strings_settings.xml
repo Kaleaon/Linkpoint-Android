@@ -145,9 +145,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
     <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimiert</string>
+    <string name="settings_background_battery_opt_badge_restricted">Eingeschränkt</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Unbeschränkt</string>
-    <string name="settings_background_battery_opt_restricted">Optimiert — Android kann Hintergrundsitzungen drosseln oder unterbrechen. Tippen Sie auf, um die Batterieeinstellungen des Systems zu öffnen.</string>
+    <string name="settings_background_battery_opt_optimized">Optimiert — Android kann Hintergrundsitzungen drosseln oder pausieren. Tippen Sie, um die Batterieeinstellungen des Systems zu öffnen.</string>
+    <string name="settings_background_battery_opt_restricted">Eingeschränkt — Android blockiert Hintergrundsitzungen und Dienstneustarts. Tippen Sie, um die Batterieeinstellungen zu öffnen und Optimiert oder Unbeschränkt zu wählen.</string>
     <string name="settings_background_battery_opt_title">Android Batterie Optimierung</string>
+    <string name="settings_background_battery_opt_unavailable">Die Batterieeinstellungen des Systems konnten nicht automatisch geöffnet werden. Öffnen Sie die Android-Einstellungen, gehen Sie zu Apps, wählen Sie Linkpoint und tippen Sie auf Akku.</string>
     <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Ausschalten - lässt Android Wi-Fi im Leerlauf schlafen, um Batterie zu sparen</string>
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
@@ -258,6 +261,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Verbindung &amp; Hintergrund</string>
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimiert</string>
+    <string name="settings_connection_subtitle_battery_restricted">Batterie eingeschränkt</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie uneingeschränkt</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-Reconnect ausgeschaltet</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>

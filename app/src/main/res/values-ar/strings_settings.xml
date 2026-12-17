@@ -165,9 +165,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>
     <string name="settings_background_battery_opt_badge_optimized">على الوجه الأمثل</string>
+    <string name="settings_background_battery_opt_badge_restricted">مقيّد</string>
     <string name="settings_background_battery_opt_badge_unrestricted">غير مقيدة</string>
-    <string name="settings_background_battery_opt_restricted">يمكن أن يُحدث أو يوقف دورات المعلومات الأساسية، ويُمكن للـ(أندرويد) فتح بطاريات النظام.</string>
+    <string name="settings_background_battery_opt_optimized">محسّن — قد يقوم نظام أندرويد بتقييد جلسات الخلفية أو إيقافها مؤقتًا. انقر لفتح إعدادات بطارية النظام.</string>
+    <string name="settings_background_battery_opt_restricted">مقيّد — يمنع نظام أندرويد جلسات الخلفية وإعادة تشغيل الخدمة. انقر لفتح إعدادات البطارية واختر محسّن أو غير مقيدة.</string>
     <string name="settings_background_battery_opt_title">كتيبة أندرويد</string>
+    <string name="settings_background_battery_opt_unavailable">تعذر فتح إعدادات بطارية النظام تلقائيًا. افتح إعدادات أندرويد ثم التطبيقات ثم اختر Linkpoint ثم البطارية.</string>
     <string name="settings_background_battery_opt_unrestricted">غير مقيدة - لن يوقف (أندرويد) (لينك بوينت) في الخلفية -</string>
     <string name="settings_background_keep_wifi_on_summary_off">\"أخرج\" \"دع (أندرويد) ينام \"واي فاي\" عندما ينقذ البطارية</string>
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
@@ -290,6 +293,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">معلومات أساسية</string>
     <string name="settings_connection_subtitle_battery_optimized">مُحسّن للبطارية</string>
+    <string name="settings_connection_subtitle_battery_restricted">البطارية مقيّدة</string>
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
