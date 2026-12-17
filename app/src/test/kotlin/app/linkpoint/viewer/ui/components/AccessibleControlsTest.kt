@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -514,6 +515,138 @@ class AccessibleControlsTest {
             coalescer.ingestGroupChat(
                 whileSuppressed,
                 groupNames = groupNames,
+                mutedIds = setOf(mutedSender),
+                suppress = false,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 7_000L))
+    }
+
+    @Test
+    fun chatAnnouncementCoalescerHandlesConferenceChatAndSuppressionWithoutReplay() {
+        val sessionId = UUID.randomUUID()
+        val mutedSender = UUID.randomUUID()
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+        val titles = mapOf(sessionId to "Weekend Plans")
+
+        val initialScrollback =
+            listOf(
+                ConferenceChatEntry(
+                    id = 100L,
+                    sessionId = sessionId,
+                    fromName = "History",
+                    fromId = alice,
+                    text = "Earlier conference chat",
+                    outgoing = false,
+                    timestampMs = 1_000L,
+                ),
+            )
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+
+        // Initial scrollback must be suppressed on mount
+        assertFalse(coalescer.ingestConferenceChat(initialScrollback, conferenceTitles = titles))
+        assertNull(coalescer.flush(nowMs = 1_000L))
+
+        // Outgoing and muted conference messages must be ignored
+        val withIgnored =
+            initialScrollback +
+                listOf(
+                    ConferenceChatEntry(
+                        id = 101L,
+                        sessionId = sessionId,
+                        fromName = "Me",
+                        fromId = UUID.randomUUID(),
+                        text = "My reply",
+                        outgoing = true,
+                        timestampMs = 1_100L,
+                    ),
+                    ConferenceChatEntry(
+                        id = 102L,
+                        sessionId = sessionId,
+                        fromName = "Spammer",
+                        fromId = mutedSender,
+                        text = "Blocked conference spam",
+                        outgoing = false,
+                        timestampMs = 1_150L,
+                    ),
+                )
+        assertFalse(coalescer.ingestConferenceChat(withIgnored, conferenceTitles = titles, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 1_200L))
+
+        // First real incoming conference message emits immediately
+        val firstIncoming =
+            withIgnored +
+                ConferenceChatEntry(
+                    id = 103L,
+                    sessionId = sessionId,
+                    fromName = "Alice",
+                    fromId = alice,
+                    text = "Welcome to the conference!",
+                    outgoing = false,
+                    timestampMs = 2_000L,
+                )
+        assertTrue(coalescer.ingestConferenceChat(firstIncoming, conferenceTitles = titles, mutedIds = setOf(mutedSender)))
+        assertEquals(
+            "Incoming in Weekend Plans from Alice: Welcome to the conference!",
+            coalescer.flush(nowMs = 2_000L),
+        )
+
+        // Rapid burst within 1.5s throttle window coalesces until 3_500ms
+        val burst =
+            firstIncoming +
+                listOf(
+                    ConferenceChatEntry(
+                        id = 104L,
+                        sessionId = sessionId,
+                        fromName = "Bob",
+                        fromId = bob,
+                        text = "Line 1",
+                        outgoing = false,
+                        timestampMs = 2_300L,
+                    ),
+                    ConferenceChatEntry(
+                        id = 105L,
+                        sessionId = sessionId,
+                        fromName = "Bob",
+                        fromId = bob,
+                        text = "Line 2",
+                        outgoing = false,
+                        timestampMs = 2_500L,
+                    ),
+                )
+        assertTrue(coalescer.ingestConferenceChat(burst, conferenceTitles = titles, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 2_600L))
+        assertEquals(
+            "2 new conference messages. Latest in Weekend Plans from Bob: Line 2",
+            coalescer.flush(nowMs = 3_500L),
+        )
+
+        // Suppressed incoming messages are dropped without later replay
+        val whileSuppressed =
+            burst +
+                ConferenceChatEntry(
+                    id = 106L,
+                    sessionId = sessionId,
+                    fromName = "Alice",
+                    fromId = alice,
+                    text = "Should not replay",
+                    outgoing = false,
+                    timestampMs = 4_000L,
+                )
+        assertFalse(
+            coalescer.ingestConferenceChat(
+                whileSuppressed,
+                conferenceTitles = titles,
+                mutedIds = setOf(mutedSender),
+                suppress = true,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 6_000L))
+        assertFalse(
+            coalescer.ingestConferenceChat(
+                whileSuppressed,
+                conferenceTitles = titles,
                 mutedIds = setOf(mutedSender),
                 suppress = false,
             ),

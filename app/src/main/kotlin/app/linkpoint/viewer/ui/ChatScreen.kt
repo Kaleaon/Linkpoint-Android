@@ -1221,8 +1221,8 @@ private fun Messages(
     // Visible-IM announcer (mirror c704): identity-bound to the open
     // partner. Switching or closing replaces the coalescer, dropping
     // any pending burst and re-baselining scrollback silently; keeping
-    // the same thread preserves the pending burst. Conference threads
-    // are not wired yet (ConferenceChatEntry is a distinct type).
+    // the same thread preserves the pending burst. The conference
+    // announcer below is bound the same way to the open conference.
     val imCoalescer = remember(id) { ChatAnnouncementCoalescer() }
     var imLiveAnnouncement by remember(id) { mutableStateOf("") }
     var imPendingVersion by remember(id) { mutableIntStateOf(0) }
@@ -1254,6 +1254,38 @@ private fun Messages(
         }
     }
 
+    val confCoalescer = remember(activeConfId) { ChatAnnouncementCoalescer() }
+    var confLiveAnnouncement by remember(activeConfId) { mutableStateOf("") }
+    var confPendingVersion by remember(activeConfId) { mutableIntStateOf(0) }
+    val openConferenceLines = activeConfId?.let { conferenceChat[it] }.orEmpty()
+    val openConferenceTitle = activeConfId?.let { conferenceSessions[it]?.title }
+
+    LaunchedEffect(openConferenceLines, mutedIds, confCoalescer) {
+        val titles = if (activeConfId != null && !openConferenceTitle.isNullOrBlank()) {
+            mapOf(activeConfId to openConferenceTitle)
+        } else {
+            emptyMap()
+        }
+        if (activeConfId != null && confCoalescer.ingestConferenceChat(openConferenceLines, titles, mutedIds)) {
+            val immediate = confCoalescer.flush(System.currentTimeMillis())
+            if (immediate != null) {
+                confLiveAnnouncement = immediate
+            } else {
+                confPendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(confPendingVersion, confCoalescer) {
+        if (confCoalescer.hasPending) {
+            val waitMs = confCoalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            confCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                confLiveAnnouncement = it
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         if (imLiveAnnouncement.isNotBlank()) {
             Box(
@@ -1261,6 +1293,14 @@ private fun Messages(
                     .size(1.dp)
                     .linkpointPoliteStatus(imLiveAnnouncement)
                     .testTag("im_chat_live_region"),
+            )
+        }
+        if (confLiveAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(confLiveAnnouncement)
+                    .testTag("conference_chat_live_region"),
             )
         }
         // In-thread switcher strip (mirror c703): the same strip also
