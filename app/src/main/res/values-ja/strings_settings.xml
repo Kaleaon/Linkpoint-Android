@@ -203,6 +203,9 @@
     <string name="settings_cellular_data_saver_title">モバイルデータ節約</string>
     <string name="settings_cellular_data_saver_usage_label">セッション従量使用量: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">リセット</string>
+    <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
+    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
+    <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
@@ -695,8 +698,14 @@
     <string name="settings_panel_expand_cd">%1$sを展開</string>
     <string name="settings_panel_state_collapsed">折りたたみ済み</string>
     <string name="settings_panel_state_expanded">展開済み</string>
+    <string name="settings_parcel_admin_access_pass_apply">アクセスとパスを適用</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">区画のアクセスとパス設定を適用しました（シミュレーターで確認済み）。</string>
+    <string name="settings_parcel_admin_access_pass_title">グループアクセスとパス</string>
     <string name="settings_parcel_admin_add_allowed">許可される追加</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">アドバンスト:UUIDを入力してください</string>
+    <string name="settings_parcel_admin_allow_group_access">グループアクセスを許可</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">グループアクセスを有効にする前に、この区画にグループを割り当ててください。</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">区画のグループメンバーに制限なく入場を許可します。</string>
     <string name="settings_parcel_admin_allowed">許可される(%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Second Life ModifyLandの地形ブラシは、アバターの現在のパーセル座標に集中しています。</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$sブラシをここに適用して下さい</string>

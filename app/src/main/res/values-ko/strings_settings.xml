@@ -203,6 +203,9 @@
     <string name="settings_cellular_data_saver_title">모바일 데이터 절약</string>
     <string name="settings_cellular_data_saver_usage_label">세션 종량제 사용량: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">초기화</string>
+    <string name="settings_chat_bar_command_line_summary_off">채팅 명령에 앞 슬래시를 요구하고 일반 단어는 로컬 채팅으로 전송합니다</string>
+    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, dd, cao, calc)을 실행합니다</string>
+    <string name="settings_chat_bar_command_line_title">채팅바 명령줄</string>
     <string name="settings_chat_translation_downloaded_packs_header">다운로드된 오프라인 팩</string>
     <string name="settings_chat_translation_local_auto_summary">수신된 외국어 로컬 채팅 메시지를 기기에서 자동으로 인라인 번역합니다</string>
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
@@ -695,8 +698,14 @@
     <string name="settings_panel_expand_cd">%1$s 펼치기</string>
     <string name="settings_panel_state_collapsed">접힘</string>
     <string name="settings_panel_state_expanded">펼쳐짐</string>
+    <string name="settings_parcel_admin_access_pass_apply">접근 및 패스 적용</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">구획 접근 및 패스 설정이 적용되었습니다(시뮬레이터 확인됨).</string>
+    <string name="settings_parcel_admin_access_pass_title">그룹 접근 및 패스</string>
     <string name="settings_parcel_admin_add_allowed">자주 묻는 질문</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">진보된: UUID를 입력하십시오</string>
+    <string name="settings_parcel_admin_allow_group_access">그룹 접근 허용</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">그룹 접근을 활성화하기 전에 이 구획에 그룹을 지정하세요.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">구획의 그룹 구성원이 제한 없이 입장할 수 있도록 허용합니다.</string>
     <string name="settings_parcel_admin_allowed">허용 (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">아바타의 현재 구획 좌표를 중심으로 Second Life ModifyLand 지형 브러시를 적용합니다.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s 브러시를 적용하십시오.</string>

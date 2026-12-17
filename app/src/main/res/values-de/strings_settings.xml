@@ -209,6 +209,9 @@
     <string name="settings_cellular_data_saver_title">Mobiler Datensparmodus</string>
     <string name="settings_cellular_data_saver_usage_label">Getakteter Sitzungsverbrauch: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Zurücksetzen</string>
+    <string name="settings_chat_bar_command_line_summary_off">Führenden Schrägstrich für Chatbefehle verlangen; normale Wörter gehen in den lokalen Chat</string>
+    <string name="settings_chat_bar_command_line_summary_on">Firestorm-Befehle (gth, gtp, flr, tp2cam, dd, cao, calc) ohne führenden Schrägstrich ausführen</string>
+    <string name="settings_chat_bar_command_line_title">Chatzeilen-Befehlszeile</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
     <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>
@@ -712,8 +715,14 @@
     <string name="settings_panel_expand_cd">%1$s ausklappen</string>
     <string name="settings_panel_state_collapsed">Eingeklappt</string>
     <string name="settings_panel_state_expanded">Ausgeklappt</string>
+    <string name="settings_parcel_admin_access_pass_apply">Zugang &amp; Pässe anwenden</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Parzellenzugangs- und Passeinstellungen angewendet (vom Simulator bestätigt).</string>
+    <string name="settings_parcel_admin_access_pass_title">Gruppenzugang &amp; Pässe</string>
     <string name="settings_parcel_admin_add_allowed">Zugelassene Zugabe</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Fortgeschritten: Geben Sie UUID ein</string>
+    <string name="settings_parcel_admin_allow_group_access">Gruppenzugang erlauben</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Weisen Sie dieser Parzelle zuerst eine Gruppe zu, bevor Sie den Gruppenzugang aktivieren.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Erlaubt Mitgliedern der Parzellengruppe den uneingeschränkten Zutritt.</string>
     <string name="settings_parcel_admin_allowed">Zulässig (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet eine Second Life ModifyLand-Terrain-Bürste an, die auf den aktuellen Paketkoordinaten Ihres Avatars zentriert ist.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s Brush hier anwenden</string>

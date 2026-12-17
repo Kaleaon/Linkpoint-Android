@@ -27,7 +27,6 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
@@ -73,7 +72,7 @@ class MainActivity :
             onScreenRecordingStateChanged = host::onScreenRecordingStateChanged,
         )
         val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             savedInstanceState == null &&
             shouldAutoRequestNotificationPermission(
@@ -391,6 +390,17 @@ class MainActivity :
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::host.isInitialized) {
+            handleActivityTouchEvent(
+                actionMasked = ev.actionMasked,
+                source = ev.source,
+                worldInput = host.worldInput,
+            )
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (::host.isInitialized && host.worldInput.onGenericMotionEvent(event)) return true
         return super.dispatchGenericMotionEvent(event)
@@ -622,6 +632,16 @@ internal fun shouldAutoRequestNotificationPermission(
     isGranted: Boolean,
     alreadyRequested: Boolean,
 ): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !isGranted && !alreadyRequested
+
+internal fun handleActivityTouchEvent(
+    actionMasked: Int,
+    source: Int,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+) {
+    if (actionMasked == MotionEvent.ACTION_DOWN) {
+        worldInput.onTouchInteraction(source)
+    }
+}
 
 internal fun handleActivityPaused(
     worldInput: app.linkpoint.viewer.input.WorldInputController,

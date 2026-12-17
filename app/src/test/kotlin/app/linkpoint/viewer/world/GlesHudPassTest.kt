@@ -357,6 +357,28 @@ class GlesHudPassTest {
             alphaMode = AlphaMode.OPAQUE,
             textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.IMG_TRANSPARENT),
         )
+        val pbrBlendInvisibleBase = pbrMaterial(
+            alphaMode = AlphaMode.BLEND,
+            textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.IMG_INVISIBLE),
+        )
+        val pbrMaskTransparentBase = pbrMaterial(
+            alphaMode = AlphaMode.MASK,
+            textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.IMG_TRANSPARENT),
+        )
+        val legacyInvisibleFaceApp = FaceAppearance(
+            textureId = AvatarTextureSlots.IMG_INVISIBLE,
+            color = floatArrayOf(0.8f, 0.5f, 0.25f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val legacyTransparentFaceApp = FaceAppearance(
+            textureId = AvatarTextureSlots.IMG_TRANSPARENT,
+            color = floatArrayOf(0.8f, 0.5f, 0.25f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
 
         // Preload precedence: media > PBR BASE_COLOR > face texture; invisible PBR sentinels skipped.
         assertEquals(pbrTexId, GlesHudDrawPlanner.preloadTextureId(faceApp, pbr = pbrWithBaseTex))
@@ -364,7 +386,10 @@ class GlesHudPassTest {
         assertEquals(faceTexId, GlesHudDrawPlanner.preloadTextureId(faceApp, pbr = pbrWithoutBaseTex))
         assertNull(GlesHudDrawPlanner.preloadTextureId(faceApp, pbr = pbrInvisibleBase))
         assertNull(GlesHudDrawPlanner.preloadTextureId(faceApp, pbr = pbrTransparentBase))
+        assertNull(GlesHudDrawPlanner.preloadTextureId(legacyInvisibleFaceApp, pbr = pbrWithoutBaseTex))
+        assertNull(GlesHudDrawPlanner.preloadTextureId(legacyTransparentFaceApp, pbr = pbrWithoutBaseTex))
 
+        val resolvedIds = mutableListOf<UUID>()
         val plan = GlesHudDrawPlanner.plan(
             candidates = listOf(
                 GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-base-tex", faceApp, pbr = pbrWithBaseTex),
@@ -373,9 +398,15 @@ class GlesHudPassTest {
                 GlesHudFaceCandidate(0, 0f, identityMatrix, "legacy-no-pbr", faceApp, pbr = null),
                 GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-invisible", faceApp, pbr = pbrInvisibleBase),
                 GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-transparent", faceApp, pbr = pbrTransparentBase),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-opaque-legacy-invisible", legacyInvisibleFaceApp, pbr = pbrWithoutBaseTex),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-opaque-legacy-transparent", legacyTransparentFaceApp, pbr = pbrWithoutBaseTex),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-blend-invisible", faceApp, pbr = pbrBlendInvisibleBase),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-mask-transparent", faceApp, pbr = pbrMaskTransparentBase),
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "legacy-invisible", legacyInvisibleFaceApp, pbr = null),
             ),
             whiteTextureId = 999,
             resolveTexture = { id ->
+                resolvedIds += id
                 when (id) {
                     pbrTexId -> GlesTexture(glId = 301, hasAlpha = false, width = 128, height = 128)
                     faceTexId -> GlesTexture(glId = 302, hasAlpha = false, width = 64, height = 64)
@@ -388,7 +419,27 @@ class GlesHudPassTest {
 
         assertTrue(plan.blended.isEmpty())
         val byMesh = plan.opaque.associateBy { it.mesh }
-        assertEquals(setOf("pbr-base-tex", "pbr-no-base-tex", "pbr-identity", "legacy-no-pbr"), byMesh.keys)
+        assertEquals(
+            setOf(
+                "pbr-base-tex",
+                "pbr-no-base-tex",
+                "pbr-identity",
+                "legacy-no-pbr",
+                "pbr-invisible",
+                "pbr-transparent",
+                "pbr-opaque-legacy-invisible",
+                "pbr-opaque-legacy-transparent",
+            ),
+            byMesh.keys,
+        )
+        // Invisible sentinel UUIDs must never be passed to resolveTexture; opaque PBR faces bind whiteTextureId.
+        assertFalse(AvatarTextureSlots.IMG_INVISIBLE in resolvedIds)
+        assertFalse(AvatarTextureSlots.IMG_TRANSPARENT in resolvedIds)
+        for (opaqueInvisibleMesh in listOf("pbr-invisible", "pbr-transparent", "pbr-opaque-legacy-invisible", "pbr-opaque-legacy-transparent")) {
+            val cmd = byMesh[opaqueInvisibleMesh]!!
+            assertEquals(999, cmd.glTextureId)
+            assertEquals(1f, cmd.a, 1e-5f)
+        }
 
         // PBR BASE_COLOR wins over face texture, multiplies tint in linear space, and attaches KHR_texture_transform.
         val pbrCmd = byMesh["pbr-base-tex"]!!

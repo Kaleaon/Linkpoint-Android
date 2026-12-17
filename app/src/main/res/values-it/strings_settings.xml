@@ -215,6 +215,9 @@
     <string name="settings_cellular_data_saver_title">Risparmio dati mobili</string>
     <string name="settings_cellular_data_saver_usage_label">Uso a consumo nella sessione: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Azzera</string>
+    <string name="settings_chat_bar_command_line_summary_off">Richiedi una barra iniziale per i comandi chat; le parole semplici vanno nella chat locale</string>
+    <string name="settings_chat_bar_command_line_summary_on">Esegui comandi Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) senza barra iniziale</string>
+    <string name="settings_chat_bar_command_line_title">Riga di comando della barra chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacchetti offline scaricati</string>
     <string name="settings_chat_translation_local_auto_summary">Traduci automaticamente in linea sul dispositivo i messaggi di chat locale in arrivo in lingua straniera</string>
     <string name="settings_chat_translation_local_auto_title">Traduci automaticamente la chat locale</string>
@@ -729,8 +732,14 @@
     <string name="settings_panel_expand_cd">Espandi %1$s</string>
     <string name="settings_panel_state_collapsed">Compresso</string>
     <string name="settings_panel_state_expanded">Espanso</string>
+    <string name="settings_parcel_admin_access_pass_apply">Applica accesso e pass</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Impostazioni di accesso e pass della parcella applicate (confermato dal simulatore).</string>
+    <string name="settings_parcel_admin_access_pass_title">Accesso di gruppo e pass</string>
     <string name="settings_parcel_admin_add_allowed">Aggiungi consentito</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzate: inserisci UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Consenti accesso al gruppo</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Assegna un gruppo a questa parcella prima di abilitare l\'accesso di gruppo.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Consente ai membri del gruppo della parcella di entrare senza restrizioni.</string>
     <string name="settings_parcel_admin_allowed">Consentiti (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Applica un pennello terreno Second Life ModifyLand centrato sulle coordinate attuali del tuo avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Applica pennello %1$s qui</string>

@@ -215,6 +215,9 @@
     <string name="settings_cellular_data_saver_title">Economia de dados móveis</string>
     <string name="settings_cellular_data_saver_usage_label">Uso tarifado na sessão: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Zerar</string>
+    <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; palavras simples vão para o chat local</string>
+    <string name="settings_chat_bar_command_line_summary_on">Executar comandos Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sem barra inicial</string>
+    <string name="settings_chat_bar_command_line_title">Linha de comando da barra de chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
     <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
@@ -729,8 +732,14 @@
     <string name="settings_panel_expand_cd">Expandir %1$s</string>
     <string name="settings_panel_state_collapsed">Recolhido</string>
     <string name="settings_panel_state_expanded">Expandido</string>
+    <string name="settings_parcel_admin_access_pass_apply">Aplicar acesso e passes</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Configurações de acesso e passes do terreno aplicadas (confirmado pelo simulador).</string>
+    <string name="settings_parcel_admin_access_pass_title">Acesso de grupo e passes</string>
     <string name="settings_parcel_admin_add_allowed">Adicionar permitido</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avançado: digite UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Permitir acesso ao grupo</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Atribua um grupo a este terreno antes de ativar o acesso de grupo.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Permite que membros do grupo do terreno entrem sem restrições.</string>
     <string name="settings_parcel_admin_allowed">Permitido (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica uma escova de terreno Second Life ModifyLand centrada nas coordenadas atuais do seu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplique o Pincel %1$s aqui.</string>
