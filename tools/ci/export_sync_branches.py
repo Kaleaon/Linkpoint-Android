@@ -354,7 +354,10 @@ def _mirror_tests_only_to_external_repo(
     target_branch: str = "main",
 ) -> str | None:
     """Mirror staged `tests-only` tree to an external repository using an isolated non-shallow repo."""
-    remote_url = _resolve_external_repo_url(external_repo)
+    try:
+        remote_url = _resolve_external_repo_url(external_repo)
+    except ExportError as exc:
+        raise ExportError(_redact_secret(str(exc), token)) from exc
     with tempfile.TemporaryDirectory(prefix="sync-external-tests-") as tmpdir:
         tmp_path = Path(tmpdir)
         mirror_repo = tmp_path / "repo"
@@ -546,6 +549,8 @@ def publish_staged_branches(
                 f"atomic git push to '{remote}' failed: {push_proc.stderr.strip()}"
             )
 
+    if external_tests_repo and not external_tests_repo.strip():
+        raise ExportError("external tests repository must not be empty.")
     ext_repo = (external_tests_repo or "").strip()
     ext_token = (external_tests_token or "").strip()
     if ext_repo and ext_token and not dry_run:
@@ -615,8 +620,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--external-tests-repo",
         default=None,
         help=(
-            "Optional external GitHub repository ('owner/repo') to mirror `tests-only` "
-            f"to after atomic push succeeds (defaults to ${EXTERNAL_TESTS_REPO_ENV}; "
+            "Optional external GitHub repository slug ('owner/repo' only; mapped to "
+            "https://github.com/<owner>/<repo>.git) to mirror `tests-only` to after "
+            f"atomic push succeeds (defaults to ${EXTERNAL_TESTS_REPO_ENV}; "
             f"requires ${EXTERNAL_TESTS_TOKEN_ENV})."
         ),
     )
@@ -666,7 +672,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(format_directory_counts(result.tests_only_files))
 
         if args.publish_from_staging is not None:
-            external_repo = args.external_tests_repo or os.environ.get("LINKPOINT_TESTS_REPO")
+            external_repo = (
+                args.external_tests_repo
+                if args.external_tests_repo is not None
+                else os.environ.get(EXTERNAL_TESTS_REPO_ENV)
+            )
             external_token = os.environ.get(args.external_tests_token_env)
             updates = publish_staged_branches(
                 repo_dir=args.source_dir,
@@ -684,11 +694,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(f"[export_sync_branches] {branch_name}: unchanged; skipped push.")
                 else:
                     print(f"[export_sync_branches] {action} {branch_name} -> {new_sha}")
-            if external_repo and external_token and not args.dry_run:
-                print(f"[export_sync_branches] Mirrored {TESTS_ONLY_BRANCH} to external repo {external_repo} (main)")
-            elif external_repo and not external_token:
+            ext_repo_clean = (external_repo or "").strip()
+            ext_token_clean = (external_token or "").strip()
+            if ext_repo_clean and ext_token_clean and not args.dry_run:
                 print(
-                    f"[export_sync_branches] External mirror to '{external_repo}' skipped "
+                    f"[export_sync_branches] Mirrored {TESTS_ONLY_BRANCH} to external repo "
+                    f"{ext_repo_clean} ({EXTERNAL_TESTS_BRANCH})"
+                )
+            elif ext_repo_clean and not ext_token_clean:
+                print(
+                    f"[export_sync_branches] External mirror to '{ext_repo_clean}' skipped "
                     f"({args.external_tests_token_env} unset)."
                 )
     except ExportError as exc:
