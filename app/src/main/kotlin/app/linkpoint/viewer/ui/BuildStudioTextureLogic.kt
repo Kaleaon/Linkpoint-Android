@@ -330,9 +330,7 @@ internal object BuildStudioTextureLogic {
                 }?.id ?: libraryRoot
             }
         }
-        return state.folders.values.firstOrNull {
-            it.typeDefault == assetType && !state.isLibraryFolder(it.id)
-        }?.id ?: state.rootId
+        return state.personalSystemFolderId(assetType) ?: state.rootId
     }
 
     /** Resolves the real asset UUID for [item], unwrapping loaded `AT_LINK` items. */

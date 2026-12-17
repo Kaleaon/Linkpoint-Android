@@ -155,6 +155,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — détient un verrouillage Wi-Fi à faible latence lors de la connexion pour réduire les chutes de fond</string>
     <string name="settings_background_keep_wifi_on_title">Gardez le Wi-Fi Réveillez-vous pendant votre connexion</string>
     <string name="settings_brand_header_title">Paramètres de Linkpoint</string>
+    <string name="settings_cache_bucket_usage_cd">Utilisation du cache %1$s</string>
     <string name="settings_cache_cached_grids_active_badge">Actif</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Ceci supprime les fichiers en cache stockés sur le disque pour %1$s (%2$s). Votre grille active et les autres grilles en cache restent intactes.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -168,6 +169,7 @@
     <string name="settings_cache_confirm_switch_root_action">Commutateur &amp; essuyage</string>
     <string name="settings_cache_confirm_switch_root_message">Déplacement des caches vers %1$s efface les tampons de streaming actifs et supprime le répertoire racine du cache précédent.</string>
     <string name="settings_cache_confirm_switch_root_title">Changer de position du cache &amp; essuyer la vieille racine?</string>
+    <string name="settings_cache_grid_share_cd">Part du cache %1$s</string>
     <string name="settings_cache_limit_error_gb">Inscrivez 0,25 à 100 Go</string>
     <string name="settings_cache_limit_error_mb">Entrez 256 à 102400 Mo</string>
     <string name="settings_cache_settings_apply">Appliquer</string>
