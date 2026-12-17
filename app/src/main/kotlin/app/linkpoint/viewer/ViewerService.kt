@@ -22,7 +22,6 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
@@ -344,7 +343,7 @@ open class ViewerService : Service() {
 
     internal open fun currentSdkInt(): Int = Build.VERSION.SDK_INT
 
-    internal open fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    internal open fun hasRecordAudioPermission(): Boolean = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     internal open fun canPostPromotedNotifications(): Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(this, currentSdkInt())
 

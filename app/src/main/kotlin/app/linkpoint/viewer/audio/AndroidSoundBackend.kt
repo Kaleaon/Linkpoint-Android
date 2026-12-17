@@ -315,6 +315,7 @@ class AndroidSoundBackend private constructor(
         val loop: Boolean,
         var left: Float,
         var right: Float,
+        val nonSpatial: Boolean = false,
     ) {
         var pose: SpatialSourcePose? = null
         var binauralActive = false
@@ -619,6 +620,7 @@ class AndroidSoundBackend private constructor(
             synchronized(lock) {
                 if (released || suspended) return
                 val c = channels[channel] ?: return
+                if (c.nonSpatial) return
                 c.spatialState = spatial
                 c.spatialActive
             }
@@ -632,6 +634,7 @@ class AndroidSoundBackend private constructor(
         val updateMixer = synchronized(lock) {
             if (released || suspended) return
             val c = channels[channel] ?: return
+            if (c.nonSpatial) return
             c.pose = pose
             c.binauralActive
         }
@@ -641,26 +644,37 @@ class AndroidSoundBackend private constructor(
     }
 
     override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
-        if (binauralEnabled && mixer != null) {
-            playBinaural(channel, soundId, loop, left, right)
-            return
-        }
-        playLegacy(channel, soundId, loop, left, right)
+        play(channel, soundId, loop, left, right, nonSpatial = false)
     }
 
-    private fun playBinaural(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+    override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float, nonSpatial: Boolean) {
+        if (binauralEnabled && mixer != null) {
+            playBinaural(channel, soundId, loop, left, right, nonSpatial)
+            return
+        }
+        playLegacy(channel, soundId, loop, left, right, nonSpatial)
+    }
+
+    private fun playBinaural(
+        channel: Int,
+        soundId: UUID,
+        loop: Boolean,
+        left: Float,
+        right: Float,
+        nonSpatial: Boolean,
+    ) {
         val detached = DetachedResources()
         var spatialStageRequest: SpatialStageRequest? = null
         var startReq: BinauralStartRequest? = null
         var decodeReq: PcmDecodeRequest? = null
-        val useSpatial = spatializerMonitor.status.value.isActive && spatialAudioEngine.maxVoices > 0
+        val useSpatial = !nonSpatial && spatializerMonitor.status.value.isActive && spatialAudioEngine.maxVoices > 0
 
         synchronized(lock) {
             if (released || suspended) return
             channels[channel]?.let { previous ->
                 stopChannelLocked(channel, previous, detached)
             }
-            val c = Chan(channel, soundId, loop, left, right)
+            val c = Chan(channel, soundId, loop, left, right, nonSpatial = nonSpatial)
             channels[channel] = c
             val activeSpatialCount =
                 if (useSpatial) {
@@ -698,7 +712,7 @@ class AndroidSoundBackend private constructor(
             if (released || suspended || channels[req.channel] !== req.chan) return
             left = req.chan.left
             right = req.chan.right
-            pose = req.chan.pose
+            pose = if (req.chan.nonSpatial) null else req.chan.pose
         }
         val started = activeMixer.startSource(
             channel = req.channel,
@@ -707,6 +721,7 @@ class AndroidSoundBackend private constructor(
             fallbackLeft = left,
             fallbackRight = right,
             pose = pose,
+            nonSpatial = req.chan.nonSpatial,
         )
         if (started) {
             wakeRenderThread()
@@ -879,21 +894,28 @@ class AndroidSoundBackend private constructor(
         if (finished) onFinished(channel)
     }
 
-    private fun playLegacy(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+    private fun playLegacy(
+        channel: Int,
+        soundId: UUID,
+        loop: Boolean,
+        left: Float,
+        right: Float,
+        nonSpatial: Boolean,
+    ) {
         val finishedChannels = ArrayList<Int>(1)
         val detached = DetachedResources()
         var spatialStageRequest: SpatialStageRequest? = null
         var poolPlayRequest: PoolPlayRequest? = null
         var shortStageRequest: ShortStageRequest? = null
         var longStageRequest: LongStageRequest? = null
-        val useSpatial = spatializerMonitor.status.value.isActive && spatialAudioEngine.maxVoices > 0
+        val useSpatial = !nonSpatial && spatializerMonitor.status.value.isActive && spatialAudioEngine.maxVoices > 0
 
         synchronized(lock) {
             if (released || suspended) return
             channels[channel]?.let { previous ->
                 stopChannelLocked(channel, previous, detached)
             }
-            val c = Chan(channel, soundId, loop, left, right)
+            val c = Chan(channel, soundId, loop, left, right, nonSpatial = nonSpatial)
             channels[channel] = c
             val activeSpatialCount =
                 if (useSpatial) {
@@ -1407,8 +1429,8 @@ class AndroidSoundBackend private constructor(
             for ((ch, c) in channels.toMap()) {
                 val shouldReroute =
                     if (active) {
-                        // Promote looping stereo/binaural channels on the next SoundScene tick.
-                        c.loop && !c.spatialActive && !c.spatialReserved
+                        // Promote looping spatial-eligible stereo/binaural channels on the next SoundScene tick.
+                        !c.nonSpatial && c.loop && !c.spatialActive && !c.spatialReserved
                     } else {
                         // Drop spatial channels so SoundScene immediately resumes them on binaural/stereo.
                         c.spatialActive || c.spatialReserved

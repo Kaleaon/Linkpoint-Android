@@ -127,6 +127,11 @@ data class GridCapabilityProfile(
     /** HTTP offline message retrieval (`ReadOfflineMsgs`). */
     val supportsOfflineMsgsCap: Boolean get() = hasCapability("ReadOfflineMsgs")
 
+    /** Second Life 26.5 server-side one-to-one direct message history capabilities. */
+    val supportsServerChatHistoryCap: Boolean
+        get() = hasCapability(Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS) &&
+            hasCapability(Caps.CAP_PERSISTENT_CHAT_HISTORY)
+
     /** World map layer capability (`MapLayer`). */
     val supportsMapLayerCap: Boolean get() = hasCapability("MapLayer")
 

@@ -585,7 +585,11 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(256, host.maxTextureDimension.value)
             assertEquals(256, host.textures.maxDimension)
             assertEquals(64, host.vramBudgetMb.value)
-            val expectedBudget = MemoryBudgetProfile.forAndroidContext(context = app, vramBudgetMb = 64)
+            val expectedBudget = MemoryBudgetProfile.forAndroidContext(
+                context = app,
+                vramBudgetMb = 64,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
             assertEquals(expectedBudget.sharedTexturePoolBytes, host.sharedRenderPool.maxTexturePoolBytes)
             assertEquals(350, host.maxDrawnObjects.value)
             assertEquals(35_000, host.maxAvatarComplexity.value)
