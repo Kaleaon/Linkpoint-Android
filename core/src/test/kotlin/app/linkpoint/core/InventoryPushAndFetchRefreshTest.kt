@@ -441,11 +441,11 @@ class InventoryPushAndFetchRefreshTest {
                 objectsId in it.loaded
             }
 
-            // 2. buyObject marks destination folder stale
-            session.fetchInventoryFolder(objectsId)
-            assertTrue(objectsId in session.inventory.value.loaded)
+            // 2. buyObject (Copy) marks destination folder (Received Items) stale
+            session.fetchInventoryFolder(receivedId)
+            assertTrue(receivedId in session.inventory.value.loaded)
             session.buyObject(localId = 1002L, saleType = 2, salePrice = 0, objectName = "Free Chair")
-            assertFalse("buyObject should invalidate Objects folder", objectsId in session.inventory.value.loaded)
+            assertFalse("buyObject(Copy) should invalidate Received Items folder", receivedId in session.inventory.value.loaded)
 
             // 3. copyTaskInventoryToFolder marks target folder stale
             assertTrue(notecardsId in session.inventory.value.loaded)

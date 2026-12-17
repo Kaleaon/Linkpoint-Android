@@ -6,7 +6,8 @@ Enumerates tracked and staged files belonging to the minimal import-build tree:
   - app/src/debug/
   - core/src/main/
   - gradle/
-  - required root and module build files
+  - materials/
+  - required root, module, and material compilation build files
 
 Reports total file count, remaining headroom under the 999-file hard ceiling,
 and a sorted per-directory breakdown. Emits a warning (with a GitHub Actions
@@ -45,6 +46,7 @@ BUCKET_CORE_RESOURCES = "core/src/main/resources"
 BUCKET_APP_ASSETS = "app/src/main/assets"
 BUCKET_APP_CPP_FIRST_PARTY = "app/src/main/cpp (first-party)"
 BUCKET_GRADLE = "gradle/"
+BUCKET_MATERIALS = "materials/"
 BUCKET_ROOT_AND_DEBUG = "root/debug build files"
 BUCKET_APP_MAIN_OTHER = "app/src/main (other)"
 BUCKET_CORE_MAIN_OTHER = "core/src/main (other)"
@@ -93,6 +95,8 @@ def classify_bucket(rel_path: str) -> str:
         return BUCKET_APP_ASSETS
     if normalized.startswith("gradle/"):
         return BUCKET_GRADLE
+    if normalized.startswith("materials/"):
+        return BUCKET_MATERIALS
     if normalized.startswith("app/src/debug/") or normalized in IMPORT_BUILD_EXACT_FILES:
         return BUCKET_ROOT_AND_DEBUG
     if normalized.startswith("app/src/main/"):
@@ -144,7 +148,7 @@ def emit_report(report: BudgetReport) -> int:
             f"::error title=Import-build file budget exceeded::"
             f"import-build file count is {report.total_files} / {report.max_files} "
             f"(exceeded by {report.excess} {plural}). Consolidate or remove files "
-            f"under app/src/main/, app/src/debug/, core/src/main/, or gradle/ to stay "
+            f"under app/src/main/, app/src/debug/, core/src/main/, gradle/, or materials/ to stay "
             f"within the {report.max_files}-file budget.",
             file=sys.stderr,
         )
