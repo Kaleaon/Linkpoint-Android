@@ -624,8 +624,12 @@ class Prefs(
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
-        const val KEY_AUTOMATION_CUSTOM_ROUTINES = "automation_custom_routines_v1"
-        const val KEY_AUTOMATION_RULES = "automation_rules_v1"
+        internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"
+        const val KEY_AUTOMATION_CUSTOM_ROUTINES = KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY
+        const val KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX = "automation_custom_routines_v2_"
+        internal const val KEY_AUTOMATION_RULES_LEGACY = "automation_rules_v1"
+        const val KEY_AUTOMATION_RULES = KEY_AUTOMATION_RULES_LEGACY
+        const val KEY_AUTOMATION_RULES_V2_PREFIX = "automation_rules_v2_"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
@@ -810,7 +814,9 @@ class Prefs(
                         storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
-                        storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
+                        storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_AUTOMATION_RULES_V2_PREFIX}$scope"
                 }
         }
         val currentSavedAccounts = loadSavedAccounts()
@@ -2652,17 +2658,37 @@ class Prefs(
 
     fun saveMcpToolPermissions(perms: Map<String, String>) = writeMcpToolPermissions(perms)
 
-    fun loadCustomRoutines(): List<app.linkpoint.core.mcp.QuickRoutine> = app.linkpoint.core.mcp.AutomationStorageCodec.decodeCustomRoutines(readAutomationCustomRoutinesJson())
+    fun loadCustomRoutines(gridScope: String = activeGridCacheKey): List<app.linkpoint.core.mcp.QuickRoutine> = app.linkpoint.core.mcp.AutomationStorageCodec.decodeCustomRoutines(readAutomationCustomRoutinesJson(gridScope))
 
-    fun saveCustomRoutines(routines: List<app.linkpoint.core.mcp.QuickRoutine>) = writeAutomationCustomRoutinesJson(
-        app.linkpoint.core.mcp.AutomationStorageCodec.encodeCustomRoutines(routines),
+    fun saveCustomRoutines(
+        routines: List<app.linkpoint.core.mcp.QuickRoutine>,
+        gridScope: String = activeGridCacheKey,
+    ) = writeAutomationCustomRoutinesJson(
+        encoded = app.linkpoint.core.mcp.AutomationStorageCodec.encodeCustomRoutines(routines),
+        gridScope = gridScope,
     )
 
-    fun loadAutomationRules(): List<app.linkpoint.core.mcp.AutomationRule>? = app.linkpoint.core.mcp.AutomationStorageCodec.decodeRules(readAutomationRulesJson())
+    fun loadAutomationRules(gridScope: String = activeGridCacheKey): List<app.linkpoint.core.mcp.AutomationRule>? {
+        val scope = resolveGridScope(gridScope)
+        val decoded = app.linkpoint.core.mcp.AutomationStorageCodec.decodeRules(readAutomationRulesJson(scope)) ?: return null
+        return decoded.map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = scope) else rule
+        }
+    }
 
-    fun saveAutomationRules(rules: List<app.linkpoint.core.mcp.AutomationRule>) = writeAutomationRulesJson(
-        app.linkpoint.core.mcp.AutomationStorageCodec.encodeRules(rules),
-    )
+    fun saveAutomationRules(
+        rules: List<app.linkpoint.core.mcp.AutomationRule>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val scopedRules = rules.map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = scope) else rule
+        }
+        writeAutomationRulesJson(
+            encoded = app.linkpoint.core.mcp.AutomationStorageCodec.encodeRules(scopedRules),
+            gridScope = scope,
+        )
+    }
 
     var weatherPresetKey: String
         get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
