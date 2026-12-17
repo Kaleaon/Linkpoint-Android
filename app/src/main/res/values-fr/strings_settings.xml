@@ -159,6 +159,7 @@
     <string name="settings_background_keep_wifi_on_title">Gardez le Wi-Fi Réveillez-vous pendant votre connexion</string>
     <string name="settings_brand_header_title">Paramètres de Linkpoint</string>
     <string name="settings_cache_breakdown_chart_cd">Graphique de répartition du cache affichant %1$s utilisés sur %2$s</string>
+    <string name="settings_cache_bucket_usage_cd">Utilisation du cache %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="many">%1$s / %2$s · %3$d entrées</item>
         <item quantity="one">%1$s / %2$s · %3$d entrée</item>
@@ -177,6 +178,7 @@
     <string name="settings_cache_confirm_switch_root_action">Commutateur &amp; essuyage</string>
     <string name="settings_cache_confirm_switch_root_message">Déplacement des caches vers %1$s efface les tampons de streaming actifs et supprime le répertoire racine du cache précédent.</string>
     <string name="settings_cache_confirm_switch_root_title">Changer de position du cache &amp; essuyer la vieille racine?</string>
+    <string name="settings_cache_grid_share_cd">Part du cache %1$s</string>
     <string name="settings_cache_limit_error_gb">Inscrivez 0,25 à 100 Go</string>
     <string name="settings_cache_limit_error_mb">Entrez 256 à 102400 Mo</string>
     <string name="settings_cache_refresh_stats_cd">Actualiser les statistiques du cache</string>

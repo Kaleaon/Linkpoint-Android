@@ -159,6 +159,7 @@
     <string name="settings_background_keep_wifi_on_title">Mantenha o Wi-Fi acordado enquanto conectado.</string>
     <string name="settings_brand_header_title">Configurações do Linkpoint</string>
     <string name="settings_cache_breakdown_chart_cd">Gráfico de uso do cache mostrando %1$s usados de %2$s</string>
+    <string name="settings_cache_bucket_usage_cd">Uso de cache de %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="many">%1$s / %2$s · %3$d entradas</item>
         <item quantity="one">%1$s / %2$s · %3$d entrada</item>
@@ -177,6 +178,7 @@
     <string name="settings_cache_confirm_switch_root_action">Trocar e limpar</string>
     <string name="settings_cache_confirm_switch_root_message">Mover caches para %1$s limpa buffers de streaming ativos e apaga o diretório raiz do cache anterior.</string>
     <string name="settings_cache_confirm_switch_root_title">Mudar a localização do cache e limpar a raiz velha?</string>
+    <string name="settings_cache_grid_share_cd">Participação de cache de %1$s</string>
     <string name="settings_cache_limit_error_gb">Entre 0,25 a 100 GB.</string>
     <string name="settings_cache_limit_error_mb">Digite 256 a 102400 MB</string>
     <string name="settings_cache_refresh_stats_cd">Atualizar estatísticas de cache</string>

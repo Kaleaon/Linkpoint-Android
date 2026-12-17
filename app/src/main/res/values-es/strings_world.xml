@@ -201,6 +201,7 @@
     <string name="teleport_maturity_raise_and_retry">Subir clasificación y reintentar</string>
     <string name="teleport_maturity_raising">Actualizando clasificación…</string>
     <string name="teleport_maturity_settings">Ajustes de madurez</string>
+    <string name="teleport_progress_cd">Progreso de teletransporte</string>
     <string name="world_action_accordion_collapsed">Contraído</string>
     <string name="world_action_accordion_expanded">Expandido</string>
     <string name="world_action_build_chip">Construir</string>
@@ -338,7 +339,15 @@
     <string name="world_build_axis_increase_cd">Aumentar %1$s en %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamaño del paso</string>
     <string name="world_build_copy_to_inventory_cd">Copiar elemento al inventario</string>
+    <string name="world_build_edit_kind_features">Funciones</string>
+    <string name="world_build_edit_kind_object_flags">Indicadores de objeto</string>
+    <string name="world_build_edit_kind_object_sale">Ajustes de venta</string>
+    <string name="world_build_edit_kind_shape">Forma</string>
+    <string name="world_build_edit_kind_texture">Textura</string>
+    <string name="world_build_edit_kind_transform">Transformación</string>
     <string name="world_build_redo_applied">Se rehizo la edición del objeto</string>
+    <string name="world_build_redo_kind_applied">Edición de %1$s rehecha</string>
+    <string name="world_build_redo_kind_cd">Rehacer %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualizar contenidos</string>
     <string name="world_build_remove_item_cd">Eliminar elemento</string>
     <string name="world_build_section_multiselect_linking">Selección múltiple y enlace</string>
@@ -557,8 +566,12 @@
     <string name="world_build_studio_script_reset_status">%1$s reiniciado</string>
     <string name="world_build_studio_script_run">Ejecutar script</string>
     <string name="world_build_studio_script_started_status">%1$s iniciado</string>
+    <string name="world_build_studio_script_status_checking">Comprobando estado…</string>
+    <string name="world_build_studio_script_status_checking_cd">Comprobando estado del script</string>
     <string name="world_build_studio_script_status_running">En ejecución</string>
     <string name="world_build_studio_script_status_stopped">Detenido</string>
+    <string name="world_build_studio_script_status_unknown">Estado desconocido</string>
+    <string name="world_build_studio_script_status_unknown_cd">Estado del script desconocido</string>
     <string name="world_build_studio_script_stop">Detener script</string>
     <string name="world_build_studio_script_stopped_status">%1$s detenido</string>
     <string name="world_build_studio_scripts_reset_all">Reiniciar todos</string>
@@ -619,6 +632,8 @@
     <string name="world_build_studio_texture_uuid">Textura UUID</string>
     <string name="world_build_studio_update_name_description">Actualizar nombre y descripción</string>
     <string name="world_build_undo_applied">Se deshizo la última edición del objeto</string>
+    <string name="world_build_undo_kind_applied">Edición de %1$s deshecha</string>
+    <string name="world_build_undo_kind_cd">Deshacer %1$s</string>
     <string name="world_cam_pitch_down_cd">Cámara de Pitch hacia abajo</string>
     <string name="world_cam_pitch_up_cd">Cámara Pitch arriba</string>
     <string name="world_cam_reset_pill_cd">%1$s, devolver cámara detrás del avatar</string>

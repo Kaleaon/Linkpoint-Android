@@ -149,6 +149,7 @@
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
     <string name="settings_brand_header_title">Linkpoint 설정</string>
     <string name="settings_cache_breakdown_chart_cd">%2$s 중 %1$s 사용을 표시하는 캐시 저장소 분석 차트</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s 캐시 사용량</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="other">%1$s / %2$s · %3$d개 항목</item>
     </plurals>
@@ -163,6 +164,7 @@
     <string name="settings_cache_confirm_switch_root_action">스위치 &amp; 닦음</string>
     <string name="settings_cache_confirm_switch_root_message">%1$s로 이동 캐시는 활성 스트리밍 버퍼를 삭제하고 이전 캐시 루트 디렉토리를 삭제합니다.</string>
     <string name="settings_cache_confirm_switch_root_title">Cache 위치 및 Wipe 오래된 뿌리를 전환?</string>
+    <string name="settings_cache_grid_share_cd">%1$s 캐시 점유율</string>
     <string name="settings_cache_limit_error_gb">0.25에서 100개 GB에 입장하십시오</string>
     <string name="settings_cache_limit_error_mb">256에서 102400 MB를 입력하십시오.</string>
     <string name="settings_cache_refresh_stats_cd">캐시 통계 새로고침</string>

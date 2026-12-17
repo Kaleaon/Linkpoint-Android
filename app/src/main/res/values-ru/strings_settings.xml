@@ -164,6 +164,7 @@
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
     <string name="settings_brand_header_title">Настройки Linkpoint</string>
     <string name="settings_cache_breakdown_chart_cd">Диаграмма кэша: использовано %1$s из %2$s</string>
+    <string name="settings_cache_bucket_usage_cd">Использование кэша %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="few">%1$s / %2$s · %3$d записи</item>
         <item quantity="many">%1$s / %2$s · %3$d записей</item>
@@ -184,6 +185,7 @@
     <string name="settings_cache_confirm_switch_root_action">Перенести и удалить</string>
     <string name="settings_cache_confirm_switch_root_message">Перенос кэша в %1$s очистит активные буферы потоков и удалит предыдущий корневой каталог кэша.</string>
     <string name="settings_cache_confirm_switch_root_title">Сменить каталог кэша и удалить старый?</string>
+    <string name="settings_cache_grid_share_cd">Доля кэша %1$s</string>
     <string name="settings_cache_limit_error_gb">Введите от 0.25 до 100 ГБ</string>
     <string name="settings_cache_limit_error_mb">Введите от 256 до 102400 МБ</string>
     <string name="settings_cache_refresh_stats_cd">Обновить статистику кэша</string>

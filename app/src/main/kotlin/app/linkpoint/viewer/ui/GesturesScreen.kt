@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -80,11 +81,14 @@ fun GesturesScreen(host: ViewerHost) {
         hasLoadedGestures = true
     }
 
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        maxWidth = 720.dp,
+    ) {
         ThemedToolPanel(
             title = stringResource(R.string.world_gestures_title),
             subtitle = stringResource(R.string.world_gestures_subtitle, activeGestures.size),
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).testTag("gestures_screen"),
+            modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
             headerActions = {
                 ThemedButton(
                     enabled = targetGestureFolderId != null,

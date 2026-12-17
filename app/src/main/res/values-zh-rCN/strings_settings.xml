@@ -149,6 +149,7 @@
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
     <string name="settings_brand_header_title">Linkpoint 设置</string>
     <string name="settings_cache_breakdown_chart_cd">缓存存储分布图表：已使用 %1$s / 共 %2$s</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s 缓存使用量</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="other">%1$s / %2$s · %3$d 条记录</item>
     </plurals>
@@ -163,6 +164,7 @@
     <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
     <string name="settings_cache_confirm_switch_root_message">将缓存移动到 %1$s 清除活性流缓冲并删除之前的缓存根目录.</string>
     <string name="settings_cache_confirm_switch_root_title">切换缓存位置并擦除旧根 ?</string>
+    <string name="settings_cache_grid_share_cd">%1$s 缓存占比</string>
     <string name="settings_cache_limit_error_gb">输入0.25至100GB</string>
     <string name="settings_cache_limit_error_mb">输入 256 至 102400 MB</string>
     <string name="settings_cache_refresh_stats_cd">刷新缓存统计</string>

@@ -197,6 +197,7 @@
     <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
+    <string name="teleport_progress_cd">テレポートの進行状況</string>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
     <string name="world_action_build_chip">ビルド</string>
@@ -328,7 +329,15 @@
     <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
     <string name="world_build_axis_step_group_cd">ステップ幅</string>
     <string name="world_build_copy_to_inventory_cd">アイテムをインベントリへコピー</string>
+    <string name="world_build_edit_kind_features">機能</string>
+    <string name="world_build_edit_kind_object_flags">オブジェクトフラグ</string>
+    <string name="world_build_edit_kind_object_sale">販売設定</string>
+    <string name="world_build_edit_kind_shape">形状</string>
+    <string name="world_build_edit_kind_texture">テクスチャ</string>
+    <string name="world_build_edit_kind_transform">変形</string>
     <string name="world_build_redo_applied">オブジェクト編集をやり直しました</string>
+    <string name="world_build_redo_kind_applied">%1$s の編集をやり直しました</string>
+    <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
     <string name="world_build_section_multiselect_linking">複数選択とリンク</string>
@@ -547,8 +556,12 @@
     <string name="world_build_studio_script_reset_status">%1$s をリセットしました</string>
     <string name="world_build_studio_script_run">スクリプトを実行</string>
     <string name="world_build_studio_script_started_status">%1$s を開始しました</string>
+    <string name="world_build_studio_script_status_checking">状態を確認中…</string>
+    <string name="world_build_studio_script_status_checking_cd">スクリプトの状態を確認中</string>
     <string name="world_build_studio_script_status_running">実行中</string>
     <string name="world_build_studio_script_status_stopped">停止中</string>
+    <string name="world_build_studio_script_status_unknown">状態不明</string>
+    <string name="world_build_studio_script_status_unknown_cd">スクリプトの状態は不明です</string>
     <string name="world_build_studio_script_stop">スクリプトを停止</string>
     <string name="world_build_studio_script_stopped_status">%1$s を停止しました</string>
     <string name="world_build_studio_scripts_reset_all">すべてリセット</string>
@@ -597,6 +610,8 @@
     <string name="world_build_studio_texture_uuid">テクスチャ UUID</string>
     <string name="world_build_studio_update_name_description">更新名と説明</string>
     <string name="world_build_undo_applied">直前のオブジェクト編集を取り消しました</string>
+    <string name="world_build_undo_kind_applied">%1$s の編集を元に戻しました</string>
+    <string name="world_build_undo_kind_cd">%1$s を元に戻す</string>
     <string name="world_cam_pitch_down_cd">ピッチカメラダウン</string>
     <string name="world_cam_pitch_up_cd">ピッチカメラアップ</string>
     <string name="world_cam_reset_pill_cd">%1$s、カメラをアバターの後ろに戻す</string>

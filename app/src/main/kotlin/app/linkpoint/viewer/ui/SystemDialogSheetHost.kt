@@ -500,8 +500,8 @@ private fun SystemDialogSheetContainer(
     ProvideModalTransitionAudioScope(transitionAudio) {
         ThemedDockedSheetSurface(
             modifier = modifier
-                .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .imePadding()
                 .testTag("system_dialog_sheet_host"),
             accentColor = accent,

@@ -205,6 +205,7 @@ string:social_people_message
 string:tab_inventory_rail
 string:tab_transactions
 string:world_area_search_avatars
+string:world_build_edit_kind_texture
 string:world_build_studio_pbr_alpha_opaque
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_position_section
@@ -355,6 +356,7 @@ string:tab_chat
 string:tab_inventory_rail
 string:world_always_run_state_off
 string:world_always_run_state_on
+string:world_build_edit_kind_texture
 string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
