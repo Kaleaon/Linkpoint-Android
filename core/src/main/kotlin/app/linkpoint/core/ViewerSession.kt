@@ -697,7 +697,7 @@ class ViewerSession(
     private val serverDmPageJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
 
     /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
-    private enum class TeleportProtocolStage {
+    internal enum class TeleportProtocolStage {
         IDLE,
         AWAITING_TELEPORT_START,
         AWAITING_TELEPORT_FINISH,
@@ -730,15 +730,16 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
+    private val regionHandoffCoordinator = RegionHandoffCoordinator()
     private val transportRecoveryJobLock = Any()
     private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
-    private var teleportHandoffJob: Job? = null
-    private var regionCrossingJob: Job? = null
 
     @Volatile private var teleportCancelled: Boolean = false
 
     @Volatile private var teleportProtocolStage: TeleportProtocolStage = TeleportProtocolStage.IDLE
+    internal val currentTeleportProtocolStage: TeleportProtocolStage
+        get() = teleportProtocolStage
 
     @Volatile private var lastTeleportProgressMessage: String = ""
 
@@ -3708,6 +3709,9 @@ class ViewerSession(
                 runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
+            regionHandoffCoordinator.recordActiveDestination(
+                RegionHandoffTarget(result.simIp, result.simPort, result.seedCapability),
+            )
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (matchingSnapshot != null) {
@@ -5134,9 +5138,7 @@ class ViewerSession(
     }
 
     internal suspend fun cancelRegionCrossingForTesting() {
-        val job = regionCrossingJob
-        job?.cancel()
-        job?.join()
+        regionHandoffCoordinator.cancelInFlightAndJoin()
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
@@ -5718,16 +5720,48 @@ class ViewerSession(
         }
     }
 
-    private fun handleTeleportFinish(ip: String, port: Int, seed: String, code: Int) {
+    private fun logSuppressedRegionHandoff(
+        kind: RegionHandoffKind,
+        transport: RegionHandoffTransport,
+        reason: RegionHandoffSuppressionReason,
+        ip: String,
+        port: Int,
+    ) {
+        val _ = errorRecoveryManager?.logTelemetry(
+            category = if (kind == RegionHandoffKind.TELEPORT_FINISH) "teleport" else "region_handoff",
+            code = "REGION_HANDOFF_DUPLICATE_SUPPRESSED",
+            message = "Suppressed duplicate $kind from $transport ($reason) for $ip:$port",
+            details = mapOf(
+                "kind" to kind.name,
+                "transport" to transport.name,
+                "reason" to reason.name,
+                "ip" to ip,
+                "port" to port,
+            ),
+        )
+    }
+
+    private fun handleTeleportFinish(
+        ip: String,
+        port: Int,
+        seed: String,
+        code: Int,
+        transport: RegionHandoffTransport,
+    ) {
         val attempt = _teleportSession.value?.attemptId
-        teleportDeadlineJob?.cancel()
-        teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
-        _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
-        updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
         val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
         // Launch destination simulator handoff on session scope rather than capsJob so that
         // cancelling the source region's EventQueue (or handover rebind) cannot abort enterSimulator().
-        teleportHandoffJob = scope.launch {
+        val decision = regionHandoffCoordinator.submit(
+            scope = scope,
+            target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seed),
+            onAccepted = {
+                teleportDeadlineJob?.cancel()
+                teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
+                _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
+                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
+            },
+        ) { handoff ->
             try {
                 // With a retry available, do not wait the full handshake budget on a connection that is not going to work.
                 enterSimulator(
@@ -5741,9 +5775,13 @@ class ViewerSession(
                 lastTeleportRequest = null
                 teleportProtocolStage = TeleportProtocolStage.IDLE
                 lastTeleportProgressMessage = ""
+                true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
+                // Release the in-flight slot before scheduling/sending any retry so a retry
+                // TeleportFinish to the same destination is never suppressed.
+                handoff.clearInFlight()
                 errorRecoveryManager?.logTelemetry(
                     "teleport",
                     "TELEPORT_HANDSHAKE_TIMEOUT",
@@ -5779,7 +5817,17 @@ class ViewerSession(
                     )
                     processPendingChildren()
                 }
+                false
             }
+        }
+        if (decision is RegionHandoffDecision.Suppressed) {
+            logSuppressedRegionHandoff(
+                kind = RegionHandoffKind.TELEPORT_FINISH,
+                transport = transport,
+                reason = decision.reason,
+                ip = ip,
+                port = port,
+            )
         }
     }
 
@@ -5815,7 +5863,7 @@ class ViewerSession(
                 }
                 val seed = info["SeedCapability"]?.toString() ?: ""
                 val code = parseCircuitCode(info["CircuitCode"]) ?: login?.circuitCode ?: currentCircuitCode
-                handleTeleportFinish(ip, port, seed, code)
+                handleTeleportFinish(ip, port, seed, code, RegionHandoffTransport.EVENT_QUEUE)
             }
 
             "TeleportFailed" -> {
@@ -6141,6 +6189,7 @@ class ViewerSession(
                     seedCapability = rd["SeedCapability"]?.toString() ?: "",
                     initialPosition = pos,
                     initialLookAt = lookAt,
+                    transport = RegionHandoffTransport.EVENT_QUEUE,
                 )
             }
 
@@ -6672,7 +6721,13 @@ class ViewerSession(
             }
 
             is Incoming.TeleportFinish -> {
-                handleTeleportFinish(m.ip, m.port, m.seedCap, login?.circuitCode ?: currentCircuitCode)
+                handleTeleportFinish(
+                    m.ip,
+                    m.port,
+                    m.seedCap,
+                    login?.circuitCode ?: currentCircuitCode,
+                    RegionHandoffTransport.UDP,
+                )
             }
 
             is Incoming.TeleportFailed -> onTeleportFailed(m.reason)
@@ -6708,6 +6763,7 @@ class ViewerSession(
                     seedCapability = m.seedCap,
                     initialPosition = m.position,
                     initialLookAt = m.lookAt,
+                    transport = RegionHandoffTransport.UDP,
                 )
             }
 
@@ -28479,9 +28535,7 @@ class ViewerSession(
                 _activeMultiagentCall.value = null
             }
             teleportDeadlineJob?.cancel()
-            teleportHandoffJob?.cancel()
-            regionCrossingJob?.cancel()
-            regionCrossingJob = null
+            val handoffJobToCancel = regionHandoffCoordinator.reset()
             teleportCancelled = false
             pauseSerial.set(0)
             resetEventQueueAndTeleportState()
@@ -28517,6 +28571,7 @@ class ViewerSession(
             withContext(NonCancellable) {
                 val jobsToJoin = buildList {
                     pauseTimerJobToCancel?.let(::add)
+                    handoffJobToCancel?.let(::add)
                     recoveryJobToCancel?.let(::add)
                     addAll(drainedSessionJobs)
                     addAll(drainedCircuitJobs)
@@ -28911,10 +28966,14 @@ class ViewerSession(
         seedCapability: String,
         initialPosition: FloatArray?,
         initialLookAt: FloatArray?,
+        transport: RegionHandoffTransport,
     ) {
         // Launch region crossing handoff on session scope rather than capsJob so cancelling the
         // source region's EventQueue (e.g. during a handover rebind) cannot abort enterSimulator().
-        regionCrossingJob = scope.launch {
+        val decision = regionHandoffCoordinator.submit(
+            scope = scope,
+            target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seedCapability),
+        ) {
             try {
                 enterSimulator(
                     ip = ip,
@@ -28926,6 +28985,7 @@ class ViewerSession(
                     isRegionCrossing = true,
                     restorePreviousOnCancel = true,
                 )
+                true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
@@ -28935,7 +28995,17 @@ class ViewerSession(
                         typedReason = SessionNoticeReason.RegionCrossingFailed(ex.message),
                     ),
                 )
+                false
             }
+        }
+        if (decision is RegionHandoffDecision.Suppressed) {
+            logSuppressedRegionHandoff(
+                kind = RegionHandoffKind.CROSSED_REGION,
+                transport = transport,
+                reason = decision.reason,
+                ip = ip,
+                port = port,
+            )
         }
     }
 
