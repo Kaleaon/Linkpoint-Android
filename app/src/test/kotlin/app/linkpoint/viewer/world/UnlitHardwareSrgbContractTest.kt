@@ -295,10 +295,11 @@ class UnlitHardwareSrgbContractTest {
     }
 
     @Test
-    fun allSevenUnlitShadersDecodeRgb565OnlyWhenUseFlagExceedsOnePointFive() {
+    fun allUnlitShadersDecodeRgb565OnlyWhenUseFlagExceedsOnePointFive() {
         val standardUnlitMats = listOf(
             "prim.mat",
             "prim_blend.mat",
+            "prim_blend_2pass.mat",
             "prim_mask.mat",
             "particle.mat",
             "particle_add.mat",

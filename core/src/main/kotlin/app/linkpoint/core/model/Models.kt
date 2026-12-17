@@ -637,6 +637,9 @@ data class InventoryItem(
         creationDate = creationDate,
     )
 
+    /** Return a copy of this item with [crc32] refreshed from its current fields. */
+    fun withRecomputedCrc32(): InventoryItem = copy(crc32 = computeCrc32())
+
     companion object {
         /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
         const val PERM_TRANSFER = 0x00002000L
@@ -1393,6 +1396,14 @@ data class InventoryState(
      */
     fun resolveItem(item: InventoryItem): InventoryItem {
         if (item.assetType != 24) return item
+        // Landmark/link targets are already in the incremental landmark
+        // index: resolving a tracked chain (e.g. a Favorites AT_LINK to a
+        // loaded landmark, which automatic favorite resolution does on
+        // every crawl wave) must not build the full itemById map. Chains
+        // ending at an untracked or missing target fall through to the
+        // full lookup below, preserving the previous result exactly.
+        val tracked = landmarkIndex.resolveItem(item)
+        if (tracked.assetType != 24) return tracked
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -1405,6 +1416,8 @@ data class InventoryState(
     /** Return the target item UUID for an `AT_LINK` item, or `item.id` when direct/unresolved. */
     fun linkTargetId(item: InventoryItem): UUID {
         if (item.assetType != 24) return item.id
+        val tracked = landmarkIndex.resolveItem(item)
+        if (tracked.assetType != 24) return tracked.id
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {

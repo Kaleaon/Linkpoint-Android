@@ -53,13 +53,15 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 15 core and 5 optional materials without overlap`() {
-        assertEquals(15, Materials.CORE_MATERIAL_NAMES.size)
+    fun `material catalog partitions 17 core and 5 optional materials without overlap`() {
+        assertEquals(17, Materials.CORE_MATERIAL_NAMES.size)
         assertEquals(5, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertTrue("Core materials must include prim_mask", "prim_mask" in Materials.CORE_MATERIAL_NAMES)
         assertTrue("Core materials must include prim_lit_blend", "prim_lit_blend" in Materials.CORE_MATERIAL_NAMES)
+        assertTrue("Core materials must include prim_lit_blend_2pass", "prim_lit_blend_2pass" in Materials.CORE_MATERIAL_NAMES)
+        assertTrue("Core materials must include prim_blend_2pass", "prim_blend_2pass" in Materials.CORE_MATERIAL_NAMES)
         assertEquals(
             setOf(
                 "beacon",
@@ -229,7 +231,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 corePayloadMap
             },
             createEngine = { preloaded ->
-                assertEquals(15, preloaded?.size)
+                assertEquals(17, preloaded?.size)
                 events += "createEngine"
                 "filament-engine"
             },
@@ -537,9 +539,11 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "prim_lit",
                 "prim_lit_mask",
                 "prim_lit_blend",
+                "prim_lit_blend_2pass",
                 "prim",
                 "prim_mask",
                 "prim_blend",
+                "prim_blend_2pass",
                 "terrain",
                 "sky",
                 "water",
@@ -554,7 +558,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(expectedUnlitFogMask, MaterialVariantWarmupCoordinator.UNLIT_FOG_VARIANT_MASK)
         assertEquals(expectedUnlitSkinnedMask, MaterialVariantWarmupCoordinator.UNLIT_SKINNED_VARIANT_MASK)
 
-        for (litSkinnedName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend")) {
+        for (litSkinnedName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass")) {
             val maskNoSsr = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedName, ssrEnabled = false)
             assertEquals("Lit skinned material $litSkinnedName must include SKINNING", expectedSkinnedMask, maskNoSsr)
             assertEquals("Lit skinned material $litSkinnedName must omit SSR when disabled", 0, maskNoSsr and Material.UserVariantFilterBit.SSR)
@@ -582,7 +586,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
         }
 
-        for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend")) {
+        for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true)
             assertEquals("Unlit skinned prim $unlitSkinnedName must warm FOG | SKINNING only", expectedUnlitSkinnedMask, mask)
             assertEquals("Unlit skinned prim $unlitSkinnedName must omit lit/shadow/SSR bits", 0, mask and litOnlyBits)

@@ -36,7 +36,7 @@ class UnlitSrgbTest {
         return f.readText()
     }
 
-    private fun unlitMats(): List<Pair<String, String>> = listOf("prim.mat", "prim_mask.mat", "prim_blend.mat").map { it to mat(it) }
+    private fun unlitMats(): List<Pair<String, String>> = listOf("prim.mat", "prim_mask.mat", "prim_blend.mat", "prim_blend_2pass.mat").map { it to mat(it) }
 
     @Test
     fun unlitMaterialsDecodeSrgbTextureAndFaceColor() {

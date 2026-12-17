@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -214,13 +216,14 @@ internal class BoxUnpackCoordinator(
         val rezTarget = gateway.rezInventoryItem(item)
 
         var rezzedObj: SimObject? = null
+        var boxReturned = false
         val inspectedLocalIds = HashSet<Long>()
-        for (attempt in 0 until timing.rezPollAttempts) {
-            delay(timing.rezPollDelayMs)
+
+        fun findRezzedBoxCandidate(inspectCandidates: Boolean = false): SimObject? {
             val candidates = gateway.sceneSnapshot().filter { obj ->
                 obj.localId !in beforeLocalIds && !obj.isAvatar && obj.parentId == 0L
             }
-            if (selfId != null) {
+            if (inspectCandidates && selfId != null) {
                 val props = gateway.objectProperties()
                 for (obj in candidates) {
                     val ownerMatchesOrUnknown = obj.ownerId == null || obj.ownerId == selfId
@@ -230,52 +233,60 @@ internal class BoxUnpackCoordinator(
                     }
                 }
             }
-            val matched = selectRezzedBoxCandidate(
+            return selectRezzedBoxCandidate(
                 candidates = candidates,
                 selfId = selfId,
                 boxName = boxName,
                 objectProperties = gateway.objectProperties(),
                 rezTarget = rezTarget,
             )
-            if (matched != null) {
-                rezzedObj = matched
-                break
-            }
         }
 
-        val targetObj = rezzedObj
-        if (targetObj == null) {
-            val resolvedItem = gateway.resolveInventoryItem(item)
-            if (resolvedItem.assetType != AT_LINK && !resolvedItem.canOwnerCopy && resolvedItem.parentId != ZERO_UUID) {
-                try {
+        suspend fun refreshNoCopySourceFolder() {
+            try {
+                val resolvedItem = gateway.resolveInventoryItem(item)
+                if (resolvedItem.assetType != AT_LINK && !resolvedItem.canOwnerCopy && resolvedItem.parentId != ZERO_UUID) {
                     gateway.fetchInventoryFolder(resolvedItem.parentId, force = true)
-                } catch (err: CancellationException) {
-                    throw err
-                } catch (_: Exception) {
-                    // Best-effort refresh; still surface the rez failure to the resident.
                 }
+            } catch (err: CancellationException) {
+                throw err
+            } catch (_: Exception) {
+                // Best-effort refresh; still surface the rez failure to the resident.
             }
-            _unpackProgress.value = UnpackProgressState.Error(
-                boxName,
-                "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.",
-            )
-            return
         }
 
-        var boxReturned = false
-        fun returnBoxToInventory() {
+        fun returnBoxToInventory(localId: Long) {
             if (!boxReturned) {
                 boxReturned = true
-                val _ = runCatching { gateway.takeObject(targetObj.localId) }
+                val _ = runCatching { gateway.takeObject(localId) }
             }
         }
 
         try {
+            for (attempt in 0 until timing.rezPollAttempts) {
+                delay(timing.rezPollDelayMs)
+                val matched = findRezzedBoxCandidate(inspectCandidates = true)
+                if (matched != null) {
+                    rezzedObj = matched
+                    break
+                }
+            }
+
+            val targetObj = rezzedObj
+            if (targetObj == null) {
+                refreshNoCopySourceFolder()
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.",
+                )
+                return
+            }
+
             _unpackProgress.value = UnpackProgressState.Working(boxName, "Reading contents inside box…")
             gateway.inspectObject(targetObj.localId)
             val loadResult = loadTaskInventory(targetObj, reuseCached = false)
             if (loadResult.failureReason != null) {
-                returnBoxToInventory()
+                returnBoxToInventory(targetObj.localId)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     "${loadResult.failureReason} Box returned to Inventory.",
@@ -285,7 +296,7 @@ internal class BoxUnpackCoordinator(
 
             val resolvedContents = loadResult.items
             if (resolvedContents == null) {
-                returnBoxToInventory()
+                returnBoxToInventory(targetObj.localId)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     "Timed out reading contents of \"$boxName\". Box returned to Inventory.",
@@ -294,7 +305,7 @@ internal class BoxUnpackCoordinator(
             }
 
             if (resolvedContents.isEmpty()) {
-                returnBoxToInventory()
+                returnBoxToInventory(targetObj.localId)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.",
@@ -317,7 +328,7 @@ internal class BoxUnpackCoordinator(
             } catch (err: CancellationException) {
                 throw err
             } catch (_: Exception) {
-                returnBoxToInventory()
+                returnBoxToInventory(targetObj.localId)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     "${messages.folderCreateFailed(boxName)} Box returned to Inventory.",
@@ -334,7 +345,7 @@ internal class BoxUnpackCoordinator(
 
             if (verification.verifiedCount >= expectedCount) {
                 _unpackProgress.value = UnpackProgressState.Working(boxName, "Returning box to Inventory…")
-                returnBoxToInventory()
+                returnBoxToInventory(targetObj.localId)
                 _unpackProgress.value = UnpackProgressState.Done(
                     boxName,
                     "Copied ${verification.verifiedCount} item${if (verification.verifiedCount == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",
@@ -351,7 +362,18 @@ internal class BoxUnpackCoordinator(
             }
         } catch (err: CancellationException) {
             if (!boxReturned && gateway.isConnected()) {
-                returnBoxToInventory()
+                val matchedObj = rezzedObj ?: try {
+                    findRezzedBoxCandidate(inspectCandidates = false)
+                } catch (_: Exception) {
+                    null
+                }
+                if (matchedObj != null) {
+                    returnBoxToInventory(matchedObj.localId)
+                } else {
+                    withContext(NonCancellable) {
+                        refreshNoCopySourceFolder()
+                    }
+                }
             }
             throw err
         }
