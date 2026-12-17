@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.util.UUID
 import java.util.logging.Logger
 
@@ -240,6 +241,9 @@ internal class CofSyncCoordinator(
         }
 
         val repo = repositoryProvider()
+        val beforeCofItemIds = inventoryFlow.value.items[cofId].orEmpty().mapTo(HashSet()) { it.id }
+        val confirmedLinkIds = HashSet<UUID>()
+        val unconfirmedUdpLinks = mutableListOf<PendingCofLink>()
         val addedEntries = mutableListOf<InventoryItem>()
         var firstCreateError: Throwable? = null
         var anyCreateFailed = false
@@ -288,6 +292,9 @@ internal class CofSyncCoordinator(
                     val trimmed = batchResult.value.getOrNull(index)?.trim().orEmpty()
                     if (trimmed.isEmpty()) {
                         needsCofRefresh = true
+                        if (!batchResult.usedAis) {
+                            unconfirmedUdpLinks += pending
+                        }
                         continue
                     }
                     val parsed =
@@ -301,8 +308,12 @@ internal class CofSyncCoordinator(
                         }
                     if (parsed == Messages.NULL_UUID || parsed == pending.targetId || parsed == cofId) {
                         needsCofRefresh = true
+                        if (!batchResult.usedAis) {
+                            unconfirmedUdpLinks += pending
+                        }
                         continue
                     }
+                    confirmedLinkIds += parsed
                     addedEntries +=
                         InventoryItem(
                             id = parsed,
@@ -347,6 +358,39 @@ internal class CofSyncCoordinator(
                 }
             } else {
                 refreshFailed = true
+            }
+        }
+
+        if (!refreshFailed && unconfirmedUdpLinks.isNotEmpty()) {
+            val refreshedItems = inventoryFlow.value.items[cofId].orEmpty()
+            val matchedIds = HashSet<UUID>()
+            var missingCount = 0
+            for (pending in unconfirmedUdpLinks) {
+                val candidates = refreshedItems.filter { candidate ->
+                    candidate.id != Messages.NULL_UUID &&
+                        candidate.id != pending.targetId &&
+                        candidate.id != cofId &&
+                        candidate.id !in beforeCofItemIds &&
+                        candidate.id !in confirmedLinkIds &&
+                        candidate.id !in matchedIds &&
+                        candidate.assetType == pending.request.assetType &&
+                        candidate.assetId == pending.targetId
+                }
+                val matched = candidates.firstOrNull { it.name.equals(pending.request.name, ignoreCase = true) }
+                    ?: candidates.firstOrNull()
+                if (matched != null) {
+                    matchedIds += matched.id
+                } else {
+                    missingCount++
+                }
+            }
+            if (missingCount > 0) {
+                anyCreateFailed = true
+                if (firstCreateError == null) {
+                    firstCreateError = IOException(
+                        "Server did not confirm $missingCount Current Outfit Folder link(s) after refresh.",
+                    )
+                }
             }
         }
 

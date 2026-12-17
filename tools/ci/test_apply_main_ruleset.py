@@ -92,7 +92,7 @@ repo_path = state / "live_repo.json"
 rulesets = json.loads(rulesets_path.read_text(encoding="utf-8")) if rulesets_path.exists() else []
 
 if endpoint.endswith("/rulesets") and method == "GET":
-    print(json.dumps([{{"id": rs["id"], "name": rs["name"], "target": rs["target"]}} for rs in rulesets]))
+    print(json.dumps([{{"id": rs["id"], "name": rs["name"], "target": rs["target"], "enforcement": rs.get("enforcement", "active")}} for rs in rulesets]))
 elif "/rulesets/" in endpoint and method == "GET":
     rid = int(endpoint.rsplit("/", 1)[1])
     match = next(r for r in rulesets if r["id"] == rid)
@@ -591,6 +591,108 @@ print(json.dumps(payloads[branch]))
         self.assertIn("(main): missing effective rule type merge_queue", result.stderr)
         self.assertIn("(import-build): missing effective rule type deletion", result.stderr)
         self.assertIn("(tests-only): unexpected effective rule type non_fast_forward (must be excluded)", result.stderr)
+
+    def test_phase1_dry_run_omits_status_checks_and_merge_queue(self) -> None:
+        result = self._run_apply("--phase", "phase1", "--dry-run")
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("Dry-run OK (phase=phase1)", result.stdout)
+        self.assertIn('"type": "deletion"', result.stdout)
+        self.assertIn('"type": "non_fast_forward"', result.stdout)
+        self.assertIn('"type": "pull_request"', result.stdout)
+        self.assertNotIn('"type": "required_status_checks"', result.stdout)
+        self.assertNotIn('"type": "merge_queue"', result.stdout)
+        self.assertIn("ruleset 'Protect shared branches'", result.stdout)
+        self.assertIn("ruleset 'Protect sync branches'", result.stdout)
+        self.assertIn("delete_branch_on_merge=true", result.stdout)
+
+    def test_phase1_apply_and_verify_then_promote_to_phase2(self) -> None:
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_repo.json").write_text(json.dumps({"delete_branch_on_merge": False}), encoding="utf-8")
+        bin_dir = self._make_fake_gh(state_dir)
+
+        # Phase 1 apply creates rulesets without required_status_checks or merge_queue
+        res_p1 = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--phase", "phase1", bin_dir=bin_dir)
+        self.assertEqual(res_p1.returncode, 0, msg=f"stdout:\n{res_p1.stdout}\nstderr:\n{res_p1.stderr}")
+        self.assertIn("Verified active ruleset #42 (Protect main)", res_p1.stdout)
+        self.assertIn("Verified active ruleset #43 (Protect shared branches)", res_p1.stdout)
+        self.assertIn("Verified active ruleset #44 (Protect sync branches)", res_p1.stdout)
+        self.assertIn("Verified delete_branch_on_merge=true", res_p1.stdout)
+
+        live_rulesets = json.loads((state_dir / "live_rulesets.json").read_text(encoding="utf-8"))
+        main_rs = next(rs for rs in live_rulesets if rs["name"] == "Protect main")
+        main_types = [r["type"] for r in main_rs["rules"]]
+        self.assertEqual(sorted(main_types), ["deletion", "non_fast_forward", "pull_request"])
+        self.assertEqual(main_rs["bypass_actors"], [])
+
+        # Phase 1 verify succeeds, while default (phase2) verify fails on missing phase2 rules
+        res_p1_verify = self._run_apply("--phase", "phase1", "--verify", bin_dir=bin_dir)
+        self.assertEqual(res_p1_verify.returncode, 0, msg=f"stdout:\n{res_p1_verify.stdout}\nstderr:\n{res_p1_verify.stderr}")
+
+        res_p2_verify_before = self._run_apply("--verify", bin_dir=bin_dir)
+        self.assertNotEqual(res_p2_verify_before.returncode, 0)
+        self.assertIn("missing rule type required_status_checks", res_p2_verify_before.stderr)
+        self.assertIn("missing rule type merge_queue", res_p2_verify_before.stderr)
+
+        # Promote to Phase 2 (default) -> updates existing ruleset and passes full --verify
+        res_p2 = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--phase", "phase2", bin_dir=bin_dir)
+        self.assertEqual(res_p2.returncode, 0, msg=f"stdout:\n{res_p2.stdout}\nstderr:\n{res_p2.stderr}")
+
+        res_p2_verify = self._run_apply("--verify", bin_dir=bin_dir)
+        self.assertEqual(res_p2_verify.returncode, 0, msg=f"stdout:\n{res_p2_verify.stdout}\nstderr:\n{res_p2_verify.stderr}")
+
+        # Phase 1 verify now rejects unexpected Phase 2 rules on live ruleset
+        res_p1_verify_after = self._run_apply("--phase", "phase1", "--verify", bin_dir=bin_dir)
+        self.assertNotEqual(res_p1_verify_after.returncode, 0)
+        self.assertIn("unexpected rule type required_status_checks (must be excluded)", res_p1_verify_after.stderr)
+        self.assertIn("unexpected rule type merge_queue (must be excluded)", res_p1_verify_after.stderr)
+
+    def test_phase1_verify_effective_passes_without_status_checks_or_merge_queue(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        phase1_main = [
+            r for r in _build_matching_effective_rules()
+            if r["type"] not in ("required_status_checks", "merge_queue")
+        ]
+        payloads_file = tmpdir / "payloads.json"
+        payloads_file.write_text(
+            json.dumps(
+                {
+                    "main": phase1_main,
+                    "import-build": _build_matching_sync_effective_rules(),
+                    "tests-only": _build_matching_sync_effective_rules(),
+                }
+            ),
+            encoding="utf-8",
+        )
+        fake_gh = tmpdir / "gh"
+        fake_gh.write_text(
+            f"""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+endpoint = [a for a in sys.argv[1:] if a.startswith("/repos/")][-1]
+branch = endpoint.rsplit("/", 1)[1]
+payloads = json.loads(Path({str(payloads_file)!r}).read_text(encoding="utf-8"))
+print(json.dumps(payloads[branch]))
+""",
+            encoding="utf-8",
+        )
+        fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
+
+        result = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--phase", "phase1", "--verify-effective", bin_dir=tmpdir)
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn("Verified effective branch rules on Kaleaon/Linkpoint-Android (main).", result.stdout)
+
+    def test_invalid_phase_argument_exits_with_code_2(self) -> None:
+        res_bad = self._run_apply("--phase", "phase3", "--dry-run")
+        self.assertEqual(res_bad.returncode, 2)
+        self.assertIn("invalid --phase 'phase3'", res_bad.stderr)
+
+        res_missing = self._run_apply("--phase")
+        self.assertEqual(res_missing.returncode, 2)
+        self.assertIn("--phase requires an argument", res_missing.stderr)
 
 
 if __name__ == "__main__":
