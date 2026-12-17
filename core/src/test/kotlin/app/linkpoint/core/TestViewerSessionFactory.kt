@@ -104,6 +104,7 @@ internal fun createTestViewerSession(
     logoutTimeoutMs: Long = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
     udpLinkReplyTimeoutMs: Long = DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS,
     udpFolderFetchTimeoutMs: Long = DEFAULT_TEST_UDP_FOLDER_FETCH_TIMEOUT_MS,
+    maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -133,6 +134,7 @@ internal fun createTestViewerSession(
         settleDelay = settleDelay,
         backgroundPauseDelay = backgroundPauseDelay,
         deviceTier = deviceTier,
+        maxMediaFrameQueueBytes = maxMediaFrameQueueBytes,
         logoutTimeoutMs = logoutTimeoutMs,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs

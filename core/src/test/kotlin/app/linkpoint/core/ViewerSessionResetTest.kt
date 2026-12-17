@@ -72,7 +72,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 
 class ViewerSessionResetTest {
 
@@ -187,8 +186,8 @@ class ViewerSessionResetTest {
             MediaPlayback(state = MediaState.PLAYING, timeSeconds = 12.5f, loop = true)
         getPrivateField<ConcurrentHashMap<Pair<UUID, Int>, ObjectMediaPlayback.MediaImplState>>(session, "mediaImpls")[objectId to 0] =
             sampleMediaImpl(objectId, 0)
-        val _ = getPrivateField<ConcurrentLinkedQueue<ObjectMediaPlayback.MediaFrameEvent>>(session, "mediaFrameQueue")
-            .add(sampleMediaFrameEvent(objectId, 0))
+        assertTrue(session.submitMediaFrame(objectId, 0, sampleMediaFrameEvent(objectId, 0).frame))
+        assertTrue(session.mediaFrameQueueBytesUsed > 0L)
         getPrivateField<ConcurrentHashMap<UUID, MediaVersion>>(session, "lastFetchedMediaVersion")[objectId] =
             MediaVersion(version = 3L, updateId = perpetratorId)
         getPrivateField<ConcurrentHashMap<UUID, Long>>(session, "mediaFetchCooldownUntil")[objectId] = 99_999L
@@ -220,7 +219,8 @@ class ViewerSessionResetTest {
         assertNull(session.parcelMedia.value)
         assertEquals(MediaPlayback(), session.mediaPlayback.value)
         assertTrue(session.mediaImplsSnapshot().isEmpty())
-        assertTrue(getPrivateField<ConcurrentLinkedQueue<*>>(session, "mediaFrameQueue").isEmpty())
+        assertTrue(getPrivateField<ArrayDeque<*>>(session, "mediaFrameQueue").isEmpty())
+        assertEquals(0L, session.mediaFrameQueueBytesUsed)
         assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "lastFetchedMediaVersion").isEmpty())
         assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "mediaFetchCooldownUntil").isEmpty())
         assertTrue("Active media fetch job must be cancelled", mediaFetchJob.isCancelled)
