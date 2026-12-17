@@ -323,6 +323,54 @@
     <string name="social_confirm_remove_account_action">Supprimer le compte</string>
     <string name="social_confirm_remove_account_message">Supprime \"%1$s\" (%2$s) et tout mot de passe chiffré Keystore stocké sur ce périphérique.</string>
     <string name="social_confirm_remove_account_title">Supprimer le compte sauvegardé?</string>
+    <string name="social_contact_sets_alerts_muted">Alertes coupées</string>
+    <string name="social_contact_sets_alias_label">Surnom (visible uniquement par vous)</string>
+    <string name="social_contact_sets_alias_resident_name">Nom du résident : %1$s</string>
+    <string name="social_contact_sets_alias_section">Alias privé</string>
+    <string name="social_contact_sets_all">Tous</string>
+    <string name="social_contact_sets_clear">Effacer</string>
+    <string name="social_contact_sets_color_label">Couleur du groupe</string>
+    <string name="social_contact_sets_conference">Conférence</string>
+    <string name="social_contact_sets_delete">Supprimer le groupe</string>
+    <string name="social_contact_sets_delete_confirm">Supprimer « %1$s » ? Les amis de ce groupe resteront dans votre liste d\'amis.</string>
+    <string name="social_contact_sets_edit">Modifier le groupe</string>
+    <string name="social_contact_sets_empty">Aucun groupe de contacts pour le moment. Créez un groupe pour colorer vos amis, filtrer les alertes de présence et lancer des conférences en un geste.</string>
+    <string name="social_contact_sets_manage">Gérer les groupes</string>
+    <plurals name="social_contact_sets_member_count">
+        <item quantity="one">%1$d membre</item>
+        <item quantity="many">%1$d membres</item>
+        <item quantity="other">%1$d membres</item>
+    </plurals>
+    <string name="social_contact_sets_members">Membres</string>
+    <string name="social_contact_sets_members_empty">Aucun ami chargé pour le moment.</string>
+    <string name="social_contact_sets_name_label">Nom du groupe</string>
+    <string name="social_contact_sets_name_placeholder">ex. Amis proches, Équipe du club</string>
+    <string name="social_contact_sets_new">Nouveau groupe</string>
+    <string name="social_contact_sets_no_friends_in_set">Aucun ami dans « %1$s » ne correspond à ce filtre.</string>
+    <string name="social_contact_sets_notify_presence">Alertes de présence</string>
+    <string name="social_contact_sets_notify_presence_sub">Afficher les notifications et le son de connexion/déconnexion pour les membres</string>
+    <plurals name="social_contact_sets_online_count">
+        <item quantity="one">%1$d en ligne</item>
+        <item quantity="many">%1$d en ligne</item>
+        <item quantity="other">%1$d en ligne</item>
+    </plurals>
+    <string name="social_contact_sets_save">Enregistrer</string>
+    <string name="social_contact_sets_sort_online">Trier en ligne d\'abord</string>
+    <plurals name="social_contact_sets_teleport_confirm_body">
+        <item quantity="one">Envoyer une offre de téléportation à %1$d membre en ligne de %2$s ?</item>
+        <item quantity="many">Envoyer des offres de téléportation à %1$d membres en ligne de %2$s ? Les offres sont limitées en débit pour éviter le spam sur la grille.</item>
+        <item quantity="other">Envoyer des offres de téléportation à %1$d membres en ligne de %2$s ? Les offres sont limitées en débit pour éviter le spam sur la grille.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_confirm_title">Téléporter %1$s ?</string>
+    <string name="social_contact_sets_teleport_message_label">Message de téléportation</string>
+    <string name="social_contact_sets_teleport_send">Envoyer les offres</string>
+    <plurals name="social_contact_sets_teleport_sent_feedback">
+        <item quantity="one">%1$d offre de téléportation envoyée.</item>
+        <item quantity="many">%1$d offres de téléportation envoyées.</item>
+        <item quantity="other">%1$d offres de téléportation envoyées.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_set">Téléporter le groupe</string>
+    <string name="social_contact_sets_title">Groupes de contacts</string>
     <string name="social_display_name_format_display_and_username">Afficher le nom (nom d\'utilisateur)</string>
     <string name="social_display_name_format_display_only">Afficher uniquement le nom</string>
     <string name="social_display_name_format_legacy_only">Nom d\'utilisateur historique seulement</string>
@@ -616,6 +664,7 @@
     <string name="social_voice_captions_copied">Transcription copiée</string>
     <string name="social_voice_captions_copy_action">Copier la transcription</string>
     <string name="social_voice_captions_copy_cd">Copier la transcription vocale</string>
+    <string name="social_voice_captions_cycle_position_cd">Changer la position des sous-titres en direct</string>
     <string name="social_voice_captions_drag_cd">Déplacer la superposition des sous-titres en direct</string>
     <string name="social_voice_captions_error_audio_interrupted">Flux audio des sous-titres vocaux interrompu.</string>
     <string name="social_voice_captions_error_language_unavailable">Pack de langue vocale sur l’appareil indisponible.</string>
@@ -623,6 +672,12 @@
     <string name="social_voice_captions_error_unavailable">Sous-titres en direct temporairement indisponibles.</string>
     <string name="social_voice_captions_hide_cd">Masquer les sous-titres en direct</string>
     <string name="social_voice_captions_listening">Écoute de la voix entrante…</string>
+    <string name="social_voice_captions_move_down">Déplacer les sous-titres vers le bas</string>
+    <string name="social_voice_captions_move_up">Déplacer les sous-titres vers le haut</string>
+    <string name="social_voice_captions_position_bottom">Position basse</string>
+    <string name="social_voice_captions_position_default">Position par défaut</string>
+    <string name="social_voice_captions_position_middle">Position intermédiaire</string>
+    <string name="social_voice_captions_position_top">Position haute</string>
     <string name="social_voice_captions_reset_position">Réinitialiser la position des sous-titres</string>
     <string name="social_voice_captions_save_action">Enregistrer la transcription</string>
     <string name="social_voice_captions_save_cd">Enregistrer la transcription vocale</string>

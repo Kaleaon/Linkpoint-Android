@@ -41,6 +41,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -164,12 +165,9 @@ fun QuickPrefsDrawer(
 
             // Presence quick bar
             ThemedSectionTitle("Presence")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (status in PresenceStatus.entries) {
                     ThemedChip(
@@ -251,11 +249,8 @@ fun QuickPrefsDrawer(
                 onCheckedChange = { enabled -> host.setAudio { it.copy(uiInteractionSoundsOn = enabled) } },
                 modifier = Modifier.testTag("quick_prefs_audio_ui_interaction"),
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 val quickAudioCategories = listOf(
                     Triple(UiSoundCategory.CHAT, R.string.world_quick_prefs_audio_chat, "chat"),
@@ -282,12 +277,9 @@ fun QuickPrefsDrawer(
 
             // Thumbstick Placement (Left / Right / Auto-Hide)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (placement in ThumbstickPlacement.entries) {
                     ThemedChip(
@@ -303,12 +295,9 @@ fun QuickPrefsDrawer(
 
             // Joystick Horizontal Mode (Turn / Strafe)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (mode in JoystickHorizontalMode.entries) {
                     ThemedChip(
@@ -365,12 +354,9 @@ fun QuickPrefsDrawer(
                     modifier = Modifier.testTag("quick_prefs_rlva_env_locked"),
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 ThemedChip(
                     selected = phototoolsSky.activeAssetId != null,
@@ -445,12 +431,9 @@ fun QuickPrefsDrawer(
                 modifier = Modifier.testTag("quick_prefs_battery_saver"),
             )
             ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (cap in FrameRateCap.entries) {
                     ThemedHudChip(

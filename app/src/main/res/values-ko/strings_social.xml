@@ -295,6 +295,46 @@
     <string name="social_confirm_remove_account_action">계정 제거</string>
     <string name="social_confirm_remove_account_message">\"%1$s\"(%2$s) 및 이 장치에 저장된 모든 Keystore-encrypted 암호를 제거합니다.</string>
     <string name="social_confirm_remove_account_title">Saved 계정 제거?</string>
+    <string name="social_contact_sets_alerts_muted">알림 음소거됨</string>
+    <string name="social_contact_sets_alias_label">별명 (나에게만 표시됨)</string>
+    <string name="social_contact_sets_alias_resident_name">거주민 이름: %1$s</string>
+    <string name="social_contact_sets_alias_section">비공개 별칭</string>
+    <string name="social_contact_sets_all">전체</string>
+    <string name="social_contact_sets_clear">지우기</string>
+    <string name="social_contact_sets_color_label">세트 색상</string>
+    <string name="social_contact_sets_conference">그룹 대화</string>
+    <string name="social_contact_sets_delete">세트 삭제</string>
+    <string name="social_contact_sets_delete_confirm">“%1$s” 세트를 삭제할까요? 이 세트의 친구는 친구 목록에 그대로 유지됩니다.</string>
+    <string name="social_contact_sets_edit">세트 편집</string>
+    <string name="social_contact_sets_empty">아직 연락처 세트가 없습니다. 세트를 만들어 친구를 색상으로 구분하고 접속 알림을 필터링하며 한 번의 탭으로 그룹 대화를 시작하세요.</string>
+    <string name="social_contact_sets_manage">세트 관리</string>
+    <plurals name="social_contact_sets_member_count">
+        <item quantity="other">구성원 %1$d명</item>
+    </plurals>
+    <string name="social_contact_sets_members">구성원</string>
+    <string name="social_contact_sets_members_empty">아직 불러온 친구가 없습니다.</string>
+    <string name="social_contact_sets_name_label">세트 이름</string>
+    <string name="social_contact_sets_name_placeholder">예: 친한 친구, 클럽 스태프</string>
+    <string name="social_contact_sets_new">새 세트</string>
+    <string name="social_contact_sets_no_friends_in_set">“%1$s”에서 이 필터와 일치하는 친구가 없습니다.</string>
+    <string name="social_contact_sets_notify_presence">접속 알림</string>
+    <string name="social_contact_sets_notify_presence_sub">구성원의 온라인/오프라인 알림 및 알림음 표시</string>
+    <plurals name="social_contact_sets_online_count">
+        <item quantity="other">%1$d명 온라인</item>
+    </plurals>
+    <string name="social_contact_sets_save">저장</string>
+    <string name="social_contact_sets_sort_online">온라인 우선 정렬</string>
+    <plurals name="social_contact_sets_teleport_confirm_body">
+        <item quantity="other">%2$s의 온라인 구성원 %1$d명에게 텔레포트 초대를 보낼까요? 그리드 스팸을 방지하기 위해 전송 속도가 제한됩니다.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_confirm_title">%1$s을(를) 텔레포트할까요?</string>
+    <string name="social_contact_sets_teleport_message_label">텔레포트 메시지</string>
+    <string name="social_contact_sets_teleport_send">초대 보내기</string>
+    <plurals name="social_contact_sets_teleport_sent_feedback">
+        <item quantity="other">텔레포트 초대 %1$d건을 보냈습니다.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_set">세트 텔레포트</string>
+    <string name="social_contact_sets_title">연락처 세트</string>
     <string name="social_display_name_format_display_and_username">표시 이름 (username)</string>
     <string name="social_display_name_format_display_only">표시 이름 만</string>
     <string name="social_display_name_format_legacy_only">사용자 이름만</string>
@@ -580,6 +620,7 @@
     <string name="social_voice_captions_copied">대화 기록이 복사되었습니다</string>
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
+    <string name="social_voice_captions_cycle_position_cd">실시간 자막 위치 전환</string>
     <string name="social_voice_captions_drag_cd">실시간 자막 오버레이 드래그</string>
     <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>
     <string name="social_voice_captions_error_language_unavailable">기기 내 음성 언어 팩을 사용할 수 없습니다.</string>
@@ -587,6 +628,12 @@
     <string name="social_voice_captions_error_unavailable">실시간 자막을 일시적으로 사용할 수 없습니다.</string>
     <string name="social_voice_captions_hide_cd">실시간 자막 숨기기</string>
     <string name="social_voice_captions_listening">수신 음성을 듣는 중…</string>
+    <string name="social_voice_captions_move_down">자막 아래로 이동</string>
+    <string name="social_voice_captions_move_up">자막 위로 이동</string>
+    <string name="social_voice_captions_position_bottom">하단 위치</string>
+    <string name="social_voice_captions_position_default">기본 위치</string>
+    <string name="social_voice_captions_position_middle">중간 위치</string>
+    <string name="social_voice_captions_position_top">상단 위치</string>
     <string name="social_voice_captions_reset_position">자막 위치 초기화</string>
     <string name="social_voice_captions_save_action">대화 기록 저장</string>
     <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>

@@ -323,6 +323,54 @@
     <string name="social_confirm_remove_account_action">Remover conta</string>
     <string name="social_confirm_remove_account_message">Remove \"%1$s\" (%2$s) e qualquer senha criptografada por Keystore armazenada neste dispositivo.</string>
     <string name="social_confirm_remove_account_title">Remover conta salva?</string>
+    <string name="social_contact_sets_alerts_muted">Alertas silenciados</string>
+    <string name="social_contact_sets_alias_label">Apelido (visível apenas para você)</string>
+    <string name="social_contact_sets_alias_resident_name">Nome do residente: %1$s</string>
+    <string name="social_contact_sets_alias_section">Apelido privado</string>
+    <string name="social_contact_sets_all">Todos</string>
+    <string name="social_contact_sets_clear">Limpar</string>
+    <string name="social_contact_sets_color_label">Cor do conjunto</string>
+    <string name="social_contact_sets_conference">Conferência</string>
+    <string name="social_contact_sets_delete">Excluir conjunto</string>
+    <string name="social_contact_sets_delete_confirm">Excluir “%1$s”? Os amigos deste conjunto continuarão na sua lista de amigos.</string>
+    <string name="social_contact_sets_edit">Editar conjunto</string>
+    <string name="social_contact_sets_empty">Ainda não há conjuntos de contatos. Crie um conjunto para diferenciar amigos por cor, filtrar alertas de presença e iniciar conferências com um toque.</string>
+    <string name="social_contact_sets_manage">Gerenciar conjuntos</string>
+    <plurals name="social_contact_sets_member_count">
+        <item quantity="one">%1$d membro</item>
+        <item quantity="many">%1$d membros</item>
+        <item quantity="other">%1$d membros</item>
+    </plurals>
+    <string name="social_contact_sets_members">Membros</string>
+    <string name="social_contact_sets_members_empty">Nenhum amigo carregado ainda.</string>
+    <string name="social_contact_sets_name_label">Nome do conjunto</string>
+    <string name="social_contact_sets_name_placeholder">ex.: Amigos próximos, Equipe do clube</string>
+    <string name="social_contact_sets_new">Novo conjunto</string>
+    <string name="social_contact_sets_no_friends_in_set">Nenhum amigo em “%1$s” corresponde a este filtro.</string>
+    <string name="social_contact_sets_notify_presence">Alertas de presença</string>
+    <string name="social_contact_sets_notify_presence_sub">Mostrar avisos e som de online/offline para membros</string>
+    <plurals name="social_contact_sets_online_count">
+        <item quantity="one">%1$d conectado</item>
+        <item quantity="many">%1$d conectados</item>
+        <item quantity="other">%1$d conectados</item>
+    </plurals>
+    <string name="social_contact_sets_save">Salvar</string>
+    <string name="social_contact_sets_sort_online">Ordenar online primeiro</string>
+    <plurals name="social_contact_sets_teleport_confirm_body">
+        <item quantity="one">Enviar um convite de teletransporte para %1$d membro online de %2$s?</item>
+        <item quantity="many">Enviar convites de teletransporte para %1$d membros online de %2$s? Os convites têm limite de taxa para evitar spam na grade.</item>
+        <item quantity="other">Enviar convites de teletransporte para %1$d membros online de %2$s? Os convites têm limite de taxa para evitar spam na grade.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_confirm_title">Teletransportar %1$s?</string>
+    <string name="social_contact_sets_teleport_message_label">Mensagem de teletransporte</string>
+    <string name="social_contact_sets_teleport_send">Enviar convites</string>
+    <plurals name="social_contact_sets_teleport_sent_feedback">
+        <item quantity="one">%1$d convite de teletransporte enviado.</item>
+        <item quantity="many">%1$d convites de teletransporte enviados.</item>
+        <item quantity="other">%1$d convites de teletransporte enviados.</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
+    <string name="social_contact_sets_title">Conjuntos de contatos</string>
     <string name="social_display_name_format_display_and_username">Mostrar nome (nome de usuário)</string>
     <string name="social_display_name_format_display_only">Mostrar apenas o nome</string>
     <string name="social_display_name_format_legacy_only">Só o nome de usuário do legado</string>
@@ -616,6 +664,7 @@
     <string name="social_voice_captions_copied">Transcrição copiada</string>
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
+    <string name="social_voice_captions_cycle_position_cd">Alternar posição das legendas ao vivo</string>
     <string name="social_voice_captions_drag_cd">Arrastar sobreposição de legendas ao vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
     <string name="social_voice_captions_error_language_unavailable">Pacote de idioma de fala no dispositivo indisponível.</string>
@@ -623,6 +672,12 @@
     <string name="social_voice_captions_error_unavailable">Legendas ao vivo temporariamente indisponíveis.</string>
     <string name="social_voice_captions_hide_cd">Ocultar legendas ao vivo</string>
     <string name="social_voice_captions_listening">Ouvindo voz recebida…</string>
+    <string name="social_voice_captions_move_down">Mover legendas para baixo</string>
+    <string name="social_voice_captions_move_up">Mover legendas para cima</string>
+    <string name="social_voice_captions_position_bottom">Posição inferior</string>
+    <string name="social_voice_captions_position_default">Posição padrão</string>
+    <string name="social_voice_captions_position_middle">Posição intermediária</string>
+    <string name="social_voice_captions_position_top">Posição superior</string>
     <string name="social_voice_captions_reset_position">Redefinir posição das legendas</string>
     <string name="social_voice_captions_save_action">Salvar transcrição</string>
     <string name="social_voice_captions_save_cd">Salvar transcrição de voz</string>

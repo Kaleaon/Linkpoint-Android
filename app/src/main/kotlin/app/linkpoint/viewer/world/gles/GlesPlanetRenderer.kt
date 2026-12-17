@@ -7,8 +7,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
+import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
+import android.view.SurfaceView
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
@@ -231,12 +233,14 @@ class GlesPlanetRenderer internal constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
     private val pendingDeviceTier = PendingDeviceTierSignal()
-    private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    internal val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val presentationPacing = GlesPresentationPacingPolicy()
     private val surfaceScaleState = GlesSurfaceScaleState()
 
+    @Volatile
+    private var attachedSurface: SurfaceView? = null
     private var attachedHolder: SurfaceHolder? = null
     private var width = 1
     private var height = 1
@@ -414,13 +418,36 @@ class GlesPlanetRenderer internal constructor(
         GLES20.glFlush()
     }
 
+    override fun attachSurface(surfaceView: SurfaceView) {
+        if (destroyed) return
+        val previous = attachedSurface
+        if (previous != null && previous !== surfaceView) {
+            previous.holder.removeCallback(this)
+            if (attachedHolder === previous.holder) {
+                attachedHolder = null
+            }
+        }
+        attachedSurface = surfaceView
+        displayPowerMonitor.updateDisplay(surfaceView.display)
+        vsyncDirty = true
+        surfaceView.holder.addCallback(this)
+    }
+
+    override fun updateDisplay(display: Display?) {
+        if (destroyed) return
+        displayPowerMonitor.updateDisplay(display)
+        if (display != null) {
+            vsyncDirty = true
+        }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed || !holder.surface.isValid) return
         when (val status = glContext.attachWindowSurfaceStatus(holder.surface)) {
             GlesEglStatus.OK -> {
                 attachedHolder = holder
                 started = true
-                displayPowerMonitor.start()
+                displayPowerMonitor.start(attachedSurface?.display)
                 ensureGlResourcesLocked()
                 uploadRetainedMeshesIfNeededLocked()
                 surfaceFrameRateApplier.reset()
@@ -436,7 +463,7 @@ class GlesPlanetRenderer internal constructor(
                 }
                 attachedHolder = holder
                 started = true
-                displayPowerMonitor.start()
+                displayPowerMonitor.start(attachedSurface?.display)
                 surfaceScaleDirty = true
             }
 
@@ -471,6 +498,9 @@ class GlesPlanetRenderer internal constructor(
                 GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
             }
         }
+        displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        vsyncDirty = true
+        syncVSyncAndDisplayInfo()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -658,6 +688,8 @@ class GlesPlanetRenderer internal constructor(
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)
         attachedHolder = null
+        attachedSurface?.holder?.removeCallback(this)
+        attachedSurface = null
         retainedMeshes = null
         if (glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow())) {
             deleteMeshBuffers(terrainBuffers)
