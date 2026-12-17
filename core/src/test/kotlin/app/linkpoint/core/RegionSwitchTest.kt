@@ -1670,4 +1670,208 @@ class RegionSwitchTest {
             }
         }
     }
+
+    private fun udpCrossedRegionPacket(
+        agentId: UUID,
+        sim: FakeSim,
+        seed: String,
+    ): Outgoing {
+        val handle = (sim.gridX.toLong() * 256L shl 32) or (sim.gridY.toLong() * 256L)
+        val body = WireWriter()
+            .uuid(agentId)
+            .uuid(UUID.randomUUID())
+            .u8(127).u8(0).u8(0).u8(1)
+            .u8((sim.socket.localPort ushr 8) and 0xFF)
+            .u8(sim.socket.localPort and 0xFF)
+            .u64(handle)
+            .str2(seed)
+            .vec3(2f, 128f, 30f)
+            .vec3(1f, 0f, 0f)
+            .toByteArray()
+        return Outgoing(Msg.CrossedRegion, body, reliable = true)
+    }
+
+    @Test fun duplicateCrossedRegionAcrossEventQueueAndUdpEntersOnceAndPreservesSceneHeightmapAndCaps() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val queues = ScriptedEventQueues()
+                val seedPostCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+                // Single-use seed_capability endpoint: returns 200 once and HTTP 404 on any re-POST,
+                // matching Second Life's real single-use seed capability behavior.
+                val singleUseHttp = FakeHttp { url, _ ->
+                    val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+                    when {
+                        url.endsWith("/seed") -> {
+                            val count = seedPostCounts
+                                .computeIfAbsent(url) { java.util.concurrent.atomic.AtomicInteger(0) }
+                                .incrementAndGet()
+                            if (count == 1) {
+                                HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$sim/eq")).toByteArray())
+                            } else {
+                                HttpResponse(404, ByteArray(0))
+                            }
+                        }
+
+                        url.endsWith("/eq") -> queues.queue(sim).pollResponse()
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val recovery = app.linkpoint.core.net.ErrorRecoveryManager(
+                    app.linkpoint.core.net.BasicNetworkMonitor(initialOnline = true),
+                    scope,
+                )
+                val s = ViewerSession(
+                    singleUseHttp,
+                    scope,
+                    errorRecoveryManager = recovery,
+                    eventQueueBaseBackoffMs = 20L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    eventQueueMinHeldPollMs = 0L,
+                )
+                try {
+                    s.connect(login(west, "http://caps.test/west/seed"))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+                    val _ = s.capabilities.awaitStateValue(what = "west EventQueueGet") {
+                        it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/west/eq" }
+                    }
+
+                    val eastSeed = "http://caps.test/east/seed"
+                    // Deliver CrossedRegion on BOTH EventQueue and UDP for the same (ip, port, seedCapability).
+                    queues.queue("west").add(simEvent("CrossedRegion", "RegionData", east, eastSeed))
+                    west.inject(udpCrossedRegionPacket(west.agent, east, eastSeed))
+
+                    val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
+                    val _ = s.capabilities.awaitStateValue(what = "east EventQueueGet") {
+                        it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/east/eq" }
+                    }
+                    val eastCircuit = s.currentCircuit
+                    val _ = s.scene.awaitObject(5)
+
+                    // Populate scene object and heightmap patch in East to prove late duplicates never wipe them.
+                    val landmarkPrimId = UUID.randomUUID()
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 777L,
+                            fullId = landmarkPrimId,
+                            pcode = PCode.PRIM,
+                            position = Vec3(12f, 128f, 30f),
+                        ),
+                    )
+                    s.heightmap.put(app.linkpoint.core.terrain.TerrainPatch(0, 0, FloatArray(256) { 24f }))
+                    assertEquals(1, s.heightmap.patchCount)
+
+                    // Send a late duplicate CrossedRegion via EventQueue and UDP after the crossing has finished.
+                    queues.queue("east").add(simEvent("CrossedRegion", "RegionData", east, eastSeed))
+                    east.inject(udpCrossedRegionPacket(west.agent, east, eastSeed))
+                    delay(200)
+
+                    assertEquals("enterSimulator must run exactly once for East", 1, east.distinctClients)
+                    assertEquals(1, east.circuitCodeCount)
+                    assertEquals(1, east.received.count { it == Msg.CompleteAgentMovement })
+                    assertEquals("single-use seedCapability must be POSTed exactly once", 1, seedPostCounts[eastSeed]?.get())
+                    assertEquals(eastCircuit, s.currentCircuit)
+                    assertNotNull("scene objects must not be wiped by duplicate CrossedRegion", s.scene.findByFullId(landmarkPrimId))
+                    assertEquals("heightmap must not be wiped by duplicate CrossedRegion", 1, s.heightmap.patchCount)
+                    assertEquals("http://caps.test/east/eq", s.capabilities.value["EventQueueGet"])
+                    assertTrue(
+                        "duplicate handoff suppression must be logged to errorRecoveryManager",
+                        recovery.telemetryLogs.value.any { it.code == "REGION_HANDOFF_DUPLICATE_SUPPRESSED" },
+                    )
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun rapidConsecutiveCrossedRegionCancelsPriorInFlightCrossingAndEntersNewerRegion() = runBlocking {
+        FakeSim("RegionA", 1000, 1001).use { regionA ->
+            FakeSim("RegionB", 1001, 1001).use { regionB ->
+                FakeSim("RegionC", 1002, 1001).use { regionC ->
+                    // RegionB ignores handshake packets so the first crossing stays in-flight.
+                    regionB.ignoreFirstClients = 10
+                    val caps = Caps()
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val s = ViewerSession(
+                        caps.http(),
+                        scope,
+                        handshakeTimeoutMs = 10_000L,
+                        eventQueueBaseBackoffMs = 20L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                    )
+                    try {
+                        s.connect(login(regionA, caps.seed("a")))
+                        val _ = s.region.awaitStateValue(what = "RegionA") { it?.takeIf { r -> r.name == "RegionA" } }
+
+                        // Cross A -> B (stalls waiting for handshake).
+                        caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionB, caps.seed("b")))
+                        regionB.awaitCondition(timeoutMs = 3_000, what = "RegionB in-flight attempt") {
+                            it.distinctClients >= 1
+                        }
+
+                        // Immediately cross to RegionC: must cancel in-flight RegionB job and enter RegionC cleanly.
+                        caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionC, caps.seed("c")))
+                        val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "RegionC") {
+                            it?.takeIf { r -> r.name == "RegionC" }
+                        }
+                        assertEquals(ConnectionState.CONNECTED, s.state.value)
+                        val _ = s.capabilities.awaitStateValue(what = "RegionC EventQueueGet") {
+                            it["EventQueueGet"]?.takeIf { eq -> eq == caps.eq("c") }
+                        }
+                        s.sendChat("arrived in C")
+                        val _ = regionC.awaitChat { it == "arrived in C" }
+                    } finally {
+                        s.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun failedCrossedRegionClearsInFlightStateSoRetryToSameDestinationSucceeds() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                // Drop the first arrival so the first CrossedRegion attempt times out.
+                east.ignoreFirstClients = 1
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    handshakeTimeoutMs = 250L,
+                    eventQueueBaseBackoffMs = 20L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    eventQueueMinHeldPollMs = 0L,
+                )
+                val notices = s.notices.recordIn(scope)
+                try {
+                    s.connect(login(west, caps.seed("west")))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val eastSeed = caps.seed("east")
+                    caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, eastSeed))
+                    val err = notices.awaitStateValue(timeoutMs = 5_000, what = "crossing failure notice") { list ->
+                        list.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                    }
+                    assertTrue(err.text, err.text.contains("Crossing into the next region failed"))
+                    assertEquals("West", s.region.value?.name)
+
+                    // Retrying the exact same destination (ip, port, seedCapability) must now succeed.
+                    caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, eastSeed))
+                    val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "East region on retry") {
+                        it?.takeIf { r -> r.name == "East" }
+                    }
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
 }
