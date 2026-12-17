@@ -77,6 +77,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/apply_main_ruleset.sh"
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/merge_strings_xml.py"
+    "tools/ci/merge_verification_metadata_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_import_build_budget.py"
@@ -265,7 +266,7 @@ fi
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 
-# Verify .gitattributes declares the key-level android-strings XML merge driver.
+# Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
 from pathlib import Path
 
@@ -275,25 +276,34 @@ if not gitattributes.is_file():
     print("check_repo_guardrails error: required file \".gitattributes\" is missing.", file=sys.stderr)
     sys.exit(1)
 
-expected_pattern = "app/src/main/res/values*/strings*.xml"
-found = False
+required_rules = [
+    ("app/src/main/res/values*/strings*.xml", "merge=android-strings"),
+    ("gradle/verification-metadata.xml", "merge=gradle-verification-metadata"),
+]
+found_rules = set()
 for raw_line in gitattributes.read_text(encoding="utf-8").splitlines():
     stripped = raw_line.strip()
     if not stripped or stripped.startswith("#"):
         continue
     tokens = stripped.split()
-    if len(tokens) >= 2 and tokens[0] == expected_pattern and "merge=android-strings" in tokens[1:]:
-        found = True
-        break
+    if len(tokens) >= 2:
+        for pattern, attr in required_rules:
+            if tokens[0] == pattern and attr in tokens[1:]:
+                found_rules.add((pattern, attr))
 
-if not found:
-    print(
-        f"check_repo_guardrails error: .gitattributes must declare \"{expected_pattern} merge=android-strings\".",
-        file=sys.stderr,
-    )
+missing = [rule for rule in required_rules if rule not in found_rules]
+if missing:
+    for pattern, attr in missing:
+        print(
+            f"check_repo_guardrails error: .gitattributes must declare \"{pattern} {attr}\".",
+            file=sys.stderr,
+        )
     sys.exit(1)
 
-print("[check_repo_guardrails] OK: .gitattributes declares merge=android-strings for localized string catalogs.")
+print(
+    "[check_repo_guardrails] OK: .gitattributes declares merge=android-strings "
+    "and merge=gradle-verification-metadata."
+)
 ' "$REPO_ROOT"
 
 ruby -ryaml -rjson -e '

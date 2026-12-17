@@ -214,6 +214,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("merge=android-strings", result.stderr)
 
+    def test_fails_when_gitattributes_omits_verification_metadata_merge_driver(self) -> None:
+        fixture = self._create_repo_fixture()
+        gitattributes = fixture / ".gitattributes"
+        original = gitattributes.read_text(encoding="utf-8")
+        updated = "\n".join(
+            line for line in original.splitlines() if "merge=gradle-verification-metadata" not in line
+        ) + "\n"
+        self.assertNotEqual(original, updated)
+        gitattributes.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("merge=gradle-verification-metadata", result.stderr)
+
     def test_fails_when_merge_strings_xml_is_not_executable(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         driver = fixture / "tools/ci/merge_strings_xml.py"
@@ -222,6 +236,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("tools/ci/merge_strings_xml.py", result.stderr)
+        self.assertIn("not executable on disk", result.stderr)
+
+    def test_fails_when_merge_verification_metadata_xml_is_not_executable(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        driver = fixture / "tools/ci/merge_verification_metadata_xml.py"
+        driver.chmod(driver.stat().st_mode & ~0o111)
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("tools/ci/merge_verification_metadata_xml.py", result.stderr)
         self.assertIn("not executable on disk", result.stderr)
 
     def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
