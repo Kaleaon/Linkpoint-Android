@@ -423,6 +423,53 @@
     <string name="world_beacon_width_label">信标宽度</string>
     <string name="world_beacons_highlights_section">信标与透明高亮</string>
     <string name="world_beacons_highlights_subtitle">高亮显示透明表面，并在 3D 场景中定位脚本、物理、声音、粒子或媒体对象</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">已跳过全部 %1$d 个锁定或不可修改的链接组</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">所选链接组已对齐</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">已对齐 · 跳过 %1$d 个锁定对象</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">锚定到根对象 (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">锚定到根对象</string>
+    <string name="world_build_align_axis_section">世界坐标轴</string>
+    <string name="world_build_align_distribute_action">均匀分布</string>
+    <string name="world_build_align_distribute_section">间距</string>
+    <string name="world_build_align_edge_center">居中</string>
+    <string name="world_build_align_edge_max">最大</string>
+    <string name="world_build_align_edge_min">最小</string>
+    <string name="world_build_align_edge_section">对齐边缘</string>
+    <string name="world_build_align_edit_kind">对齐</string>
+    <string name="world_build_align_mode_distribute">分布</string>
+    <string name="world_build_align_mode_flush">贴齐</string>
+    <string name="world_build_align_mode_section">对齐模式</string>
+    <string name="world_build_align_mode_stack">堆叠</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">已重做对齐（更新 %1$d 个链接组）</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">已沿 %2$s 分布 %1$d 个链接组 · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">已沿 %2$s 分布 %1$d 个链接组 · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">已将 %1$d 个链接组对齐至 %2$s · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">已将 %1$d 个链接组对齐至 %2$s · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">已沿 %2$s 堆叠 %1$d 个链接组 · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">已沿 %2$s 堆叠 %1$d 个链接组 · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">选择 3 个或更多链接组以均匀分布。</string>
+    <string name="world_build_align_select_two_hint">选择 2 个或更多图元以对齐或堆叠。</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">已撤销对齐（恢复 %1$d 个链接组）</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">将 %1$s 减少 %2$s</string>
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
@@ -731,6 +778,7 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
+    <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>
     <string name="world_build_studio_tab_create">创建</string>
     <string name="world_build_studio_tab_features">特性</string>
@@ -1265,6 +1313,7 @@
     <string name="world_phototools_studio_light_placement_key">主光</string>
     <string name="world_phototools_studio_light_placement_overhead">顶光</string>
     <string name="world_phototools_studio_light_summary">仅本地的人像灯光——绝不发送到网格</string>
+    <string name="world_phototools_studio_light_thermal_cap">热保护正在将影棚灯限制为 %1$d cd。</string>
     <string name="world_phototools_studio_light_title">影棚灯</string>
     <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
@@ -1366,6 +1415,7 @@
     <string name="world_quick_prefs_gyro_unavailable">此设备不支持旋转传感器</string>
     <string name="world_quick_prefs_hover_text">悬浮文本</string>
     <string name="world_quick_prefs_joystick_horizontal_section">横向游戏棒</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">隐私护盾开启期间已隐藏（保留已保存的偏好设置）</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>

@@ -84,6 +84,7 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -326,6 +327,9 @@ class GlesWorldRenderer(
     private val scratchWaterWallItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val activeLights = ArrayList<GlesLightUniform>()
+    private val _studioLightThermalCapActive = MutableStateFlow(false)
+    override val studioLightThermalCapActive: StateFlow<Boolean> =
+        _studioLightThermalCapActive.asStateFlow()
 
     // ---- Camera & settings contract ----
     override val cameraRig = CameraRig()
@@ -481,6 +485,9 @@ class GlesWorldRenderer(
             val prev = field
             field = value
             if (prev.isolateSelfOnly != value.isolateSelfOnly) {
+                forceSync = true
+            }
+            if (prev.studioLight != value.studioLight) {
                 forceSync = true
             }
         }
@@ -1241,7 +1248,10 @@ class GlesWorldRenderer(
         if (glContext.isEs3) {
             uniformBuffers.init()
         }
-        val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        val env =
+            GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3, deviceTier = deviceTier).also {
+                it.initGpuResources()
+            }
         texCache.collectActiveTextureIds = ::collectActiveTextureIds
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
@@ -3145,14 +3155,32 @@ class GlesWorldRenderer(
                 )
         }
         val effectsBudget = resolveEffectsBudget()
+        val maxLights = effectsBudget.maxGlesLocalLights.coerceAtMost(
+            GlesShaderCatalog.MAX_POINT_LIGHTS,
+        )
+        // Client-only studio portrait light, resolved exactly as the
+        // Filament renderer resolves it (same placement, color
+        // temperature and thermal cap); it reserves one point-light
+        // slot ahead of prim lights. A zero light budget emits no
+        // studio light and must not claim a thermal cap.
+        val pose = lastCameraPose
+        val resolvedStudio = if (maxLights > 0) {
+            StudioLight.resolve(
+                state = cinematicLook.studioLight,
+                eye = pose.eye,
+                forward = pose.center - pose.eye,
+                up = pose.up,
+                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            )
+        } else {
+            null
+        }
+        _studioLightThermalCapActive.value = resolvedStudio?.thermallyCapped == true
         val selected =
             LocalLightBudgeter.selectTopLights(
                 candidates = candidates,
                 cameraPos = eye,
-                maxLights =
-                effectsBudget.maxGlesLocalLights.coerceAtMost(
-                    GlesShaderCatalog.MAX_POINT_LIGHTS,
-                ),
+                maxLights = if (resolvedStudio != null) maxLights - 1 else maxLights,
                 maxRangeMeters = effectsBudget.maxLightRangeMeters,
                 idOf = { it.first },
                 posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
@@ -3160,7 +3188,11 @@ class GlesWorldRenderer(
                 intensityOf = { it.second.intensity },
             )
         activeLights.clear()
-        for ((_, u) in selected) activeLights += u
+        activeLights += mergeGlesStudioLight(
+            selected = selected.map { it.second },
+            studio = resolvedStudio?.let { glesStudioLightUniform(it) },
+            maxLights = maxLights,
+        )
         for (i in activeLights.indices) {
             val l = activeLights[i]
             lightPosRangeBuf[i * 4] = l.x
@@ -5262,6 +5294,8 @@ class GlesWorldRenderer(
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
+        envPasses?.releaseParticleBuffers()
+        envPasses?.releaseWeatherBuffers()
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
             postBloomPass?.releaseTargets()
@@ -5273,6 +5307,9 @@ class GlesWorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        envPasses?.releaseParticleBuffers()
+        envPasses?.releaseWeatherBuffers()
+        envPasses?.updateDeviceTier(nextTier)
         textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         if (!currentBudget.predictivePreloadsAllowed) {
@@ -5430,6 +5467,7 @@ class GlesWorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        _studioLightThermalCapActive.value = false
         cubemapCapture.onLifecycleStoppedOrDestroyed()
         trimDispatcher.cancel()
         stop()
