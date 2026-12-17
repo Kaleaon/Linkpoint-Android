@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentDirection
@@ -70,11 +69,14 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
+import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -258,6 +260,10 @@ object LindenPaymentModalDefaults {
  * vendors (`TRANS_PAY_OBJECT = 5008`). Enforces `PayPriceReply` button/custom visibility,
  * positive integer & balance validation, and a mandatory confirmation review showing recipient
  * name, object owner name, and exact L$ amount before transmitting `MoneyTransferRequest`.
+ *
+ * Uses [ThemedCommerceConfirmationDialog] (which delegates to [ThemedDialog] with
+ * `decorFitsSystemWindows = false` and `dismissOnClickOutside = false` for edge-to-edge IME
+ * handling and explicit confirmation).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -430,7 +436,19 @@ fun LindenPaymentModal(
         guardrailAcknowledged = false
     }
 
-    ThemedDialog(
+    val effectiveAmount = evaluation.effectiveAmount
+    val formattedAmount = effectiveAmount?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
+    val formattedBalance = balance?.let { "L$ $it" } ?: "L$ —"
+    val projectedBalance = if (balance != null && effectiveAmount != null) balance!! - effectiveAmount else null
+    val formattedProjectedBalance = projectedBalance?.let {
+        CommerceConfirmationDialogDefaults.formatSignedLinden(it) { amount ->
+            BuyLandModalDefaults.formatWholeNumber(amount)
+        }
+    } ?: "L$ —"
+    val insufficientFunds = evaluation.validation is PaymentValidationResult.InsufficientBalance ||
+        (projectedBalance != null && projectedBalance < 0)
+
+    ThemedCommerceConfirmationDialog(
         title = when {
             target is PaymentTarget.AssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_confirm_upload_fee)
             step == PaymentModalStep.CONFIRM -> "Confirm L$ Payment"
@@ -442,18 +460,13 @@ fun LindenPaymentModal(
             is PaymentTarget.InWorldObject -> "In-World Object Payment"
         },
         onDismissRequest = handleDismiss,
-        accentColor = if (target.isResident) cs.secondary else cs.primary,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
         modifier = Modifier.testTag("linden_payment_modal"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Recipient, Object Owner, and Live Session Balance Card
+            // Recipient, Object Owner, and Daily Spend Summary Card
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -464,58 +477,23 @@ fun LindenPaymentModal(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = when (target) {
-                                    is PaymentTarget.AssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_asset)
-                                    is PaymentTarget.Resident -> stringResource(R.string.commerce_linden_payment_modal_recipient)
-                                    is PaymentTarget.InWorldObject -> stringResource(R.string.commerce_linden_payment_modal_object)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Text(
-                                text = recipientName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("payment_recipient_name"),
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = stringResource(R.string.commerce_linden_payment_modal_your_balance),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = balance?.let { "L$ $it" } ?: "L$ —",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.primary,
-                                    modifier = Modifier.testTag("payment_current_balance"),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { session.refreshBalance() },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("payment_modal_refresh_balance"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Refresh L$ balance",
-                                    tint = cs.primary,
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = when (target) {
+                            is PaymentTarget.AssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_asset)
+                            is PaymentTarget.Resident -> stringResource(R.string.commerce_linden_payment_modal_recipient)
+                            is PaymentTarget.InWorldObject -> stringResource(R.string.commerce_linden_payment_modal_object)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = recipientName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("payment_recipient_name"),
+                    )
 
                     if (target is PaymentTarget.InWorldObject) {
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
@@ -558,6 +536,36 @@ fun LindenPaymentModal(
                     )
                 }
             }
+
+            // Itemized Amount, Current Balance, and Projected Balance ledger card
+            CommerceLedgerBreakdownCard(
+                amountLabel = stringResource(R.string.commerce_ledger_amount),
+                amountValue = formattedAmount,
+                amountTestTag = "payment_ledger_amount",
+                amountIsError = insufficientFunds,
+                currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                currentBalanceValue = formattedBalance,
+                currentBalanceTestTag = "payment_current_balance",
+                currentBalanceIsError = insufficientFunds,
+                projectedBalanceLabel = stringResource(R.string.commerce_ledger_projected_balance),
+                projectedBalanceValue = formattedProjectedBalance,
+                projectedBalanceTestTag = "payment_projected_balance",
+                projectedBalanceIsError = projectedBalance != null && projectedBalance < 0,
+                currentBalanceTrailingAction = {
+                    ThemedIconButton(
+                        onClick = { session.refreshBalance() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("payment_modal_refresh_balance"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh L$ balance",
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
+                },
+            )
 
             when {
                 target is PaymentTarget.InWorldObject && loadingPayPrice -> {
@@ -773,8 +781,8 @@ fun LindenPaymentModal(
                     val cleanNote = PaymentValidator.sanitizeDescription(paymentNote)
                     Surface(
                         shape = MaterialTheme.shapes.medium,
-                        color = cs.primaryContainer.copy(alpha = 0.4f),
-                        border = BorderStroke(1.dp, cs.primary),
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, lp.warn),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("payment_confirmation_summary"),
@@ -790,7 +798,7 @@ fun LindenPaymentModal(
                                     stringResource(R.string.commerce_linden_payment_modal_please_confirm_exact_payment_details)
                                 },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.primary,
+                                color = cs.onSurface,
                                 fontWeight = FontWeight.Bold,
                             )
                             when (target) {

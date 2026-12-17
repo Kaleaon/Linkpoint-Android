@@ -87,6 +87,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Titre de la carte-note</string>
     <string name="commerce_inventory_shopping_too_retry">Réessayer</string>
     <string name="commerce_inventory_shopping_too_saving">Sauver…</string>
+    <string name="commerce_ledger_amount">Montant</string>
+    <string name="commerce_ledger_projected_balance">Solde prévisionnel</string>
+    <string name="commerce_ledger_projected_balance_on_sale">Solde prévisionnel après vente</string>
     <string name="commerce_linden_payment_biometric_cancelled">Confirmation biométrique annulée. Le paiement n\'a pas été envoyé.</string>
     <string name="commerce_linden_payment_biometric_failed">Échec de la confirmation biométrique : %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Une confirmation biométrique ou par identifiant de l\'appareil sera demandée avant d\'envoyer L$ %1$d.</string>
