@@ -74,6 +74,9 @@ data class ParsedNotecard(
  * text asset), the full UTF-8 string is returned directly.
  */
 object NotecardParser {
+    /** Second Life maximum UTF-8 byte length for a notecard body (`MAX_NOTECARD_TEXT_LENGTH` = 65,536). */
+    const val MAX_NOTECARD_BODY_BYTES = 65_536
+
     private val HEADER_PREFIX = "Linden text version ".toByteArray(Charsets.US_ASCII)
     private val EMBEDDED_ITEMS_PREFIX = "LLEmbeddedItems ".toByteArray(Charsets.US_ASCII)
     private val COUNT_PREFIX = "count ".toByteArray(Charsets.US_ASCII)
@@ -82,6 +85,22 @@ object NotecardParser {
     private val DESC_FIELD = "desc".toByteArray(Charsets.US_ASCII)
 
     private const val EMBEDDED_ITEM_CODEPOINT_BASE = 0x100000
+
+    /** Returns the UTF-8 encoded byte length of [bodyText], matching Second Life's `Text length` field. */
+    fun utf8ByteCount(bodyText: String): Int = bodyText.toByteArray(Charsets.UTF_8).size
+
+    /**
+     * Validates that [bodyText] fits within Second Life's [MAX_NOTECARD_BODY_BYTES] (65,536-byte)
+     * UTF-8 body limit before uploading to the simulator.
+     */
+    fun requireValidBodyByteLength(bodyText: String) {
+        val byteCount = utf8ByteCount(bodyText)
+        if (byteCount > MAX_NOTECARD_BODY_BYTES) {
+            throw IllegalArgumentException(
+                "Notecard body is $byteCount bytes, exceeding the $MAX_NOTECARD_BODY_BYTES-byte Second Life limit.",
+            )
+        }
+    }
 
     private val ASSET_TYPE_MAP = mapOf(
         "texture" to 0,

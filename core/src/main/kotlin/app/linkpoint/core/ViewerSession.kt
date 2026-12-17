@@ -10953,6 +10953,7 @@ class ViewerSession(
         embeddedItems: List<InventoryItem>? = null,
     ): UUID? {
         requireConnected()
+        NotecardParser.requireValidBodyByteLength(plainText)
         val resolved = requireEditableInventoryItem(item, "notecard")
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
@@ -11045,6 +11046,7 @@ class ViewerSession(
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
+        NotecardParser.requireValidBodyByteLength(bodyText)
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
