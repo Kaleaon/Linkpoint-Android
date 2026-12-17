@@ -4,7 +4,8 @@
 // Draw the createWaterPlane quad (z = 0 in the mesh) with an identity transform; the vertex stage
 // moves it to uWaterHeight. Wave tables come from WATER_WAVES: uFrequency, uPhase and uAmplitude
 // are the four entries packed in a float4, uDirection01 / uDirection23 hold the (x, y) pairs of
-// waves 0,1 and 2,3. Camera position and time are material parameters, as in the old shader.
+// waves 0,1 and 2,3. Time is a material parameter; camera position comes from Filament's per-view
+// getWorldCameraPosition() so secondary views (mirrors, probes, stereo, panoramas) shade accurately.
 material {
     name : water,
     shadingModel : unlit,
@@ -30,7 +31,6 @@ material {
         { type : float,  name : uCloudShadow },
         { type : float,  name : uSunUp },
         { type : float,  name : uSunMoonGlow },
-        { type : float3, name : uCameraPos },
         { type : float3, name : uFogColor },
         { type : float,  name : uFogDensity },
         { type : float,  name : uFresnelScale },
@@ -124,7 +124,7 @@ material {
         { type : sampler2d, name : uRefractionMap },
         { type : sampler2d, name : uRefractionDepthMap },
         { type : float,  name : uUseRefraction, default : 0.0 },
-        { type : float,  name : uRefractionDepthEnabled, default : 0.0 },
+        { type : float,  name : uUseRefractionDepth, default : 0.0 },
         { type : float,  name : uRefractionOffset, default : 0.0 },
         { type : float,  name : uRefractionEta, default : 0.0 },
         { type : float,  name : uRefractionDispersion, default : 0.0 },
@@ -161,10 +161,17 @@ fragment {
         return false;
     }
 
+    // Linearize a Filament reversed-Z depth buffer sample into negative view-space Z (meters).
+    highp float linearizeRefractionDepth(highp float depth) {
+        const highp float preventDiv0 = 1.0 / 16777216.0;
+        highp mat4 p = getViewFromClipMatrix();
+        return (depth * p[2].z + p[3].z) / max(depth * p[2].w + p[3].w, preventDiv0);
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 vWorld = variable_world.xyz;
-        vec3 toCamera = materialParams.uCameraPos - vWorld;
+        vec3 toCamera = getWorldCameraPosition() - vWorld;
         float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
 
@@ -369,43 +376,41 @@ fragment {
         bool refractionActive = false;
         if (materialParams.uUseRefraction > 0.5) {
             refractionActive = true;
-            vec3 viewportCoord = getNormalizedViewportCoord();
+            highp vec3 viewportCoord = getNormalizedViewportCoord();
             vec2 refractUv = viewportCoord.xy;
-            float waterDepth = viewportCoord.z;
-            mat3 worldToView = mat3(getViewFromWorldMatrix());
+            highp float waterDepth = viewportCoord.z;
+            // Transform wave normal perturbation (SIMPLE) or Snell bending delta (IOR)
+            // into camera view space so refraction follows camera orientation cleanly
+            // without fixed-world-axis skew or grazing-angle shear.
             vec3 worldOffset = vec3(normal.xy, 0.0);
             if (materialParams.uRefractionEta > 0.001) {
-                vec3 incident = -viewDir;
-                vec3 refr = refract(incident, normal, materialParams.uRefractionEta);
-                if (dot(refr, refr) > 0.0001) {
-                    worldOffset = refr - incident;
-                }
+                vec3 refr = refract(-viewDir, normal, materialParams.uRefractionEta);
+                if (dot(refr, refr) > 0.0001) worldOffset = refr - (-viewDir);
             }
-            vec2 offsetDir = (worldToView * worldOffset).xy;
+            vec2 offsetDir = (mat3(getViewFromWorldMatrix()) * worldOffset).xy;
             float refractOff = materialParams.uRefractionOffset;
             float refractDisp = materialParams.uRefractionDispersion;
-            vec2 uvBase = uvToRenderTargetUV(clamp(refractUv, vec2(0.002), vec2(0.998)));
+            vec2 baseRtUv = uvToRenderTargetUV(clamp(refractUv, vec2(0.002), vec2(0.998)));
             vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));
             vec2 uvG = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998)));
             vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));
             float columnDepth = max(materialParams.uRefractionDepth, 0.01);
-            if (materialParams.uRefractionDepthEnabled > 0.5) {
-                float depthR = texture(materialParams_uRefractionDepthMap, uvR).r;
-                float depthG = texture(materialParams_uRefractionDepthMap, uvG).r;
-                float depthB = texture(materialParams_uRefractionDepthMap, uvB).r;
-                if (depthR > waterDepth) uvR = uvBase;
-                if (depthG > waterDepth) uvG = uvBase;
-                if (depthB > waterDepth) uvB = uvBase;
-                float acceptedDepth = (depthG > waterDepth)
-                    ? texture(materialParams_uRefractionDepthMap, uvBase).r
-                    : depthG;
-                float waterLinearDepth = max(-(getViewFromWorldMatrix() * vec4(vWorld, 1.0)).z, 0.01);
-                if (acceptedDepth <= waterDepth) {
-                    float sceneLinearDepth = waterLinearDepth * waterDepth / max(acceptedDepth, 1e-5);
-                    columnDepth = clamp(sceneLinearDepth - waterLinearDepth, 0.01, 50.0);
-                } else {
-                    columnDepth = 0.01;
+            if (materialParams.uUseRefractionDepth > 0.5) {
+                // Reversed-Z: near = 1.0, far = 0.0, so a foreground object in front of
+                // the water surface has sampled depth > waterDepth. Reject foreground
+                // samples per channel by falling back to the un-offset screen UV.
+                highp float depthR = texture(materialParams_uRefractionDepthMap, uvR).r;
+                highp float depthG = texture(materialParams_uRefractionDepthMap, uvG).r;
+                highp float depthB = texture(materialParams_uRefractionDepthMap, uvB).r;
+                if (depthR > waterDepth) uvR = baseRtUv;
+                if (depthG > waterDepth) {
+                    uvG = baseRtUv;
+                    depthG = texture(materialParams_uRefractionDepthMap, baseRtUv).r;
                 }
+                if (depthB > waterDepth) uvB = baseRtUv;
+                highp float waterViewZ = linearizeRefractionDepth(waterDepth);
+                highp float sceneViewZ = linearizeRefractionDepth(depthG);
+                columnDepth = clamp(waterViewZ - sceneViewZ, 0.0, 100.0);
             }
             vec3 sampled;
             sampled.r = texture(materialParams_uRefractionMap, uvR).r;

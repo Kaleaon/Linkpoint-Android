@@ -118,14 +118,15 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.FILL -> segShape
         SegStyle.PIVOT, SegStyle.TEXT -> RectangleShape
     }
+    val densityTokens = look.densityTokens
     val outerHorizontalPadding = when (segStyle) {
-        SegStyle.FILL -> 8.dp
-        SegStyle.PIVOT -> 12.dp
-        SegStyle.TEXT -> 8.dp
+        SegStyle.FILL -> densityTokens.listSpacing
+        SegStyle.PIVOT -> densityTokens.menuItemHorizontalPadding
+        SegStyle.TEXT -> densityTokens.listSpacing
     }
     val outerVerticalPadding = when (segStyle) {
-        SegStyle.FILL -> 4.dp
-        SegStyle.PIVOT -> 2.dp
+        SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
+        SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
         SegStyle.TEXT -> 0.dp
     }
     val containerModifier = modifier
@@ -153,11 +154,11 @@ fun ThemedSegmentedSubViewBar(
         color = containerColor,
         border = containerBorder,
     ) {
-        val innerPadding = if (segStyle == SegStyle.FILL) 4.dp else 0.dp
+        val innerPadding = if (segStyle == SegStyle.FILL) densityTokens.controlVerticalPadding / 2 else 0.dp
         val itemSpacing = when (segStyle) {
-            SegStyle.FILL -> 4.dp
-            SegStyle.PIVOT -> 16.dp
-            SegStyle.TEXT -> 8.dp
+            SegStyle.FILL -> densityTokens.listSpacing / 2
+            SegStyle.PIVOT -> densityTokens.controlHorizontalPadding
+            SegStyle.TEXT -> densityTokens.listSpacing
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
         val density = LocalDensity.current
@@ -218,7 +219,7 @@ fun ThemedSegmentedSubViewBar(
 
                     val itemBaseModifier = if (useScroll) {
                         Modifier
-                            .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = 64.dp, minHeight = densityTokens.minTouchTarget)
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.isFocused) {
@@ -228,7 +229,7 @@ fun ThemedSegmentedSubViewBar(
                     } else {
                         Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                     }
 
                     val underlineModifier = when (segStyle) {
@@ -274,9 +275,10 @@ fun ThemedSegmentedSubViewBar(
                         SegStyle.FILL, SegStyle.TEXT -> if (look.uppercaseLabels) 0.8.sp else 0.sp
                     }
                     val horizontalItemPad = when (segStyle) {
-                        SegStyle.PIVOT -> 4.dp
-                        SegStyle.FILL, SegStyle.TEXT -> 10.dp
+                        SegStyle.PIVOT -> densityTokens.listSpacing / 2
+                        SegStyle.FILL, SegStyle.TEXT -> densityTokens.menuItemHorizontalPadding
                     }
+                    val verticalItemPad = densityTokens.controlVerticalPadding
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
@@ -296,7 +298,7 @@ fun ThemedSegmentedSubViewBar(
                                     },
                                     role = Role.Tab,
                                 )
-                                .padding(horizontal = horizontalItemPad, vertical = 6.dp)
+                                .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
                                 .testTag(testTagProvider(entry)),
                             contentAlignment = if (segStyle == SegStyle.PIVOT) Alignment.BottomStart else Alignment.Center,
                         ) {

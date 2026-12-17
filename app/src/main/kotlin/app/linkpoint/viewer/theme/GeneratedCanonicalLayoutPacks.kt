@@ -68,7 +68,7 @@ object CanonicalLayoutPacks {
         shadowPolicy = ShadowPolicy.ELEVATED,
         look = LayoutLook(
             head = HeadStyle.STACK,
-            card = CardStyle.BOX,
+            card = CardStyle.CRT,
             seg = SegStyle.FILL,
             chips = true,
             gap = 10.dp,
@@ -101,8 +101,8 @@ object CanonicalLayoutPacks {
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.BEVEL,
         look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.BOX,
+            head = HeadStyle.TITLEBAR,
+            card = CardStyle.BEVEL,
             seg = SegStyle.FILL,
             chips = true,
             gap = 8.dp,
