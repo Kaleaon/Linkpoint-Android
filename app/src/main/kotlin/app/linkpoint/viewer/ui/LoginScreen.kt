@@ -122,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -1681,7 +1682,7 @@ fun LoginScreen(host: ViewerHost) {
                         .fillMaxWidth()
                         .testTag("login_grid_selector"),
                 )
-                ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                ThemedExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     for (g in presetGrids) {
                         ThemedDropdownMenuItem(
                             text = { Text(g.label) },
@@ -2036,7 +2037,7 @@ fun LoginScreen(host: ViewerHost) {
                             .fillMaxWidth()
                             .testTag("login_start_selector"),
                     )
-                    ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
+                    ThemedExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                         val isLastSelected = startSelectionKind == StartSelectionKind.LAST
                         ThemedDropdownMenuItem(
                             selected = isLastSelected,
@@ -2929,8 +2930,8 @@ fun LoginScreen(host: ViewerHost) {
             // layout/palette chip absorb remaining space (or wrap cleanly via FlowRow on narrow screens / large font scales).
             val audioSettings by host.audioSettings.collectAsState()
             val topBarModifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = if (wideLayout) 1100.dp else 540.dp)
+                .fillMaxWidth()
             val masterMuteButton: @Composable () -> Unit = {
                 MasterAudioMuteButton(
                     muted = audioSettings.masterMuted,
@@ -3063,8 +3064,8 @@ fun LoginScreen(host: ViewerHost) {
             PostCrashLoginBanner(
                 host = host,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = if (wideLayout) 1100.dp else 520.dp)
+                    .fillMaxWidth()
                     .padding(bottom = 12.dp),
             )
 
@@ -3078,7 +3079,7 @@ fun LoginScreen(host: ViewerHost) {
             if (wideLayout) {
                 if (supportsGridSplash) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().widthIn(max = 1100.dp),
+                        modifier = Modifier.widthIn(max = 1100.dp).fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
@@ -3103,16 +3104,16 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 } else {
-                    loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                    loginFormCard(Modifier.widthIn(max = 520.dp).fillMaxWidth())
                 }
             } else if (!supportsGridSplash) {
-                loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                loginFormCard(Modifier.widthIn(max = 520.dp).fillMaxWidth())
             } else {
                 // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 520.dp)
+                        .fillMaxWidth()
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -3137,7 +3138,7 @@ fun LoginScreen(host: ViewerHost) {
                 Spacer(Modifier.height(10.dp))
 
                 if (compactPane == CompactLoginPane.SIGN_IN) {
-                    loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                    loginFormCard(Modifier.widthIn(max = 520.dp).fillMaxWidth())
                 } else {
                     GridSplashPanel(
                         host = host,
@@ -3156,7 +3157,7 @@ fun LoginScreen(host: ViewerHost) {
                             customStartInput = ""
                             start = "last"
                         },
-                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                        modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
                     )
                 }
             }

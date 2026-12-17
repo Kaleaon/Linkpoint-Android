@@ -153,6 +153,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
     <string name="settings_brand_header_title">Linkpoint Settings</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s cache usage</string>
     <string name="settings_cache_cached_grids_active_badge">Active</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -165,6 +166,7 @@
     <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
     <string name="settings_cache_confirm_switch_root_message">Moving caches to %1$s clears active streaming buffers and deletes the previous cache root directory.</string>
     <string name="settings_cache_confirm_switch_root_title">Switch Cache Location &amp; Wipe Old Root?</string>
+    <string name="settings_cache_grid_share_cd">%1$s cache share</string>
     <string name="settings_cache_limit_error_gb">Enter 0.25 to 100 GB</string>
     <string name="settings_cache_limit_error_mb">Enter 256 to 102400 MB</string>
     <string name="settings_cache_settings_apply">Apply</string>
@@ -806,9 +808,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Return Selected</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Returns all objects on this parcel owned by the selected residents or groups (selected: %1$d) back to their inventories. This cannot be undone.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Return Selected Owners\' Objects?</string>
+    <string name="settings_parcel_admin_conflict_notice">The simulator updated this parcel while you have unsaved edits.</string>
     <string name="settings_parcel_admin_description">Description</string>
     <string name="settings_parcel_admin_details_section_title">Parcel Details</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Discard and load new parcel</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
+    <string name="settings_parcel_admin_keep_editing">Keep editing</string>
+    <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
     <string name="settings_parcel_admin_landing_anywhere">Anywhere</string>
     <string name="settings_parcel_admin_landing_apply">Apply Landing</string>
     <string name="settings_parcel_admin_landing_blocked">Blocked</string>
@@ -831,6 +837,7 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel Media URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel Music Stream URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">You moved to another parcel (%1$s) while holding unsaved edits.</string>
     <string name="settings_parcel_admin_pass_apply">Apply Pass Settings</string>
     <string name="settings_parcel_admin_pass_confirmed">Updated parcel pass settings (confirmed by simulator).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Enter a positive duration in hours (e.g. 1 or 2.5).</string>
@@ -843,6 +850,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Applied parcel permissions (confirmed by simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: only the parcel owner or authorized group officers can modify parcel settings or return objects.</string>
     <string name="settings_parcel_admin_refresh_owners">Refresh</string>
+    <string name="settings_parcel_admin_reload_server_values">Reload server values</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">Resident UUID (advanced)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Search resident name or paste UUID</string>
     <string name="settings_parcel_admin_return_group">Return Group</string>

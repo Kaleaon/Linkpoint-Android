@@ -145,6 +145,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
     <string name="settings_background_keep_wifi_on_title">接続中に Wi-Fi をスリープさせない</string>
     <string name="settings_brand_header_title">Linkpoint設定</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s のキャッシュ使用量</string>
     <string name="settings_cache_cached_grids_active_badge">使用中</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -156,6 +157,7 @@
     <string name="settings_cache_confirm_switch_root_action">スイッチ&amp;ワイプ</string>
     <string name="settings_cache_confirm_switch_root_message">キャッシュを %1$s に移動すると、アクティブなストリーミングバッファをクリアし、以前のキャッシュルートディレクトリを削除します。</string>
     <string name="settings_cache_confirm_switch_root_title">スイッチキャッシュの場所とワイプ古いルート?</string>
+    <string name="settings_cache_grid_share_cd">%1$s のキャッシュ占有率</string>
     <string name="settings_cache_limit_error_gb">0.25 から 100 GB に入力して下さい</string>
     <string name="settings_cache_limit_error_mb">256 から 102400 メガバイト</string>
     <string name="settings_cache_settings_apply">申し込み</string>
@@ -731,9 +733,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">選択項目を返却</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">選択した住人またはグループ（選択数: %1$d）がこの区画に所有するすべてのオブジェクトをインベントリへ返却します。この操作は取り消せません。</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">選択した所有者のオブジェクトを返却しますか？</string>
+    <string name="settings_parcel_admin_conflict_notice">未保存の編集がある間にシミュレーターがこの区画を更新しました。</string>
     <string name="settings_parcel_admin_description">説明:</string>
     <string name="settings_parcel_admin_details_section_title">区画の詳細</string>
+    <string name="settings_parcel_admin_discard_and_load_new">破棄して新しい区画を読み込む</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
+    <string name="settings_parcel_admin_keep_editing">編集を続ける</string>
+    <string name="settings_parcel_admin_keep_local_edits">ローカル編集を保持</string>
     <string name="settings_parcel_admin_landing_anywhere">どこでも可</string>
     <string name="settings_parcel_admin_landing_apply">着陸設定を適用</string>
     <string name="settings_parcel_admin_landing_blocked">ブロック</string>
@@ -756,6 +762,7 @@
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">未保存の編集があるまま別の区画（%1$s）に移動しました。</string>
     <string name="settings_parcel_admin_pass_apply">パス設定を適用</string>
     <string name="settings_parcel_admin_pass_confirmed">区画パス設定を更新しました（シミュレーターで確認済み）。</string>
     <string name="settings_parcel_admin_pass_hours_invalid">正の時間数を入力してください（例: 1 または 2.5）。</string>
@@ -768,6 +775,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">適用される小包の許可(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_readonly_notice">読み取り専用: 小包所有者または認定グループ役員のみが小包の設定を変更したり、オブジェクトを返すことができます。</string>
     <string name="settings_parcel_admin_refresh_owners">更新</string>
+    <string name="settings_parcel_admin_reload_server_values">サーバー値を再読み込み</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">残留UUID(高度)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">住民名を検索するか、UUIDを貼り付ける</string>
     <string name="settings_parcel_admin_return_group">帰国グループ</string>

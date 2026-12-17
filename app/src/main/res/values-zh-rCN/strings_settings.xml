@@ -145,6 +145,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
     <string name="settings_brand_header_title">Linkpoint 设置</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s 缓存使用量</string>
     <string name="settings_cache_cached_grids_active_badge">当前</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -156,6 +157,7 @@
     <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
     <string name="settings_cache_confirm_switch_root_message">将缓存移动到 %1$s 清除活性流缓冲并删除之前的缓存根目录.</string>
     <string name="settings_cache_confirm_switch_root_title">切换缓存位置并擦除旧根 ?</string>
+    <string name="settings_cache_grid_share_cd">%1$s 缓存占比</string>
     <string name="settings_cache_limit_error_gb">输入0.25至100GB</string>
     <string name="settings_cache_limit_error_mb">输入 256 至 102400 MB</string>
     <string name="settings_cache_settings_apply">应用</string>
@@ -731,9 +733,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">退回所选</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">将此地块上属于所选居民或群组（已选：%1$d）的所有物体退回其库存。此操作无法撤销。</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">退回所选所有者的物体？</string>
+    <string name="settings_parcel_admin_conflict_notice">您有未保存的编辑时，模拟器更新了此地块。</string>
     <string name="settings_parcel_admin_description">说明</string>
     <string name="settings_parcel_admin_details_section_title">地块详情</string>
+    <string name="settings_parcel_admin_discard_and_load_new">放弃并加载新地块</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
+    <string name="settings_parcel_admin_keep_editing">继续编辑</string>
+    <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>
     <string name="settings_parcel_admin_landing_anywhere">任意位置</string>
     <string name="settings_parcel_admin_landing_apply">应用着陆设置</string>
     <string name="settings_parcel_admin_landing_blocked">已阻止</string>
@@ -756,6 +762,7 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel 媒体 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 音乐流 URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel 名称</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">您在保留未保存编辑时移动到了另一个地块（%1$s）。</string>
     <string name="settings_parcel_admin_pass_apply">应用通行证设置</string>
     <string name="settings_parcel_admin_pass_confirmed">已更新地块通行证设置（模拟器已确认）。</string>
     <string name="settings_parcel_admin_pass_hours_invalid">请输入大于 0 的小时数（例如 1 或 2.5）。</string>
@@ -768,6 +775,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">应用包权限(由模拟器确认).</string>
     <string name="settings_parcel_admin_readonly_notice">只读:只有包裹所有者或授权的组官员才能修改包裹设置或返回对象.</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
+    <string name="settings_parcel_admin_reload_server_values">重新加载服务器值</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">居民 UUID(先进)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">搜索居民姓名或粘贴 UUID</string>
     <string name="settings_parcel_admin_return_group">返回组</string>

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
@@ -93,9 +94,13 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
+import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
@@ -120,6 +125,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -160,15 +166,223 @@ enum class BuildStudioTab(
 internal enum class BuildEditKind {
     TRANSFORM,
     SHAPE,
+    TEXTURE,
+    FEATURES,
+    OBJECT_FLAGS,
+    OBJECT_SALE,
 }
+
+internal data class BuildTextureSnapshot(
+    val default: FaceAppearance,
+    val explicitFaces: Map<Int, FaceAppearance>,
+) {
+    fun toTextureEntry(): TextureEntry = TextureEntry(default, explicitFaces)
+
+    companion object {
+        fun from(te: TextureEntry?): BuildTextureSnapshot {
+            val entry = te ?: TextureEntry(
+                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            )
+            val faceMap = entry.explicitFaces.associateWith { entry.face(it) }
+            return BuildTextureSnapshot(default = entry.default, explicitFaces = faceMap)
+        }
+    }
+}
+
+internal data class BuildFeaturesSnapshot(
+    val light: LightParams?,
+    val lightImage: LightImageParams?,
+    val flexible: FlexibleParams?,
+    val physicsData: ObjectPhysicsData?,
+) {
+    companion object {
+        fun from(obj: SimObject): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
+            light = obj.light,
+            lightImage = obj.lightImage,
+            flexible = obj.flexible,
+            physicsData = obj.physicsData ?: ObjectPhysicsData(),
+        )
+    }
+}
+
+internal data class BuildObjectFlagsSnapshot(
+    val physics: Boolean,
+    val temporary: Boolean,
+    val phantom: Boolean,
+    val castShadows: Boolean,
+) {
+    companion object {
+        fun fromUpdateFlags(updateFlags: Long): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
+            physics = (updateFlags and 0x00000001L) != 0L,
+            temporary = (updateFlags and 0x00000010L) != 0L,
+            phantom = (updateFlags and 0x00000400L) != 0L,
+            castShadows = (updateFlags and 0x00800000L) != 0L,
+        )
+    }
+}
+
+internal data class BuildSaleSnapshot(
+    val saleType: Int,
+    val salePrice: Int,
+)
 
 internal data class BuildObjectSnapshot(
     val position: Vec3,
     val rotationEulerDeg: Vec3,
     val scale: Vec3,
     val params: PrimParams,
+    val texture: BuildTextureSnapshot,
+    val features: BuildFeaturesSnapshot,
+    val flags: BuildObjectFlagsSnapshot,
+    val sale: BuildSaleSnapshot,
     val kind: BuildEditKind,
 )
+
+private class BuildStudioExtendedFields(
+    initialFlags: BuildObjectFlagsSnapshot,
+    initialSaleType: Int,
+    initialSalePrice: Int,
+    initialTexture: BuildTextureSnapshot,
+    initialFeatures: BuildFeaturesSnapshot,
+    initialSnapshot: BuildObjectSnapshot?,
+) {
+    var historyRevision by mutableIntStateOf(0)
+    var physics by mutableStateOf(initialFlags.physics)
+    var phantom by mutableStateOf(initialFlags.phantom)
+    var temporary by mutableStateOf(initialFlags.temporary)
+    var castShadows by mutableStateOf(initialFlags.castShadows)
+    var saleType by mutableIntStateOf(initialSaleType)
+    var salePrice by mutableStateOf(initialSalePrice.toString())
+    var textureSnapshot by mutableStateOf(initialTexture)
+    var featuresSnapshot by mutableStateOf(initialFeatures)
+    var lastAppliedSnapshot by mutableStateOf(initialSnapshot)
+
+    fun currentFlags(): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
+        physics = physics,
+        temporary = temporary,
+        phantom = phantom,
+        castShadows = castShadows,
+    )
+
+    fun applyExtended(snapshot: BuildObjectSnapshot) {
+        physics = snapshot.flags.physics
+        temporary = snapshot.flags.temporary
+        phantom = snapshot.flags.phantom
+        castShadows = snapshot.flags.castShadows
+        saleType = snapshot.sale.saleType
+        salePrice = snapshot.sale.salePrice.toString()
+        textureSnapshot = snapshot.texture
+        featuresSnapshot = snapshot.features
+        lastAppliedSnapshot = snapshot
+    }
+
+    fun recordTransition(
+        history: EditHistoryStack<BuildObjectSnapshot>?,
+        baselineObject: SimObject?,
+        initialEuler: Vec3,
+        shapeParams: PrimParams,
+        kind: BuildEditKind,
+        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
+        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+    ) {
+        val base = lastAppliedSnapshot ?: baselineObject?.let { obj ->
+            BuildObjectSnapshot(
+                position = obj.position,
+                rotationEulerDeg = initialEuler,
+                scale = obj.scale,
+                params = shapeParams,
+                texture = textureSnapshot,
+                features = featuresSnapshot,
+                flags = currentFlags(),
+                sale = BuildSaleSnapshot(
+                    saleType = saleType,
+                    salePrice = salePrice.toIntOrNull() ?: 0,
+                ),
+                kind = kind,
+            )
+        } ?: return
+        val preSnapshot = beforeTransform(base).copy(kind = kind)
+        val postSnapshot = afterTransform(preSnapshot).copy(kind = kind)
+        history?.recordTransition(preSnapshot, postSnapshot)
+        lastAppliedSnapshot = postSnapshot
+        historyRevision += 1
+    }
+}
+
+private fun replayBuildSnapshotToSimulator(
+    session: ViewerSession,
+    localId: Long,
+    replayKind: BuildEditKind,
+    from: BuildObjectSnapshot,
+    target: BuildObjectSnapshot,
+    disconnectedMsg: String,
+    onDisconnected: (String) -> Unit,
+): Boolean = runConnectedSessionAction(
+    session = session,
+    disconnectedMessage = disconnectedMsg,
+    onDisconnected = onDisconnected,
+) {
+    when (replayKind) {
+        BuildEditKind.TRANSFORM -> {
+            val packedRot = Quat.fromEulerDegrees(
+                xDeg = target.rotationEulerDeg.x,
+                yDeg = target.rotationEulerDeg.y,
+                zDeg = target.rotationEulerDeg.z,
+            ).toPackedXyz()
+            session.editObjectTransform(
+                localId = localId,
+                position = target.position,
+                rotationXyz = packedRot,
+                scale = target.scale,
+            )
+        }
+
+        BuildEditKind.SHAPE -> {
+            session.updateObjectShape(localId, target.params)
+        }
+
+        BuildEditKind.TEXTURE -> {
+            session.updateObjectTextureEntry(localId, target.texture.toTextureEntry())
+        }
+
+        BuildEditKind.OBJECT_FLAGS -> {
+            session.updateObjectFlags(
+                localId = localId,
+                usePhysics = target.flags.physics,
+                isTemporary = target.flags.temporary,
+                isPhantom = target.flags.phantom,
+                castShadows = target.flags.castShadows,
+            )
+        }
+
+        BuildEditKind.OBJECT_SALE -> {
+            session.updateObjectSale(
+                localId = localId,
+                saleType = target.sale.saleType,
+                salePrice = target.sale.salePrice,
+            )
+        }
+
+        BuildEditKind.FEATURES -> {
+            if (from.features.light != target.features.light) {
+                session.updateObjectLight(localId, target.features.light)
+            }
+            if (from.features.lightImage != target.features.lightImage) {
+                session.updateObjectLightImage(localId, target.features.lightImage)
+            }
+            if (from.features.flexible != target.features.flexible) {
+                session.updateObjectFlexible(localId, target.features.flexible)
+            }
+            if (from.features.physicsData != target.features.physicsData) {
+                session.updateObjectPhysics(
+                    localId,
+                    target.features.physicsData ?: ObjectPhysicsData(),
+                )
+            }
+        }
+    }
+}
 
 private data class BuildTransformErrors(
     val px: String? = null,
@@ -371,6 +585,7 @@ fun BuildStudioSheet(
     onToggleMultiSelect: (Boolean) -> Unit = {},
     onToggleEditLinked: (Boolean) -> Unit = {},
     onSelectObject: (SimObject) -> Unit = {},
+    onSelectTab: (BuildStudioTab) -> Unit = {},
     onLinkSelected: () -> Unit = {},
     onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
@@ -385,8 +600,20 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val undoAppliedMsg = stringResource(R.string.world_build_undo_applied)
-    val redoAppliedMsg = stringResource(R.string.world_build_redo_applied)
+    val editKindLabels = mapOf(
+        BuildEditKind.TRANSFORM to stringResource(R.string.world_build_edit_kind_transform),
+        BuildEditKind.SHAPE to stringResource(R.string.world_build_edit_kind_shape),
+        BuildEditKind.TEXTURE to stringResource(R.string.world_build_edit_kind_texture),
+        BuildEditKind.FEATURES to stringResource(R.string.world_build_edit_kind_features),
+        BuildEditKind.OBJECT_FLAGS to stringResource(R.string.world_build_edit_kind_object_flags),
+        BuildEditKind.OBJECT_SALE to stringResource(R.string.world_build_edit_kind_object_sale),
+    )
+    val undoAppliedByKind = editKindLabels.mapValues { (_, label) ->
+        stringResource(R.string.world_build_undo_kind_applied, label)
+    }
+    val redoAppliedByKind = editKindLabels.mapValues { (_, label) ->
+        stringResource(R.string.world_build_redo_kind_applied, label)
+    }
     val propsMap by session.objectProperties.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
     val taskInventoryStates by session.taskInventoryStates.collectAsState()
@@ -463,9 +690,26 @@ fun BuildStudioSheet(
             )
         }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    LaunchedEffect(selectedObject?.localId, initialTab) {
-        val target = if (initialTab in availableTabs) initialTab else availableTabs.first()
-        host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, target.name.lowercase())
+    val hasSelectedObject = selectedObject != null
+    var lastAppliedInitialTab by remember { mutableStateOf<BuildStudioTab?>(null) }
+    var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(initialTab, hasSelectedObject) {
+        val target = when {
+            !hasSelectedObject -> BuildStudioTab.CREATE
+
+            lastAppliedInitialTab != initialTab || lastHasSelectedObject == false ->
+                if (initialTab in availableTabs) initialTab else availableTabs.first()
+
+            else -> null
+        }
+        lastAppliedInitialTab = initialTab
+        lastHasSelectedObject = hasSelectedObject
+        if (target != null) {
+            host.subViews.select(
+                app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                target.name.lowercase(),
+            )
+        }
     }
     val activeBuildId = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD]
     val activeTab =
@@ -564,60 +808,170 @@ fun BuildStudioSheet(
         }
     }
 
-    val initialEuler = remember(selectedObject?.localId, selectedObject?.rotation) {
-        selectedObject?.rotation?.toEulerDegrees() ?: Vec3.ZERO
+    val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
+    val activeHistory = selectedObject?.let { obj ->
+        historyByObject.getOrPut(obj.localId) { EditHistoryStack() }
     }
+    val baselineObject = liveSelectedObject ?: selectedObject
+    val initialEuler = remember(selectedObject?.localId, baselineObject?.rotation) {
+        baselineObject?.rotation?.toEulerDegrees() ?: Vec3.ZERO
+    }
+    val restoredSnapshot = remember(selectedObject?.localId) { activeHistory?.current }
     var px by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.x ?: 0f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.position?.x ?: baselineObject?.position?.x ?: 0f,
+                decimals = 3,
+            ),
+        )
     }
     var py by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.y ?: 0f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.position?.y ?: baselineObject?.position?.y ?: 0f,
+                decimals = 3,
+            ),
+        )
     }
     var pz by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.position?.z ?: 0f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.position?.z ?: baselineObject?.position?.z ?: 0f,
+                decimals = 3,
+            ),
+        )
     }
     var sx by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.x ?: 0.5f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.scale?.x ?: baselineObject?.scale?.x ?: 0.5f,
+                decimals = 3,
+            ),
+        )
     }
     var sy by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.y ?: 0.5f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.scale?.y ?: baselineObject?.scale?.y ?: 0.5f,
+                decimals = 3,
+            ),
+        )
     }
     var sz by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(selectedObject?.scale?.z ?: 0.5f, decimals = 3))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.scale?.z ?: baselineObject?.scale?.z ?: 0.5f,
+                decimals = 3,
+            ),
+        )
     }
     var rx by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.x, decimals = 1))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.rotationEulerDeg?.x ?: initialEuler.x,
+                decimals = 1,
+            ),
+        )
     }
     var ry by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.y, decimals = 1))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.rotationEulerDeg?.y ?: initialEuler.y,
+                decimals = 1,
+            ),
+        )
     }
     var rz by remember(selectedObject?.localId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.z, decimals = 1))
+        mutableStateOf(
+            LocaleFormatters.formatDecimal(
+                restoredSnapshot?.rotationEulerDeg?.z ?: initialEuler.z,
+                decimals = 1,
+            ),
+        )
     }
     var transformErrors by remember(selectedObject?.localId) { mutableStateOf(BuildTransformErrors()) }
     var shapeParams by remember(selectedObject?.localId) {
-        mutableStateOf(selectedObject?.params ?: PrimParams())
+        mutableStateOf(restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams())
     }
-    var lastAppliedSnapshot by remember(selectedObject?.localId) {
-        mutableStateOf(
-            selectedObject?.let { obj ->
+    val extendedFields = remember(selectedObject?.localId) {
+        val initialFlags =
+            restoredSnapshot?.flags ?: BuildObjectFlagsSnapshot.fromUpdateFlags(baselineObject?.updateFlags ?: 0L)
+        val initialSaleType = inspectInfo?.saleType ?: restoredSnapshot?.sale?.saleType ?: 0
+        val initialSalePrice = inspectInfo?.salePrice ?: restoredSnapshot?.sale?.salePrice ?: 0
+        val initialTexture = restoredSnapshot?.texture ?: BuildTextureSnapshot.from(baselineObject?.textures)
+        val initialFeatures =
+            restoredSnapshot?.features
+                ?: baselineObject?.let { BuildFeaturesSnapshot.from(it) }
+                ?: BuildFeaturesSnapshot(null, null, null, ObjectPhysicsData())
+        val initialSnapshot =
+            restoredSnapshot ?: baselineObject?.let { obj ->
                 BuildObjectSnapshot(
                     position = obj.position,
                     rotationEulerDeg = obj.rotation.toEulerDegrees(),
                     scale = obj.scale,
                     params = obj.params,
+                    texture = initialTexture,
+                    features = initialFeatures,
+                    flags = initialFlags,
+                    sale = BuildSaleSnapshot(
+                        saleType = initialSaleType,
+                        salePrice = initialSalePrice,
+                    ),
                     kind = BuildEditKind.TRANSFORM,
                 )
-            },
+            }
+        BuildStudioExtendedFields(
+            initialFlags = initialFlags,
+            initialSaleType = initialSaleType,
+            initialSalePrice = initialSalePrice,
+            initialTexture = initialTexture,
+            initialFeatures = initialFeatures,
+            initialSnapshot = initialSnapshot,
         )
     }
-    val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
-    var historyRevision by remember(selectedObject?.localId) { mutableIntStateOf(0) }
-    val activeHistory = selectedObject?.let { obj ->
-        historyByObject.getOrPut(obj.localId) { EditHistoryStack() }
+    LaunchedEffect(selectedObject?.localId, inspectInfo?.saleType, inspectInfo?.salePrice) {
+        if (inspectInfo != null && activeHistory?.canUndo != true && activeHistory?.canRedo != true) {
+            extendedFields.saleType = inspectInfo.saleType
+            extendedFields.salePrice = inspectInfo.salePrice.toString()
+            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
+                sale = BuildSaleSnapshot(
+                    saleType = inspectInfo.saleType,
+                    salePrice = inspectInfo.salePrice,
+                ),
+            )
+        }
     }
+    val historyRevision = extendedFields.historyRevision
     val canUndoBuild = remember(activeHistory, historyRevision) { activeHistory?.canUndo == true }
     val canRedoBuild = remember(activeHistory, historyRevision) { activeHistory?.canRedo == true }
+    val nextUndoKind = remember(activeHistory, historyRevision) {
+        if (activeHistory?.canUndo == true) activeHistory.current?.kind else null
+    }
+    val nextRedoKind = remember(activeHistory, historyRevision) {
+        activeHistory?.nextRedo?.kind
+    }
+    val undoContentDesc = nextUndoKind?.let { kind ->
+        stringResource(R.string.world_build_undo_kind_cd, editKindLabels.getValue(kind))
+    } ?: stringResource(R.string.shell_undo_action)
+    val redoContentDesc = nextRedoKind?.let { kind ->
+        stringResource(R.string.world_build_redo_kind_cd, editKindLabels.getValue(kind))
+    } ?: stringResource(R.string.shell_redo_action)
+
+    fun recordEditTransition(
+        kind: BuildEditKind,
+        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
+        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+    ) {
+        extendedFields.recordTransition(
+            history = activeHistory,
+            baselineObject = baselineObject,
+            initialEuler = initialEuler,
+            shapeParams = shapeParams,
+            kind = kind,
+            beforeTransform = beforeTransform,
+            afterTransform = afterTransform,
+        )
+    }
 
     fun applySnapshotToFields(snapshot: BuildObjectSnapshot) {
         px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
@@ -631,40 +985,7 @@ fun BuildStudioSheet(
         rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
         transformErrors = BuildTransformErrors()
         shapeParams = snapshot.params
-        lastAppliedSnapshot = snapshot
-    }
-
-    fun replaySnapshotToSimulator(
-        localId: Long,
-        replayKind: BuildEditKind,
-        target: BuildObjectSnapshot,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMsg,
-        onDisconnected = {
-            performHaptic(HapticEffect.REJECT)
-            setStatus(it, isError = true)
-        },
-    ) {
-        when (replayKind) {
-            BuildEditKind.TRANSFORM -> {
-                val packedRot = Quat.fromEulerDegrees(
-                    xDeg = target.rotationEulerDeg.x,
-                    yDeg = target.rotationEulerDeg.y,
-                    zDeg = target.rotationEulerDeg.z,
-                ).toPackedXyz()
-                session.editObjectTransform(
-                    localId = localId,
-                    position = target.position,
-                    rotationXyz = packedRot,
-                    scale = target.scale,
-                )
-            }
-
-            BuildEditKind.SHAPE -> {
-                session.updateObjectShape(localId, target.params)
-            }
-        }
+        extendedFields.applyExtended(snapshot)
     }
 
     fun handleBuildUndo() {
@@ -678,10 +999,22 @@ fun BuildStudioSheet(
         }
         val leaving = history.current ?: return
         val target = history.undo() ?: return
-        if (replaySnapshotToSimulator(obj.localId, leaving.kind, target)) {
+        if (replayBuildSnapshotToSimulator(
+                session = session,
+                localId = obj.localId,
+                replayKind = leaving.kind,
+                from = leaving,
+                target = target,
+                disconnectedMsg = disconnectedMsg,
+                onDisconnected = {
+                    performHaptic(HapticEffect.REJECT)
+                    setStatus(it, isError = true)
+                },
+            )
+        ) {
             applySnapshotToFields(target)
-            historyRevision += 1
-            setStatus(undoAppliedMsg)
+            extendedFields.historyRevision += 1
+            setStatus(undoAppliedByKind.getValue(leaving.kind))
         } else {
             val _ = history.redo()
         }
@@ -696,11 +1029,24 @@ fun BuildStudioSheet(
             setStatus(disconnectedMsg, isError = true)
             return
         }
+        val from = history.current ?: return
         val target = history.redo() ?: return
-        if (replaySnapshotToSimulator(obj.localId, target.kind, target)) {
+        if (replayBuildSnapshotToSimulator(
+                session = session,
+                localId = obj.localId,
+                replayKind = target.kind,
+                from = from,
+                target = target,
+                disconnectedMsg = disconnectedMsg,
+                onDisconnected = {
+                    performHaptic(HapticEffect.REJECT)
+                    setStatus(it, isError = true)
+                },
+            )
+        ) {
             applySnapshotToFields(target)
-            historyRevision += 1
-            setStatus(redoAppliedMsg)
+            extendedFields.historyRevision += 1
+            setStatus(redoAppliedByKind.getValue(target.kind))
         } else {
             val _ = history.undo()
         }
@@ -749,6 +1095,8 @@ fun BuildStudioSheet(
                 onRedo = ::handleBuildRedo,
                 undoTestTag = "build_studio_undo_button",
                 redoTestTag = "build_studio_redo_button",
+                undoContentDescription = undoContentDesc,
+                redoContentDescription = redoContentDesc,
             )
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
@@ -1004,6 +1352,7 @@ fun BuildStudioSheet(
                 selectedId = activeTab.name.lowercase(),
                 onSelect = { id ->
                     host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
+                    availableTabs.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(onSelectTab)
                 },
                 scrollable = true,
                 testTagProvider = { entry -> "build_tab_${entry.id}" },
@@ -1172,30 +1521,6 @@ fun BuildStudioSheet(
                         val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
                         val fixInvalidNumbersStatus =
                             stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
-
-                        var physics by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00000001L) != 0L)
-                        }
-                        var phantom by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00000400L) != 0L)
-                        }
-                        var temporary by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00000010L) != 0L)
-                        }
-                        var castShadows by remember(selectedObject.localId) {
-                            mutableStateOf((selectedObject.updateFlags and 0x00800000L) != 0L)
-                        }
-                        var saleType by remember(selectedObject.localId, inspectInfo?.saleType) {
-                            mutableIntStateOf(inspectInfo?.saleType ?: 0)
-                        }
-                        var salePrice by remember(selectedObject.localId, inspectInfo?.salePrice) {
-                            mutableStateOf(
-                                (
-                                    inspectInfo?.salePrice
-                                        ?: 0
-                                    ).toString(),
-                            )
-                        }
 
                         ThemedTextField(
                             value = name,
@@ -1500,23 +1825,13 @@ fun BuildStudioSheet(
                                         )
                                     }
                                 ) {
-                                    val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
-                                        position = selectedObject.position,
-                                        rotationEulerDeg = initialEuler,
-                                        scale = selectedObject.scale,
-                                        params = shapeParams,
-                                        kind = BuildEditKind.TRANSFORM,
-                                    )
-                                    val preSnapshot = base.copy(kind = BuildEditKind.TRANSFORM)
-                                    val postSnapshot = base.copy(
-                                        position = targetPos,
-                                        rotationEulerDeg = targetEuler,
-                                        scale = targetScale,
-                                        kind = BuildEditKind.TRANSFORM,
-                                    )
-                                    activeHistory?.recordTransition(preSnapshot, postSnapshot)
-                                    lastAppliedSnapshot = postSnapshot
-                                    historyRevision += 1
+                                    recordEditTransition(BuildEditKind.TRANSFORM) { base ->
+                                        base.copy(
+                                            position = targetPos,
+                                            rotationEulerDeg = targetEuler,
+                                            scale = targetScale,
+                                        )
+                                    }
                                     setStatus("Applied transform & rotation")
                                 }
                             },
@@ -1609,6 +1924,7 @@ fun BuildStudioSheet(
                                         app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
                                         BuildStudioTab.PERMISSIONS.name.lowercase(),
                                     )
+                                    onSelectTab(BuildStudioTab.PERMISSIONS)
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1623,7 +1939,12 @@ fun BuildStudioSheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            FlagToggle("Physical", physics, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Physical",
+                                checked = extendedFields.physics,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_physical"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1632,16 +1953,28 @@ fun BuildStudioSheet(
                                         session.updateObjectFlags(
                                             selectedObject.localId,
                                             next,
-                                            temporary,
-                                            phantom,
-                                            castShadows,
+                                            extendedFields.temporary,
+                                            extendedFields.phantom,
+                                            extendedFields.castShadows,
                                         )
                                     }
                                 ) {
-                                    physics = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.physics = next
+                                    val nextFlags = prevFlags.copy(physics = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
-                            FlagToggle("Phantom", phantom, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Phantom",
+                                checked = extendedFields.phantom,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_phantom"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1649,17 +1982,29 @@ fun BuildStudioSheet(
                                     ) {
                                         session.updateObjectFlags(
                                             selectedObject.localId,
-                                            physics,
-                                            temporary,
+                                            extendedFields.physics,
+                                            extendedFields.temporary,
                                             next,
-                                            castShadows,
+                                            extendedFields.castShadows,
                                         )
                                     }
                                 ) {
-                                    phantom = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.phantom = next
+                                    val nextFlags = prevFlags.copy(phantom = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
-                            FlagToggle("Temporary", temporary, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Temporary",
+                                checked = extendedFields.temporary,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_temporary"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1667,17 +2012,29 @@ fun BuildStudioSheet(
                                     ) {
                                         session.updateObjectFlags(
                                             selectedObject.localId,
-                                            physics,
+                                            extendedFields.physics,
                                             next,
-                                            phantom,
-                                            castShadows,
+                                            extendedFields.phantom,
+                                            extendedFields.castShadows,
                                         )
                                     }
                                 ) {
-                                    temporary = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.temporary = next
+                                    val nextFlags = prevFlags.copy(temporary = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
-                            FlagToggle("Shadows", castShadows, enabled = isConnected) { next ->
+                            FlagToggle(
+                                label = "Shadows",
+                                checked = extendedFields.castShadows,
+                                enabled = isConnected,
+                                modifier = Modifier.testTag("build_flag_shadows"),
+                            ) { next ->
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
@@ -1685,14 +2042,21 @@ fun BuildStudioSheet(
                                     ) {
                                         session.updateObjectFlags(
                                             selectedObject.localId,
-                                            physics,
-                                            temporary,
-                                            phantom,
+                                            extendedFields.physics,
+                                            extendedFields.temporary,
+                                            extendedFields.phantom,
                                             next,
                                         )
                                     }
                                 ) {
-                                    castShadows = next
+                                    val prevFlags = extendedFields.currentFlags()
+                                    extendedFields.castShadows = next
+                                    val nextFlags = prevFlags.copy(castShadows = next)
+                                    recordEditTransition(
+                                        kind = BuildEditKind.OBJECT_FLAGS,
+                                        beforeTransform = { it.copy(flags = prevFlags) },
+                                        afterTransform = { it.copy(flags = nextFlags) },
+                                    )
                                 }
                             }
                         }
@@ -1706,8 +2070,8 @@ fun BuildStudioSheet(
                                 3 to "Contents",
                             ).forEach { (code, lbl) ->
                                 ThemedChip(
-                                    selected = saleType == code,
-                                    onClick = { saleType = code },
+                                    selected = extendedFields.saleType == code,
+                                    onClick = { extendedFields.saleType = code },
                                     label = { Text(lbl) },
                                 )
                             }
@@ -1717,10 +2081,10 @@ fun BuildStudioSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedTextField(
-                                value = salePrice,
-                                onValueChange = { salePrice = it.filter(Char::isDigit).take(7) },
+                                value = extendedFields.salePrice,
+                                onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
                                 label = { Text(stringResource(R.string.world_build_studio_price_l)) },
-                                enabled = saleType > 0,
+                                enabled = extendedFields.saleType > 0,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
@@ -1728,6 +2092,7 @@ fun BuildStudioSheet(
                             ThemedButton(
                                 enabled = isConnected,
                                 onClick = {
+                                    val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
                                     if (runConnectedSessionAction(
                                             session = session,
                                             disconnectedMessage = disconnectedMsg,
@@ -1735,11 +2100,18 @@ fun BuildStudioSheet(
                                         ) {
                                             session.updateObjectSale(
                                                 selectedObject.localId,
-                                                saleType,
-                                                salePrice.toIntOrNull() ?: 0,
+                                                extendedFields.saleType,
+                                                nextPrice,
                                             )
                                         }
                                     ) {
+                                        val nextSale = BuildSaleSnapshot(
+                                            saleType = extendedFields.saleType,
+                                            salePrice = nextPrice,
+                                        )
+                                        recordEditTransition(BuildEditKind.OBJECT_SALE) { base ->
+                                            base.copy(sale = nextSale)
+                                        }
                                         setStatus("Updated sale settings")
                                     }
                                 },
@@ -1946,21 +2318,9 @@ fun BuildStudioSheet(
                                                 session.updateObjectShape(selectedObject.localId, nextParams)
                                             }
                                         ) {
-                                            val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
-                                                position = selectedObject.position,
-                                                rotationEulerDeg = initialEuler,
-                                                scale = selectedObject.scale,
-                                                params = shapeParams,
-                                                kind = BuildEditKind.SHAPE,
-                                            )
-                                            val preSnapshot = base.copy(kind = BuildEditKind.SHAPE)
-                                            val postSnapshot = base.copy(
-                                                params = nextParams,
-                                                kind = BuildEditKind.SHAPE,
-                                            )
-                                            activeHistory?.recordTransition(preSnapshot, postSnapshot)
-                                            lastAppliedSnapshot = postSnapshot
-                                            historyRevision += 1
+                                            recordEditTransition(BuildEditKind.SHAPE) { base ->
+                                                base.copy(params = nextParams)
+                                            }
                                             shapeParams = nextParams
                                             setStatus("Changed shape to ${preset.label}")
                                         }
@@ -2013,21 +2373,9 @@ fun BuildStudioSheet(
                                         session.updateObjectShape(selectedObject.localId, shapeParams)
                                     }
                                 ) {
-                                    val base = lastAppliedSnapshot ?: BuildObjectSnapshot(
-                                        position = selectedObject.position,
-                                        rotationEulerDeg = initialEuler,
-                                        scale = selectedObject.scale,
-                                        params = selectedObject.params,
-                                        kind = BuildEditKind.SHAPE,
-                                    )
-                                    val preSnapshot = base.copy(kind = BuildEditKind.SHAPE)
-                                    val postSnapshot = base.copy(
-                                        params = shapeParams,
-                                        kind = BuildEditKind.SHAPE,
-                                    )
-                                    activeHistory?.recordTransition(preSnapshot, postSnapshot)
-                                    lastAppliedSnapshot = postSnapshot
-                                    historyRevision += 1
+                                    recordEditTransition(BuildEditKind.SHAPE) { base ->
+                                        base.copy(params = shapeParams)
+                                    }
                                     setStatus("Sent shape update")
                                 }
                             },
@@ -2041,15 +2389,25 @@ fun BuildStudioSheet(
                         BuildStudioTextureTab(
                             host = host,
                             selectedObject = selectedObject,
+                            isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
                             initialFaceIndex = initialFaceIndex,
+                            extendedFields = extendedFields,
+                            historyRevision = historyRevision,
+                            copiedFace = copiedFace,
+                            onCopiedFaceChange = { copiedFace = it },
                             capabilities = capabilities,
                             assetDisplayNames = assetDisplayNames,
                             isConnected = isConnected,
                             disconnectedMsg = disconnectedMsg,
-                            copiedFace = copiedFace,
-                            onCopiedFaceChange = { copiedFace = it },
                             onOpenAssetPicker = { assetType, title, onPicked ->
                                 activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                            },
+                            onRecordTextureEdit = { prevTex, nextTex ->
+                                recordEditTransition(
+                                    kind = BuildEditKind.TEXTURE,
+                                    beforeTransform = { it.copy(texture = prevTex) },
+                                    afterTransform = { it.copy(texture = nextTex) },
+                                )
                             },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
@@ -2058,9 +2416,20 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.FEATURES -> {
                     if (selectedObject != null) {
+                        val baseObj = liveSelectedObject ?: selectedObject
+                        val currentFeatures = extendedFields.featuresSnapshot
+                        val effectiveFeaturesObject = remember(baseObj, currentFeatures) {
+                            baseObj.copy(
+                                light = currentFeatures.light,
+                                lightImage = currentFeatures.lightImage,
+                                hasFlexible = currentFeatures.flexible != null,
+                                flexible = currentFeatures.flexible,
+                                physicsData = currentFeatures.physicsData,
+                            )
+                        }
                         BuildStudioFeaturesTab(
                             host = host,
-                            selectedObject = selectedObject,
+                            selectedObject = effectiveFeaturesObject,
                             inspectInfo = inspectInfo,
                             assetDisplayNames = assetDisplayNames,
                             capabilities = capabilities,
@@ -2070,6 +2439,14 @@ fun BuildStudioSheet(
                                 activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
                             },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
+                            onRecordFeatureEdit = { beforeFeatures, afterFeatures ->
+                                extendedFields.featuresSnapshot = afterFeatures
+                                recordEditTransition(
+                                    kind = BuildEditKind.FEATURES,
+                                    beforeTransform = { it.copy(features = beforeFeatures) },
+                                    afterTransform = { it.copy(features = afterFeatures) },
+                                )
+                            },
                         )
                     }
                 }
@@ -2777,6 +3154,7 @@ private fun AxisNudgeStackedChrome(
 private fun FlagToggle(
     label: String,
     checked: Boolean,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -2785,6 +3163,7 @@ private fun FlagToggle(
         checked = checked,
         enabled = enabled,
         onCheckedChange = onCheckedChange,
+        modifier = modifier,
     )
 }
 
@@ -2921,6 +3300,10 @@ internal fun BuildStudioContentsTab(
     }
     val runningLabel = stringResource(R.string.world_build_studio_script_status_running)
     val stoppedLabel = stringResource(R.string.world_build_studio_script_status_stopped)
+    val checkingLabel = stringResource(R.string.world_build_studio_script_status_checking)
+    val unknownLabel = stringResource(R.string.world_build_studio_script_status_unknown)
+    val checkingContentDesc = stringResource(R.string.world_build_studio_script_status_checking_cd)
+    val unknownContentDesc = stringResource(R.string.world_build_studio_script_status_unknown_cd)
     val runScriptContentDesc = stringResource(R.string.world_build_studio_script_run)
     val stopScriptContentDesc = stringResource(R.string.world_build_studio_script_stop)
     val resetScriptContentDesc = stringResource(R.string.world_build_studio_script_reset)
@@ -3304,10 +3687,11 @@ internal fun BuildStudioContentsTab(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val runSuffix =
-                                    runStatus
-                                        ?.let { " · " + if (it.running) runningLabel else stoppedLabel }
-                                        .orEmpty()
+                                val runSuffix = when {
+                                    !item.isScript -> ""
+                                    runStatus == null -> " · " + if (isConnected) checkingLabel else unknownLabel
+                                    else -> " · " + if (runStatus.running) runningLabel else stoppedLabel
+                                }
                                 Text(
                                     "${item.typeLabel}$runSuffix",
                                     style = MaterialTheme.typography.labelSmall,
@@ -3321,10 +3705,12 @@ internal fun BuildStudioContentsTab(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (item.isScript) {
+                                val isStatusKnown = runStatus != null
                                 val isScriptRunning = runStatus?.running == true
                                 ThemedIconButton(
-                                    enabled = isConnected && objId != null,
+                                    enabled = isConnected && objId != null && isStatusKnown,
                                     onClick = {
+                                        if (!isStatusKnown) return@ThemedIconButton
                                         val targetObjectId = objId ?: return@ThemedIconButton
                                         val nextRunning = !isScriptRunning
                                         if (runConnectedSessionAction(
@@ -3349,13 +3735,21 @@ internal fun BuildStudioContentsTab(
                                         ).testTag("contents_script_toggle_running"),
                                 ) {
                                     Icon(
-                                        imageVector = if (isScriptRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                                        contentDescription = if (isScriptRunning) {
-                                            stopScriptContentDesc
-                                        } else {
-                                            runScriptContentDesc
+                                        imageVector = when {
+                                            !isStatusKnown -> Icons.Filled.HourglassEmpty
+                                            isScriptRunning -> Icons.Filled.Stop
+                                            else -> Icons.Filled.PlayArrow
                                         },
-                                        tint = if (isScriptRunning) cs.error else cs.primary,
+                                        contentDescription = when {
+                                            !isStatusKnown -> if (isConnected) checkingContentDesc else unknownContentDesc
+                                            isScriptRunning -> stopScriptContentDesc
+                                            else -> runScriptContentDesc
+                                        },
+                                        tint = when {
+                                            !isStatusKnown -> cs.onSurfaceVariant
+                                            isScriptRunning -> cs.error
+                                            else -> cs.primary
+                                        },
                                     )
                                 }
                                 ThemedIconButton(
@@ -3593,18 +3987,23 @@ private fun BuildStudioStatusBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioTextureTab(
     host: ViewerHost,
     selectedObject: SimObject,
+    isTextureTabActive: Boolean,
     initialFaceIndex: Int,
+    extendedFields: BuildStudioExtendedFields,
+    historyRevision: Int,
+    copiedFace: CopiedFaceParameters?,
+    onCopiedFaceChange: (CopiedFaceParameters?) -> Unit,
     capabilities: Map<String, String>,
     assetDisplayNames: Map<UUID, String>,
     isConnected: Boolean,
     disconnectedMsg: String,
-    copiedFace: CopiedFaceParameters?,
-    onCopiedFaceChange: (CopiedFaceParameters?) -> Unit,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val session = host.session
@@ -3612,8 +4011,8 @@ private fun BuildStudioTextureTab(
     var sceneVersion by remember(
         selectedObject.localId,
     ) { mutableLongStateOf(session.scene.version) }
-    LaunchedEffect(selectedObject.localId) {
-        while (true) {
+    LaunchedEffect(selectedObject.localId, isTextureTabActive) {
+        while (isTextureTabActive) {
             val currentVersion = session.scene.version
             if (currentVersion != sceneVersion) {
                 sceneVersion = currentVersion
@@ -3645,11 +4044,9 @@ private fun BuildStudioTextureTab(
                     }
             liveObject.resolvedFaceCount(meshFaces)
         }
-    val te =
-        liveObject.textures ?: TextureEntry(
-            FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-            emptyMap(),
-        )
+    val te = remember(extendedFields.textureSnapshot) {
+        extendedFields.textureSnapshot.toTextureEntry()
+    }
     var faceIdx by remember(
         liveObject.localId,
         initialFaceIndex,
@@ -3667,47 +4064,52 @@ private fun BuildStudioTextureTab(
     var texUuidStr by remember(
         faceIdx,
         liveObject.localId,
+        historyRevision,
     ) { mutableStateOf(curFace.textureId.toString()) }
     var pickedLegacyTexName by remember(
         faceIdx,
         liveObject.localId,
+        historyRevision,
     ) { mutableStateOf<String?>(null) }
     var showLegacyManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
     var legacyTexUuidError by remember(
         faceIdx,
         liveObject.localId,
+        historyRevision,
     ) { mutableStateOf<String?>(null) }
     var repU by remember(
         faceIdx,
         liveObject.localId,
+        historyRevision,
     ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatU, decimals = 2)) }
     var repV by remember(
         faceIdx,
         liveObject.localId,
+        historyRevision,
     ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatV, decimals = 2)) }
-    var repUError by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
-    var repVError by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
-    var offU by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetU) }
-    var offV by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetV) }
-    var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation) {
+    var repUError by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf<String?>(null) }
+    var repVError by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf<String?>(null) }
+    var offU by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.offsetU) }
+    var offV by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.offsetV) }
+    var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation, historyRevision) {
         mutableFloatStateOf(BuildStudioTextureLogic.radiansToNormalizedDegrees(curFace.rotation))
     }
-    var glow by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.glow) }
-    var fullbright by remember(faceIdx, liveObject.localId) { mutableStateOf(curFace.fullbright) }
-    var texGen by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.texGen) }
-    var shininess by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.shininess) }
-    var bumpiness by remember(faceIdx, liveObject.localId) { mutableIntStateOf(curFace.bumpiness) }
-    var bumpinessMenuExpanded by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-    var tintR by remember(faceIdx, liveObject.localId) {
+    var glow by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.glow) }
+    var fullbright by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf(curFace.fullbright) }
+    var texGen by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.texGen) }
+    var shininess by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.shininess) }
+    var bumpiness by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.bumpiness) }
+    var bumpinessMenuExpanded by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf(false) }
+    var tintR by remember(faceIdx, liveObject.localId, historyRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f)
     }
-    var tintG by remember(faceIdx, liveObject.localId) {
+    var tintG by remember(faceIdx, liveObject.localId, historyRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(1) ?: 1f)
     }
-    var tintB by remember(faceIdx, liveObject.localId) {
+    var tintB by remember(faceIdx, liveObject.localId, historyRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(2) ?: 1f)
     }
-    var alpha by remember(faceIdx, liveObject.localId) {
+    var alpha by remember(faceIdx, liveObject.localId, historyRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(3) ?: 1f)
     }
 
@@ -4095,7 +4497,7 @@ private fun BuildStudioTextureTab(
                         )
                     }
                 }
-                DropdownMenu(
+                ThemedDropdownMenu(
                     expanded = bumpinessMenuExpanded,
                     onDismissRequest = { bumpinessMenuExpanded = false },
                 ) {
@@ -4159,6 +4561,10 @@ private fun BuildStudioTextureTab(
                             session.updateObjectTextureEntry(liveObject.localId, updatedTe)
                         }
                     ) {
+                        val prevTex = extendedFields.textureSnapshot
+                        val nextTex = BuildTextureSnapshot.from(updatedTe)
+                        extendedFields.textureSnapshot = nextTex
+                        onRecordTextureEdit(prevTex, nextTex)
                         onStatus("Updated texture & appearance", false)
                     }
                 },

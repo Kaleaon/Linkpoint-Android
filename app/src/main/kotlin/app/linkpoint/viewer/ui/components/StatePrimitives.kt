@@ -156,8 +156,8 @@ fun LinkpointStateBlock(
             useDefaultBorder = kind != StateBlockKind.ERROR,
             accentBarColor = accentBarColor,
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .testTag("linkpoint_state_block_${kind.name.lowercase()}"),
         ) {
             Column(
@@ -217,6 +217,7 @@ fun LinkpointStateBlock(
                     ThemedLinearTrack(
                         progress = clampedProgress,
                         fillColor = accentColor,
+                        contentDescription = stringResource(R.string.state_block_loading_progress_cd),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp),

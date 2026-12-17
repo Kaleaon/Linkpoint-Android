@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -1862,7 +1861,7 @@ fun ThemedOverflowActionMenu(
                 tint = iconTint,
             )
         }
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
@@ -2100,7 +2099,7 @@ fun ThemedDropdownSelector(
                 )
             }
         }
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
             content = menuContent,
@@ -2867,6 +2866,8 @@ fun ThemedUndoRedoHeaderActions(
     undoTestTag: String,
     redoTestTag: String,
     modifier: Modifier = Modifier,
+    undoContentDescription: String = stringResource(R.string.shell_undo_action),
+    redoContentDescription: String = stringResource(R.string.shell_redo_action),
 ) {
     val performHaptic = rememberHapticPerformer()
     Row(
@@ -2888,7 +2889,7 @@ fun ThemedUndoRedoHeaderActions(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Undo,
-                contentDescription = stringResource(R.string.shell_undo_action),
+                contentDescription = undoContentDescription,
             )
         }
         ThemedIconButton(
@@ -2906,7 +2907,7 @@ fun ThemedUndoRedoHeaderActions(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Redo,
-                contentDescription = stringResource(R.string.shell_redo_action),
+                contentDescription = redoContentDescription,
             )
         }
     }
