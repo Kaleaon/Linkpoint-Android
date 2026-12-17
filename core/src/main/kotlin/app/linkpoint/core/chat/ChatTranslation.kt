@@ -110,6 +110,18 @@ interface ChatTranslationEngine {
     /** Clears any in-memory translation cache without deleting downloaded offline language packs. */
     fun clearCache() {}
 
+    /**
+     * Releases in-memory caches and idle native translator resources in response to memory
+     * pressure without deleting downloaded offline language packs.
+     */
+    fun trimMemory(aggressive: Boolean = false) {}
+
+    /**
+     * Closes cached native translator instances (e.g., on session reset or disconnect) while
+     * keeping downloaded offline language packs intact for lazy recreation.
+     */
+    fun releaseTranslators() {}
+
     /** Releases any native or client resources held by the engine. */
     fun close()
 }

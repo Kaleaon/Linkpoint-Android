@@ -1,0 +1,419 @@
+package app.linkpoint.viewer.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.AvatarName
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+/**
+ * Behavioral Robolectric Compose UI and logic tests for the docked Animation Explorer panel,
+ * verifying presentation mode, source/owner/priority resolution, Hide owned filtering,
+ * Unknown source graceful degradation, offline safety, >= 48dp touch targets, and AO preservation.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class AnimationExplorerComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun createHost(prefsName: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp))
+    }
+
+    @Test
+    fun animationExplorerToolUsesDockedViewportPresentationMode() {
+        assertEquals(
+            WorldToolPresentationMode.DOCKED_VIEWPORT,
+            ActiveWorldTool.ANIMATION_EXPLORER.presentationMode,
+        )
+    }
+
+    @Test
+    fun logicResolvesSourceNamesOwnersPriorityOwnershipAndUnknownSourceGracefully() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val otherOwnerId = UUID.randomUUID()
+        val danceBallId = UUID.randomUUID()
+        val aoHudId = UUID.randomUUID()
+        val danceAnimId = UUID.randomUUID()
+        val aoAnimId = UUID.randomUUID()
+        val unknownAnimId = UUID.randomUUID()
+
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = selfId,
+                parentId = 0L,
+                pcode = PCode.AVATAR,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.45f, 0.6f, 1.8f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 11L,
+                fullId = aoHudId,
+                parentId = 10L, // Worn by self avatar
+                pcode = 9,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.1f, 0.1f, 0.1f),
+            ),
+        )
+
+        val entries = listOf(
+            SceneStore.RecentAnimationEntry(danceAnimId, 1, danceBallId, 10_000L, active = true),
+            SceneStore.RecentAnimationEntry(aoAnimId, 2, aoHudId, 9_000L, active = true),
+            SceneStore.RecentAnimationEntry(unknownAnimId, 3, null, 8_000L, active = false),
+        )
+        val props = mapOf(
+            danceBallId to ObjectPropertiesInfo(
+                objectId = danceBallId,
+                name = "Club Pulse Dance Ball",
+                ownerId = otherOwnerId,
+            ),
+            aoHudId to ObjectPropertiesInfo(
+                objectId = aoHudId,
+                name = "Vista Bento AO HUD",
+                ownerId = selfId,
+            ),
+        )
+        val avatarNames = mapOf(
+            otherOwnerId to AvatarName(
+                agentId = otherOwnerId,
+                username = "dj.nova",
+                displayName = "DJ Nova",
+                legacyFirstName = "DJ",
+                legacyLastName = "Nova",
+            ),
+        )
+        val priorities = mapOf(danceAnimId to 4, aoAnimId to 4, unknownAnimId to 2)
+
+        val rows = AnimationExplorerLogic.buildRows(
+            entries = entries,
+            selfId = selfId,
+            scene = scene,
+            objectProperties = props,
+            objectOwners = emptyMap(),
+            avatarNames = avatarNames,
+            activePreviewAnimId = null,
+            blacklistedIds = emptySet(),
+            priorityLookup = { priorities[it] },
+            unknownSourceLabel = "Unknown source",
+        )
+
+        assertEquals(3, rows.size)
+        val danceRow = rows[0]
+        assertEquals("Club Pulse Dance Ball", danceRow.sourceName)
+        assertEquals("DJ Nova", danceRow.ownerName)
+        assertEquals(4, danceRow.priority)
+        assertFalse(danceRow.isOwnedBySelf)
+        assertTrue(danceRow.canRevokeOrBlacklist)
+
+        val aoRow = rows[1]
+        assertEquals("Vista Bento AO HUD", aoRow.sourceName)
+        assertTrue(aoRow.isOwnedBySelf)
+
+        val unknownRow = rows[2]
+        assertEquals("Unknown source", unknownRow.sourceName)
+        assertFalse(unknownRow.hasKnownSource)
+        assertFalse(unknownRow.canRevokeOrBlacklist)
+        assertEquals(2, unknownRow.priority)
+
+        // Filtering: ACTIVE + hideOwned leaves only Club Pulse Dance Ball
+        val activeNonOwned = AnimationExplorerLogic.filterRows(rows, AnimationExplorerTab.ACTIVE, hideOwned = true)
+        assertEquals(listOf(danceAnimId), activeNonOwned.map { it.animationId })
+
+        // Filtering: RECENT + showOwned returns all 3
+        val allRecent = AnimationExplorerLogic.filterRows(rows, AnimationExplorerTab.RECENT, hideOwned = false)
+        assertEquals(3, allRecent.size)
+    }
+
+    @Test
+    fun dockedPanelFiltersOwnedRowsEnforces48dpTargetsAndHandlesActionsAndUnknownSource() {
+        val danceAnimId = UUID.randomUUID()
+        val aoAnimId = UUID.randomUUID()
+        val unknownAnimId = UUID.randomUUID()
+        val danceObjId = UUID.randomUUID()
+        val aoObjId = UUID.randomUUID()
+
+        val sampleRows = listOf(
+            AnimationExplorerRow(
+                key = "dance",
+                animationId = danceAnimId,
+                sequenceId = 1,
+                sourceObjectId = danceObjId,
+                sourceName = "Club Pulse Dance Ball",
+                hasKnownSource = true,
+                ownerName = null,
+                isOwnedBySelf = false,
+                isSourceAvatar = false,
+                priority = 4,
+                active = true,
+                startedAtMs = 1_000L,
+                isPreviewing = false,
+                isBlacklisted = false,
+                canRevokeOrBlacklist = true,
+            ),
+            AnimationExplorerRow(
+                key = "ao",
+                animationId = aoAnimId,
+                sequenceId = 2,
+                sourceObjectId = aoObjId,
+                sourceName = "Vista Bento AO HUD",
+                hasKnownSource = true,
+                ownerName = null,
+                isOwnedBySelf = true,
+                isSourceAvatar = false,
+                priority = 4,
+                active = true,
+                startedAtMs = 2_000L,
+                isPreviewing = false,
+                isBlacklisted = false,
+                canRevokeOrBlacklist = true,
+            ),
+            AnimationExplorerRow(
+                key = "unknown",
+                animationId = unknownAnimId,
+                sequenceId = 3,
+                sourceObjectId = null,
+                sourceName = "Unknown source",
+                hasKnownSource = false,
+                ownerName = null,
+                isOwnedBySelf = false,
+                isSourceAvatar = false,
+                priority = 2,
+                active = false,
+                startedAtMs = 500L,
+                isPreviewing = false,
+                isBlacklisted = false,
+                canRevokeOrBlacklist = false,
+            ),
+        )
+
+        var tab by mutableStateOf(AnimationExplorerTab.ACTIVE)
+        var hideOwned by mutableStateOf(false)
+        var expandedKey by mutableStateOf<String?>(null)
+        var status by mutableStateOf<String?>(null)
+        var stoppedIds = mutableListOf<UUID>()
+        var revokedPairs = mutableListOf<Pair<UUID, UUID?>>()
+        var blacklistedIds = mutableListOf<UUID>()
+        var previewedIds = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AnimationExplorerPanelContent(
+                    rows = sampleRows,
+                    isConnected = true,
+                    selectedTab = tab,
+                    onSelectTab = { tab = it },
+                    hideOwned = hideOwned,
+                    onToggleHideOwned = { hideOwned = it },
+                    expandedRowKey = expandedKey,
+                    onToggleExpandRow = { key -> expandedKey = if (expandedKey == key) null else key },
+                    statusMessage = status,
+                    nowMs = 121_000L,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    embeddedInSheet = true,
+                    onClose = {},
+                    onPreview = {
+                        previewedIds += it.animationId
+                        status = "Previewing ${it.sourceName}"
+                    },
+                    onStop = {
+                        stoppedIds += it.animationId
+                        status = "Stopped 1 animation from ${it.sourceName}"
+                    },
+                    onStopAndRevoke = {
+                        revokedPairs += it.animationId to it.sourceObjectId
+                        status = "Stopped & revoked ${it.sourceName}"
+                    },
+                    onBlacklist = {
+                        it.sourceObjectId?.let { id -> blacklistedIds += id }
+                        status = "Blacklisted ${it.sourceName}"
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_active").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_recent").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("animation_explorer_hide_owned_toggle").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithText("Vista Bento AO HUD").assertIsDisplayed()
+
+        // Toggle Hide owned -> hides Vista Bento AO HUD
+        val _ = composeRule.onNodeWithTag("animation_explorer_hide_owned_toggle").performClick()
+        composeRule.onNodeWithText("Vista Bento AO HUD").assertDoesNotExist()
+        val _ = composeRule.onNodeWithText("Club Pulse Dance Ball").assertIsDisplayed()
+
+        // Expand Club Pulse Dance Ball -> verify 48dp inline action pills and invoke actions
+        val _ = composeRule.onNodeWithTag("animation_explorer_row_$danceAnimId").performClick()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_preview_$danceAnimId")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_stop_$danceAnimId")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_stop_revoke_$danceAnimId")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_blacklist_$danceAnimId")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+
+        assertEquals(listOf(danceAnimId), previewedIds)
+        assertEquals(listOf(danceAnimId), stoppedIds)
+        assertEquals(listOf(danceAnimId to danceObjId), revokedPairs)
+        assertEquals(listOf(danceObjId), blacklistedIds)
+        val _ = composeRule.onNodeWithTag("animation_explorer_status")
+            .assertIsDisplayed()
+            .assertTextContains("Blacklisted Club Pulse Dance Ball")
+
+        // Switch to Recent tab and expand Unknown source -> Stop & Revoke and Blacklist disabled, Preview enabled
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_recent").performClick()
+        val _ = composeRule.onNodeWithTag("animation_explorer_row_$unknownAnimId").performClick()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_preview_$unknownAnimId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_stop_revoke_$unknownAnimId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_blacklist_$unknownAnimId").assertIsNotEnabled()
+    }
+
+    @Test
+    fun offlinePanelDisablesPacketActionsAndSingleStopPreservesClientAo() {
+        val host = createHost("animation_explorer_offline_ao_test")
+        host.setAoEnabled(true)
+        assertTrue(host.aoProfile.value.enabled)
+
+        // Single-item explorer stop/revoke must NOT pause client-side AO
+        val animId = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+        val stopRes = host.stopSingleAnimationForExplorer(animId)
+        assertTrue(stopRes.offline)
+        assertTrue("Single animation stop must not pause client AO", host.aoProfile.value.enabled)
+
+        val revokeRes = host.stopAndRevokeAnimationSourceForExplorer(animId, objId)
+        assertTrue(revokeRes.offline)
+        assertTrue("Single animation revoke must not pause client AO", host.aoProfile.value.enabled)
+
+        // Blacklisting via ViewerHost persists into AssetBlacklistStore
+        val added = host.blacklistAnimationSource(objId, "Griefing Orb")
+        assertTrue(added)
+        assertTrue(objId in host.assetBlacklist.value)
+
+        // Offline UI renders offline status and disables Stop / Stop & Revoke
+        val row = AnimationExplorerRow(
+            key = "offline_row",
+            animationId = animId,
+            sequenceId = 1,
+            sourceObjectId = objId,
+            sourceName = "Griefing Orb",
+            hasKnownSource = true,
+            ownerName = null,
+            isOwnedBySelf = false,
+            isSourceAvatar = false,
+            priority = 4,
+            active = true,
+            startedAtMs = 1_000L,
+            isPreviewing = false,
+            isBlacklisted = false,
+            canRevokeOrBlacklist = true,
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AnimationExplorerPanelContent(
+                    rows = listOf(row),
+                    isConnected = false,
+                    selectedTab = AnimationExplorerTab.ACTIVE,
+                    onSelectTab = {},
+                    hideOwned = false,
+                    onToggleHideOwned = {},
+                    expandedRowKey = "offline_row",
+                    onToggleExpandRow = {},
+                    statusMessage = null,
+                    nowMs = 2_000L,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    embeddedInSheet = true,
+                    onClose = {},
+                    onPreview = {},
+                    onStop = {},
+                    onStopAndRevoke = {},
+                    onBlacklist = {},
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("animation_explorer_status")
+            .assertIsDisplayed()
+            .assertTextContains("Offline", substring = true)
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_stop_$animId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_stop_revoke_$animId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_preview_$animId").assertIsEnabled()
+    }
+
+    @Test
+    fun avatarHealthSheetExposesAnimationExplorerLaunchRow() {
+        val host = createHost("avatar_health_launch_explorer_test")
+        var openedExplorer = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AvatarHealthSheet(
+                    host = host,
+                    onResetSkeleton = {},
+                    onClose = {},
+                    embeddedInSheet = true,
+                    onOpenAnimationExplorer = { openedExplorer++ },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("avatar_health_open_animation_explorer")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, openedExplorer)
+    }
+}

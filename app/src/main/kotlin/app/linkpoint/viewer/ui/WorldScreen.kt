@@ -65,6 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -86,6 +87,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
@@ -154,6 +157,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -244,8 +248,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -262,6 +264,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -355,6 +358,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
+    ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
 
@@ -369,6 +373,12 @@ internal fun WorldZenToggleButton(
     val look = LocalLinkpointLook.current
     val hostWindowView = LocalView.current
     val performUiAudio = rememberUiAudioPerformer()
+    val borderColor = resolveHudFloatingButtonBorderColor(
+        active = zenMode,
+        accent = cs.primary,
+        navChrome = look.navChrome,
+        colorScheme = cs,
+    )
     ThemedFilledTonalIconButton(
         onClick = {
             val nextZen = !zenMode
@@ -378,12 +388,12 @@ internal fun WorldZenToggleButton(
         },
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = cs.surface.copy(alpha = 0.94f),
             contentColor = cs.onSurface,
         ),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+            .border(1.5.dp, borderColor, look.buttonShape),
         playInteractionSound = false,
     ) {
         Icon(
@@ -817,6 +827,9 @@ fun WorldScreen(
     val rlvaCanUnsit = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canUnsit()
     }
+    val rlvaCanShowHud = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHud()
+    }
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
@@ -921,6 +934,7 @@ fun WorldScreen(
         }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
+    val pendingBuildStudioEdit by host.pendingBuildStudioEdit.collectAsState()
     val camMode by renderer.cameraRig.modeFlow.collectAsState()
     val camFocusTarget by renderer.cameraRig.focusTargetFlow.collectAsState()
     val camModeLabel = camMode.label
@@ -929,7 +943,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, sitCamera) {
         val cfg = sitCamera
         if (cfg != null) {
-            renderer.cameraRig.applySitCamera(cfg.cameraEyeOffset, cfg.cameraAtOffset, cfg.forceMouselook)
+            renderer.cameraRig.applySitCamera(
+                eyeOffset = cfg.cameraEyeOffset,
+                atOffset = cfg.cameraAtOffset,
+                forceMouselook = cfg.forceMouselook,
+                targetId = cfg.targetId,
+            )
         } else {
             renderer.cameraRig.clearSitCamera()
         }
@@ -941,6 +960,10 @@ fun WorldScreen(
     val cameraConstraintPlane by host.session.cameraConstraintPlane.collectAsState()
     LaunchedEffect(renderer, cameraConstraintPlane) {
         renderer.cameraRig.applyCameraConstraint(cameraConstraintPlane)
+    }
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
+    LaunchedEffect(renderer, disableCameraConstraints) {
+        renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
     }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
@@ -1124,6 +1147,8 @@ fun WorldScreen(
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
+    val liveCaptionHeightPxState = remember { mutableIntStateOf(0) }
+    val chatInputBarHeightPxState = remember { mutableIntStateOf(0) }
     var topEndHudWidthPx by remember { mutableIntStateOf(0) }
     var topBannerHeightPx by remember { mutableIntStateOf(0) }
     var movementPadHeightPx by remember { mutableIntStateOf(0) }
@@ -1211,6 +1236,19 @@ fun WorldScreen(
         host.consumeWorldToolNavigation(req.first)
     }
 
+    LaunchedEffect(pendingBuildStudioEdit) {
+        val req = pendingBuildStudioEdit ?: return@LaunchedEffect
+        val liveObj = host.session.scene.get(req.localId)
+        if (liveObj != null) {
+            sharedMediaTarget = null
+            quickBuyTarget = null
+            buildEditLinkedMode = false
+            selectBuildStudioObject(liveObj, tab = req.initialTab)
+            openTool(ActiveWorldTool.BUILD_STUDIO)
+        }
+        host.consumeBuildStudioEdit(req.requestId)
+    }
+
     LaunchedEffect(zenMode) {
         if (zenMode) {
             camControlsExpanded = false
@@ -1290,6 +1328,11 @@ fun WorldScreen(
                 activeTool = ActiveWorldTool.NONE
             }
         }
+        if (rlvaEnabled && !host.session.rlva.canShowHud()) {
+            hudEditLayoutMode = false
+            hudPanExpanded = false
+        }
+        renderer.onRlvaRestrictionsChanged()
     }
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
@@ -2487,10 +2530,16 @@ fun WorldScreen(
             val stick = touchJoystickState
             val activeCamMode = renderer.cameraRig.mode
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
+            val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
+                mode = activeCamMode,
+                stick = stick,
+                uiTurn = uiTurn,
+                stepStrafe = stepStrafe,
+                stepTurn = stepTurn,
+            )
             val activeTurnRate = when {
                 abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
-                stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
-                uiTurn != 0 -> uiTurn.toFloat()
+                abs(touchHorizontal.activeTurnRate) > ANALOG_TURN_THRESHOLD -> touchHorizontal.activeTurnRate
                 else -> 0f
             }
             val currentScriptControls = host.session.scriptControls.value
@@ -2505,7 +2554,7 @@ fun WorldScreen(
                 turnSpeedRadPerSec = cfg.turnSpeedRadPerSec,
                 dt = dt,
                 decoupledTurnActive = abs(localTurnRate) > ANALOG_TURN_THRESHOLD ||
-                    (stepTurn != 0 && !isLocalTurnBlocked(stepTurn, currentScriptControls)),
+                    (touchHorizontal.stepTurn != 0 && !isLocalTurnBlocked(touchHorizontal.stepTurn, currentScriptControls)),
             )
             val activeZoomRate = resolveActiveZoomRate(
                 axes = curAxes,
@@ -2523,13 +2572,8 @@ fun WorldScreen(
                 backPressed && !fwdPressed -> -1
                 else -> stepFwd
             }
-            val touchStrafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
-            val stickTurnDir = analogTurnDirection(stick.turnRate)
-            val touchTurn = when {
-                stick.active && stickTurnDir != 0 -> stickTurnDir
-                uiTurn != 0 -> uiTurn
-                else -> stepTurn
-            }
+            val touchStrafe = touchHorizontal.strafe
+            val touchTurn = touchHorizontal.turn
             val currentFly = host.session.isFlying.value
             val touchUp = when {
                 upPressed && !downPressed -> 1
@@ -2537,7 +2581,7 @@ fun WorldScreen(
                 else -> stepUp
             }
 
-            val currentMode = renderer.cameraRig.mode
+            val currentMode = activeCamMode
             val isMouselook = currentMode == CameraMode.MOUSELOOK
             val remappedHw = remapHardwareMoveAxesForCameraMode(
                 mode = currentMode,
@@ -2959,6 +3003,9 @@ fun WorldScreen(
                             sv.onCapturedPointerScroll = { vscroll ->
                                 val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
                             }
+                            sv.onMouseScroll = { vscroll ->
+                                host.worldInput.dispatchMouseScrollDirect(vscroll)
+                            }
                             sv.onPointerCaptureStateChanged = { hasCapture ->
                                 host.worldInput.setPointerCaptured(hasCapture)
                             }
@@ -2994,6 +3041,7 @@ fun WorldScreen(
                     onRelease = { sv ->
                         sv.onStylusHover = null
                         sv.onStylusHoverPrimaryButton = null
+                        sv.onMouseScroll = null
                         sv.syncPointerCapture(false)
                         if (surfaceViewRef === sv) {
                             surfaceViewRef = null
@@ -3138,7 +3186,21 @@ fun WorldScreen(
                     topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
                 )
                 val chatBarVisible = !zenMode && pick == null
-                val hudBottomClearance = (if (chatBarVisible) 70.dp else 16.dp) + extraHudPadBottom
+                val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+                val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+                val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+                val measuredBottomHudHeight = if (persistentBottomChromeVisible) {
+                    val interItemSpacing = if (liveCaptionHeightPx > 0 && chatInputBarHeightPx > 0) 4.dp else 0.dp
+                    with(density) { (liveCaptionHeightPx + chatInputBarHeightPx).toDp() } +
+                        interItemSpacing + 12.dp + extraHudPadBottom
+                } else {
+                    0.dp
+                }
+                val hudBottomClearance = computeHudBottomClearance(
+                    measuredBottomHudHeight = measuredBottomHudHeight,
+                    bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
+                    extraBottomPadding = extraHudPadBottom,
+                )
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
@@ -3167,6 +3229,7 @@ fun WorldScreen(
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
+                            ActiveWorldTool.ANIMATION_EXPLORER,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -3479,7 +3542,7 @@ fun WorldScreen(
                 }
 
                 // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
-                if (!zenMode && hudEditLayoutMode && displayedHud != null) {
+                if (!zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null) {
                     val guideColor = cs.primary.copy(alpha = 0.42f)
                     val cornerColor = cs.primary.copy(alpha = 0.78f)
                     Canvas(
@@ -3525,7 +3588,7 @@ fun WorldScreen(
 
                 // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
                 val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
-                    hudAdjustActive = !zenMode && hudEditLayoutMode && displayedHud != null,
+                    hudAdjustActive = !zenMode && rlvaCanShowHud && hudEditLayoutMode && displayedHud != null,
                     diagnosticPickActive = !zenMode && diagnosticPickMode,
                     mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
                     lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
@@ -3933,8 +3996,13 @@ fun WorldScreen(
                                         },
                                     )
                                 }
+                                val effectiveHorizontalMode = effectiveJoystickHorizontalMode(
+                                    mode = camMode,
+                                    preferred = joystickHorizontalMode,
+                                )
                                 val horizontalModeButton: @Composable () -> Unit = {
-                                    val isStrafe = joystickHorizontalMode == JoystickHorizontalMode.STRAFE
+                                    val isMouselookStrafeLocked = camMode == CameraMode.MOUSELOOK
+                                    val isStrafe = effectiveHorizontalMode == JoystickHorizontalMode.STRAFE
                                     val modeStateText = stringResource(
                                         if (isStrafe) {
                                             R.string.world_joystick_mode_strafe
@@ -3944,18 +4012,21 @@ fun WorldScreen(
                                     )
                                     ThemedFilledTonalIconButton(
                                         onClick = {
-                                            val nextMode = if (isStrafe) {
-                                                JoystickHorizontalMode.TURN
-                                            } else {
-                                                JoystickHorizontalMode.STRAFE
+                                            if (!isMouselookStrafeLocked) {
+                                                val nextMode = if (isStrafe) {
+                                                    JoystickHorizontalMode.TURN
+                                                } else {
+                                                    JoystickHorizontalMode.STRAFE
+                                                }
+                                                LinkpointHaptics.performToggle(
+                                                    hostWindowView,
+                                                    nextMode == JoystickHorizontalMode.STRAFE,
+                                                    hapticsEnabled,
+                                                )
+                                                host.setJoystickHorizontalMode(nextMode)
                                             }
-                                            LinkpointHaptics.performToggle(
-                                                hostWindowView,
-                                                nextMode == JoystickHorizontalMode.STRAFE,
-                                                hapticsEnabled,
-                                            )
-                                            host.setJoystickHorizontalMode(nextMode)
                                         },
+                                        enabled = !isMouselookStrafeLocked,
                                         shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = if (isStrafe) {
@@ -3964,6 +4035,8 @@ fun WorldScreen(
                                                 cs.surfaceContainerLow.copy(alpha = 0.78f)
                                             },
                                             contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
+                                            disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f),
+                                            disabledContentColor = cs.onPrimaryContainer.copy(alpha = 0.85f),
                                         ),
                                         modifier = Modifier
                                             .size(48.dp)
@@ -3985,10 +4058,10 @@ fun WorldScreen(
                                         Icon(
                                             imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
                                             contentDescription = stringResource(
-                                                if (isStrafe) {
-                                                    R.string.world_joystick_mode_strafe_cd
-                                                } else {
-                                                    R.string.world_joystick_mode_turn_cd
+                                                when {
+                                                    isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
+                                                    isStrafe -> R.string.world_joystick_mode_strafe_cd
+                                                    else -> R.string.world_joystick_mode_turn_cd
                                                 },
                                             ),
                                             modifier = Modifier.size(22.dp),
@@ -4058,26 +4131,18 @@ fun WorldScreen(
                                 }
                                 if (movementControlStyle == MovementControlStyle.JOYSTICK) {
                                     VirtualTouchJoystick(
-                                        horizontalMode = joystickHorizontalMode,
+                                        horizontalMode = effectiveHorizontalMode,
                                         onStateChanged = { touchJoystickState = it },
                                         diameter = joystickDiameter,
                                         onDiscreteStep = { direction ->
-                                            when (direction) {
-                                                JoystickDirection.FORWARD -> pulseForwardStep(1)
-
-                                                JoystickDirection.BACKWARD -> pulseForwardStep(-1)
-
-                                                JoystickDirection.LEFT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
-                                                    pulseTurnStep(1)
-                                                } else {
-                                                    pulseStrafeStep(1)
-                                                }
-
-                                                JoystickDirection.RIGHT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
-                                                    pulseTurnStep(-1)
-                                                } else {
-                                                    pulseStrafeStep(-1)
-                                                }
+                                            when (resolveTouchJoystickDiscreteStep(camMode, joystickHorizontalMode, direction)) {
+                                                WorldAction.MOVE_FORWARD -> pulseForwardStep(1)
+                                                WorldAction.MOVE_BACKWARD -> pulseForwardStep(-1)
+                                                WorldAction.TURN_LEFT -> pulseTurnStep(1)
+                                                WorldAction.TURN_RIGHT -> pulseTurnStep(-1)
+                                                WorldAction.STRAFE_LEFT -> pulseStrafeStep(1)
+                                                WorldAction.STRAFE_RIGHT -> pulseStrafeStep(-1)
+                                                else -> Unit
                                             }
                                         },
                                         onSwitchToDpad = {
@@ -4086,6 +4151,7 @@ fun WorldScreen(
                                         },
                                     )
                                 } else {
+                                    val isDpadStrafeMode = camMode == CameraMode.MOUSELOOK
                                     Column(
                                         modifier = Modifier.testTag("world_dpad"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -4104,10 +4170,26 @@ fun WorldScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 DirectionalPadButton(
-                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                                    label = "Turn Left",
+                                                    icon = if (isDpadStrafeMode) {
+                                                        Icons.Filled.KeyboardDoubleArrowLeft
+                                                    } else {
+                                                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                                                    },
+                                                    label = stringResource(
+                                                        if (isDpadStrafeMode) {
+                                                            R.string.world_touch_joystick_action_strafe_left
+                                                        } else {
+                                                            R.string.world_touch_joystick_action_turn_left
+                                                        },
+                                                    ),
                                                     interactionSource = leftInteraction,
-                                                    onStepClick = { pulseTurnStep(1) },
+                                                    onStepClick = {
+                                                        when (resolveDpadHorizontalTapAction(camMode, isLeft = true)) {
+                                                            WorldAction.STRAFE_LEFT -> pulseStrafeStep(1)
+                                                            WorldAction.TURN_LEFT -> pulseTurnStep(1)
+                                                            else -> Unit
+                                                        }
+                                                    },
                                                     testTag = "world_turn_left",
                                                 )
                                                 AlwaysRunToggleButton(
@@ -4120,10 +4202,26 @@ fun WorldScreen(
                                                     },
                                                 )
                                                 DirectionalPadButton(
-                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                    label = "Turn Right",
+                                                    icon = if (isDpadStrafeMode) {
+                                                        Icons.Filled.KeyboardDoubleArrowRight
+                                                    } else {
+                                                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                                                    },
+                                                    label = stringResource(
+                                                        if (isDpadStrafeMode) {
+                                                            R.string.world_touch_joystick_action_strafe_right
+                                                        } else {
+                                                            R.string.world_touch_joystick_action_turn_right
+                                                        },
+                                                    ),
                                                     interactionSource = rightInteraction,
-                                                    onStepClick = { pulseTurnStep(-1) },
+                                                    onStepClick = {
+                                                        when (resolveDpadHorizontalTapAction(camMode, isLeft = false)) {
+                                                            WorldAction.STRAFE_RIGHT -> pulseStrafeStep(-1)
+                                                            WorldAction.TURN_RIGHT -> pulseTurnStep(-1)
+                                                            else -> Unit
+                                                        }
+                                                    },
                                                     testTag = "world_turn_right",
                                                 )
                                             }
@@ -4160,7 +4258,7 @@ fun WorldScreen(
                         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (displayedHud != null) {
+                        if (displayedHud != null && rlvaCanShowHud) {
                             AnimatedVisibility(
                                 visible = hudPanExpanded || hudEditLayoutMode,
                                 enter = fadeIn() + expandVertically(),
@@ -4669,6 +4767,7 @@ fun WorldScreen(
                                     .heightIn(max = effectiveDockMaxHeight)
                                     .navigationBarsPadding()
                                     .imePadding()
+                                    .consumeUnconsumedScrollEvents()
                                     .predictiveBackSheetPreview(
                                         progress = worldBackPreviewState.progress,
                                         reducedMotion = worldReducedMotion,
@@ -5124,6 +5223,15 @@ fun WorldScreen(
                                             )
 
                                             activeTool == ActiveWorldTool.AO -> WorldAoDrawer(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
+                                            activeTool == ActiveWorldTool.ANIMATION_EXPLORER -> AnimationExplorerPanel(
                                                 host = host,
                                                 onClose = { activeTool = ActiveWorldTool.NONE },
                                                 embeddedInSheet = true,
@@ -5717,6 +5825,7 @@ fun WorldScreen(
                                             },
                                             onClose = { activeTool = ActiveWorldTool.NONE },
                                             embeddedInSheet = true,
+                                            onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
@@ -5803,12 +5912,20 @@ fun WorldScreen(
                             .widthIn(max = 680.dp),
                     ) {
                         if (showLiveCaptionsOverlay) {
+                            DisposableEffect(Unit) {
+                                onDispose { liveCaptionHeightPxState.intValue = 0 }
+                            }
                             VoiceLiveCaptionOverlay(
                                 host = host,
-                                modifier = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                modifier = Modifier
+                                    .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
+                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                             )
                         }
                         if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
+                            DisposableEffect(Unit) {
+                                onDispose { chatInputBarHeightPxState.intValue = 0 }
+                            }
                             WorldChatBar(
                                 host = host,
                                 focusRequester = worldChatFocusRequester,
@@ -5831,6 +5948,7 @@ fun WorldScreen(
                                 onFeedExpandedChange = { expanded ->
                                     applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
                                 },
+                                onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 modifier = Modifier
                                     .then(
                                         if (chatMiniFeedExpanded) {
@@ -6681,6 +6799,95 @@ internal fun remapHardwareMovementPulseForCameraMode(
     action
 }
 
+internal fun effectiveJoystickHorizontalMode(
+    mode: CameraMode,
+    preferred: JoystickHorizontalMode,
+): JoystickHorizontalMode = if (mode == CameraMode.MOUSELOOK) {
+    JoystickHorizontalMode.STRAFE
+} else {
+    preferred
+}
+
+internal data class ResolvedTouchHorizontalMovement(
+    val activeTurnRate: Float,
+    val strafe: Int,
+    val turn: Int,
+    val stepTurn: Int,
+)
+
+internal fun resolveTouchHorizontalMovementForCameraMode(
+    mode: CameraMode,
+    stick: TouchJoystickState,
+    uiTurn: Int,
+    stepStrafe: Int,
+    stepTurn: Int,
+): ResolvedTouchHorizontalMovement {
+    val stickTurnDir = if (stick.active) analogTurnDirection(stick.turnRate) else 0
+    return if (mode == CameraMode.MOUSELOOK) {
+        val strafe = when {
+            stick.active && stick.strafeDir != 0 -> stick.strafeDir
+            stickTurnDir != 0 -> stickTurnDir
+            uiTurn != 0 -> uiTurn
+            stepStrafe != 0 -> stepStrafe
+            else -> stepTurn
+        }
+        ResolvedTouchHorizontalMovement(
+            activeTurnRate = 0f,
+            strafe = strafe,
+            turn = 0,
+            stepTurn = 0,
+        )
+    } else {
+        val activeTurnRate = when {
+            stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
+            uiTurn != 0 -> uiTurn.toFloat()
+            else -> 0f
+        }
+        val strafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
+        val turn = when {
+            stickTurnDir != 0 -> stickTurnDir
+            uiTurn != 0 -> uiTurn
+            else -> stepTurn
+        }
+        ResolvedTouchHorizontalMovement(
+            activeTurnRate = activeTurnRate,
+            strafe = strafe,
+            turn = turn,
+            stepTurn = stepTurn,
+        )
+    }
+}
+
+internal fun resolveTouchJoystickDiscreteStep(
+    mode: CameraMode,
+    preferred: JoystickHorizontalMode,
+    direction: JoystickDirection,
+): WorldAction = when (direction) {
+    JoystickDirection.FORWARD -> WorldAction.MOVE_FORWARD
+
+    JoystickDirection.BACKWARD -> WorldAction.MOVE_BACKWARD
+
+    JoystickDirection.LEFT -> if (effectiveJoystickHorizontalMode(mode, preferred) == JoystickHorizontalMode.TURN) {
+        WorldAction.TURN_LEFT
+    } else {
+        WorldAction.STRAFE_LEFT
+    }
+
+    JoystickDirection.RIGHT -> if (effectiveJoystickHorizontalMode(mode, preferred) == JoystickHorizontalMode.TURN) {
+        WorldAction.TURN_RIGHT
+    } else {
+        WorldAction.STRAFE_RIGHT
+    }
+}
+
+internal fun resolveDpadHorizontalTapAction(
+    mode: CameraMode,
+    isLeft: Boolean,
+): WorldAction = remapHardwareMovementPulseForCameraMode(
+    mode = mode,
+    action = if (isLeft) WorldAction.TURN_LEFT else WorldAction.TURN_RIGHT,
+)
+
 internal fun shouldDispatchWorldInput(
     isWorldResumed: Boolean,
     isWindowFocused: Boolean,
@@ -7137,113 +7344,6 @@ internal fun WorldQuickTouchBanner(
     }
 }
 
-@Composable
-internal fun WorldHudMenuDropdown(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    scene: SceneStore,
-    wornHuds: List<HudOption>,
-    visibleHudIds: Collection<Long>,
-    onShowAll: () -> Unit,
-    onHideAll: () -> Unit,
-    onOpenLayoutSettings: () -> Unit,
-    onToggleHud: (HudOption) -> Unit,
-    onOpenHudMedia: (mediaObj: SimObject, faceIndex: Int, hit: PickHit) -> Unit,
-    onAdjustHud: (HudOption) -> Unit,
-    onDetachHud: (HudOption) -> Unit,
-) {
-    ThemedDropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
-        val sceneStructuralRevision by scene.structuralRevision.collectAsState()
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_show_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_show_all"),
-            onClick = onShowAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_hide_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_hide_all"),
-            onClick = onHideAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
-            leadingIcon = {
-                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_open_layout_settings"),
-            onClick = onOpenLayoutSettings,
-        )
-        HorizontalDivider()
-        for (option in wornHuds) {
-            val isShown = option.localId in visibleHudIds
-            val statusLabel = stringResource(
-                if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
-            )
-            ThemedDropdownMenuItem(
-                text = { Text("${option.label} · $statusLabel") },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_hud_toggle_${option.localId}"),
-                onClick = { onToggleHud(option) },
-            )
-            val hudMediaMatch = remember(scene, option.localId, sceneStructuralRevision) {
-                SharedMediaLogic.findFirstLinksetMediaFace(
-                    scene = scene,
-                    rootLocalId = option.localId,
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (hudMediaMatch != null) {
-                    ThemedButton(
-                        onClick = {
-                            val (mediaObj, faceIndex) = hudMediaMatch
-                            onOpenHudMedia(
-                                mediaObj,
-                                faceIndex,
-                                SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("world_hud_media_${option.localId}"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(stringResource(R.string.world_shared_media_chip_label))
-                    }
-                }
-                ThemedButton(
-                    onClick = { onAdjustHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_adjust_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_adjust))
-                }
-                ThemedButton(
-                    onClick = { onDetachHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_detach_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_detach))
-                }
-            }
-        }
-    }
-}
-
 internal fun resolveVideoRecordingErrorReason(
     ctx: Context,
     snapshot: VideoRecordingSnapshot,
@@ -7441,8 +7541,15 @@ private class WorldDragAndStylusState {
                 viewportOriginY = viewportOriginInRoot.y,
             )
             scope.launch {
-                val hit = withContext(Dispatchers.Default) {
-                    renderer.pickAtScreen(dropX, dropY)
+                val (hit, terrainPoint) = withContext(Dispatchers.Default) {
+                    val eye = renderer.currentEyePosition()
+                    val picked = renderer.pickAtScreen(dropX, dropY)
+                    val terrain = renderer.pickTerrainAtScreen(dropX, dropY)
+                    CockpitDropRouter.resolveOccludedWorldDropTarget(
+                        picked = picked,
+                        terrainPoint = terrain,
+                        eyePosition = eye,
+                    )
                 }
                 val inv = host.session.inventory.value
                 val droppedItem = inv.findItem(payload.itemId)
@@ -7482,9 +7589,23 @@ private class WorldDragAndStylusState {
                         host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
                     }
                 }
-                when (val action = evaluateWorldDrop(host, payload, hit, hitInspectInfoOverride = loadedInspectInfo)) {
+                when (
+                    val action = evaluateWorldDrop(
+                        host = host,
+                        payload = payload,
+                        hit = hit,
+                        terrainPoint = terrainPoint,
+                        hitInspectInfoOverride = loadedInspectInfo,
+                    )
+                ) {
                     is WorldDropAction.RezObject -> {
-                        val result = host.session.rezInventoryItemResult(action.item)
+                        val result = host.session.rezInventoryItemResult(
+                            item = action.item,
+                            targetPosition = action.targetPosition,
+                            rayStart = renderer.currentEyePosition(),
+                            rayTargetId = action.rayTargetId,
+                            rayEndIsIntersection = action.targetPosition != null,
+                        )
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
                         }
@@ -7558,6 +7679,7 @@ private fun evaluateWorldDrop(
     host: ViewerHost,
     payload: InventoryDragPayload,
     hit: PickHit?,
+    terrainPoint: Vec3? = null,
     hitInspectInfoOverride: ObjectPropertiesInfo? = null,
 ): WorldDropAction {
     val rlvaOn = host.rlvaEnabled.value
@@ -7586,6 +7708,7 @@ private fun evaluateWorldDrop(
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
+        terrainPoint = terrainPoint,
     )
 }
 
@@ -7895,6 +8018,15 @@ private fun WorldToolsMenuSheetContent(
                             .weight(1f)
                             .testTag("world_avatar_health_chip"),
                     )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_animation_explorer),
+                        icon = Icons.Filled.Animation,
+                        selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
+                        onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_animation_explorer_chip"),
+                    )
                     if (developerMode) {
                         WorldToolGridChip(
                             label = stringResource(R.string.world_world_diagnostics_inspect),
@@ -8044,6 +8176,19 @@ private fun WorldWornHudSheet(
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowHud()
+    }
+    val rlvaTouchHudRestricted = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canTouchHud(null)
+    }
+    val rlvaRestrictionNotice = when {
+        !rlvaCanShowHuds -> stringResource(R.string.world_hud_rlva_hidden_notice)
+        rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
+        else -> null
+    }
     val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
     val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
         wornHuds.associate { option ->
@@ -8089,14 +8234,19 @@ private fun WorldWornHudSheet(
                 },
                 statusMessage = hudPanelStatusMessage,
                 statusIsError = hudPanelStatusIsError,
+                canShowHuds = rlvaCanShowHuds,
+                canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
+                rlvaRestrictionNotice = rlvaRestrictionNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
                 onShowAll = {
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.showAllHuds()
                     onSyncHudState()
                 },
                 onHideAll = {
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.hideAllHuds()
                     onHideAllHuds()
@@ -8106,11 +8256,15 @@ private fun WorldWornHudSheet(
                     onOpenScaleAndPadding()
                 },
                 onToggleHudVisibility = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.toggleHudVisibility(option.localId)
                     onSyncHudState()
                 },
                 onOpenHudMedia = { option ->
+                    if (!rlvaCanShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
+                        return@WornHudPanel
+                    }
                     val hudMediaMatch = hudMediaByLocalId[option.localId]
                         ?: SharedMediaLogic.findFirstLinksetMediaFace(
                             scene = host.session.scene,
@@ -8130,6 +8284,7 @@ private fun WorldWornHudSheet(
                     }
                 },
                 onAdjustHud = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.startEditingHud(option.localId)
                     onStartEditingHud()
@@ -8350,5 +8505,25 @@ internal fun WorldToolsTeleportHistoryPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/**
+ * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
+ * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
+ * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (event.type == PointerEventType.Scroll) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
+        }
     }
 }

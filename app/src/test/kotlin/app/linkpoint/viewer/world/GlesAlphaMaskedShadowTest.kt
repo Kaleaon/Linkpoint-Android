@@ -55,7 +55,7 @@ class GlesAlphaMaskedShadowTest {
 
     @Test
     fun maskedShadowProgramsAreRegisteredAndDeferred() {
-        assertEquals(15, GlesShaderProgramId.entries.size)
+        assertEquals(16, GlesShaderProgramId.entries.size)
         assertEquals("gles_shadow_depth_masked", GlesShaderProgramId.SHADOW_DEPTH_MASKED.programName)
         assertEquals("gles_shadow_rigged_masked", GlesShaderProgramId.SHADOW_RIGGED_MASKED.programName)
         assertTrue(GlesShaderProgramId.SHADOW_DEPTH_MASKED in GlesShaderLibrary.DEFERRED_PROGRAMS)

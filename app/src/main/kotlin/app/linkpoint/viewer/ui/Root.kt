@@ -1336,6 +1336,7 @@ private fun Main(
                 )
             }
             ExternalTeleportConfirmDialog(host)
+            ExternalLocalRegionPairingDialog(host)
             CrossGridReminderTeleportConfirmDialog(host)
             UriChatCommandConfirmDialog(host)
             UriGroupInspectorDialog(host)
@@ -1705,6 +1706,29 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
             }
         }
     }
+}
+
+@Composable
+private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
+    val pending by host.pendingLocalRegionPairing.collectAsState()
+    val payload = pending ?: return
+    val scope = rememberCoroutineScope()
+    app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog(
+        payload = payload,
+        onConfirm = {
+            host.dismissLocalRegionPairing()
+            scope.launch {
+                try {
+                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: "Local Region")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort custom grid save; user can still add manually from LoginScreen.
+                }
+            }
+        },
+        onDismiss = host::dismissLocalRegionPairing,
+    )
 }
 
 @Composable

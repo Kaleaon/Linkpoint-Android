@@ -49,10 +49,11 @@ class VoiceTelecomCoordinatorTest {
         val disconnectCauses = mutableListOf<Int>()
         val requestedEndpoints = mutableListOf<TelecomCallEndpoint>()
         val completed = CompletableDeferred<Unit>()
+        var nextSetActiveResult: Boolean = true
 
         override suspend fun setActive(): Boolean {
             setActiveCalls += Unit
-            return true
+            return nextSetActiveResult
         }
 
         override suspend fun setInactive(): Boolean {
@@ -141,12 +142,16 @@ class VoiceTelecomCoordinatorTest {
         override fun getUsbHeadsetProductNames(): Set<String> = usbHeadsetNames
     }
 
-    private class FakeVoiceAudioBridge : VoiceAudioFocusController.AudioBridge {
+    private class FakeVoiceAudioBridge(
+        private val coordinator: AppAudioFocusCoordinator? = null,
+    ) : VoiceAudioFocusController.AudioBridge {
         var currentMode: Int = AudioManager.MODE_NORMAL
         var requestFocusCalls: Int = 0
         var abandonFocusCalls: Int = 0
         var setModeCalls: Int = 0
+        var nextFocusResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         val telecomActiveHistory = mutableListOf<Boolean>()
+        val telecomHeldHistory = mutableListOf<Boolean>()
 
         override fun getMode(): Int = currentMode
         override fun setMode(mode: Int) {
@@ -157,13 +162,18 @@ class VoiceTelecomCoordinatorTest {
         override fun setSpeakerphoneOn(on: Boolean) = Unit
         override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
             requestFocusCalls++
-            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            return nextFocusResult
         }
         override fun abandonAudioFocus() {
             abandonFocusCalls++
         }
         override fun setTelecomVoiceActive(active: Boolean) {
             telecomActiveHistory += active
+            coordinator?.setTelecomVoiceActive(active)
+        }
+        override fun setTelecomVoiceHeld(held: Boolean) {
+            telecomHeldHistory += held
+            coordinator?.setTelecomVoiceHeld(held)
         }
         override fun getAvailableCommunicationDeviceTypes(): List<Int> = listOf(
             AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
@@ -612,6 +622,129 @@ class VoiceTelecomCoordinatorTest {
             VoiceAudioFocusController.selectPreferredDeviceType(listOf(AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)),
         )
         assertNull(VoiceAudioFocusController.routeKindForDeviceType(-999))
+    }
+
+    @Test
+    fun `in-app reacquire during Telecom hold calls handle setActive and pauses parcel media while held`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val appFocusBridge = FakeAppFocusBridge()
+        val appAudioFocus = AppAudioFocusCoordinator(appFocusBridge)
+        val audioBridge = FakeVoiceAudioBridge(coordinator = appAudioFocus)
+        var suspendedCount = 0
+        var restoredCount = 0
+        val focusController = VoiceAudioFocusController(
+            bridge = audioBridge,
+            sdkInt = 35,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+        )
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomHoldChanged = { focusController.onTelecomHoldChanged(it) },
+            onTelecomOwnershipChanged = { focusController.setTelecomManaged(it) },
+        )
+        focusController.setTelecomResumeRequester { coordinator.requestResumeCall() }
+        assertTrue(coordinator.registerAppOnStartup())
+
+        // Parcel media starts at GAINED.
+        assertEquals(MediaFocusState.GAINED, appAudioFocus.setMediaPlaybackWanted(true))
+
+        // Telecom call connects and voice focus acquires under Telecom -> parcel media ducks.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = false,
+            activeCallLabel = "Bob Resident",
+            regionName = null,
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertTrue(focusController.acquire())
+        assertEquals(MediaFocusState.DUCKED, appAudioFocus.mediaFocusState.value)
+
+        // Telecom places call on hold -> voice suspends and parcel media pauses.
+        bridge.lastOnSetInactive?.invoke()
+        assertTrue(coordinator.isCallOnHold.value)
+        assertTrue(focusController.isFocusMuted)
+        assertEquals(1, suspendedCount)
+        assertEquals(MediaFocusState.PAUSED, appAudioFocus.mediaFocusState.value)
+
+        // If Telecom rejects setActive() (e.g. cellular call still active), voice stays suspended.
+        val handle = bridge.handles.single()
+        val initialSetActiveCount = handle.setActiveCalls.size
+        handle.nextSetActiveResult = false
+        assertFalse(focusController.reacquire())
+        advanceUntilIdle()
+        assertEquals(initialSetActiveCount + 1, handle.setActiveCalls.size)
+        assertTrue(coordinator.isCallOnHold.value)
+        assertTrue(focusController.isFocusMuted)
+        assertEquals(0, restoredCount)
+        assertEquals(MediaFocusState.PAUSED, appAudioFocus.mediaFocusState.value)
+
+        // Once Telecom accepts setActive(), hold clears, voice restores, and parcel media returns to DUCKED.
+        handle.nextSetActiveResult = true
+        assertFalse(focusController.reacquire()) // async coroutine not yet run; stays suspended until Telecom confirms
+        advanceUntilIdle()
+        assertEquals(initialSetActiveCount + 2, handle.setActiveCalls.size)
+        assertFalse(coordinator.isCallOnHold.value)
+        assertFalse(focusController.isFocusMuted)
+        assertEquals(1, restoredCount)
+        assertEquals(MediaFocusState.DUCKED, appAudioFocus.mediaFocusState.value)
+
+        focusController.release()
+        coordinator.close()
+        advanceUntilIdle()
+        assertEquals(MediaFocusState.GAINED, appAudioFocus.mediaFocusState.value)
+    }
+
+    @Test
+    fun `Telecom session end while held falls back cleanly to raw AudioManager focus`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val audioBridge = FakeVoiceAudioBridge()
+        var suspendedCount = 0
+        var restoredCount = 0
+        val focusController = VoiceAudioFocusController(
+            bridge = audioBridge,
+            sdkInt = 35,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+        )
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomHoldChanged = { focusController.onTelecomHoldChanged(it) },
+            onTelecomOwnershipChanged = { focusController.setTelecomManaged(it) },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = false,
+            activeCallLabel = "Alice Resident",
+            regionName = null,
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertTrue(focusController.acquire())
+
+        // Put Telecom call on hold, then simulate Telecom dropping ownership while held.
+        bridge.lastOnSetInactive?.invoke()
+        assertTrue(focusController.isFocusMuted)
+        assertEquals(1, suspendedCount)
+
+        bridge.handles.single().completed.complete(Unit)
+        advanceUntilIdle()
+
+        // Ownership dropped -> VoiceAudioFocusController acquired raw focus and restored audio.
+        assertFalse(focusController.isTelecomManaged)
+        assertTrue(focusController.isAcquired)
+        assertFalse(focusController.isFocusMuted)
+        assertEquals(1, audioBridge.requestFocusCalls)
+        assertEquals(1, restoredCount)
+
+        focusController.release()
     }
 
     @Test

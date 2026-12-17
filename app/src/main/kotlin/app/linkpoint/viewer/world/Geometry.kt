@@ -115,7 +115,7 @@ object Geometry {
             }
             i += 3
         }
-        val flipWinding = (Integer.bitCount(mask) and 1) == 1
+        val flipWinding = (mask.countOneBits() and 1) == 1
         val idx = if (flipWinding) {
             f.indices.copyOf().also { out ->
                 var t = 0

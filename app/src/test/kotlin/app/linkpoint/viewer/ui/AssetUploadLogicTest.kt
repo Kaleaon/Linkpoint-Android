@@ -102,7 +102,41 @@ class AssetUploadLogicTest {
             UploadAssetKind.TEXT,
             AssetUploadLogic.detectKind("door.lsl", "default { state_entry() {} }".toByteArray(), UploadAssetKind.MESH),
         )
+        assertEquals(
+            UploadAssetKind.TEXT,
+            AssetUploadLogic.detectKind("greeter.slua", "local x = 1\nll.Say(0, 'hi')".toByteArray(), UploadAssetKind.MESH),
+        )
+        assertEquals(
+            UploadAssetKind.TEXT,
+            AssetUploadLogic.detectKind("controller.luau", "local function run()\nend".toByteArray(), UploadAssetKind.MESH),
+        )
         assertEquals(6, UploadAssetKind.MESH.defaultFolderType)
+    }
+
+    @Test
+    fun inspectTextDistinguishesSluaLslAndPlainNotecards() {
+        val sluaBytes = "-- SLua\nlocal function main()\n    ll.Say(0, \"hello\")\nend\n".toByteArray(Charsets.UTF_8)
+        val sluaInspection = AssetUploadLogic.inspectText(sluaBytes, "greeter.slua")
+        assertTrue(sluaInspection.isSluaScript)
+        assertFalse(sluaInspection.isLslScript)
+        assertTrue(sluaInspection.isScript)
+
+        val luauInspection = AssetUploadLogic.inspectText("local n = 1".toByteArray(Charsets.UTF_8), "helper.luau")
+        assertTrue(luauInspection.isSluaScript)
+        assertFalse(luauInspection.isLslScript)
+        assertTrue(luauInspection.isScript)
+
+        val lslBytes = "default\n{\n    state_entry() { llSay(0, \"hi\"); }\n}\n".toByteArray(Charsets.UTF_8)
+        val lslInspection = AssetUploadLogic.inspectText(lslBytes, "door.lsl")
+        assertTrue(lslInspection.isLslScript)
+        assertFalse(lslInspection.isSluaScript)
+        assertTrue(lslInspection.isScript)
+
+        val notecardBytes = "Welcome to our sim!\nPlease enjoy your stay.\n".toByteArray(Charsets.UTF_8)
+        val notecardInspection = AssetUploadLogic.inspectText(notecardBytes, "welcome.txt")
+        assertFalse(notecardInspection.isLslScript)
+        assertFalse(notecardInspection.isSluaScript)
+        assertFalse(notecardInspection.isScript)
     }
 
     @Test
