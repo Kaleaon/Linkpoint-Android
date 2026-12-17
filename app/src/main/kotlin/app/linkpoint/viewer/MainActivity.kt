@@ -32,6 +32,7 @@ import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -580,8 +581,15 @@ class MainActivity :
             return
         }
         if (intent.action == Intent.ACTION_VIEW) {
-            intent.dataString?.let {
-                val _ = host.handleExternalSlurl(it)
+            intent.dataString?.let { slurl ->
+                val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
+                    ?.trim()
+                    .orEmpty()
+                if (reminderGridScope.isNotEmpty()) {
+                    val _ = host.handleReminderSlurl(slurl, reminderGridScope)
+                } else {
+                    val _ = host.handleExternalSlurl(slurl)
+                }
             }
         }
     }
