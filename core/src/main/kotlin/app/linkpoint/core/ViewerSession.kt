@@ -7691,7 +7691,7 @@ class ViewerSession(
     }
 
     private fun applyServerDmHistoryPages(me: UUID, pages: List<ServerDmHistoryPage>) {
-        if (pages.isEmpty()) return
+        if (pages.isEmpty() || !_serverDmSyncEnabled.value) return
 
         val hasMoreUpdates = LinkedHashMap<UUID, Boolean>(pages.size)
         val filteredByPeer = LinkedHashMap<UUID, MutableList<ServerDmMessage>>(pages.size)
@@ -7712,10 +7712,14 @@ class ViewerSession(
                 }
             }
         }
-        _serverDmHasMore.update { it + hasMoreUpdates }
+        _serverDmHasMore.update { current ->
+            if (!_serverDmSyncEnabled.value) return@update current
+            current + hasMoreUpdates
+        }
 
         var mergedByPeer: Map<UUID, List<ServerDmMessage>> = emptyMap()
         _serverDmHistory.update { current ->
+            if (!_serverDmSyncEnabled.value) return@update current
             val updated = LinkedHashMap<UUID, List<ServerDmMessage>>(current.size + filteredByPeer.size)
             updated.putAll(current)
             val batchMerged = LinkedHashMap<UUID, List<ServerDmMessage>>(filteredByPeer.size)
@@ -7731,6 +7735,7 @@ class ViewerSession(
             mergedByPeer = batchMerged
             updated
         }
+        if (!_serverDmSyncEnabled.value) return
 
         // Incrementally merge only the affected peer(s)' incoming page rows into `_chat` so
         // unrelated IM sessions and local chat never enter pairwise deduplication scans, and
@@ -7768,6 +7773,7 @@ class ViewerSession(
         }
         if (incomingBySession.isNotEmpty()) {
             _chat.update { current ->
+                if (!_serverDmSyncEnabled.value) return@update current
                 val affectedHistoricalBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(incomingBySession.size)
                 val otherHistorical = ArrayList<ChatEntry>(current.size)
                 val live = ArrayList<ChatEntry>()
@@ -33634,22 +33640,35 @@ class ViewerSession(
         )
     }
 
+    private val chatHistoryHydrationCount = AtomicInteger(0)
+    private val groupChatHistoryHydrationCount = AtomicInteger(0)
+
+    /** Number of [hydrateChatHistory] invocations observed on this session instance. */
+    val chatHistoryHydrationInvocations: Int
+        get() = chatHistoryHydrationCount.get()
+
+    /** Number of [hydrateGroupChatHistory] invocations observed on this session instance. */
+    val groupChatHistoryHydrationInvocations: Int
+        get() = groupChatHistoryHydrationCount.get()
+
     /**
      * Prepends hydrated historical local/IM entries before any live session entries without
      * advancing live IDs, incrementing unread counts, or emitting live notifications.
      * Repeated calls replace previously hydrated local entries idempotently, atomically preserve
-     * any historical server DM entries (`serverMessageId != null`) that arrived concurrently,
-     * and deduplicate historical IMs against any live or `ReadOfflineMsgs` entries already present.
+     * any historical server DM entries (`serverMessageId != null`) that arrived concurrently
+     * while server DM sync is enabled, and deduplicate historical IMs against any live or
+     * `ReadOfflineMsgs` entries already present.
      */
     fun hydrateChatHistory(entries: List<ChatEntry>) {
         val historical = entries.filter { it.isHistorical && it.id < 0L }
         _chat.update { current ->
+            val preserveServerDms = _serverDmSyncEnabled.value
             val live = ArrayList<ChatEntry>()
             val existingServerDms = ArrayList<ChatEntry>()
             for (entry in current) {
                 if (!entry.isHistorical) {
                     live.add(entry)
-                } else if (entry.serverMessageId != null) {
+                } else if (preserveServerDms && entry.serverMessageId != null) {
                     existingServerDms.add(entry)
                 }
             }
@@ -33708,6 +33727,7 @@ class ViewerSession(
             )
             (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
         }
+        val _ = chatHistoryHydrationCount.incrementAndGet()
     }
 
     /**
@@ -33746,6 +33766,7 @@ class ViewerSession(
         if (evictedByLru || budgetEviction != null) {
             recomputeChatUnreadState()
         }
+        val _ = groupChatHistoryHydrationCount.incrementAndGet()
     }
 
     /** Removes all hydrated historical chat, server DM history, and group chat entries while preserving live messages. */

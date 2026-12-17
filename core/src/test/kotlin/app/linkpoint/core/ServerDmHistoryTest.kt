@@ -1036,6 +1036,67 @@ class ServerDmHistoryTest {
         }
     }
 
+    @Test
+    fun `applyServerDmHistoryPage and hydrateChatHistory never leak or preserve server DMs when sync is disabled`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(http = noHttp, scope = scope)
+            val peerASession = Messages.imSessionId(agentId, peerId)
+            val convA = ServerDmHistoryClient.directConversationId(agentId, peerId)
+
+            val serverPage = ServerDmHistoryPage(
+                conversationId = convA,
+                residentId = peerId,
+                messages = listOf(
+                    serverDmMsg(peerId, msgId1, peerId, "Aria Vance", "Leaked server DM", 2_000_000L),
+                ),
+                nextCursor = msgId1,
+                terminal = false,
+            )
+            val localIm = ChatEntry(
+                id = -42L,
+                kind = ChatKind.IM,
+                fromId = peerId,
+                fromName = "Aria Vance",
+                text = "Local IM only",
+                sessionId = peerASession,
+                outgoing = false,
+                timestampMs = 1_500_000L,
+                peerName = "Aria Vance",
+                isHistorical = true,
+            )
+
+            // Disable sync and attempt to apply an in-flight server DM page: must no-op cleanly.
+            session.setServerDmSyncEnabled(false)
+            session.applyServerDmHistoryPage(agentId, serverPage)
+
+            assertTrue("serverDmHistory must remain empty when sync is disabled", session.serverDmHistory.value.isEmpty())
+            assertTrue("serverDmHasMore must remain empty when sync is disabled", session.serverDmHasMore.value.isEmpty())
+            assertTrue("chat must not contain server DMs when sync is disabled", session.chat.value.isEmpty())
+
+            // Hydrating local history while sync is disabled must not preserve any server DMs.
+            session.hydrateChatHistory(listOf(localIm))
+            assertEquals(listOf("Local IM only"), session.chat.value.map { it.text })
+            assertFalse(session.chat.value.any { it.serverMessageId != null })
+
+            // Enable, apply a server DM, then disable and re-hydrate: server DM must stay gone.
+            session.setServerDmSyncEnabled(true)
+            session.applyServerDmHistoryPage(agentId, serverPage)
+            assertTrue(session.chat.value.any { it.serverMessageId == msgId1 })
+
+            session.setServerDmSyncEnabled(false)
+            session.applyServerDmHistoryPage(agentId, serverPage)
+            session.hydrateChatHistory(listOf(localIm))
+
+            assertTrue(session.serverDmHistory.value.isEmpty())
+            assertEquals(listOf("Local IM only"), session.chat.value.map { it.text })
+            assertFalse(session.chat.value.any { it.serverMessageId != null })
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun testPeerId(index: Int): UUID = UUID.fromString("44444444-4444-4444-8444-%012x".format(index + 1))
 
     private fun testTimeUuid(index: Int): String = "%08x-0000-11f1-8000-%012x".format(index + 1, index + 1)
