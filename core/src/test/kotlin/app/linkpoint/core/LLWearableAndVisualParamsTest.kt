@@ -461,4 +461,60 @@ class LLWearableAndVisualParamsTest {
         assertEquals(base[VisualParams.wireIndexForParamId(921)], applied[VisualParams.wireIndexForParamId(921)])
         assertEquals(base[VisualParams.wireIndexForParamId(11000)], applied[VisualParams.wireIndexForParamId(11000)])
     }
+
+    @Test
+    fun asOwnedEditableCopyPromotesPermissionsResetsSaleInfoAndPreservesAssetPayload() {
+        val originalCreator = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000010")
+        val newOwner = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000020")
+        val texId = UUID.fromString("cccccccc-0000-4000-8000-000000000030")
+        val readOnly =
+            LLWearable(
+                name = "Locked Jacket",
+                description = "Designer jacket",
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_COPY or WearablePermissions.PERM_TRANSFER,
+                    ownerMask = WearablePermissions.PERM_COPY,
+                    groupMask = WearablePermissions.PERM_TRANSFER,
+                    everyoneMask = WearablePermissions.PERM_COPY,
+                    nextOwnerMask = WearablePermissions.PERM_TRANSFER,
+                    creatorId = originalCreator,
+                    ownerId = originalCreator,
+                    lastOwnerId = originalCreator,
+                    groupId = originalCreator,
+                ),
+                saleInfo = WearableSaleInfo(version = 0, saleType = "copy", salePrice = 250),
+                typeCode = WearableType.JACKET.code,
+                parameters = linkedMapOf(804 to 0.5f, 805 to 0.75f),
+                textures = linkedMapOf(13 to texId),
+            )
+        assertFalse(readOnly.permissions.isModifiable)
+
+        val promoted = readOnly.asOwnedEditableCopy(
+            newName = "  Locked Jacket (Copy)  ",
+            ownerId = newOwner,
+        )
+
+        assertEquals(LLWearable.FORMAT_VERSION, promoted.version)
+        assertEquals("Locked Jacket (Copy)", promoted.name)
+        assertEquals("Designer jacket", promoted.description)
+        assertEquals(WearableType.JACKET.code, promoted.typeCode)
+        assertEquals(readOnly.parameters, promoted.parameters)
+        assertEquals(readOnly.textures, promoted.textures)
+        assertTrue(promoted.permissions.isModifiable)
+        assertEquals(WearablePermissions.PERM_ALL, promoted.permissions.baseMask)
+        assertEquals(WearablePermissions.PERM_ALL, promoted.permissions.ownerMask)
+        assertEquals(0L, promoted.permissions.groupMask)
+        assertEquals(0L, promoted.permissions.everyoneMask)
+        assertEquals(WearablePermissions.PERM_DEFAULT_NEXT_OWNER, promoted.permissions.nextOwnerMask)
+        assertEquals(newOwner, promoted.permissions.creatorId)
+        assertEquals(newOwner, promoted.permissions.ownerId)
+        assertEquals(WearablePermissions.NULL_UUID, promoted.permissions.lastOwnerId)
+        assertEquals(WearablePermissions.NULL_UUID, promoted.permissions.groupId)
+        assertEquals(WearableSaleInfo(), promoted.saleInfo)
+
+        // Blank or null newName preserves the wearable's existing name.
+        val keptName = readOnly.asOwnedEditableCopy(newName = "   ", ownerId = newOwner)
+        assertEquals("Locked Jacket", keptName.name)
+        assertTrue(keptName.permissions.isModifiable)
+    }
 }

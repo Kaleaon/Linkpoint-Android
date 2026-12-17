@@ -80,61 +80,37 @@ fi
 # Clean destination directory before materializing.
 find "$OUTPUT_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
-is_excluded() {
-    local rel="$1"
-    case "$rel" in
-        app/src/test/*|app/src/androidTest/*|app/src/benchmarkTest/*)
-            return 0
-            ;;
-        core/src/test/*|core/src/testFixtures/*|core/src/liveTest/*|core/src/benchmarkTest/*)
-            return 0
-            ;;
-        mockgrid/*|test-vectors/*)
-            return 0
-            ;;
-        public/*|.github/*|.githooks/*|scripts/*)
-            return 0
-            ;;
-        tools/ci/*|tools/opensim/*|tools/j2k/*)
-            return 0
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
+MANIFEST_SCRIPT="$DEFAULT_SOURCE/tools/ci/import_build_manifest.py"
+if [ ! -f "$MANIFEST_SCRIPT" ]; then
+    echo "export-import-build error: shared manifest module not found at '$MANIFEST_SCRIPT'." >&2
+    exit 1
+fi
 
 MANIFEST_TMP="$(mktemp)"
-trap 'rm -f "$MANIFEST_TMP"' EXIT
+MANIFEST_PATHS_TMP="$(mktemp)"
+trap 'rm -f "$MANIFEST_TMP" "$MANIFEST_PATHS_TMP"' EXIT
 
-copy_tracked_file() {
+python3 "$MANIFEST_SCRIPT" --repo-root "$SOURCE_DIR" --print0 > "$MANIFEST_PATHS_TMP"
+
+copy_allowlisted_file() {
     local rel="$1"
-    if is_excluded "$rel"; then
-        return 0
-    fi
     local src="$SOURCE_DIR/$rel"
     if [ ! -e "$src" ] && [ ! -L "$src" ]; then
         return 0
     fi
     local dst="$OUTPUT_DIR/$rel"
     mkdir -p "$(dirname "$dst")"
-    cp -p "$src" "$dst"
+    if [ -L "$src" ]; then
+        cp -P "$src" "$dst"
+    else
+        cp -p "$src" "$dst"
+    fi
     printf '%s\n' "$rel" >> "$MANIFEST_TMP"
 }
 
-if git -C "$SOURCE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    while IFS= read -r -d '' rel; do
-        copy_tracked_file "$rel"
-    done < <(git -C "$SOURCE_DIR" ls-files -z)
-else
-    while IFS= read -r -d '' abs; do
-        rel="${abs#"$SOURCE_DIR/"}"
-        case "$rel" in
-            .git/*|build/*|.gradle/*|*/build/*) continue ;;
-        esac
-        copy_tracked_file "$rel"
-    done < <(find "$SOURCE_DIR" -type f -print0)
-fi
+while IFS= read -r -d '' rel; do
+    copy_allowlisted_file "$rel"
+done < "$MANIFEST_PATHS_TMP"
 
 TOTAL_FILES="$(wc -l < "$MANIFEST_TMP" | tr -d '[:space:]')"
 

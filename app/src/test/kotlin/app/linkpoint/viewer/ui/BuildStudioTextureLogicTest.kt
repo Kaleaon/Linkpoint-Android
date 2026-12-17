@@ -17,9 +17,12 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +30,8 @@ import org.junit.Test
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 class BuildStudioTextureLogicTest {
 
@@ -1022,5 +1027,151 @@ class BuildStudioTextureLogicTest {
         assertEquals(libraryTex.id, libraryEntries.single().item.id)
         assertEquals(tex3, libraryEntries.single().assetId)
         assertEquals("Default Grid Backdrop", libraryEntries.single().displayName)
+    }
+
+    @Test
+    fun filterPickerEntriesOffMainThreadAndDisplayNameMapMatchSyncParity() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val favoritesId = UUID.fromString("00000000-0000-4000-8000-000000000503")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000504")
+
+        val zebraTex = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000501"),
+            parentId = texturesId,
+            name = "Zebra Marble",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "Polished stone",
+            assetId = tex1,
+        )
+        val alphaTex = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000502"),
+            parentId = texturesId,
+            name = "alpha stone",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "Matte finish",
+            assetId = tex2,
+        )
+        val linkToAlpha = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000503"),
+            parentId = favoritesId,
+            name = "ZZZ Old Alias",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "Link description",
+            assetId = alphaTex.id,
+        )
+        val trashedTex = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000504"),
+            parentId = trashId,
+            name = "Trashed Stone",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "Deleted",
+            assetId = tex3,
+        )
+        val linkToTrashed = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000505"),
+            parentId = favoritesId,
+            name = "Stale Trash Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = trashedTex.id,
+        )
+        val brokenLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000506"),
+            parentId = favoritesId,
+            name = "Broken Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000506"),
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+                favoritesId to InventoryFolder(favoritesId, rootId, "Favorites", -1, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            ),
+            items = linkedMapOf(
+                favoritesId to listOf(linkToAlpha, linkToTrashed, brokenLink),
+                texturesId to listOf(zebraTex, alphaTex),
+                trashId to listOf(trashedTex),
+            ),
+            loaded = setOf(rootId, texturesId, favoritesId, trashId),
+        )
+
+        val callerThread = Thread.currentThread().name
+        val workerThread = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread {
+                workerThread.set(Thread.currentThread().name)
+                runnable.run()
+            }.apply { name = "picker-offload-test-worker" }
+        }
+        try {
+            val dispatcher = executor.asCoroutineDispatcher()
+
+            val syncSearch = BuildStudioTextureLogic.filterPickerEntries(
+                state = state,
+                currentFolderId = texturesId,
+                assetType = InventoryActionLogic.ASSET_TEXTURE,
+                query = "STONE",
+            )
+            val asyncSearch = BuildStudioTextureLogic.filterPickerEntriesOffMainThread(
+                state = state,
+                currentFolderId = texturesId,
+                assetType = InventoryActionLogic.ASSET_TEXTURE,
+                query = "STONE",
+                dispatcher = dispatcher,
+            )
+            assertEquals(syncSearch, asyncSearch)
+            assertTrue(asyncSearch.isGlobalSearch)
+            assertEquals(listOf(linkToAlpha.id, alphaTex.id, zebraTex.id), asyncSearch.items.map { it.id })
+            assertNotEquals(callerThread, workerThread.get())
+
+            val syncBrowse = BuildStudioTextureLogic.filterPickerEntries(
+                state = state,
+                currentFolderId = texturesId,
+                assetType = InventoryActionLogic.ASSET_TEXTURE,
+                query = "",
+            )
+            val asyncBrowse = BuildStudioTextureLogic.filterPickerEntriesOffMainThread(
+                state = state,
+                currentFolderId = texturesId,
+                assetType = InventoryActionLogic.ASSET_TEXTURE,
+                query = "",
+                dispatcher = dispatcher,
+            )
+            assertEquals(syncBrowse, asyncBrowse)
+            assertEquals(listOf(alphaTex.id, zebraTex.id), asyncBrowse.items.map { it.id })
+
+            val syncMap = BuildStudioTextureLogic.buildAssetDisplayNameMap(state)
+            val asyncMap = BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(state, dispatcher = dispatcher)
+            assertEquals(syncMap, asyncMap)
+            assertEquals(
+                BuildStudioTextureLogic.resolveAssetDisplayName(state, tex1),
+                BuildStudioTextureLogic.resolveAssetDisplayName(asyncMap, tex1),
+            )
+            assertEquals(
+                "alpha stone",
+                BuildStudioTextureLogic.resolveAssetDisplayName(asyncMap, tex2),
+            )
+            assertNull(BuildStudioTextureLogic.resolveAssetDisplayName(asyncMap, tex3))
+            assertEquals(
+                "Blank Texture",
+                BuildStudioTextureLogic.resolveAssetDisplayName(asyncMap, FaceAppearance.BLANK_ID),
+            )
+            assertNull(BuildStudioTextureLogic.resolveAssetDisplayName(asyncMap, Llsd.NIL_UUID))
+            assertNull(BuildStudioTextureLogic.resolveAssetDisplayName(asyncMap, null))
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }

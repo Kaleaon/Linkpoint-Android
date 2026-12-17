@@ -104,6 +104,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -259,6 +260,8 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
+import app.linkpoint.viewer.world.ExternalPresentationPolicy
+import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -274,6 +277,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.VideoAudioPcmTapProvider
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
@@ -1305,6 +1309,11 @@ class ViewerHost(
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
     ).also { soundControllerRef = it }
 
+    /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
+    val worldAudioPcmTapProvider: VideoAudioPcmTapProvider = VideoAudioPcmTapProvider {
+        soundController.openWorldAudioPcmTap()
+    }
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -1724,6 +1733,15 @@ class ViewerHost(
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
 
+    /** 3D and minimap parcel property lines overlay toggle (default off). */
+    val showPropertyLines = MutableStateFlow(prefs.showPropertyLines)
+
+    /** 3D and minimap land ownership tint overlay toggle (default off). */
+    val showLandOwners = MutableStateFlow(prefs.showLandOwners)
+
+    /** 3D parcel ban-line fence visibility mode (default hidden). */
+    val banLineMode = MutableStateFlow(prefs.banLineMode)
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     val antiAliasingMode = MutableStateFlow(prefs.antiAliasingMode)
 
@@ -2048,6 +2066,93 @@ class ViewerHost(
         updateAppBatterySaver(prefs.batterySaverEnabled)
     }
 
+    private val _externalPresentationState = MutableStateFlow(
+        ExternalPresentationState(availableDisplays = displayPowerMonitor.externalDisplays.value),
+    )
+
+    /** Live dual-display Presentation Theater Mode state observed by MainActivity and WorldScreen. */
+    val externalPresentationState: StateFlow<ExternalPresentationState> = _externalPresentationState.asStateFlow()
+
+    private val _activeWorldRenderEngine = MutableStateFlow<WorldRenderEngine?>(null)
+
+    /** Active 3D [WorldRenderEngine] currently mounted by WorldScreen, or null when unmounted. */
+    val activeWorldRenderEngine: StateFlow<WorldRenderEngine?> = _activeWorldRenderEngine.asStateFlow()
+
+    internal fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
+        _activeWorldRenderEngine.value = engine
+        if (engine == null || !engine.supportsExternalPresentationDisplay) {
+            _externalPresentationState.update { current ->
+                if (current.theaterModeEnabled) {
+                    ExternalPresentationPolicy.setTheaterModeEnabled(current, enabled = false)
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    internal fun unregisterActiveWorldRenderEngine(engine: WorldRenderEngine) {
+        if (_activeWorldRenderEngine.value === engine) {
+            registerActiveWorldRenderEngine(null)
+        }
+    }
+
+    fun setTheaterModeEnabled(
+        enabled: Boolean,
+        displayId: Int? = null,
+    ) {
+        if (enabled) {
+            val fresh = displayPowerMonitor.refreshExternalDisplays()
+            _externalPresentationState.update { current ->
+                val synced = ExternalPresentationPolicy.onAvailableDisplaysChanged(current, fresh)
+                ExternalPresentationPolicy.setTheaterModeEnabled(synced, enabled = true, preferredDisplayId = displayId)
+            }
+        } else {
+            _externalPresentationState.update { current ->
+                ExternalPresentationPolicy.setTheaterModeEnabled(current, enabled = false)
+            }
+        }
+    }
+
+    fun toggleTheaterMode() {
+        val current = _externalPresentationState.value
+        setTheaterModeEnabled(enabled = !current.theaterModeEnabled)
+    }
+
+    fun setExternalDisplayShowWornHuds(show: Boolean) {
+        _externalPresentationState.update { current ->
+            if (current.showWornHudsOnExternalDisplay == show) {
+                current
+            } else {
+                current.copy(showWornHudsOnExternalDisplay = show)
+            }
+        }
+    }
+
+    fun toggleExternalDisplayShowWornHuds() {
+        setExternalDisplayShowWornHuds(!_externalPresentationState.value.showWornHudsOnExternalDisplay)
+    }
+
+    fun selectExternalPresentationDisplay(displayId: Int) {
+        setTheaterModeEnabled(enabled = true, displayId = displayId)
+    }
+
+    internal fun updateExternalPresentationSurfaceReady(
+        ready: Boolean,
+        widthPx: Int = 0,
+        heightPx: Int = 0,
+    ) {
+        _externalPresentationState.update { current ->
+            ExternalPresentationPolicy.onSurfaceReadyChanged(current, ready, widthPx, heightPx)
+        }
+    }
+
+    internal fun onExternalPresentationDismissed(displayId: Int? = null) {
+        _externalPresentationState.update { current ->
+            ExternalPresentationPolicy.onPresentationDismissed(current, displayId)
+        }
+    }
+
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
@@ -2127,6 +2232,14 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
+    internal fun isReconnectOrLoginActive(): Boolean {
+        val state = session.state.value
+        return state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginUi.value is LoginUi.Working ||
+            isAutoReconnectActive()
+    }
+
     private fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
@@ -2140,11 +2253,16 @@ class ViewerHost(
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
         )
+        val reconnectActive = state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginInProgress ||
+            autoReconnectActive
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
             agentPaused = agentPaused,
             voiceContinuityActive = voiceContinuityActive,
+            reconnectActive = reconnectActive,
         )
     }
 
@@ -2521,7 +2639,12 @@ class ViewerHost(
 
     /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
     val renderDebugFilter = MutableStateFlow(
-        RenderDebugFilter(mouselookSelfVisibility = prefs.mouselookSelfVisibility),
+        RenderDebugFilter(
+            mouselookSelfVisibility = prefs.mouselookSelfVisibility,
+            showPropertyLines = prefs.showPropertyLines,
+            showLandOwners = prefs.showLandOwners,
+            banLineMode = prefs.banLineMode,
+        ),
     )
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
@@ -3138,6 +3261,13 @@ class ViewerHost(
             }
         }
         scope.launch {
+            displayPowerMonitor.externalDisplays.collect { displays ->
+                _externalPresentationState.update { current ->
+                    ExternalPresentationPolicy.onAvailableDisplaysChanged(current, displays)
+                }
+            }
+        }
+        scope.launch {
             quickRoutineStatus.collect { status ->
                 mcpController.onRoutineStatusUpdated(status)
             }
@@ -3160,8 +3290,13 @@ class ViewerHost(
         }
         scope.launch {
             session.appearanceSyncState.collect { syncState ->
-                val currentShapeItemId = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-                appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
+                val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                appearanceDraft.onSyncStateChanged(
+                    syncState = syncState,
+                    shapeItemId = wornShape?.itemId,
+                    shapeName = wornShape?.name,
+                    ownerId = session.selfId,
+                )
             }
         }
         scope.launch {
@@ -3702,6 +3837,9 @@ class ViewerHost(
                         bugReporter.recordBreadcrumb("region", "Entered region $name")
                         if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
                             syncForegroundService()
+                        }
+                        if (session.state.value == ConnectionState.CONNECTED) {
+                            val _ = flushOutboundChatQueueOnConnect()
                         }
                     }
                 }
@@ -6203,7 +6341,11 @@ class ViewerHost(
             currentAccountId = currentAccountId,
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
             isItemReady = { queued ->
-                queued.target !is OutboundChatTarget.GroupChat || session.capabilitiesSettled.value
+                when (val target = queued.target) {
+                    is OutboundChatTarget.GroupChat -> session.capabilitiesSettled.value
+                    is OutboundChatTarget.LocalChat -> target.regionName.isNullOrBlank() || currentRegionName != null
+                    is OutboundChatTarget.PrivateIm -> true
+                }
             },
         ) { queued ->
             when (val target = queued.target) {
@@ -6482,11 +6624,36 @@ class ViewerHost(
         showAvatarNameplates.value = enabled
     }
 
+    fun setShowPropertyLines(enabled: Boolean) {
+        prefs.showPropertyLines = enabled
+        showPropertyLines.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(showPropertyLines = enabled)
+    }
+
+    fun setShowLandOwners(enabled: Boolean) {
+        prefs.showLandOwners = enabled
+        showLandOwners.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(showLandOwners = enabled)
+    }
+
+    fun setBanLineMode(mode: BanLineMode) {
+        prefs.banLineMode = mode
+        banLineMode.value = mode
+        renderDebugFilter.value = renderDebugFilter.value.copy(banLineMode = mode)
+    }
+
     fun setPrivacyShieldManualEnabled(enabled: Boolean) {
         privacyShieldController.setManualEnabled(enabled)
     }
 
     fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
+
+    fun onScreenRecordingStateChanged(
+        sourceToken: Any,
+        recordingVisible: Boolean,
+    ) {
+        privacyShieldController.onScreenRecordingStateChanged(sourceToken, recordingVisible)
+    }
 
     fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
         privacyShieldController.onScreenRecordingStateChanged(recordingVisible)
@@ -9545,13 +9712,15 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
 
 /**
  * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
- * either the app is in the foreground (allowed on Android 12+) or [LocalGridService] is already
- * running (safe to update in place while the app is in the background).
+ * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
+ * either the app is in the foreground or [LocalGridService] is already running (safe to update in
+ * place while the app is in the background).
  */
 internal fun shouldStartLocalGridForegroundService(
     appInForeground: Boolean,
     serviceRunning: Boolean,
-): Boolean = appInForeground || serviceRunning
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean = sdkInt < Build.VERSION_CODES.S || appInForeground || serviceRunning
 
 /**
  * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
@@ -9567,10 +9736,12 @@ internal fun startLocalGridForegroundService(
     setLocalGridShareable: () -> Unit,
     updateStatus: (LocalGridStatus) -> Unit,
     startForegroundService: () -> Unit,
+    sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     if (!shouldStartLocalGridForegroundService(
             appInForeground = appInForeground,
             serviceRunning = serviceRunning,
+            sdkInt = sdkInt,
         )
     ) {
         updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
@@ -9584,7 +9755,10 @@ internal fun startLocalGridForegroundService(
     try {
         startForegroundService()
     } catch (e: Exception) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+        if (sdkInt >= Build.VERSION_CODES.S &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            e is ForegroundServiceStartNotAllowedException
+        ) {
             setLocalGridEnabled(currentLocalGridEnabled)
             updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
         } else {

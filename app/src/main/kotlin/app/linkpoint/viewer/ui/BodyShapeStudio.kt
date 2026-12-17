@@ -150,9 +150,14 @@ internal fun BodyShapeStudioContent(
     }
 
     LaunchedEffect(syncState) {
-        val currentShapeItemId = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-            ?: wornShapeItemId
-        host.appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
+        val wornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+        val currentShapeItemId = wornShape?.itemId ?: wornShapeItemId
+        host.appearanceDraft.onSyncStateChanged(
+            syncState = syncState,
+            shapeItemId = currentShapeItemId,
+            shapeName = wornShape?.name,
+            ownerId = host.session.selfId,
+        )
     }
 
     fun applyParamsToScene(next: ByteArray) {
@@ -232,7 +237,7 @@ internal fun BodyShapeStudioContent(
         if (!canSyncBodyShapeToGrid(currentState.hydrated, isConnected, syncState)) return
         localStatus = null
         syncError = null
-        host.appearanceDraft.onSyncStarted()
+        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
         host.session.clearAppearanceSyncStatus()
         scope.launch {
             var syncedOk = false
@@ -939,7 +944,7 @@ fun BodyShapeStudioSheet(
     val requestClose = {
         when {
             syncState.isActive -> Unit
-            editorState.hasAnyDirty -> showDiscardConfirm = true
+            editorState.hasDirtyLayerInSlot(WearableType.SHAPE) -> showDiscardConfirm = true
             else -> onClose()
         }
     }
@@ -1014,8 +1019,8 @@ fun BodyShapeStudioSheet(
             dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
             onConfirm = {
                 showDiscardConfirm = false
-                val reverted = host.appearanceDraft.onDiscardAll()
-                applyShapePreviewToScene(host, selfId, reverted.params)
+                val reverted = host.appearanceDraft.onRevert()
+                applyShapePreviewToScene(host, selfId, reverted.previewParams)
                 onClose()
             },
             onDismiss = { showDiscardConfirm = false },
