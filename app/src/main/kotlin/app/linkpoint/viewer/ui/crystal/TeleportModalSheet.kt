@@ -45,6 +45,7 @@ import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
@@ -183,6 +184,8 @@ fun TeleportModalSheet(
 ) {
     val teleportState by session.teleportSession.collectAsState()
     val accountMaturity by session.accountMaturity.collectAsState()
+    val mapBlocks by session.mapBlocks.collectAsState()
+    val mapBlocksFetchedAtMs by session.mapBlocksFetchedAtMs.collectAsState()
     val shouldShow = TeleportBannerTransitionDefaults.shouldShowBanner(teleportState)
     var lastTeleport by remember { mutableStateOf<TeleportSessionState?>(null) }
     if (shouldShow && teleportState != null) {
@@ -219,6 +222,8 @@ fun TeleportModalSheet(
             recentLocations = recentLocations,
             onSelectRecentLocation = onSelectRecentLocation,
             onClearRecentHistory = onClearRecentHistory,
+            mapBlocks = mapBlocks,
+            mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
             reducedMotion = reducedMotion,
             accountMaturity = accountMaturity,
             onRaiseMaturityAndRetry = onRaiseMaturityAndRetry,
@@ -238,6 +243,8 @@ fun TeleportModalSheetContent(
     recentLocations: List<TeleportHistoryEntry> = emptyList(),
     onSelectRecentLocation: (TeleportHistoryEntry) -> Unit = {},
     onClearRecentHistory: (() -> Unit)? = null,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo> = emptyMap(),
+    mapBlocksFetchedAtMs: Long = 0L,
     reducedMotion: Boolean = false,
     accountMaturity: AccountMaturityState = AccountMaturityState(),
     onRaiseMaturityAndRetry: (() -> Unit)? = null,
@@ -616,6 +623,8 @@ fun TeleportModalSheetContent(
                     panelTag = "teleport_banner_history_dropdown",
                     searchTag = "teleport_banner_history_search",
                     itemTagPrefix = "teleport_banner_history_item",
+                    mapBlocks = mapBlocks,
+                    mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                 )
             }
         }

@@ -6,8 +6,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -43,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,6 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
+import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -89,6 +95,8 @@ fun SearchableTeleportHistoryDropdown(
     panelTag: String = "teleport_history_dropdown_panel",
     searchTag: String = "teleport_history_search_input",
     itemTagPrefix: String = "teleport_history_item",
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo> = emptyMap(),
+    mapBlocksFetchedAtMs: Long = 0L,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -398,6 +406,46 @@ fun SearchableTeleportHistoryDropdown(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                        }
+                                        val health = MapTiles.regionHealth(
+                                            mapBlocks[entry.gridX to entry.gridY],
+                                            mapBlocksFetchedAtMs,
+                                            System.currentTimeMillis(),
+                                        )
+                                        if (MapTiles.showsDestinationBadge(health)) {
+                                            val healthLabel = stringResource(
+                                                if (health == MapTiles.RegionHealth.ONLINE) {
+                                                    R.string.world_map_sim_status_online
+                                                } else {
+                                                    R.string.world_map_sim_status_offline
+                                                },
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier
+                                                    .semantics { contentDescription = healthLabel }
+                                                    .testTag("teleport_region_health_badge"),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (health == MapTiles.RegionHealth.ONLINE) {
+                                                                cs.primary
+                                                            } else {
+                                                                cs.error
+                                                            },
+                                                        ),
+                                                )
+                                                Text(
+                                                    text = healthLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                )
+                                            }
                                         }
                                         Icon(
                                             imageVector = Icons.Filled.NorthEast,

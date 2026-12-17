@@ -2006,6 +2006,15 @@ class ViewerSession(
 
     /** World map simulator metadata keyed by `(gridX, gridY)` from `MapBlockReply` and current region handshakes. */
     val mapBlocks: StateFlow<Map<Pair<Int, Int>, MapBlockInfo>> = _mapBlocks
+    private val _mapBlocksFetchedAtMs = MutableStateFlow(0L)
+
+    /**
+     * Wall-clock time the held [mapBlocks] were last refreshed by a
+     * `MapBlockReply`, or 0 when nothing has been fetched this
+     * session. Destination health verdicts must decay to unknown
+     * once this is stale; never fabricate freshness.
+     */
+    val mapBlocksFetchedAtMs: StateFlow<Long> = _mapBlocksFetchedAtMs
     private val _mapBlocksLoading = MutableStateFlow(false)
 
     /** True while a chunked `MapBlockRequest` batch is awaiting simulator replies. */
@@ -6577,6 +6586,7 @@ class ViewerSession(
                             }
                         }
                         _mapBlocks.value = mapBlocksBacking.toMap()
+                        _mapBlocksFetchedAtMs.value = System.currentTimeMillis()
                     }
                     enrichResolvedLandmarksFromBlocks(m.blocks)
                 }
@@ -31494,6 +31504,7 @@ class ViewerSession(
         resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
+        _mapBlocksFetchedAtMs.value = 0L
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
         clearPendingNoCopyRezzes()
