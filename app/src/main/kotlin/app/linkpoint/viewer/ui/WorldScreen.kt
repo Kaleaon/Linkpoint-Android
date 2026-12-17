@@ -108,7 +108,6 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -243,6 +242,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -7131,7 +7131,7 @@ internal fun WorldHudMenuDropdown(
     onAdjustHud: (HudOption) -> Unit,
     onDetachHud: (HudOption) -> Unit,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
+    ThemedDropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
         val sceneStructuralRevision by scene.structuralRevision.collectAsState()
         ThemedDropdownMenuItem(
             text = { Text(stringResource(R.string.world_hud_show_all)) },

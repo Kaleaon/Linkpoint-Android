@@ -1719,10 +1719,12 @@ fun ThemedSwitchRow(
     invertAudioCue: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    val rowShape = MaterialTheme.shapes.small
+    val rowShape = look.tileShape
+    val rowVerticalPadding = look.densityTokens.rowVerticalPadding
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
@@ -1739,7 +1741,7 @@ fun ThemedSwitchRow(
                         LinkpointUiAudio.performToggle(performUiAudio, if (invertAudioCue) !next else next)
                     },
                 )
-                .padding(vertical = 6.dp),
+                .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1788,10 +1790,12 @@ fun ThemedCheckboxRow(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    val rowShape = MaterialTheme.shapes.small
+    val rowShape = look.tileShape
+    val rowVerticalPadding = look.densityTokens.rowVerticalPadding
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
@@ -1808,7 +1812,7 @@ fun ThemedCheckboxRow(
                         LinkpointUiAudio.performToggle(performUiAudio, next)
                     },
                 )
-                .padding(vertical = 6.dp),
+                .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SkinCheckboxIndicator(
@@ -1851,9 +1855,11 @@ fun ThemedRadioRow(
     titleAccessory: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
-    val rowShape = MaterialTheme.shapes.small
+    val rowShape = look.tileShape
+    val rowVerticalPadding = look.densityTokens.rowVerticalPadding
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
@@ -1872,7 +1878,7 @@ fun ThemedRadioRow(
                         onClick()
                     },
                 )
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
