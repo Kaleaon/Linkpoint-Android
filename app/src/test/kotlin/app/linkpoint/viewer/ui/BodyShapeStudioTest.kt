@@ -28,6 +28,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -1940,5 +1942,229 @@ class BodyShapeStudioTest {
         assertEquals(controller.state.value.canUndo, controller.canUndo.value)
         assertFalse(controller.canRedo.value)
         assertEquals(controller.state.value.canRedo, controller.canRedo.value)
+    }
+
+    @Test
+    fun savingNoModifyWearableAsCopyPromotesPermissionsAndEnablesInPlaceSaveOnNextEdit() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555581")
+        val originalItemId = UUID.fromString("22222222-2222-3333-4444-555555555581")
+        val copiedItemId = UUID.fromString("33333333-2222-3333-4444-555555555581")
+        val creatorId = UUID.fromString("44444444-2222-3333-4444-555555555581")
+        val jacketSlider = VisualParams.slidersFor(WearableType.JACKET).first()
+
+        val readOnlyJacket =
+            LLWearable(
+                name = "Locked Jacket",
+                typeCode = WearableType.JACKET.code,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_COPY or WearablePermissions.PERM_TRANSFER,
+                    ownerMask = WearablePermissions.PERM_COPY,
+                    creatorId = creatorId,
+                    ownerId = avatarId,
+                ),
+                saleInfo = WearableSaleInfo(saleType = "copy", salePrice = 99),
+            )
+        assertFalse(readOnlyJacket.permissions.isModifiable)
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.JACKET, readOnlyJacket, originalItemId)
+
+        // User edits a slider on the read-only jacket; in-place save must be blocked.
+        val editedJacket = readOnlyJacket.withSliderNormalized(jacketSlider, 0.8f)
+        val editedParams = VisualParams.writeSlider(controller.state.value.params, jacketSlider, 0.8f)
+        controller.onWearableEdited(WearableType.JACKET, editedJacket, editedParams, originalItemId)
+        val beforeSave = controller.state.value
+        val activeBeforeSave = beforeSave.activeWearableFor(WearableType.JACKET, originalItemId)!!
+        assertFalse(activeBeforeSave.permissions.isModifiable)
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = beforeSave.loadStateFor(WearableType.JACKET, originalItemId),
+                isSlotDirty = beforeSave.isSlotDirty(WearableType.JACKET, originalItemId),
+                canModify = activeBeforeSave.permissions.isModifiable,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        // Save as Copy promotes permissions, resets saleInfo, updates name, and moves cache entries to copiedItemId.
+        val savedCopy = activeBeforeSave.asOwnedEditableCopy(newName = "Locked Jacket (Copy)", ownerId = avatarId)
+        controller.onWearableSaved(
+            slot = WearableType.JACKET,
+            savedWearable = savedCopy,
+            itemId = originalItemId,
+            newItemId = copiedItemId,
+        )
+
+        val afterSave = controller.state.value
+        val key = WearableType.JACKET to copiedItemId
+        val loadedAfter = (afterSave.wearableLoadStates[key] as WearableLoadState.Loaded).wearable
+        val savedAfter = afterSave.savedWearables[key]!!
+        val draftAfter = afterSave.draftWearables[key]!!
+        for (wearable in listOf(loadedAfter, savedAfter, draftAfter)) {
+            assertTrue(wearable.permissions.isModifiable)
+            assertEquals("Locked Jacket (Copy)", wearable.name)
+            assertEquals(avatarId, wearable.permissions.ownerId)
+            assertEquals(WearableSaleInfo(), wearable.saleInfo)
+        }
+        assertFalse(afterSave.isSlotDirty(WearableType.JACKET, copiedItemId))
+
+        // On the next edit to the new copy, Read-Only is cleared and in-place Save is enabled.
+        val nextEdited = draftAfter.withSliderNormalized(jacketSlider, 0.4f)
+        val nextParams = VisualParams.writeSlider(afterSave.params, jacketSlider, 0.4f)
+        controller.onWearableEdited(WearableType.JACKET, nextEdited, nextParams, copiedItemId)
+        val afterNextEdit = controller.state.value
+        val activeAfterNextEdit = afterNextEdit.activeWearableFor(WearableType.JACKET, copiedItemId)!!
+        assertTrue(activeAfterNextEdit.permissions.isModifiable)
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = afterNextEdit.loadStateFor(WearableType.JACKET, copiedItemId),
+                isSlotDirty = afterNextEdit.isSlotDirty(WearableType.JACKET, copiedItemId),
+                canModify = activeAfterNextEdit.permissions.isModifiable,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun savingNoModifyShapeAsNewViaSyncStatePromotesPermissionsEvenWhenPreviousItemIdWasNull() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555582")
+        val oldShapeId = UUID.fromString("22222222-2222-3333-4444-555555555582")
+        val newShapeId = UUID.fromString("33333333-2222-3333-4444-555555555582")
+        val creatorId = UUID.fromString("44444444-2222-3333-4444-555555555582")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+
+        val readOnlyShape =
+            LLWearable(
+                name = "Starter Shape",
+                typeCode = WearableType.SHAPE.code,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_COPY,
+                    ownerMask = WearablePermissions.PERM_COPY,
+                    creatorId = creatorId,
+                    ownerId = avatarId,
+                ),
+                saleInfo = WearableSaleInfo(saleType = "original", salePrice = 50),
+            )
+
+        // Case 1: previous shape key had a non-null itemId and sync transitions to newShapeId.
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHAPE, readOnlyShape, oldShapeId)
+        val _ = controller.onSliderCommitted(heightSpec, 0.75f, oldShapeId)
+        controller.onSyncStarted(saveAsNew = true)
+        controller.onSyncStateChanged(
+            syncState = AppearanceSyncState.Succeeded("Saved"),
+            shapeItemId = newShapeId,
+            shapeName = "Starter Shape (Edited)",
+            ownerId = avatarId,
+        )
+
+        val syncedState = controller.state.value
+        val newKey = WearableType.SHAPE to newShapeId
+        assertFalse(syncedState.dirty)
+        assertFalse(syncedState.syncSaveAsNewPending)
+        for (wearable in listOf(
+            (syncedState.wearableLoadStates[newKey] as WearableLoadState.Loaded).wearable,
+            syncedState.savedWearables[newKey]!!,
+            syncedState.draftWearables[newKey]!!,
+        )) {
+            assertTrue(wearable.permissions.isModifiable)
+            assertEquals("Starter Shape (Edited)", wearable.name)
+            assertEquals(avatarId, wearable.permissions.ownerId)
+            assertEquals(WearableSaleInfo(), wearable.saleInfo)
+        }
+
+        val _ = controller.onSliderCommitted(heightSpec, 0.60f, newShapeId)
+        val reEdited = controller.state.value
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = reEdited.loadStateFor(WearableType.SHAPE, newShapeId),
+                isSlotDirty = reEdited.isSlotDirty(WearableType.SHAPE, newShapeId),
+                canModify = reEdited.activeWearableFor(WearableType.SHAPE, newShapeId)?.permissions?.isModifiable == true,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        // Case 2: previous shape key had a null itemId before first save-as-new sync.
+        val nullIdController = AppearanceDraftController(setSessionEditingDirty = {})
+        nullIdController.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        nullIdController.onWearableLoaded(WearableType.SHAPE, readOnlyShape, itemId = null)
+        val _ = nullIdController.onSliderCommitted(heightSpec, 0.7f, itemId = null)
+        nullIdController.onSyncStarted(saveAsNew = true)
+        nullIdController.onSyncStateChanged(
+            syncState = AppearanceSyncState.Succeeded("Saved"),
+            shapeItemId = newShapeId,
+            shapeName = "Starter Shape (Edited)",
+            ownerId = avatarId,
+        )
+
+        val promoted = nullIdController.state.value.activeWearableFor(WearableType.SHAPE, newShapeId)!!
+        assertTrue(promoted.permissions.isModifiable)
+        assertEquals("Starter Shape (Edited)", promoted.name)
+        assertEquals(WearableSaleInfo(), promoted.saleInfo)
+    }
+
+    @Test
+    fun inPlaceShapeSyncPreservesExistingPermissionsSaleInfoAndName() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555583")
+        val shapeId = UUID.fromString("22222222-2222-3333-4444-555555555583")
+        val creatorId = UUID.fromString("44444444-2222-3333-4444-555555555583")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+
+        val customPerms = WearablePermissions(
+            baseMask = WearablePermissions.PERM_ALL,
+            ownerMask = WearablePermissions.PERM_MODIFY or WearablePermissions.PERM_COPY,
+            groupMask = WearablePermissions.PERM_TRANSFER,
+            everyoneMask = 0L,
+            nextOwnerMask = WearablePermissions.PERM_TRANSFER,
+            creatorId = creatorId,
+            ownerId = avatarId,
+            lastOwnerId = creatorId,
+        )
+        val customSaleInfo = WearableSaleInfo(saleType = "copy", salePrice = 75)
+        val editableShape =
+            LLWearable(
+                name = "Original Shape Name",
+                typeCode = WearableType.SHAPE.code,
+                permissions = customPerms,
+                saleInfo = customSaleInfo,
+            )
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHAPE, editableShape, shapeId)
+        val _ = controller.onSliderCommitted(heightSpec, 0.65f, shapeId)
+        controller.onSyncStarted(saveAsNew = false)
+        controller.onSyncStateChanged(
+            syncState = AppearanceSyncState.Succeeded("Saved"),
+            shapeItemId = shapeId,
+            shapeName = "Ignored Different Name",
+            ownerId = avatarId,
+            savedAsNew = false,
+        )
+
+        val afterInPlace = controller.state.value
+        val activeAfter = afterInPlace.activeWearableFor(WearableType.SHAPE, shapeId)!!
+        assertEquals("Original Shape Name", activeAfter.name)
+        assertEquals(customPerms, activeAfter.permissions)
+        assertEquals(customSaleInfo, activeAfter.saleInfo)
     }
 }

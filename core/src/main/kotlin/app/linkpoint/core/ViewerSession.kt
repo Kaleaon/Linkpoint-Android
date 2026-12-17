@@ -17355,16 +17355,9 @@ class ViewerSession(
 
     private fun newCopyWearablePermissions(
         nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
-    ): WearablePermissions = WearablePermissions(
-        baseMask = WearablePermissions.PERM_ALL,
-        ownerMask = WearablePermissions.PERM_ALL,
-        groupMask = 0L,
-        everyoneMask = 0L,
-        nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
-        creatorId = agentId,
+    ): WearablePermissions = WearablePermissions.forNewOwnedCopy(
         ownerId = agentId,
-        lastOwnerId = Messages.NULL_UUID,
-        groupId = Messages.NULL_UUID,
+        nextOwnerMask = nextOwnerMask,
     )
 
     private fun resolveWearableTargetFolderId(

@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.viewer.ViewerHost
 import java.util.UUID
 
@@ -65,6 +66,7 @@ internal data class BodyShapeEditorState(
     val draftWearables: Map<Pair<WearableType, UUID?>, LLWearable> = emptyMap(),
     val dirtySlots: Set<Pair<WearableType, UUID?>> = emptySet(),
     val syncPending: Boolean = false,
+    val syncSaveAsNewPending: Boolean = false,
     val undoStack: List<ShapeHistorySnapshot> = emptyList(),
     val redoStack: List<ShapeHistorySnapshot> = emptyList(),
     val dragStartSnapshot: ShapeHistorySnapshot? = null,
@@ -501,6 +503,7 @@ internal data class BodyShapeEditorState(
             dirtySlots = remainingDirty,
             draftWearables = nextDraftWearables,
             syncPending = false,
+            syncSaveAsNewPending = false,
             undoStack = nextUndo,
             redoStack = if (changed) emptyList() else settled.redoStack,
             dragStartSnapshot = null,
@@ -516,6 +519,7 @@ internal data class BodyShapeEditorState(
             dirtySlots = emptySet(),
             draftWearables = savedWearables.toMap(),
             syncPending = false,
+            syncSaveAsNewPending = false,
             undoStack = emptyList(),
             redoStack = emptyList(),
             dragStartSnapshot = null,
@@ -556,7 +560,12 @@ internal data class BodyShapeEditorState(
         )
     }
 
-    fun onSyncedToGrid(shapeItemId: UUID? = null): BodyShapeEditorState {
+    fun onSyncedToGrid(
+        shapeItemId: UUID? = null,
+        shapeName: String? = null,
+        ownerId: UUID? = null,
+        savedAsNew: Boolean = false,
+    ): BodyShapeEditorState {
         val remainingDirty = dirtySlots.filterNot { it.first == WearableType.SHAPE }.toSet()
         val nextBaseline = if (remainingDirty.isEmpty()) {
             params.copyOf()
@@ -571,18 +580,33 @@ internal data class BodyShapeEditorState(
         val targetShapeKey = if (shapeItemId != null) WearableType.SHAPE to shapeItemId else previousShapeKey
         val activeShape = activeWearableFor(WearableType.SHAPE, targetShapeKey.second)
             ?: activeWearableFor(WearableType.SHAPE, previousShapeKey.second)
-        val nextLoadStates = if (activeShape != null) {
-            wearableLoadStates.putCanonical(WearableType.SHAPE, targetShapeKey, WearableLoadState.Loaded(activeShape))
+        val promotedAsNewCopy = savedAsNew || syncSaveAsNewPending || (
+            shapeItemId != null &&
+                previousShapeKey.second != null &&
+                shapeItemId != previousShapeKey.second
+            )
+        val syncedShape = activeShape?.let { shape ->
+            if (promotedAsNewCopy) {
+                shape.asOwnedEditableCopy(
+                    newName = shapeName,
+                    ownerId = ownerId ?: WearablePermissions.NULL_UUID,
+                )
+            } else {
+                shape
+            }
+        }
+        val nextLoadStates = if (syncedShape != null) {
+            wearableLoadStates.putCanonical(WearableType.SHAPE, targetShapeKey, WearableLoadState.Loaded(syncedShape))
         } else {
             wearableLoadStates.filterKeys { it.first != WearableType.SHAPE || it == targetShapeKey }
         }
-        val nextSaved = if (activeShape != null) {
-            savedWearables.putCanonical(WearableType.SHAPE, targetShapeKey, activeShape)
+        val nextSaved = if (syncedShape != null) {
+            savedWearables.putCanonical(WearableType.SHAPE, targetShapeKey, syncedShape)
         } else {
             savedWearables.filterKeys { it.first != WearableType.SHAPE || it == targetShapeKey }
         }
-        val nextDrafts = if (activeShape != null) {
-            draftWearables.putCanonical(WearableType.SHAPE, targetShapeKey, activeShape)
+        val nextDrafts = if (syncedShape != null) {
+            draftWearables.putCanonical(WearableType.SHAPE, targetShapeKey, syncedShape)
         } else {
             draftWearables.filterKeys { it.first != WearableType.SHAPE || it == targetShapeKey }
         }
@@ -591,6 +615,7 @@ internal data class BodyShapeEditorState(
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             syncPending = false,
+            syncSaveAsNewPending = false,
             undoStack = emptyList(),
             redoStack = emptyList(),
             dragStartSnapshot = null,
@@ -601,7 +626,10 @@ internal data class BodyShapeEditorState(
         )
     }
 
-    fun onSyncStarted(): BodyShapeEditorState = copy(syncPending = true)
+    fun onSyncStarted(saveAsNew: Boolean = false): BodyShapeEditorState = copy(
+        syncPending = true,
+        syncSaveAsNewPending = saveAsNew,
+    )
 
     /**
      * Reconcile grid sync progress from [AppearanceSyncState].
@@ -611,9 +639,27 @@ internal data class BodyShapeEditorState(
     fun onSyncStateChanged(
         syncState: AppearanceSyncState,
         shapeItemId: UUID? = null,
+        shapeName: String? = null,
+        ownerId: UUID? = null,
+        savedAsNew: Boolean = false,
     ): BodyShapeEditorState = when (syncState) {
-        is AppearanceSyncState.Succeeded -> if (syncPending) onSyncedToGrid(shapeItemId) else this
-        is AppearanceSyncState.Failed -> if (syncPending) copy(syncPending = false) else this
+        is AppearanceSyncState.Succeeded -> if (syncPending) {
+            onSyncedToGrid(
+                shapeItemId = shapeItemId,
+                shapeName = shapeName,
+                ownerId = ownerId,
+                savedAsNew = savedAsNew,
+            )
+        } else {
+            this
+        }
+
+        is AppearanceSyncState.Failed -> if (syncPending) {
+            copy(syncPending = false, syncSaveAsNewPending = false)
+        } else {
+            this
+        }
+
         is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking, is AppearanceSyncState.Idle -> this
     }
 
@@ -767,6 +813,7 @@ internal data class BodyShapeEditorState(
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             syncPending = if (slot == WearableType.SHAPE) false else syncPending,
+            syncSaveAsNewPending = if (slot == WearableType.SHAPE) false else syncSaveAsNewPending,
             undoStack = if (clearHistory) emptyList() else undoStack,
             redoStack = if (clearHistory) emptyList() else redoStack,
             dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
@@ -854,6 +901,7 @@ internal data class BodyShapeEditorState(
             draftWearables == other.draftWearables &&
             dirtySlots == other.dirtySlots &&
             syncPending == other.syncPending &&
+            syncSaveAsNewPending == other.syncSaveAsNewPending &&
             undoStack == other.undoStack &&
             redoStack == other.redoStack &&
             dragStartSnapshot == other.dragStartSnapshot &&
@@ -871,6 +919,7 @@ internal data class BodyShapeEditorState(
         result = 31 * result + draftWearables.hashCode()
         result = 31 * result + dirtySlots.hashCode()
         result = 31 * result + syncPending.hashCode()
+        result = 31 * result + syncSaveAsNewPending.hashCode()
         result = 31 * result + undoStack.hashCode()
         result = 31 * result + redoStack.hashCode()
         result = 31 * result + (dragStartSnapshot?.hashCode() ?: 0)

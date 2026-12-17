@@ -92,6 +92,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -2064,7 +2065,7 @@ internal fun AppearanceEditorTab(
         statusMessage = null
         errorMessage = null
         savingWearable = true
-        host.appearanceDraft.onSyncStarted()
+        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
         scope.launch {
             try {
                 var syncedOk = false
@@ -2085,14 +2086,24 @@ internal fun AppearanceEditorTab(
                     errorMessage = err
                     host.appearanceDraft.onSyncFinishedWithError()
                 } else if (syncedOk) {
-                    val syncedShapeItemId =
-                        host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId ?: wornItemId
+                    val syncedWornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                    val syncedShapeItemId = syncedWornShape?.itemId ?: wornItemId
+                    val resolvedShapeName =
+                        newName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: syncedWornShape?.name?.takeIf { it.isNotBlank() }
                     val syncedShape =
                         (
                             host.appearanceDraft.state.value.activeWearableFor(WearableType.SHAPE, syncedShapeItemId)
                                 ?: activeWearable
                             )?.let { shape ->
-                            if (saveAsNew && !newName.isNullOrBlank()) shape.copy(name = newName) else shape
+                            if (saveAsNew) {
+                                shape.asOwnedEditableCopy(
+                                    newName = resolvedShapeName,
+                                    ownerId = selfId ?: WearablePermissions.NULL_UUID,
+                                )
+                            } else {
+                                shape
+                            }
                         }
                     host.appearanceDraft.onWearableSaved(
                         slot = WearableType.SHAPE,
@@ -3266,7 +3277,10 @@ internal fun AppearanceEditorTab(
                                 if (latestSync is AppearanceSyncState.Failed) {
                                     errorMessage = latestSync.message
                                 } else {
-                                    val savedCopy = wearableToCopy.copy(name = newWorn.name)
+                                    val savedCopy = wearableToCopy.asOwnedEditableCopy(
+                                        newName = newWorn.name,
+                                        ownerId = selfId ?: WearablePermissions.NULL_UUID,
+                                    )
                                     selectedLayerIds = selectedLayerIds + (selectedSlot to newWorn.itemId)
                                     host.appearanceDraft.onWearableSaved(
                                         slot = selectedSlot,
