@@ -1435,9 +1435,19 @@ class WorldRenderer(
                     }
                 }
             }
+
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> {
+                forceSync = true
+            }
         }
         return true
     }
+
+    /**
+     * Returns optional or tier-deferred materials enabled for [tier] that are not yet loaded on
+     * this renderer (used by `WorldScreen` on runtime [DeviceTier] upgrades).
+     */
+    internal fun missingMaterialsForTier(tier: DeviceTier): List<String> = if (destroyed) emptyList() else materials.missingMaterialsForTier(tier)
 
     /**
      * Trigger background Filament shader variant warmup for an attached optional material.
@@ -1469,6 +1479,7 @@ class WorldRenderer(
             handler = mainHandler,
             ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
             vsmEnabled = appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
+            allowTwoPassBlend = isTwoPassBlendAllowed(),
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled > 0) {
@@ -9318,12 +9329,15 @@ class WorldRenderer(
             tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
         }
         if (overlay.isGpuSkinned && overlay.boneCount > 0) {
-            val buf = d.boneBuffer
-            val ri = rm.getInstance(overlay.entity)
-            if (buf != null && ri != 0) {
-                buf.rewind()
-                rm.setBonesAsMatrices(ri, buf, overlay.boneCount, 0)
-            }
+            val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
+            avatarRenderer.uploadBonesToEntity(
+                entity = overlay.entity,
+                drawn = d,
+                isSystemAvatar = true,
+                objectLocalId = avatarLocalId,
+                fallbackScaleZ = fallbackScaleZ,
+                rm = rm,
+            )
         }
     }
 
