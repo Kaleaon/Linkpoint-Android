@@ -91,6 +91,9 @@
     <string name="event_reminder_countdown_in_progress">In corso</string>
     <string name="event_reminder_countdown_minutes">Tra %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Inizia a breve</string>
+    <string name="event_reminder_cross_grid_body">Questo promemoria è stato programmato per la griglia %1$s, ma attualmente sei su %2$s. Continuare comunque con il teletrasporto?</string>
+    <string name="event_reminder_cross_grid_confirm">Continua comunque</string>
+    <string name="event_reminder_cross_grid_title">Promemoria di un\'altra griglia</string>
     <string name="event_reminder_exact_alarm_denied_notice">Gli allarmi precisi sono disattivati nelle impostazioni Android. I promemoria potrebbero arrivare in ritardo quando il dispositivo è inattivo.</string>
     <string name="event_reminder_exact_alarm_settings_action">Consenti allarmi precisi</string>
     <string name="event_reminder_existing_lead_time">Promemoria attuale: %1$d min prima</string>

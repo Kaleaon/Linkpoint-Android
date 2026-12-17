@@ -102,6 +102,7 @@ class WorldSurfaceView @JvmOverloads constructor(
 
     private val exploreByTouchHelper = ExploreByTouchHelper(this)
     private val mouseHoverThrottle = MouseHoverThrottle()
+    private val capturedPointerProcessor = CapturedPointerEventProcessor()
     private var appliedPointerIconType: Int = PointerIcon.TYPE_ARROW
 
     @Volatile
@@ -120,16 +121,70 @@ class WorldSurfaceView @JvmOverloads constructor(
         }
         ViewCompat.setAccessibilityDelegate(this, exploreByTouchHelper)
         setOnCapturedPointerListener { _, event ->
+            val actionMasked = event.actionMasked
+            val source = event.source
+            val isRelativeMouse =
+                (source and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
+            val isTouchpad =
+                (source and InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD
+
+            var x = event.x
+            var y = event.y
+            var pointerId = MotionEvent.INVALID_POINTER_ID
+
+            if (isRelativeMouse && actionMasked == MotionEvent.ACTION_MOVE) {
+                sumRelativeMouseDeltas(
+                    historySize = event.historySize,
+                    historicalX = { i -> event.getHistoricalX(i) },
+                    historicalY = { i -> event.getHistoricalY(i) },
+                    currentX = event.x,
+                    currentY = event.y,
+                ) { summedDx, summedDy ->
+                    x = summedDx
+                    y = summedDy
+                }
+            } else if (isTouchpad && event.pointerCount > 0) {
+                val pointerIndex = when (actionMasked) {
+                    MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP ->
+                        event.actionIndex.coerceIn(0, event.pointerCount - 1)
+
+                    MotionEvent.ACTION_MOVE -> {
+                        val activeId = capturedPointerProcessor.activeTouchpadPointerId
+                        val found = if (activeId != MotionEvent.INVALID_POINTER_ID) {
+                            event.findPointerIndex(activeId)
+                        } else {
+                            -1
+                        }
+                        if (found >= 0) found else 0
+                    }
+
+                    else -> 0
+                }
+                pointerId = event.getPointerId(pointerIndex)
+                x = event.getX(pointerIndex)
+                y = event.getY(pointerIndex)
+            } else if (event.pointerCount > 0) {
+                val pointerIndex = when (actionMasked) {
+                    MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP ->
+                        event.actionIndex.coerceIn(0, event.pointerCount - 1)
+
+                    else -> 0
+                }
+                pointerId = event.getPointerId(pointerIndex)
+            }
+
             handleCapturedPointerEvent(
-                actionMasked = event.actionMasked,
-                x = event.x,
-                y = event.y,
+                actionMasked = actionMasked,
+                x = x,
+                y = y,
                 buttonState = event.buttonState,
-                vscroll = if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
+                vscroll = if (actionMasked == MotionEvent.ACTION_SCROLL) {
                     event.getAxisValue(MotionEvent.AXIS_VSCROLL)
                 } else {
                     0f
                 },
+                source = source,
+                pointerId = pointerId,
             )
         }
     }
@@ -179,6 +234,7 @@ class WorldSurfaceView @JvmOverloads constructor(
                 requestPointerCapture()
             }
         } else {
+            capturedPointerProcessor.reset(onCapturedPointerPrimaryAction)
             if (hasPointerCapture()) {
                 releasePointerCapture()
             }
@@ -210,6 +266,7 @@ class WorldSurfaceView @JvmOverloads constructor(
     override fun onPointerCaptureChange(hasCapture: Boolean) {
         super.onPointerCaptureChange(hasCapture)
         isPointerCaptured = hasCapture
+        capturedPointerProcessor.reset(onCapturedPointerPrimaryAction)
         if (hasCapture) {
             clearMouseHoverState()
         }
@@ -223,35 +280,20 @@ class WorldSurfaceView @JvmOverloads constructor(
         y: Float,
         buttonState: Int,
         vscroll: Float = 0f,
-    ): Boolean = when (actionMasked) {
-        MotionEvent.ACTION_MOVE -> {
-            if (x != 0f || y != 0f) {
-                onCapturedPointerDelta?.invoke(x, y)
-            }
-            true
-        }
-
-        MotionEvent.ACTION_SCROLL -> {
-            if (vscroll != 0f) {
-                onCapturedPointerScroll?.invoke(vscroll)
-            }
-            true
-        }
-
-        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_BUTTON_PRESS -> {
-            if ((buttonState and MotionEvent.BUTTON_PRIMARY) != 0 || buttonState == 0) {
-                onCapturedPointerPrimaryAction?.invoke(true)
-            }
-            true
-        }
-
-        MotionEvent.ACTION_UP, MotionEvent.ACTION_BUTTON_RELEASE, MotionEvent.ACTION_CANCEL -> {
-            onCapturedPointerPrimaryAction?.invoke(false)
-            true
-        }
-
-        else -> false
-    }
+        source: Int = InputDevice.SOURCE_MOUSE_RELATIVE,
+        pointerId: Int = MotionEvent.INVALID_POINTER_ID,
+    ): Boolean = capturedPointerProcessor.process(
+        source = source,
+        actionMasked = actionMasked,
+        x = x,
+        y = y,
+        buttonState = buttonState,
+        vscroll = vscroll,
+        pointerId = pointerId,
+        onDelta = onCapturedPointerDelta,
+        onPrimaryAction = onCapturedPointerPrimaryAction,
+        onScroll = onCapturedPointerScroll,
+    )
 
     /** Pure JVM-testable handler for non-TalkBack `SOURCE_MOUSE` hover events. */
     internal fun handleMouseHoverEvent(

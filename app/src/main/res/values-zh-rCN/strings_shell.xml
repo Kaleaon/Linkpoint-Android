@@ -83,6 +83,9 @@
     <string name="event_reminder_countdown_in_progress">进行中</string>
     <string name="event_reminder_countdown_minutes">%1$d分钟后</string>
     <string name="event_reminder_countdown_starting_soon">即将开始</string>
+    <string name="event_reminder_cross_grid_body">此提醒是为网格 %1$s 设置的，但您当前位于 %2$s。仍要继续传送吗？</string>
+    <string name="event_reminder_cross_grid_confirm">仍要继续</string>
+    <string name="event_reminder_cross_grid_title">其他网格的提醒</string>
     <string name="event_reminder_exact_alarm_denied_notice">Android 设置中已禁用精确闹钟。设备处于休眠状态时，提醒可能会延迟送达。</string>
     <string name="event_reminder_exact_alarm_settings_action">允许精确闹钟</string>
     <string name="event_reminder_existing_lead_time">当前提醒：提前 %1$d 分钟</string>

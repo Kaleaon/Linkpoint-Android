@@ -91,6 +91,9 @@
     <string name="event_reminder_countdown_in_progress">En cours</string>
     <string name="event_reminder_countdown_minutes">Dans %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Commence bientôt</string>
+    <string name="event_reminder_cross_grid_body">Ce rappel a été programmé pour la grille %1$s, mais vous êtes actuellement sur %2$s. Continuer la téléportation quand même ?</string>
+    <string name="event_reminder_cross_grid_confirm">Continuer quand même</string>
+    <string name="event_reminder_cross_grid_title">Rappel d\'une autre grille</string>
     <string name="event_reminder_exact_alarm_denied_notice">Les alarmes exactes sont désactivées dans les paramètres Android. Les rappels peuvent arriver en retard lorsque l’appareil est inactif.</string>
     <string name="event_reminder_exact_alarm_settings_action">Autoriser les alarmes exactes</string>
     <string name="event_reminder_existing_lead_time">Rappel actuel : %1$d min avant</string>

@@ -291,7 +291,7 @@ internal fun PipBoyConsoleShell(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .navigationBarsPadding(),
+                                .safeBottomBarPadding(),
                         ) {
                             HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.8f))
                             Row(
@@ -558,7 +558,7 @@ internal fun StargateCommandShell(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding(),
+                            .safeBottomBarPadding(),
                     ) {
                         HorizontalDivider(thickness = 1.25.dp, color = cs.primary.copy(alpha = 0.5f))
                         AdaptiveCompactNavBar(
@@ -795,7 +795,7 @@ internal fun LiquidGlassShell(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("shell_liquid_glass_dock"),
                 ) {
@@ -1002,7 +1002,7 @@ internal fun M3ExpressiveShell(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
                             forceScroll = true,
-                            modifier = Modifier.navigationBarsPadding(),
+                            modifier = Modifier.safeBottomBarPadding(),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             scrollHorizontalArrangement = Arrangement.spacedBy(6.dp),
                             minScrollItemWidth = 64.dp,

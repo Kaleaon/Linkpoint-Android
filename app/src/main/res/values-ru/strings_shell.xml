@@ -95,6 +95,9 @@
     <string name="event_reminder_countdown_in_progress">Идёт сейчас</string>
     <string name="event_reminder_countdown_minutes">Через %1$d мин</string>
     <string name="event_reminder_countdown_starting_soon">Скоро начнётся</string>
+    <string name="event_reminder_cross_grid_body">Это напоминание запланировано для сетки %1$s, но сейчас вы находитесь в %2$s. Всё равно продолжить телепортацию?</string>
+    <string name="event_reminder_cross_grid_confirm">Всё равно продолжить</string>
+    <string name="event_reminder_cross_grid_title">Напоминание для другой сетки</string>
     <string name="event_reminder_exact_alarm_denied_notice">Точные будильники отключены в настройках Android. Напоминания могут приходить с задержкой в режиме ожидания.</string>
     <string name="event_reminder_exact_alarm_settings_action">Разрешить точные будильники</string>
     <string name="event_reminder_existing_lead_time">Текущее напоминание: за %1$d мин</string>
