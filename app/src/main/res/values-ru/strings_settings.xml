@@ -1149,6 +1149,9 @@
     <string name="theme_studio_color_picker_hex_label">HEX-цвет</string>
     <string name="theme_studio_color_picker_hue">Оттенок</string>
     <string name="theme_studio_color_picker_saturation">Насыщенность</string>
+    <string name="theme_studio_contrast_err_bg">Опасность на фоне</string>
+    <string name="theme_studio_contrast_err_surf">Опасность на поверхности</string>
+    <string name="theme_studio_contrast_err_surf2">Опасность на приподнятой поверхности</string>
     <string name="theme_studio_contrast_ink2_bg">Приглушённый текст на фоне</string>
     <string name="theme_studio_contrast_ink2_surf">Приглушённый текст на поверхности</string>
     <string name="theme_studio_contrast_ink2_surf2">Приглушённый текст на приподнятой поверхности</string>
@@ -1165,6 +1168,9 @@
     <string name="theme_studio_contrast_muted_bg">Текст отметки времени на фоне</string>
     <string name="theme_studio_contrast_muted_surf">Текст отметки времени на поверхности</string>
     <string name="theme_studio_contrast_muted_surf2">Текст отметки времени на приподнятой поверхности</string>
+    <string name="theme_studio_contrast_ok_bg">Успех на фоне</string>
+    <string name="theme_studio_contrast_ok_surf">Успех на поверхности</string>
+    <string name="theme_studio_contrast_ok_surf2">Успех на приподнятой поверхности</string>
     <string name="theme_studio_contrast_onerr_err">Текст опасности на фоне опасности</string>
     <string name="theme_studio_contrast_onok_ok">Текст успеха на фоне успеха</string>
     <string name="theme_studio_contrast_onwarn_warn">Текст предупреждения на фоне предупреждения</string>
@@ -1174,6 +1180,9 @@
     <string name="theme_studio_contrast_sec2_surf">Акцент на поверхности</string>
     <string name="theme_studio_contrast_sec_bg">Дополнительный на фоне</string>
     <string name="theme_studio_contrast_sec_surf">Дополнительный на поверхности</string>
+    <string name="theme_studio_contrast_warn_bg">Предупреждение на фоне</string>
+    <string name="theme_studio_contrast_warn_surf">Предупреждение на поверхности</string>
+    <string name="theme_studio_contrast_warn_surf2">Предупреждение на приподнятой поверхности</string>
     <string name="theme_studio_dismiss_error">Скрыть ошибку</string>
     <string name="theme_studio_error_empty_input">Файл пуст или содержит некорректные данные.</string>
     <string name="theme_studio_error_export_failed">Ошибка экспорта: %1$s</string>
