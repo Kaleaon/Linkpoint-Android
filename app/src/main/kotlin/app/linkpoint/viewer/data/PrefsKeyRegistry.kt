@@ -386,6 +386,8 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_OUTFIT_PINNED_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
