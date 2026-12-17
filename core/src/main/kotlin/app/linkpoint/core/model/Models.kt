@@ -181,6 +181,60 @@ data class NearbyAvatar(
     val distance: Double?,
 )
 
+/** Standard Second Life region and estate flag bitmasks (`llregionflags.h`). */
+object RegionFlags {
+    const val ALLOW_DAMAGE: Long = 1L shl 0
+    const val ALLOW_LANDMARK: Long = 1L shl 1
+    const val ALLOW_SET_HOME: Long = 1L shl 2
+    const val RESET_HOME_ON_TELEPORT: Long = 1L shl 3
+    const val SUN_FIXED: Long = 1L shl 4
+    const val ALLOW_ACCESS_OVERRIDE: Long = 1L shl 5
+    const val BLOCK_TERRAFORM: Long = 1L shl 6
+    const val BLOCK_LAND_RESELL: Long = 1L shl 7
+    const val SANDBOX: Long = 1L shl 8
+    const val DISABLE_COLLISIONS: Long = 1L shl 12
+    const val DISABLE_SCRIPTS: Long = 1L shl 13
+    const val DISABLE_PHYSICS: Long = 1L shl 14
+    const val EXTERNALLY_VISIBLE: Long = 1L shl 15
+    const val MAINLAND_VISIBLE: Long = 1L shl 16
+    const val PUBLIC_ALLOWED: Long = 1L shl 17
+    const val BLOCK_DWELL: Long = 1L shl 18
+    const val NO_FLY: Long = 1L shl 19
+    const val ALLOW_DIRECT_TELEPORT: Long = 1L shl 20
+    const val ESTATE_SKIP_SCRIPTS: Long = 1L shl 21
+    const val RESTRICT_PUSHOBJECT: Long = 1L shl 22
+    const val DENY_ANONYMOUS: Long = 1L shl 23
+    const val ALLOW_PARCEL_CHANGES: Long = 1L shl 26
+    const val BLOCK_FLYOVER: Long = 1L shl 27
+    const val ALLOW_VOICE: Long = 1L shl 28
+    const val BLOCK_PARCEL_SEARCH: Long = 1L shl 29
+    const val DENY_AGEUNVERIFIED: Long = 1L shl 30
+    const val ALLOW_ENVIRONMENT_OVERRIDE: Long = 1L shl 31
+}
+
+/** Bitmask flags for outgoing `EstateOwnerMessage("estateaccessdelta", ...)` commands (`llregionflags.h`). */
+object EstateAccessDeltaFlags {
+    const val APPLY_TO_ALL_ESTATES: Int = 1
+    const val APPLY_TO_MANAGED_ESTATES: Int = 2
+    const val ALLOWED_AGENT_ADD: Int = 4
+    const val ALLOWED_AGENT_REMOVE: Int = 8
+    const val ALLOWED_GROUP_ADD: Int = 16
+    const val ALLOWED_GROUP_REMOVE: Int = 32
+    const val BANNED_AGENT_ADD: Int = 64
+    const val BANNED_AGENT_REMOVE: Int = 128
+    const val MANAGER_ADD: Int = 256
+    const val MANAGER_REMOVE: Int = 512
+    const val NO_REPLY: Int = 1024
+}
+
+/** Bitmask flags carried in incoming `EstateOwnerMessage("setaccess", ...)` replies. */
+object EstateAccessListFlags {
+    const val ALLOWED_AGENTS: Int = 1
+    const val ALLOWED_GROUPS: Int = 2
+    const val BANNED_AGENTS: Int = 4
+    const val MANAGERS: Int = 8
+}
+
 data class RegionInfo(
     val name: String?,
     val access: Int?,
@@ -194,10 +248,131 @@ data class RegionInfo(
     val isEstateManager: Boolean = false,
     /** Region UUID from `RegionHandshake.RegionInfo2.RegionID`, when provided. */
     val regionId: UUID? = null,
+    /** 32-bit region flags from `RegionHandshake` or `RegionInfo`. */
+    val regionFlags: Long = 0L,
+    /** 64-bit extended region flags from `RegionHandshake.RegionInfo4` or `RegionInfo.RegionInfo3`. */
+    val regionFlagsExtended: Long = 0L,
+    /** Estate ID from `RegionInfo` (Low 142). */
+    val estateId: Long = 0L,
+    /** Maximum concurrent agents allowed in the region (`MaxAgents` / `MaxAgents32`). */
+    val maxAgents: Int = 0,
+    /** Region prim/object bonus multiplier (`ObjectBonusFactor`). */
+    val objectBonusFactor: Float = 1f,
+    /** Parent estate ID from `RegionInfo` (Low 142). */
+    val parentEstateId: Long = 0L,
+    /** Simulator billable factor from `RegionInfo`. */
+    val billableFactor: Float = 1f,
+    /** Terrain raise/lower limits in metres from `RegionInfo`. */
+    val terrainRaiseLimit: Float = 4f,
+    val terrainLowerLimit: Float = -4f,
+    /** Price per square metre from `RegionInfo`. */
+    val pricePerMeter: Int = 0,
+    /** Whether the region uses estate sun settings. */
+    val useEstateSun: Boolean = true,
+    /** Fixed sun hour when `useEstateSun` is false. */
+    val sunHour: Float = 0f,
+    /** Simulator product SKU and human-readable product name from `RegionInfo2`. */
+    val productSku: String = "",
+    val productName: String = "",
+    /** Hard simulator limits from `RegionInfo2`. */
+    val hardMaxAgents: Int = 0,
+    val hardMaxObjects: Int = 0,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
     val gridY: Int get() = ((handle and 0xFFFFFFFFL) / 256).toInt()
+
+    /** Effective region flags combining 64-bit extended flags with 32-bit base flags. */
+    val effectiveRegionFlags: Long
+        get() = if (regionFlagsExtended != 0L) regionFlagsExtended else regionFlags
+
+    val blockTerraform: Boolean get() = (effectiveRegionFlags and RegionFlags.BLOCK_TERRAFORM) != 0L
+    val blockFly: Boolean get() = (effectiveRegionFlags and RegionFlags.NO_FLY) != 0L
+    val allowDamage: Boolean get() = (effectiveRegionFlags and RegionFlags.ALLOW_DAMAGE) != 0L
+    val restrictPushObject: Boolean get() = (effectiveRegionFlags and RegionFlags.RESTRICT_PUSHOBJECT) != 0L
+    val allowLandResell: Boolean get() = (effectiveRegionFlags and RegionFlags.BLOCK_LAND_RESELL) == 0L
+    val allowParcelChanges: Boolean get() = (effectiveRegionFlags and RegionFlags.ALLOW_PARCEL_CHANGES) != 0L
+    val blockFlyOver: Boolean get() = (effectiveRegionFlags and RegionFlags.BLOCK_FLYOVER) != 0L
+    val disableScripts: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_SCRIPTS) != 0L
+    val disableCollisions: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_COLLISIONS) != 0L
+    val disablePhysics: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_PHYSICS) != 0L
+}
+
+/** Reactive estate access lists populated from incoming `EstateOwnerMessage` replies. */
+data class EstateAccessState(
+    val estateId: Long = 0L,
+    val allowedAgents: List<UUID> = emptyList(),
+    val allowedGroups: List<UUID> = emptyList(),
+    val bannedAgents: List<UUID> = emptyList(),
+    val managers: List<UUID> = emptyList(),
+    val loaded: Boolean = false,
+)
+
+/** Reactive estate-level settings populated from incoming `estateupdateinfo` replies. */
+data class EstateSettingsState(
+    val estateId: Long = 0L,
+    val parentEstateId: Long = 0L,
+    val estateName: String = "",
+    val estateOwnerId: UUID? = null,
+    val estateFlags: Long = 0L,
+    val sunHour: Float = 0f,
+    val covenantId: UUID? = null,
+    val covenantTimestamp: Long = 0L,
+    val abuseEmail: String = "",
+    val loaded: Boolean = false,
+) {
+    val publicAccess: Boolean get() = (estateFlags and RegionFlags.EXTERNALLY_VISIBLE) != 0L
+    val allowDirectTeleport: Boolean get() = (estateFlags and RegionFlags.ALLOW_DIRECT_TELEPORT) != 0L
+    val denyAnonymous: Boolean get() = (estateFlags and RegionFlags.DENY_ANONYMOUS) != 0L
+    val denyAgeUnverified: Boolean get() = (estateFlags and RegionFlags.DENY_AGEUNVERIFIED) != 0L
+    val allowVoiceChat: Boolean get() = (estateFlags and RegionFlags.ALLOW_VOICE) != 0L
+    val blockFlyOver: Boolean get() = (estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L
+    val sunFixed: Boolean get() = (estateFlags and RegionFlags.SUN_FIXED) != 0L
+    val allowAccessOverride: Boolean get() = (estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L
+}
+
+/** Typed decoded payload for incoming `EstateOwnerMessage` (Low 260) replies. */
+sealed class EstateOwnerReply {
+    data class EstateUpdateInfo(
+        val estateName: String,
+        val estateOwnerId: UUID?,
+        val estateId: Long,
+        val estateFlags: Long,
+        val sunHour: Float = 0f,
+        val parentEstateId: Long = 0L,
+        val covenantId: UUID? = null,
+        val covenantTimestamp: Long = 0L,
+        val abuseEmail: String = "",
+    ) : EstateOwnerReply()
+
+    data class SetAccess(
+        val estateId: Long,
+        val flags: Int,
+        val allowedAgents: List<UUID>? = null,
+        val allowedGroups: List<UUID>? = null,
+        val bannedAgents: List<UUID>? = null,
+        val managers: List<UUID>? = null,
+    ) : EstateOwnerReply()
+
+    data class SetManagers(
+        val estateId: Long?,
+        val managers: List<UUID>,
+    ) : EstateOwnerReply()
+
+    data class SetAllowedGroups(
+        val estateId: Long?,
+        val allowedGroups: List<UUID>,
+    ) : EstateOwnerReply()
+
+    data class SetBanned(
+        val estateId: Long?,
+        val bannedAgents: List<UUID>,
+    ) : EstateOwnerReply()
+
+    data class Unknown(
+        val method: String,
+        val params: List<String>,
+    ) : EstateOwnerReply()
 }
 
 /** Terrain texturing parameters from the region handshake. */
@@ -1659,25 +1834,39 @@ data class InventoryState(
         query: String,
         knownNames: Map<UUID, String> = emptyMap(),
         resolved: InventoryItem = resolveItem(item),
+    ): Boolean = matchesSearchQuery(item, PreparedInventoryQuery.from(query), knownNames, resolved)
+
+    /**
+     * Returns true when [item] (or its resolved `AT_LINK` target [resolved]) matches
+     * [preparedQuery] against item name, description, item UUID, non-zero asset UUID, non-zero
+     * creator UUID, or cached creator name in [knownNames].
+     */
+    fun matchesSearchQuery(
+        item: InventoryItem,
+        preparedQuery: PreparedInventoryQuery,
+        knownNames: Map<UUID, String> = emptyMap(),
+        resolved: InventoryItem = resolveItem(item),
     ): Boolean {
-        val q = query.trim()
-        if (q.isEmpty()) return true
-        if (matchesSingleItemQuery(item, q, knownNames)) return true
-        return resolved !== item && matchesSingleItemQuery(resolved, q, knownNames)
+        if (preparedQuery.isEmpty) return true
+        if (matchesSingleItemQuery(item, preparedQuery, knownNames)) return true
+        return resolved !== item && matchesSingleItemQuery(resolved, preparedQuery, knownNames)
     }
 
     private fun matchesSingleItemQuery(
         candidate: InventoryItem,
-        trimmedQuery: String,
+        preparedQuery: PreparedInventoryQuery,
         knownNames: Map<UUID, String>,
     ): Boolean {
+        val trimmedQuery = preparedQuery.trimmed
         if (candidate.name.contains(trimmedQuery, ignoreCase = true)) return true
         if (candidate.description.contains(trimmedQuery, ignoreCase = true)) return true
-        if (candidate.id != ZERO_UUID && candidate.id.toString().contains(trimmedQuery, ignoreCase = true)) return true
-        val assetId = candidate.assetId
-        if (assetId != null && assetId != ZERO_UUID && assetId.toString().contains(trimmedQuery, ignoreCase = true)) return true
-        if (candidate.creatorId != ZERO_UUID) {
-            if (candidate.creatorId.toString().contains(trimmedQuery, ignoreCase = true)) return true
+        if (preparedQuery.canMatchUuid) {
+            if (candidate.id != ZERO_UUID && preparedQuery.matchesUuid(candidate.id)) return true
+            val assetId = candidate.assetId
+            if (assetId != null && assetId != ZERO_UUID && preparedQuery.matchesUuid(assetId)) return true
+            if (candidate.creatorId != ZERO_UUID && preparedQuery.matchesUuid(candidate.creatorId)) return true
+        }
+        if (knownNames.isNotEmpty() && candidate.creatorId != ZERO_UUID) {
             if (knownNames[candidate.creatorId]?.contains(trimmedQuery, ignoreCase = true) == true) return true
         }
         return false
@@ -1694,7 +1883,10 @@ data class InventoryState(
         sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
         knownNames: Map<UUID, String> = emptyMap(),
     ): List<InventoryItem> {
-        val q = query.trim()
+        val preparedQuery = PreparedInventoryQuery.from(query)
+        val hasAssetTypes = assetTypes.isNotEmpty()
+        val hasQuery = preparedQuery.isNotEmpty
+        val needsResolve = hasAssetTypes || hasQuery
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for ((folderId, folderItems) in items) {
@@ -1704,8 +1896,9 @@ data class InventoryState(
                 if (isLibraryItem(item)) continue
                 if (isItemInTrash(item)) continue
                 if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
-                if (assetTypes.isNotEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if (q.isNotEmpty() && !matchesSearchQuery(item, q, knownNames)) {
+                val resolved = if (needsResolve) resolveItem(item) else item
+                if (hasAssetTypes && effectiveAssetTypeForResolved(resolved) !in assetTypes) continue
+                if (hasQuery && !matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
                     continue
                 }
                 matches.add(item)
@@ -1726,10 +1919,28 @@ data class InventoryState(
         includeTrash: Boolean = false,
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         knownNames: Map<UUID, String> = emptyMap(),
+    ): List<InventoryItem> = searchItems(
+        preparedQuery = PreparedInventoryQuery.from(query),
+        assetTypes = assetTypes,
+        includeTrash = includeTrash,
+        sortOrder = sortOrder,
+        knownNames = knownNames,
+    )
+
+    /**
+     * Searches across all loaded items using a pre-parsed [preparedQuery], resolving `AT_LINK`
+     * chains at most once per candidate item.
+     */
+    fun searchItems(
+        preparedQuery: PreparedInventoryQuery,
+        assetTypes: Set<Int>? = null,
+        includeTrash: Boolean = false,
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): List<InventoryItem> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
+        if (preparedQuery.isEmpty) return emptyList()
         val excludedTrash = if (includeTrash || trashFolderIdCached == null) emptySet() else trashSubtreeIds
+        val hasAssetTypes = !assetTypes.isNullOrEmpty()
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for ((folderId, folderItems) in items) {
@@ -1737,8 +1948,9 @@ data class InventoryState(
             for (item in folderItems) {
                 if (isLibraryItem(item)) continue
                 if (item.parentId in excludedTrash) continue
-                if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if (matchesSearchQuery(item, q, knownNames) && seen.add(item.id)) {
+                val resolved = resolveItem(item)
+                if (hasAssetTypes && effectiveAssetTypeForResolved(resolved) !in assetTypes) continue
+                if (matchesSearchQuery(item, preparedQuery, knownNames, resolved) && seen.add(item.id)) {
                     matches.add(item)
                 }
             }
@@ -1796,6 +2008,132 @@ data class InventoryState(
 enum class InventorySortOrder {
     NAME_ASC,
     NEWEST_FIRST,
+}
+
+/**
+ * Pre-parsed inventory search query reused across all candidate items in a single search pass.
+ *
+ * Precomputes whether [trimmed] can possibly match a canonical 36-character UUID substring
+ * (`8-4-4-4-12` ASCII hex digits with hyphens at positions 8, 13, 18, and 23) and matches UUID
+ * bits directly against [UUID.mostSignificantBits] and [UUID.leastSignificantBits] with zero
+ * string allocations.
+ */
+class PreparedInventoryQuery private constructor(
+    val trimmed: String,
+    private val validUuidStartMask: Long,
+) {
+    val isEmpty: Boolean
+        get() = trimmed.isEmpty()
+
+    val isNotEmpty: Boolean
+        get() = trimmed.isNotEmpty()
+
+    val canMatchUuid: Boolean
+        get() = validUuidStartMask != 0L
+
+    /**
+     * Returns true when the canonical lowercase string form of [uuid] would contain [trimmed]
+     * case-insensitively, comparing directly against [UUID.mostSignificantBits] and
+     * [UUID.leastSignificantBits] without allocating a string.
+     */
+    fun matchesUuid(uuid: UUID): Boolean {
+        var mask = validUuidStartMask
+        if (mask == 0L) return false
+        val msb = uuid.mostSignificantBits
+        val lsb = uuid.leastSignificantBits
+        val len = trimmed.length
+        while (mask != 0L) {
+            val start = java.lang.Long.numberOfTrailingZeros(mask)
+            mask = mask and (mask - 1L)
+            var matched = true
+            for (i in 0 until len) {
+                val shift = UUID_POS_SHIFTS[start + i]
+                if (shift < 0) continue
+                val expectedNibble = hexNibble(trimmed[i])
+                val actualNibble =
+                    if (shift < 64) {
+                        ((msb ushr shift) and 0xFL).toInt()
+                    } else {
+                        ((lsb ushr (shift - 64)) and 0xFL).toInt()
+                    }
+                if (actualNibble != expectedNibble) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) return true
+        }
+        return false
+    }
+
+    override fun equals(other: Any?): Boolean = this === other || (other is PreparedInventoryQuery && trimmed == other.trimmed)
+
+    override fun hashCode(): Int = trimmed.hashCode()
+
+    override fun toString(): String = "PreparedInventoryQuery(trimmed=$trimmed, canMatchUuid=$canMatchUuid)"
+
+    companion object {
+        private const val CANONICAL_UUID_LENGTH = 36
+
+        /**
+         * Maps each canonical UUID character position `0..35` to:
+         * - `-1` for canonical hyphen positions (`8, 13, 18, 23`)
+         * - `0..60` for the right-shift into `UUID.mostSignificantBits`
+         * - `64..124` for `64 + right-shift` into `UUID.leastSignificantBits`
+         */
+        private val UUID_POS_SHIFTS = IntArray(CANONICAL_UUID_LENGTH) { pos ->
+            when (pos) {
+                in 0..7 -> (15 - pos) * 4
+                8 -> -1
+                in 9..12 -> (16 - pos) * 4
+                13 -> -1
+                in 14..17 -> (17 - pos) * 4
+                18 -> -1
+                in 19..22 -> 64 + (34 - pos) * 4
+                23 -> -1
+                else -> 64 + (35 - pos) * 4
+            }
+        }
+
+        private fun hexNibble(c: Char): Int = when (c) {
+            in '0'..'9' -> c.code - '0'.code
+            in 'a'..'f' -> c.code - 'a'.code + 10
+            in 'A'..'F' -> c.code - 'A'.code + 10
+            else -> -1
+        }
+
+        /** Pre-parses [rawQuery] by trimming whitespace and computing valid canonical UUID alignments. */
+        fun from(rawQuery: String): PreparedInventoryQuery {
+            val trimmed = rawQuery.trim()
+            val len = trimmed.length
+            if (len == 0 || len > CANONICAL_UUID_LENGTH) {
+                return PreparedInventoryQuery(trimmed, 0L)
+            }
+            for (i in 0 until len) {
+                val c = trimmed[i]
+                if (c != '-' && hexNibble(c) < 0) {
+                    return PreparedInventoryQuery(trimmed, 0L)
+                }
+            }
+            var mask = 0L
+            val maxStart = CANONICAL_UUID_LENGTH - len
+            for (start in 0..maxStart) {
+                var aligns = true
+                for (i in 0 until len) {
+                    val isQueryHyphen = trimmed[i] == '-'
+                    val isUuidHyphen = UUID_POS_SHIFTS[start + i] < 0
+                    if (isQueryHyphen != isUuidHyphen) {
+                        aligns = false
+                        break
+                    }
+                }
+                if (aligns) {
+                    mask = mask or (1L shl start)
+                }
+            }
+            return PreparedInventoryQuery(trimmed, mask)
+        }
+    }
 }
 
 /** Aggregated result of a bulk inventory mutation (move, trash, wear/add, detach, share). */
@@ -4930,7 +5268,10 @@ data class GroupNoticeSummary(
     val subject: String,
     val hasAttachment: Boolean,
     val assetType: Int,
-)
+) {
+    val attachmentTypeLabel: String?
+        get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(assetType) else null
+}
 
 /** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
 data class GroupNoticeMessage(
