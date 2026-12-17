@@ -317,10 +317,30 @@ def _redact_secret(text: str, secret: str | None) -> str:
     return text.replace(secret, "***")
 
 
+_EXTERNAL_REPO_SLUG_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
+)
+
+
 def _resolve_external_repo_url(repo_spec: str) -> str:
+    """Resolve a strict GitHub `owner/repo` slug to its pinned HTTPS remote URL.
+
+    Cleartext HTTP, SSH, file://, local filesystem paths, arbitrary hosts, and
+    malformed specs are rejected so `TESTS_REPO_TOKEN` can never be sent to an
+    unintended host or protocol.
+    """
     cleaned = repo_spec.strip()
-    if cleaned.startswith(("https://", "http://", "file://", "ssh://", "git@", "/")):
-        return cleaned
+    if not cleaned:
+        raise ExportError("external tests repository must not be empty.")
+    if not _EXTERNAL_REPO_SLUG_RE.fullmatch(cleaned):
+        raise ExportError(
+            f"invalid external tests repository '{cleaned}': expected strict 'owner/repo' GitHub slug."
+        )
+    _, repo_name = cleaned.split("/", 1)
+    if repo_name in {".", ".."} or repo_name.endswith(".git"):
+        raise ExportError(
+            f"invalid external tests repository '{cleaned}': expected strict 'owner/repo' GitHub slug."
+        )
     return f"https://github.com/{cleaned}.git"
 
 
