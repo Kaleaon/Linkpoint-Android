@@ -3406,8 +3406,8 @@ internal fun MiniMapView(
             agentPositionFlow = agentPositionFlow,
             accentColor = cs.primary,
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp),
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
