@@ -21098,7 +21098,7 @@ class ViewerSession(
                 wearablesRequestSent.set(true)
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
-                return applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false, linkTargetsPrefetched = false)
+                return applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false)
             }
             val estimatedCount = rawItems.count { item ->
                 val eff = inv.effectiveAssetType(item)
@@ -21107,17 +21107,16 @@ class ViewerSession(
             scope.launch {
                 ensureLinkTargetsLoaded(unresolvedLinks)
                 if (_state.value != ConnectionState.CONNECTED || circuit == null) return@launch
-                applyFolderOutfitItems(folderId, linkTargetsPrefetched = true)
+                applyFolderOutfitItems(folderId)
             }
             return estimatedCount
         }
-        return applyFolderOutfitItems(folderId, linkTargetsPrefetched = false)
+        return applyFolderOutfitItems(folderId)
     }
 
     private fun applyFolderOutfitItems(
         folderId: UUID,
         notifyUnsyncedWearables: Boolean = true,
-        linkTargetsPrefetched: Boolean = false,
     ): Int {
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()

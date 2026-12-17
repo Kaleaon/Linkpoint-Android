@@ -514,6 +514,7 @@ class WearingLinkResolutionSessionTest {
                 val _ = notices.awaitStateValue(what = "Trash restore notice") { list ->
                     list.filterIsInstance<ViewerNotice.Error>().firstOrNull { "Restore \"Trashed Sword\" from Trash" in it.text }
                 }
+                val _ = session.isOutfitMutationBusy.awaitState(what = "mutation idle after Trash rejection") { !it }
                 assertEquals(0, sim.packets.count { it.first == Msg.RezSingleAttachmentFromInv })
 
                 // 2. Unloaded link pointing to Library must copy target to personal inventory and attach the personal copy.
@@ -614,6 +615,7 @@ class WearingLinkResolutionSessionTest {
                 val _ = notices.awaitStateValue(what = "confirmed missing notice") { list ->
                     list.filterIsInstance<ViewerNotice.Error>().firstOrNull { "Could not load linked item \"Missing Link\"" in it.text }
                 }
+                val _ = session.isOutfitMutationBusy.awaitState(what = "mutation idle after confirmed missing") { !it }
 
                 val nullAssetLink = InventoryItem(
                     id = nullLinkId,
