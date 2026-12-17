@@ -51,6 +51,9 @@ import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 
+/** Maximum bytes accepted for a single `ParcelOverlay` chunk payload (clamps malformed/varregion packets). */
+private const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
+
 /** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
 object ImDialog {
     const val MESSAGE_FROM_AGENT = 0
@@ -4360,7 +4363,13 @@ object Messages {
 
             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
 
-            Msg.ParcelOverlay -> Incoming.ParcelOverlay(sequenceId = r.s32(), data = r.bin2())
+            Msg.ParcelOverlay -> {
+                val sequenceId = if (r.remaining >= 4) r.s32() else 0
+                val declaredLen = if (r.remaining >= 2) r.u16() else 0
+                val safeLen = declaredLen.coerceIn(0, minOf(r.remaining, MAX_PARCEL_OVERLAY_CHUNK_BYTES))
+                val data = if (safeLen > 0) r.bytes(safeLen) else ByteArray(0)
+                Incoming.ParcelOverlay(sequenceId = sequenceId, data = data)
+            }
 
             Msg.ScriptDialog -> {
                 // Data block, then the variable Buttons block (one Variable 1 label each).

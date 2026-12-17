@@ -30,6 +30,7 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AnimFetcher
@@ -235,6 +236,7 @@ class GlesWorldRenderer(
     private val drawShadowState = GlesDrawShadowState()
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
+    private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     private val resolveTerrainMaterialBaseColor: (UUID) -> UUID? = { matId ->
         val _ = materialFetcher?.request(matId)
         materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
@@ -580,6 +582,12 @@ class GlesWorldRenderer(
         set(value) {
             projectedLabels.allowAvatarNameplateLabels = value
         }
+
+    @Volatile override var showPropertyLines: Boolean = false
+
+    @Volatile override var showLandOwners: Boolean = false
+
+    @Volatile override var banLineMode: BanLineMode = BanLineMode.HIDE
 
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         private set
@@ -1283,6 +1291,7 @@ class GlesWorldRenderer(
         sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         waterPrimRenderer.resetAfterContextLoss()
         waterPrimSyncCache.markDirty()
+        parcelOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
@@ -3705,6 +3714,23 @@ class GlesWorldRenderer(
             GLES20.glDisable(GLES20.GL_BLEND)
         }
 
+        // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
+        val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
+        val effectiveLandOwners = showLandOwners || effectiveFilter.showLandOwners
+        val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else effectiveFilter.banLineMode
+        parcelOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PARTICLE],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            overlay = session.parcelOverlayState,
+            heightmap = session.heightmap,
+            showPropertyLines = effectivePropertyLines,
+            showLandOwners = effectiveLandOwners,
+            banLineMode = effectiveBanMode,
+            avatarPos = session.agentPosition.value,
+            linearOutput = linearSceneOutput,
+        )
+
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
         val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
@@ -5124,6 +5150,7 @@ class GlesWorldRenderer(
             sculptCache.destroyAll { it.destroy() }
             waterPrimRenderer.destroy()
             waterPrimSyncCache.clear()
+            parcelOverlayRenderer.destroy()
             hudPass?.destroy()
             hudPass = null
             postBloomPass?.destroy()

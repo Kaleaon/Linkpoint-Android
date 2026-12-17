@@ -41,6 +41,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.parcel.BanLineKind
+import app.linkpoint.core.parcel.ParcelOverlaySnapshot
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -143,6 +145,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 /**
@@ -1465,6 +1468,19 @@ class ViewerSession(
     /** Assembled 64x64 (4m cell) region parcel overlay from inbound `ParcelOverlay` (High 24) packets. */
     val parcelOverlay: StateFlow<ParcelOverlayGrid> = _parcelOverlay
     private val parcelPropertiesRequestSeq = AtomicInteger(1)
+
+    /** 64x64 region parcel boundary, ownership, and restricted-parcel overlay grid (4m x 4m cells) for 3D and minimap rendering. */
+    val parcelOverlayState = ParcelOverlayRenderGrid()
+    private val _parcelOverlayVersion = MutableStateFlow(0)
+    val parcelOverlayVersion: StateFlow<Int> = _parcelOverlayVersion
+    private val _parcelOverlaySnapshot = MutableStateFlow(ParcelOverlaySnapshot.EMPTY)
+    val parcelOverlaySnapshot: StateFlow<ParcelOverlaySnapshot> = _parcelOverlaySnapshot
+
+    private fun clearParcelOverlayState() {
+        val nextVersion = parcelOverlayState.clear()
+        _parcelOverlayVersion.value = nextVersion
+        _parcelOverlaySnapshot.value = ParcelOverlaySnapshot.EMPTY
+    }
     private val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers
     private val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
@@ -2474,6 +2490,7 @@ class ViewerSession(
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
+        clearParcelOverlayState()
         resetMediaWaterAndCollisionState()
     }
 
@@ -3405,6 +3422,7 @@ class ViewerSession(
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
+        clearParcelOverlayState()
         _waterPrims.value = emptyMap()
         waterPrimTracker.clear()
         displayNameCache.clear()
@@ -4213,6 +4231,7 @@ class ViewerSession(
         clearTaskInventoryCaches()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
+        clearParcelOverlayState()
         _nearby.value = emptyList()
         coarse = null
         radarPresenceTracker.reset()
@@ -5800,6 +5819,27 @@ class ViewerSession(
                 )
                 _parcel.value = info
                 _parcelPropertiesRevision.update { it + 1L }
+                val banKind = BanLineKind.classify(
+                    parcelFlags = info.parcelFlags,
+                    passPrice = info.passPrice,
+                    ownerId = info.ownerId,
+                    selfId = selfId,
+                )
+                val parcelBitmap = d["Bitmap"] as? ByteArray
+                val aabbMin = parseLlsdVec3(d["AABBMin"])?.let { Vec3(it[0], it[1], it[2]) }
+                val aabbMax = parseLlsdVec3(d["AABBMax"])?.let { Vec3(it[0], it[1], it[2]) }
+                val nextOverlayVersion = parcelOverlayState.updateRestrictedParcel(
+                    localId = info.localId,
+                    banLineKind = banKind,
+                    bitmap = parcelBitmap,
+                    aabbMin = aabbMin,
+                    aabbMax = aabbMax,
+                    fallbackPosition = _agentPosition.value,
+                )
+                if (nextOverlayVersion != _parcelOverlayVersion.value) {
+                    _parcelOverlayVersion.value = nextOverlayVersion
+                    _parcelOverlaySnapshot.value = parcelOverlayState.snapshot()
+                }
                 _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
                 val old = _parcelMedia.value
                 _parcelMedia.value = info.media
@@ -6167,6 +6207,11 @@ class ViewerSession(
 
             is Incoming.ParcelOverlay -> {
                 _parcelOverlay.update { it.withQuadrant(m.sequenceId, m.data) }
+                val nextVersion = parcelOverlayState.applyChunk(m.sequenceId, m.data)
+                if (nextVersion != _parcelOverlayVersion.value) {
+                    _parcelOverlayVersion.value = nextVersion
+                    _parcelOverlaySnapshot.value = parcelOverlayState.snapshot()
+                }
             }
 
             is Incoming.AgentAlertMessage -> {
