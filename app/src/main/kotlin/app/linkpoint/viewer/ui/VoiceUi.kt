@@ -2687,6 +2687,10 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                         route.productName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.social_voice_route_bluetooth)
 
+                    VoiceAudioRouteKind.HEARING_AID ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_hearing_aid)
+
                     VoiceAudioRouteKind.WIRED_HEADSET ->
                         route.productName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.social_voice_route_wired_headset)
@@ -2701,6 +2705,8 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
 
                     VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
+
+                    VoiceAudioRouteKind.HEARING_AID -> Icons.Filled.Hearing
 
                     VoiceAudioRouteKind.WIRED_HEADSET,
                     VoiceAudioRouteKind.USB_HEADSET,

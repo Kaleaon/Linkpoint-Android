@@ -1,15 +1,32 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.SpendGuardrailEvaluation
+import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.ZoneOffset
@@ -477,6 +494,198 @@ class LocaleFormattersTest {
             Locale.setDefault(Locale.GERMANY)
             val deReceipt = TransactionsLogic.formatReceiptText(notice, zoneId = ZoneOffset.UTC)
             assertNotEquals(usReceipt, deReceipt)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun bidiIsolationHelpersWrapRtlTokensAndLeaveLtrUnchanged() {
+        val ar = Locale.forLanguageTag("ar")
+        val arEg = Locale.forLanguageTag("ar-EG")
+        val he = Locale.forLanguageTag("he")
+
+        assertTrue(LocaleFormatters.isRtlLocale(ar))
+        assertTrue(LocaleFormatters.isRtlLocale(arEg))
+        assertTrue(LocaleFormatters.isRtlLocale(he))
+        assertFalse(LocaleFormatters.isRtlLocale(Locale.US))
+        assertFalse(LocaleFormatters.isRtlLocale(Locale.GERMANY))
+        assertFalse(LocaleFormatters.isRtlLocale(Locale.FRANCE))
+
+        // LTR locales remain completely unchanged
+        assertEquals("L$ 1,250", LocaleFormatters.isolateLtr("L$ 1,250", Locale.US))
+        assertEquals("https://secondlife.com", LocaleFormatters.isolateLtr("https://secondlife.com", Locale.GERMANY))
+        assertEquals("Alice Resident", LocaleFormatters.isolateBidi("Alice Resident", Locale.FRANCE))
+        assertEquals("", LocaleFormatters.isolateLtr("", ar))
+        assertEquals("", LocaleFormatters.isolateBidi("", ar))
+
+        // RTL locales wrap LTR tokens in LRI/PDI and dynamic identifiers in FSI/PDI
+        assertEquals("\u2066L$ 1,250\u2069", LocaleFormatters.isolateLtr("L$ 1,250", ar))
+        assertEquals("\u2066https://secondlife.com\u2069", LocaleFormatters.isolateLtr("https://secondlife.com", arEg))
+        assertEquals("\u2068Alice Resident\u2069", LocaleFormatters.isolateBidi("Alice Resident", ar))
+        assertEquals("\u2068صندوق الرمل\u2069", LocaleFormatters.isolateBidi("صندوق الرمل", ar))
+    }
+
+    @Test
+    fun bidiIsolationPreventsDoubleWrappingAndHandlesNestedTokens() {
+        val ar = Locale.forLanguageTag("ar")
+
+        val isolatedLtr = LocaleFormatters.isolateLtr("L$ 500", ar)
+        assertEquals("\u2066L$ 500\u2069", isolatedLtr)
+        assertEquals(isolatedLtr, LocaleFormatters.isolateLtr(isolatedLtr, ar))
+        assertEquals(isolatedLtr, LocaleFormatters.isolateBidi(isolatedLtr, ar))
+
+        val isolatedName = LocaleFormatters.isolateBidi("Alice Resident", ar)
+        assertEquals("\u2068Alice Resident\u2069", isolatedName)
+        assertEquals(isolatedName, LocaleFormatters.isolateBidi(isolatedName, ar))
+
+        // Compound string with sibling isolates has depth dropping to 0 in the middle, so outer wrap still applies
+        val siblingCompound = "\u2066L$ 500\u2069 · \u2066L$ 200\u2069"
+        assertEquals("\u2066$siblingCompound\u2069", LocaleFormatters.isolateLtr(siblingCompound, ar))
+        assertEquals("\u2068$siblingCompound\u2069", LocaleFormatters.isolateBidi(siblingCompound, ar))
+
+        // Already outer-isolated string containing a nested isolate is not wrapped again
+        val nestedIsolated = "\u2068Alice \u2066L$ 500\u2069\u2069"
+        assertEquals(nestedIsolated, LocaleFormatters.isolateBidi(nestedIsolated, ar))
+    }
+
+    @Test
+    fun formatLindenAndSignedLindenIsolateRtlWhilePreservingLtrOutputs() {
+        val ar = Locale.forLanguageTag("ar")
+
+        // LTR signed outputs remain plain without directional marks
+        assertEquals("L$ 1,250", LocaleFormatters.formatSignedLinden(1_250, locale = Locale.US))
+        assertEquals("+L$ 1,250", LocaleFormatters.formatSignedLinden(1_250, alwaysShowPositiveSign = true, locale = Locale.US))
+        assertEquals("-L$ 250", LocaleFormatters.formatSignedLinden(-250, locale = Locale.US))
+        assertEquals("-L$250", LocaleFormatters.formatSignedLinden(-250, spaceAfterSymbol = false, locale = Locale.US))
+        assertEquals("L$ 0", LocaleFormatters.formatSignedLinden(0, locale = Locale.US))
+        assertEquals("+L$ 0", LocaleFormatters.formatSignedLinden(0, alwaysShowPositiveSign = true, locale = Locale.US))
+        assertEquals("-L$ 1.250", LocaleFormatters.formatSignedLinden(-1_250, locale = Locale.GERMANY))
+
+        // Arabic RTL wraps formatLinden and formatSignedLinden in LRI..PDI with intact sign and L$ prefix
+        val ar1250 = LocaleFormatters.formatInteger(1_250, ar)
+        val ar250 = LocaleFormatters.formatInteger(250, ar)
+        assertEquals("\u2066L$ $ar1250\u2069", LocaleFormatters.formatLinden(1_250, locale = ar))
+        assertEquals("\u2066+L$ $ar1250\u2069", LocaleFormatters.formatSignedLinden(1_250, alwaysShowPositiveSign = true, locale = ar))
+        assertEquals("\u2066-L$ $ar250\u2069", LocaleFormatters.formatSignedLinden(-250, locale = ar))
+        assertEquals("\u2066-L$$ar250\u2069", LocaleFormatters.formatSignedLinden(-250, spaceAfterSymbol = false, locale = ar))
+
+        // CommerceConfirmationDialogDefaults.formatSignedLinden also isolates in Arabic RTL
+        assertEquals(
+            "\u2066-L$ $ar250\u2069",
+            CommerceConfirmationDialogDefaults.formatSignedLinden(-250, locale = ar),
+        )
+    }
+
+    @Test
+    fun parseDecimalStripsBidiIsolatesViaIsDirectionalMark() {
+        val ar = Locale.forLanguageTag("ar")
+
+        assertTrue(LocaleFormatters.isDirectionalMark(LocaleFormatters.LRI))
+        assertTrue(LocaleFormatters.isDirectionalMark(LocaleFormatters.RLI))
+        assertTrue(LocaleFormatters.isDirectionalMark(LocaleFormatters.FSI))
+        assertTrue(LocaleFormatters.isDirectionalMark(LocaleFormatters.PDI))
+
+        val isolatedNegative = LocaleFormatters.isolateLtr("-45.5", ar)
+        val isolatedPositive = LocaleFormatters.isolateLtr("+12.25", ar)
+        val isolatedArabicIndic = LocaleFormatters.isolateBidi("١٢٫٥٠", ar)
+
+        assertEquals(-45.5, LocaleFormatters.parseDecimalDouble(isolatedNegative, ar)!!, 0.001)
+        assertEquals(-45.5f, LocaleFormatters.parseDecimalFloat(isolatedNegative, ar)!!, 0.001f)
+        assertEquals(12.25, LocaleFormatters.parseDecimalDouble(isolatedPositive, ar)!!, 0.001)
+        assertEquals(12.25f, LocaleFormatters.parseDecimalFloat(isolatedPositive, ar)!!, 0.001f)
+        assertEquals(12.5, LocaleFormatters.parseDecimalDouble(isolatedArabicIndic, ar)!!, 0.001)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class LocaleFormattersRtlRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun arabicCommerceStringsPreserveIsolatedArgumentsWithoutXmlControlMarks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val ar = Locale.forLanguageTag("ar")
+        val arConfig = Configuration(app.resources.configuration).apply { setLocale(ar) }
+        val arContext = app.createConfigurationContext(arConfig)
+        val arResources = arContext.resources
+
+        val formattedPrice = LocaleFormatters.formatInteger(1_250, ar)
+        val confirmPrice = arResources.getString(
+            R.string.commerce_buy_land_confirm_price,
+            LocaleFormatters.isolateLtr(formattedPrice, ar),
+        )
+        assertTrue(
+            "Expected LRI/PDI around Arabic buy-land price, got: $confirmPrice",
+            confirmPrice.contains("\u2066$formattedPrice\u2069"),
+        )
+
+        val biometricSubtitle = arResources.getString(
+            R.string.commerce_linden_payment_biometric_subtitle,
+            500,
+            LocaleFormatters.isolateBidi("Alice Resident", ar),
+        )
+        assertTrue(
+            "Expected FSI/PDI around English recipient name in Arabic biometric subtitle, got: $biometricSubtitle",
+            biometricSubtitle.contains("\u2068Alice Resident\u2069"),
+        )
+
+        val duplicateWarning = arResources.getString(
+            R.string.commerce_guardrail_duplicate_detected,
+            250,
+            LocaleFormatters.isolateBidi("Alice Resident", ar),
+            LocaleFormatters.isolateLtr("14:30:00", ar),
+        )
+        assertTrue(duplicateWarning.contains("\u2068Alice Resident\u2069"))
+        assertTrue(duplicateWarning.contains("\u206614:30:00\u2069"))
+    }
+
+    @Test
+    fun spendGuardrailBannerIsolatesDuplicateRecipientAndTimestampInArabicLocale() {
+        val previous = Locale.getDefault()
+        val ar = Locale.forLanguageTag("ar")
+        try {
+            Locale.setDefault(ar)
+            val duplicateNotice = PaymentNotice(
+                id = 7L,
+                direction = PaymentDirection.OUTGOING,
+                targetId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                targetName = "Alice Resident",
+                isResident = true,
+                amount = 250,
+                status = PaymentStatus.CONFIRMED,
+                timestampMs = Instant.parse("2026-06-15T14:30:00Z").toEpochMilli(),
+            )
+            val evaluation = SpendGuardrailEvaluation(
+                todayOutflowLinden = 250,
+                projectedDailyOutflowLinden = 500,
+                dailyCapLinden = 0,
+                singlePaymentThresholdLinden = 0,
+                exceedsDailyCap = false,
+                exceedsSinglePaymentThreshold = false,
+                recentDuplicate = duplicateNotice,
+                mode = SpendGuardrailMode.SOFT_WARNING,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SpendGuardrailBanner(
+                        evaluation = evaluation,
+                        paymentAmount = 250,
+                        acknowledged = false,
+                        onAcknowledgedChange = {},
+                        bannerTestTag = "rtl_guardrail_banner",
+                        ackToggleTestTag = "rtl_guardrail_ack",
+                    )
+                }
+            }
+
+            val _ = composeRule
+                .onNodeWithText("\u2068Alice Resident\u2069", substring = true)
+                .assertIsDisplayed()
         } finally {
             Locale.setDefault(previous)
         }

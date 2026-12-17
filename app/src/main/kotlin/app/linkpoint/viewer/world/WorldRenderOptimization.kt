@@ -11,8 +11,10 @@ import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import org.json.JSONArray
 import org.json.JSONObject
@@ -551,6 +553,91 @@ object WorldRenderOptimization {
         val wideColorGamutEnabled: Boolean,
         val temporalDitheringEnabled: Boolean,
     )
+
+    /**
+     * Exact immutable key of fields consumed by Filament's `ColorGrading.Builder`.
+     *
+     * Excludes bloom, Depth of Field, and view-level post flags so non-grading edits never trigger
+     * a synchronous 3D LUT rebuild on the render thread.
+     */
+    data class ColorGradingBuildKey(
+        val toneMapper: ToneMapperCurve,
+        val exposureEv: Float,
+        val contrast: Float,
+        val saturation: Float,
+        val temperature: Float,
+        val tint: Float,
+        val shadowsBalance: Float,
+        val midtonesBalance: Float,
+        val highlightsBalance: Float,
+        val lutQuality: ColorGradingLutQuality,
+        val wideColorGamutEnabled: Boolean,
+    ) {
+        /**
+         * Returns `true` when all color-grading look parameters match [other], ignoring LUT
+         * precision and display gamut mapping.
+         */
+        fun hasSameGradingInputs(other: ColorGradingBuildKey): Boolean = toneMapper == other.toneMapper &&
+            exposureEv == other.exposureEv &&
+            contrast == other.contrast &&
+            saturation == other.saturation &&
+            temperature == other.temperature &&
+            tint == other.tint &&
+            shadowsBalance == other.shadowsBalance &&
+            midtonesBalance == other.midtonesBalance &&
+            highlightsBalance == other.highlightsBalance
+    }
+
+    /** Settle delay before promoting an interactive `HIGH` 32³ LUT edit to `ULTRA` 64³. */
+    const val COLOR_GRADING_ULTRA_SETTLE_WINDOW_NANOS: Long = 200_000_000L
+
+    fun buildColorGradingKey(
+        grade: ResolvedCinematicGrade,
+        lutQuality: ColorGradingLutQuality,
+        wideColorGamutEnabled: Boolean,
+    ): ColorGradingBuildKey = ColorGradingBuildKey(
+        toneMapper = grade.toneMapper,
+        exposureEv = grade.exposureEv,
+        contrast = grade.contrast,
+        saturation = grade.saturation,
+        temperature = grade.temperature,
+        tint = grade.tint,
+        shadowsBalance = grade.shadowsBalance,
+        midtonesBalance = grade.midtonesBalance,
+        highlightsBalance = grade.highlightsBalance,
+        lutQuality = lutQuality,
+        wideColorGamutEnabled = wideColorGamutEnabled,
+    )
+
+    /**
+     * Cap interactive color-grading drags to [ColorGradingLutQuality.HIGH] (32³) while inputs are
+     * changing frame-to-frame, promoting to [ColorGradingLutQuality.ULTRA] (64³) once inputs remain
+     * stable past [settleWindowNanos].
+     *
+     * - First-frame initialization (`!hasAppliedColorGrading`) builds immediately at
+     *   [requestedLutQuality] without waiting for the settle window.
+     * - Never promotes [ColorGradingLutQuality.MEDIUM] or [ColorGradingLutQuality.HIGH].
+     */
+    fun resolveInteractiveColorGradingLutQuality(
+        requestedLutQuality: ColorGradingLutQuality,
+        hasAppliedColorGrading: Boolean,
+        nowNanos: Long,
+        lastGradingInputChangeNanos: Long?,
+        settleWindowNanos: Long = COLOR_GRADING_ULTRA_SETTLE_WINDOW_NANOS,
+    ): ColorGradingLutQuality {
+        if (requestedLutQuality != ColorGradingLutQuality.ULTRA) {
+            return requestedLutQuality
+        }
+        if (!hasAppliedColorGrading || lastGradingInputChangeNanos == null) {
+            return ColorGradingLutQuality.ULTRA
+        }
+        val elapsedNanos = nowNanos - lastGradingInputChangeNanos
+        return if (elapsedNanos < 0L || elapsedNanos >= settleWindowNanos) {
+            ColorGradingLutQuality.ULTRA
+        } else {
+            ColorGradingLutQuality.HIGH
+        }
+    }
 
     /**
      * Resolve Filament `ColorGrading.Builder` LUT precision and Display P3 wide-color-gamut output.

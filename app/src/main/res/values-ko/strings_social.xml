@@ -844,6 +844,7 @@
     <string name="social_voice_resume_audio_cd">다른 앱으로 인해 음성 오디오가 일시 중지되었습니다. 탭하여 음성 오디오를 재개하세요.</string>
     <string name="social_voice_route_bluetooth">블루투스 헤드셋</string>
     <string name="social_voice_route_earpiece">수화기</string>
+    <string name="social_voice_route_hearing_aid">보청기</string>
     <string name="social_voice_route_speaker">스피커</string>
     <string name="social_voice_route_usb_headset">USB 헤드셋</string>
     <string name="social_voice_route_wired_headset">유선 헤드셋</string>

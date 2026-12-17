@@ -83,8 +83,8 @@ class WorldObjectSheetLogicTest {
 
         val areaSearchSrc = readAppSource("app/linkpoint/viewer/ui/AreaSearchPanel.kt")
         assertTrue(
-            "AreaSearchPanel Stand action must show 'Stand blocked by RLVa' when standUp() returns false",
-            areaSearchSrc.contains("Stand blocked by RLVa"),
+            "AreaSearchPanel Stand action must show localized 'Stand blocked by RLVa' resource when standUp() returns false",
+            areaSearchSrc.contains("R.string.world_action_stand_blocked_rlva"),
         )
 
         val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
