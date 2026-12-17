@@ -141,10 +141,8 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("WorldChatMiniFeed rows must merge sender and body text", worldChatBar.contains("semantics(mergeDescendants = true)"))
 
         assertTrue("ChatScreen must track chatScreenVisible on ViewerHost", chatScreen.contains("host.setChatScreenVisible(true)") && chatScreen.contains("host.setChatScreenVisible(false)"))
-        assertTrue("GroupsChat must coalesce group chat entries", chatScreen.contains("ingestGroupChat("))
-        assertTrue("GroupsChat must expose group_chat_live_region", chatScreen.contains("testTag(\"group_chat_live_region\")"))
-        assertTrue("Messages must expose im_chat_live_region", chatScreen.contains("testTag(\"im_chat_live_region\")"))
-        assertTrue("Messages IM announcer must be identity-bound to the open partner", chatScreen.contains("remember(id) { ChatAnnouncementCoalescer() }"))
+        assertTrue("GroupsChat must coalesce group chat entries and expose group_chat_live_region", Regex("""ingestGroupChat\([\s\S]*?testTag\("group_chat_live_region"\)""").containsMatchIn(chatScreen))
+        assertTrue("Messages IM announcer must be identity-bound to the open partner and expose im_chat_live_region", Regex("""remember\(id\) \{ ChatAnnouncementCoalescer\(\) \}[\s\S]*?testTag\("im_chat_live_region"\)""").containsMatchIn(chatScreen))
     }
 
     @Test
