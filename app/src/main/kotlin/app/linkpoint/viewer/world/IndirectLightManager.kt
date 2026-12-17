@@ -64,7 +64,7 @@ internal class IndirectLightState<T : Any> {
     ): UpdateDecision<T> {
         val intensity = IndirectLightManager.resolveEffectiveIblIntensity(ambient, probeScale, localProbeAmbiance)
         if (sh.size >= outdoorSh.size) {
-            System.arraycopy(sh, 0, outdoorSh, 0, outdoorSh.size)
+            sh.copyInto(outdoorSh, destinationOffset = 0, startIndex = 0, endIndex = outdoorSh.size)
             hasOutdoorSh = true
         }
         lastAmbient[0] = ambient[0]

@@ -2410,7 +2410,7 @@ internal class GlesUniformBuffers {
         lightColorInt: FloatArray,
     ) {
         if (frameUbo == 0) return
-        System.arraycopy(viewProj, 0, frameArray, 0, 16)
+        viewProj.copyInto(frameArray, destinationOffset = 0, startIndex = 0, endIndex = 16)
         frameArray[16] = fogColor[0]
         frameArray[17] = fogColor[1]
         frameArray[18] = fogColor[2]
@@ -2446,9 +2446,9 @@ internal class GlesUniformBuffers {
         frameArray[43] =
             0f
         val posCount = minOf(lightPosRange.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-        System.arraycopy(lightPosRange, 0, frameArray, 44, posCount)
+        lightPosRange.copyInto(frameArray, destinationOffset = 44, startIndex = 0, endIndex = posCount)
         val colCount = minOf(lightColorInt.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-        System.arraycopy(lightColorInt, 0, frameArray, 76, colCount)
+        lightColorInt.copyInto(frameArray, destinationOffset = 76, startIndex = 0, endIndex = colCount)
 
         frameBuf.clear()
         frameBuf.asFloatBuffer().put(frameArray)

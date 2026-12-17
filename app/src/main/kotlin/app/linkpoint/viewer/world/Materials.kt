@@ -407,7 +407,7 @@ internal class ProjectorUniformState<T : Any> {
     ) {
         currentProjectorShadowTexture = effectiveShadow
         if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
+            effectiveMatrix.copyInto(currentProjectorLightSpaceMatrix, destinationOffset = 0, startIndex = 0, endIndex = 16)
             hasProjectorShadowMatrix = true
         } else {
             hasProjectorShadowMatrix = false
