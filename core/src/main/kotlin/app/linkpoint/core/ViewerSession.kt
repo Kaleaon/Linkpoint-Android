@@ -13165,10 +13165,10 @@ class ViewerSession(
         val resolvedAttachments = ArrayList<ResolvedAttachmentCandidate>()
         val batchIdsByPoint = HashMap<Int, MutableSet<UUID>>()
         for ((folderPath, rawItem) in attachmentCandidates) {
-            if (!attachmentRlvaGate.canAttachSharedItem(folderPath, replaceExisting = eff.replaceExisting).isAllowed) continue
             val item = resolveLinkedItem(rawItem, inv)
             val targetId = inv.linkTargetId(item)
             val itemIds = setOf(targetId, rawItem.id, item.id)
+            if (!attachmentRlvaGate.canAttachSharedItem(folderPath, itemIds, replaceExisting = eff.replaceExisting).isAllowed) continue
             val resolvedKnownPt = attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
             if (resolvedKnownPt != null) {
                 batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
@@ -13248,6 +13248,7 @@ class ViewerSession(
             val _ = replacedItemIds.removeAll(single.itemIds)
             itemsToLink += single.item
         } else if (unknownPointAttachments.size > 1) {
+            val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
             val batchPendingIds = LinkedHashSet<UUID>()
             val rezItems = unknownPointAttachments.map { pending ->
                 batchPendingIds += pending.itemIds
@@ -13256,7 +13257,7 @@ class ViewerSession(
                 Messages.AttachmentRezItem(
                     itemId = pending.targetId,
                     ownerId = pending.item.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                    attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                    attachmentPt = wireAttachmentPt,
                     itemFlags = pending.item.flags.toLong(),
                     groupMask = pending.item.groupMask,
                     everyoneMask = pending.item.everyoneMask,
@@ -16924,17 +16925,23 @@ class ViewerSession(
             candidateAttachmentItems += item
         }
 
-        val attachDecision = if (candidateAttachmentItems.isNotEmpty()) {
-            attachmentRlvaGate.canAttach(attachmentPt = 0, add = true)
-        } else {
-            AttachmentRlvaGate.Decision.Allowed
-        }
-        val attachmentsBlockedByRlva = attachDecision is AttachmentRlvaGate.Decision.Blocked
-        val validatedAttachmentItems = if (attachmentsBlockedByRlva) {
-            rlvaBlockedCount += candidateAttachmentItems.size
-            emptyList()
-        } else {
-            candidateAttachmentItems
+        val validatedAttachmentItems = mutableListOf<InventoryItem>()
+        var attachmentsBlockedByRlva = false
+        for (item in candidateAttachmentItems) {
+            val resolved = inv.resolveItem(item)
+            val targetId = inv.linkTargetId(resolved)
+            val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
+                itemId = item.id,
+                targetId = targetId,
+                attachmentPt = 0,
+                add = true,
+            )
+            if (attachDecision.isAllowed) {
+                validatedAttachmentItems += item
+            } else {
+                attachmentsBlockedByRlva = true
+                rlvaBlockedCount++
+            }
         }
 
         val validatedGestureItems = mutableListOf<InventoryItem>()
@@ -19744,10 +19751,11 @@ class ViewerSession(
         }
         val basePt = attachmentPt and 0x7F
         val targetId = inv.linkTargetId(resolved)
-        val attachDecision = attachmentRlvaGate.canAttach(
+        val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
+            itemId = item.id,
+            targetId = targetId,
             attachmentPt = basePt,
             add = add,
-            excludeItemIds = setOf(targetId, item.id),
         )
         if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
@@ -20239,10 +20247,11 @@ class ViewerSession(
         val basePt = attachmentPt and 0x7F
         val worldObj = target.obj
         val targetLocalId = target.localId
-        val attachDecision = attachmentRlvaGate.canAttach(
+        val attachDecision = attachmentRlvaGate.canAttachWorldObject(
+            localId = targetLocalId,
+            worldObj = worldObj,
             attachmentPt = basePt,
             add = add,
-            excludeItemIds = setOfNotNull(worldObj?.attachItemId, worldObj?.fullId),
         )
         if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
@@ -20759,7 +20768,6 @@ class ViewerSession(
         var unsyncedWearablesSkipped = false
         var limitNotified = false
         var rlvaBlocked = false
-        val attachmentsAllowed = attachmentRlvaGate.canAttach(attachmentPt = 0, add = true).isAllowed
         val wearablesSynced = wearablesSyncedFromServer
         val wearableCandidates = mutableListOf<Pair<WearableType, InventoryItem>>()
         val nonWearableItems = mutableListOf<InventoryItem>()
@@ -20864,7 +20872,14 @@ class ViewerSession(
                         }
                     }
                     val item = resolveLinkedItem(rawItem, inv)
-                    if (attachmentsAllowed) {
+                    val targetId = inv.linkTargetId(item)
+                    if (attachmentRlvaGate.canAttachInventoryItem(
+                            itemId = rawItem.id,
+                            targetId = targetId,
+                            attachmentPt = 0,
+                            add = true,
+                        ).isAllowed
+                    ) {
                         attachments += item
                     } else {
                         rlvaBlocked = true
