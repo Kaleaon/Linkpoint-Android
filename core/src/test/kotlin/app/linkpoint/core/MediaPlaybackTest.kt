@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
+import app.linkpoint.core.scene.RenderTierPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -235,45 +236,60 @@ class MediaPlaybackTest {
         assertFalse(ObjectMediaPlayback.MediaFrame(0, 256, 0, 0, 64, 32, ByteArray(64 * 32 * 4)).isValid)
     }
 
-    @Test fun resolveTextureSizeRespectsConstrainedTierCapAndPreservesUncappedTiers() {
-        val constrainedCap = DeviceTierDefaults.CONSTRAINED.maxMediaTextureDimension
-        assertEquals(DeviceTierDefaults.CONSTRAINED.maxTextureDimension, constrainedCap)
-        assertEquals(256, constrainedCap)
+    @Test fun renderTierPolicyDefinesMediaTextureDimensionCeilings() {
+        assertEquals(256, RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).maxMediaTextureDimension)
+        assertEquals(1024, RenderTierPolicy.forTier(DeviceTier.STANDARD).maxMediaTextureDimension)
+        assertEquals(2048, RenderTierPolicy.forTier(DeviceTier.HIGH_END).maxMediaTextureDimension)
+        assertEquals(RenderTierPolicy.CONSTRAINED.maxMediaTextureDimension, DeviceTierDefaults.CONSTRAINED.maxMediaTextureDimension)
+        assertEquals(RenderTierPolicy.STANDARD.maxMediaTextureDimension, DeviceTierDefaults.STANDARD.maxMediaTextureDimension)
+        assertEquals(RenderTierPolicy.HIGH_END.maxMediaTextureDimension, DeviceTierDefaults.HIGH_END.maxMediaTextureDimension)
+    }
 
-        // CONSTRAINED caps default, square, and rectangular textures to <= 256 px while keeping power-of-two & aspect ratio.
-        assertEquals(256 to 256, ObjectMediaPlayback.resolveTextureSize(0, 0, 0, 0, lowPriority = false, maxDimension = constrainedCap))
-        assertEquals(256 to 256, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxDimension = constrainedCap))
-        assertEquals(256 to 128, ObjectMediaPlayback.resolveTextureSize(1024, 512, 0, 0, lowPriority = false, maxDimension = constrainedCap))
-        assertEquals(128 to 256, ObjectMediaPlayback.resolveTextureSize(300, 600, 0, 0, lowPriority = false, maxDimension = constrainedCap))
-        assertEquals(128 to 64, ObjectMediaPlayback.resolveTextureSize(128, 64, 0, 0, lowPriority = false, maxDimension = constrainedCap))
+    @Test fun resolveTextureSizeRespectsDeviceTierCeilings() {
+        val constrainedCap = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).maxMediaTextureDimension
+        val standardCap = RenderTierPolicy.forTier(DeviceTier.STANDARD).maxMediaTextureDimension
+        val highEndCap = RenderTierPolicy.forTier(DeviceTier.HIGH_END).maxMediaTextureDimension
 
-        // STANDARD and HIGH_END preserve full resolution up to ObjectMediaPlayback.MAX_TEXTURE_SIZE (2048 px).
-        val standardCap = DeviceTierDefaults.STANDARD.maxMediaTextureDimension
-        val highEndCap = DeviceTierDefaults.HIGH_END.maxMediaTextureDimension
-        assertEquals(ObjectMediaPlayback.MAX_TEXTURE_SIZE, standardCap)
-        assertEquals(ObjectMediaPlayback.MAX_TEXTURE_SIZE, highEndCap)
-        assertEquals(2048 to 2048, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxDimension = standardCap))
-        assertEquals(2048 to 1024, ObjectMediaPlayback.resolveTextureSize(2048, 1000, 0, 0, lowPriority = false, maxDimension = highEndCap))
+        // Unset dimensions default to min(DEFAULT_TEXTURE_SIZE, tierCap).
+        assertEquals(256 to 256, ObjectMediaPlayback.resolveTextureSize(0, 0, 0, 0, lowPriority = false, maxTextureDimension = constrainedCap))
+        assertEquals(1024 to 1024, ObjectMediaPlayback.resolveTextureSize(0, 0, 0, 0, lowPriority = false, maxTextureDimension = standardCap))
+        assertEquals(1024 to 1024, ObjectMediaPlayback.resolveTextureSize(0, 0, 0, 0, lowPriority = false, maxTextureDimension = highEndCap))
 
-        // newImpl and onEntryArrived propagate maxDimension.
-        val constrainedImpl = ObjectMediaPlayback.newImpl(
-            objectId = objectId,
-            faceIndex = 0,
-            mediaTextureId = textureId,
-            entry = entry.copy(widthPx = 1024, heightPx = 512),
-            maxDimension = constrainedCap,
-        )
+        // Large requested dimensions clamp to each tier's ceiling.
+        assertEquals(256 to 256, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxTextureDimension = constrainedCap))
+        assertEquals(256 to 128, ObjectMediaPlayback.resolveTextureSize(1024, 128, 0, 0, lowPriority = false, maxTextureDimension = constrainedCap))
+        assertEquals(128 to 64, ObjectMediaPlayback.resolveTextureSize(128, 64, 0, 0, lowPriority = false, maxTextureDimension = constrainedCap))
+        assertEquals(1024 to 1024, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxTextureDimension = standardCap))
+        assertEquals(2048 to 2048, ObjectMediaPlayback.resolveTextureSize(2048, 2048, 0, 0, lowPriority = false, maxTextureDimension = highEndCap))
+        assertEquals(2048 to 1024, ObjectMediaPlayback.resolveTextureSize(2048, 1000, 0, 0, lowPriority = false, maxTextureDimension = highEndCap))
+    }
+
+    @Test fun newImplAndOnEntryArrivedClampToTierCeiling() {
+        val constrainedCap = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).maxMediaTextureDimension
+        val standardCap = RenderTierPolicy.forTier(DeviceTier.STANDARD).maxMediaTextureDimension
+        val highEndCap = RenderTierPolicy.forTier(DeviceTier.HIGH_END).maxMediaTextureDimension
+
+        val bigEntry = entry.copy(widthPx = 2048, heightPx = 1024)
+        val constrainedImpl = ObjectMediaPlayback.newImpl(objectId, 0, textureId, bigEntry, maxTextureDimension = constrainedCap)
         assertEquals(256, constrainedImpl.textureWidth)
-        assertEquals(128, constrainedImpl.textureHeight)
+        assertEquals(256, constrainedImpl.textureHeight)
+
+        val standardImpl = ObjectMediaPlayback.newImpl(objectId, 0, textureId, bigEntry, maxTextureDimension = standardCap)
+        assertEquals(1024, standardImpl.textureWidth)
+        assertEquals(1024, standardImpl.textureHeight)
+
+        val highEndImpl = ObjectMediaPlayback.newImpl(objectId, 0, textureId, bigEntry, maxTextureDimension = highEndCap)
+        assertEquals(2048, highEndImpl.textureWidth)
+        assertEquals(1024, highEndImpl.textureHeight)
 
         val updated = ObjectMediaPlayback.onEntryArrived(
             state = constrainedImpl,
-            entry = entry.copy(widthPx = 2048, heightPx = 2048),
+            entry = entry.copy(widthPx = 0, heightPx = 0),
             wasLoaded = true,
             updateFromSelf = false,
             parcelMediaAutoPlayEnabled = true,
             tentativeAutoPlay = true,
-            maxDimension = constrainedCap,
+            maxTextureDimension = constrainedCap,
         )
         assertNotNull(updated)
         assertEquals(256, updated!!.textureWidth)

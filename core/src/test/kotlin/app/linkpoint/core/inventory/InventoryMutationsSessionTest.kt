@@ -4230,6 +4230,113 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
+    fun udpInventoryPacketSenderFireAndForgetMethodsThrowWhenCircuitIsNull(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+            val http = buildTestHttp(includeAis = false, calls = calls)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+
+            val senderField = ViewerSession::class.java.getDeclaredField("udpInventoryPacketSender").apply {
+                isAccessible = true
+            }
+            val sender = senderField.get(session) as UdpInventoryPacketSender
+            val expectedMessage = "Not connected to simulator circuit"
+            val sampleItem = InventoryItem(
+                id = notecardItemId,
+                parentId = notecardsId,
+                name = "Welcome Guide",
+                assetType = 7,
+                invType = 7,
+                description = "desc",
+                assetId = notecardAssetId,
+            )
+
+            fun assertThrowsNoCircuit(label: String, block: () -> Unit) {
+                try {
+                    block()
+                    fail("Expected IllegalStateException for $label when circuit is null")
+                } catch (e: IllegalStateException) {
+                    assertEquals(expectedMessage, e.message)
+                }
+            }
+
+            assertThrowsNoCircuit("createFolder") { sender.createFolder(childFolderId, userFolderId, "New Folder", -1) }
+            assertThrowsNoCircuit("updateFolder") { sender.updateFolder(childFolderId, userFolderId, "Renamed", -1) }
+            assertThrowsNoCircuit("moveFolder") { sender.moveFolder(childFolderId, rootId) }
+            assertThrowsNoCircuit("removeFolder") { sender.removeFolder(childFolderId) }
+            assertThrowsNoCircuit("purgeFolder") { sender.purgeFolder(childFolderId) }
+            assertThrowsNoCircuit("moveItem") { sender.moveItem(notecardItemId, userFolderId, "Moved") }
+            assertThrowsNoCircuit("updateItem") { sender.updateItem(sampleItem) }
+            assertThrowsNoCircuit("removeItem") { sender.removeItem(notecardItemId) }
+
+            // copyItem keeps returning null when circuit is null.
+            assertNull(sender.copyItem(notecardItemId, userFolderId, "Copy"))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultReturnsRolledBackFalseWhenUdpRollbackHasNullCircuit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f9")
+                val baseHttp = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = serverFolderId,
+                )
+                lateinit var session: ViewerSession
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url.startsWith("http://sim.test/ais/category/$serverFolderId")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            // Drop the UDP circuit once the outfit folder has been created so link creation and
+                            // rollback fall back to UDP without an active circuit.
+                            val circuitField = ViewerSession::class.java.getDeclaredField("circuit").apply {
+                                isAccessible = true
+                            }
+                            circuitField.set(session, null)
+                            throw java.io.IOException("AIS unreachable during outfit link/rollback")
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val result = session.saveCurrentOutfitResult("Null Circuit Rollback")
+
+                assertTrue("Expected SaveOutfitResult.Failed, got $result", result is SaveOutfitResult.Failed)
+                val failed = result as SaveOutfitResult.Failed
+                assertFalse("Null-circuit UDP rollback must report rolledBack=false", failed.rolledBack)
+                assertTrue(
+                    "Local outfit folder must remain in inventory when UDP rollback fails",
+                    serverFolderId in session.inventory.value.folders,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun ensurePlacesFoldersLoadedHydratesViaUdpWhenFetchInventoryDescendents2Missing(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

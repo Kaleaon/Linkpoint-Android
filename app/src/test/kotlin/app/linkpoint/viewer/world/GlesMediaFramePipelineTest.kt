@@ -23,6 +23,7 @@ import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.drainAndUploadGlesMediaFrames
 import app.linkpoint.viewer.world.gles.fillMediaClearBuffer
+import app.linkpoint.viewer.world.gles.fillRgbaClearBuffer
 import app.linkpoint.viewer.world.gles.mediaSubRectFitsTexture
 import app.linkpoint.viewer.world.gles.resolveGlesFaceBaseTexture
 import app.linkpoint.viewer.world.gles.resolveGlesFaceSlotTexture
@@ -559,7 +560,7 @@ class GlesMediaFramePipelineTest {
                 },
                 uploadMediaSubRectOverride = { tex, frame -> uploadedRects += tex to frame },
             )
-            assertEquals(DeviceTierDefaults.CONSTRAINED.maxTextureDimension, constrainedCache.effectiveMediaMaxDimension())
+            assertEquals(DeviceTierDefaults.CONSTRAINED.maxTextureDimension, constrainedCache.effectiveMediaMaxDimension)
 
             val mediaId = UUID.randomUUID()
             val oversized = mediaFrame(textureWidth = 1024, textureHeight = 512)
@@ -590,14 +591,73 @@ class GlesMediaFramePipelineTest {
                 },
                 uploadMediaSubRectOverride = { _, _ -> },
             )
-            assertEquals(ObjectMediaPlayback.MAX_TEXTURE_SIZE, highEndCache.effectiveMediaMaxDimension())
+            assertEquals(ObjectMediaPlayback.MAX_TEXTURE_SIZE, highEndCache.effectiveMediaMaxDimension)
             val highEndMediaId = UUID.randomUUID()
             assertTrue(highEndCache.updateMediaFrame(highEndMediaId, mediaFrame(2048, 1024, dirtyX = 0, dirtyY = 0, dirtyWidth = 64, dirtyHeight = 64), 0xFF000000.toInt(), clearFirst = true))
             assertEquals(listOf(2048 to 1024), highEndCreatedSizes)
 
             // Dynamic tier downgrade to CONSTRAINED immediately tightens effectiveMediaMaxDimension.
             highEndCache.updateDeviceTier(DeviceTier.CONSTRAINED)
-            assertEquals(256, highEndCache.effectiveMediaMaxDimension())
+            assertEquals(256, highEndCache.effectiveMediaMaxDimension)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun glesMediaTextureClampsToDeviceTierAndEvictsViaOnBeforeDestroyTexture() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            val nextGlId = AtomicInteger(100)
+            val createdSizes = ArrayList<Pair<Int, Int>>()
+            val deletedGlIds = ArrayList<Int>()
+            val beforeDestroyEvents = ArrayList<Triple<UUID, Int, Int?>>()
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                maxTextureSize = 2048,
+                deleteOverride = { deletedGlIds += it },
+                createMediaTextureIdOverride = { w, h, _ ->
+                    createdSizes += w to h
+                    nextGlId.incrementAndGet()
+                },
+                uploadMediaSubRectOverride = { _, _ -> },
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            textures.onBeforeDestroyTexture = { id, oldGlId, replacementGlId ->
+                beforeDestroyEvents += Triple(id, oldGlId, replacementGlId)
+            }
+            // Budget holds exactly 1 constrained 256x256 RGBA8 media texture (262,144 bytes).
+            val oneConstrainedMediaBytes = 256L * 256L * 4L
+            textures.budgetBytes = oneConstrainedMediaBytes
+
+            val media1 = UUID.randomUUID()
+            val media2 = UUID.randomUUID()
+
+            // Frame requests 1024x1024, but CONSTRAINED tier clamps allocation to 256x256.
+            textures.beginFrame()
+            assertTrue(textures.updateMediaFrame(media1, mediaFrame(1024, 1024), 0xFF112233.toInt(), clearFirst = true))
+            assertEquals(listOf(256 to 256), createdSizes)
+            assertEquals(oneConstrainedMediaBytes, textures.mediaTextureBytesUsed)
+
+            // Advance 2 frames so media1 is eligible for LRU eviction when media2 arrives.
+            textures.beginFrame()
+            textures.beginFrame()
+            assertTrue(textures.updateMediaFrame(media2, mediaFrame(512, 512), 0xFF112233.toInt(), clearFirst = true))
+            assertEquals(listOf(256 to 256, 256 to 256), createdSizes)
+            assertEquals(oneConstrainedMediaBytes, textures.textureBytesUsed + textures.mediaTextureBytesUsed)
+            assertNull("media1 must be evicted to stay within tier VRAM budget", textures.peekResident(media1))
+            assertNotNull("media2 must remain resident", textures.peekResident(media2))
+            assertEquals(1, beforeDestroyEvents.size)
+            assertEquals(media1, beforeDestroyEvents[0].first)
+            assertEquals(101, beforeDestroyEvents[0].second)
+            assertNull(beforeDestroyEvents[0].third)
+            assertEquals(listOf(101), deletedGlIds)
         } finally {
             scope.cancel()
         }
@@ -619,6 +679,20 @@ class GlesMediaFramePipelineTest {
             assertEquals(0x80.toByte(), direct.get())
         }
         assertFalse(direct.hasRemaining())
+    }
+
+    @Test
+    fun fillRgbaClearBufferWritesArgbPixelsDirectlyIntoDirectByteBuffer() {
+        val buf = ByteBuffer.allocateDirect(2 * 2 * 4)
+        fillRgbaClearBuffer(buf, width = 2, height = 2, backgroundColorArgb = 0xAA112233.toInt())
+        assertEquals(0, buf.position())
+        assertEquals(16, buf.limit())
+        for (pixel in 0 until 4) {
+            assertEquals(0x11.toByte(), buf.get())
+            assertEquals(0x22.toByte(), buf.get())
+            assertEquals(0x33.toByte(), buf.get())
+            assertEquals(0xAA.toByte(), buf.get())
+        }
     }
 
     @Test

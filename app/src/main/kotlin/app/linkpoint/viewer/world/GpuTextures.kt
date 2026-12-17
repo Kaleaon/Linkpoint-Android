@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
@@ -12,6 +11,7 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -70,25 +70,21 @@ class GpuTextures(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     maxTextureSize: Int = ObjectMediaPlayback.MAX_TEXTURE_SIZE,
 ) {
-    val maxTextureSize: Int =
-        if (maxTextureSize > 0) {
-            maxTextureSize.coerceAtLeast(TextureFetcher.MIN_PRELOAD_MIP_DIM)
-        } else {
-            ObjectMediaPlayback.MAX_TEXTURE_SIZE
-        }
+    /** Hardware media texture ceiling (px). */
+    val maxTextureSize: Int = maxTextureSize.coerceAtLeast(1)
 
+    /** Active tier media texture dimension cap (px), updated via [updateDeviceTier]. */
     @Volatile
-    private var tierMediaMaxDimension: Int = DeviceTierDefaults.forTier(deviceTier).maxMediaTextureDimension
+    var maxMediaTextureDimension: Int = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
+        private set
 
+    val effectiveMediaMaxDimension: Int
+        get() = minOf(maxMediaTextureDimension.coerceAtLeast(1), maxTextureSize)
+
+    /** Update the active [DeviceTier] media texture ceiling on the render thread. */
     fun updateDeviceTier(tier: DeviceTier) {
-        tierMediaMaxDimension = DeviceTierDefaults.forTier(tier).maxMediaTextureDimension
+        maxMediaTextureDimension = RenderTierPolicy.forTier(tier).maxMediaTextureDimension
     }
-
-    internal fun effectiveMediaMaxDimension(): Int = minOf(
-        maxTextureSize,
-        tierMediaMaxDimension,
-        ObjectMediaPlayback.MAX_TEXTURE_SIZE,
-    ).coerceAtLeast(1)
 
     /** Hardware-supported compressed texture target pair probed once from Filament at startup. */
     val compressionProfile: TextureCompressionProfile = probeCompressionProfile(engine)
@@ -175,7 +171,7 @@ class GpuTextures(
             allowCompactRgb565: Boolean,
         ): GpuTexture = uploadTexture(id, data, entry, colorSpace, allowCompactRgb565)
 
-        override fun maxMediaDimension(): Int = effectiveMediaMaxDimension()
+        override fun maxMediaDimension(): Int = effectiveMediaMaxDimension
 
         override fun supportsSrgbMedia(): Boolean = supportsSrgb8A8
 
@@ -188,8 +184,15 @@ class GpuTextures(
             colorSpace: TextureColorSpace,
         ): GpuTexture = createFilamentMediaTexture(width, height, backgroundColorArgb, colorSpace)
 
+        override fun estimateMediaBytes(texture: GpuTexture, requestedWidth: Int, requestedHeight: Int): Long = texture.width.toLong() * texture.height.toLong() * 4L
+
+        override fun mediaTextureExceedsCap(texture: GpuTexture): Boolean {
+            val cap = effectiveMediaMaxDimension
+            return texture.width > cap || texture.height > cap
+        }
+
         override fun uploadMediaSubRect(texture: GpuTexture, frame: MediaFrame) {
-            if (!SharedTextureCacheCoordinator.mediaSubRectFitsTexture(texture.width, texture.height, frame)) {
+            if (!mediaSubRectFitsTexture(texture.width, texture.height, frame)) {
                 return
             }
             val descriptor = createMediaSubRectPixelBufferDescriptor(frame, uploadStagingPool)
@@ -453,6 +456,15 @@ class GpuTextures(
     }
 
     /**
+     * Return a resident media texture for [id] without triggering asset fetches or priority
+     * queueing when no media frame has arrived yet or after a media texture was evicted.
+     */
+    fun getResidentMedia(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): GpuTexture? = coordinator.getResidentMedia(id, colorSpace)
+
+    /**
      * Upload one decoded media frame into its texture (design §6, Phase 5
      * playback; the viewer's `doMediaTexUpdate`, `llviewermedia.cpp:3107`).
      * The texture is (re)created — filled with [backgroundColorArgb], the
@@ -479,9 +491,12 @@ class GpuTextures(
         backgroundColorArgb: Int,
         colorSpace: TextureColorSpace,
     ): GpuTexture {
-        val maxDim = effectiveMediaMaxDimension()
-        val safeW = width.coerceIn(1, maxDim)
-        val safeH = height.coerceIn(1, maxDim)
+        val (safeW, safeH) = clampMediaTextureDimensions(
+            width = width,
+            height = height,
+            tierMaxDimension = maxMediaTextureDimension,
+            hardwareMaxTextureSize = maxTextureSize,
+        )
         val internalFormat = resolveMediaInternalFormat(
             colorSpace = colorSpace,
             supportsSrgb8A8 = supportsSrgb8A8,
@@ -502,7 +517,7 @@ class GpuTextures(
             uploadStagingPool.release(descriptor.storage as? ByteBuffer)
             throw err
         }
-        return GpuTexture(t, true, safeW, height = safeH)
+        return GpuTexture(t, hasAlpha = true, width = safeW, height = safeH)
     }
 
     /** Drop media textures idle longer than [ObjectMediaPlayback.MAX_INACTIVE_MS] (the viewer's 30 s rule). */
@@ -929,6 +944,31 @@ class GpuTextures(
                 callback = Runnable { stagingPool.release(buf) },
             )
         }
+
+        /**
+         * Clamp requested media texture dimensions to the active [RenderTierPolicy] ceiling and
+         * hardware texture limit.
+         */
+        internal fun clampMediaTextureDimensions(
+            width: Int,
+            height: Int,
+            tierMaxDimension: Int,
+            hardwareMaxTextureSize: Int = ObjectMediaPlayback.MAX_TEXTURE_SIZE,
+        ): Pair<Int, Int> {
+            val cap = minOf(tierMaxDimension.coerceAtLeast(1), hardwareMaxTextureSize.coerceAtLeast(1))
+            return width.coerceIn(1, cap) to height.coerceIn(1, cap)
+        }
+
+        /**
+         * Validate that [frame]'s dirty rectangle fits inside a Filament texture of dimensions
+         * [textureWidth] x [textureHeight] and that [frame.rgba] contains at least
+         * `dirtyWidth * dirtyHeight * 4` bytes.
+         */
+        internal fun mediaSubRectFitsTexture(
+            textureWidth: Int,
+            textureHeight: Int,
+            frame: MediaFrame,
+        ): Boolean = SharedTextureCacheCoordinator.mediaSubRectFitsTexture(textureWidth, textureHeight, frame)
 
         /**
          * Build a Filament `PixelBufferDescriptor` for initializing a media texture with

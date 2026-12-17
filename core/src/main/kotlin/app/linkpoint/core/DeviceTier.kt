@@ -104,7 +104,7 @@ data class DeviceTierDefaults(
     val videoMaxDurationMs: Long = STANDARD_VIDEO_MAX_DURATION_MS,
     val videoMaxTempFileBytes: Long = STANDARD_VIDEO_MAX_TEMP_FILE_BYTES,
     val videoMinFreeDiskMb: Int = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
-    val maxMediaTextureDimension: Int = DEFAULT_MAX_MEDIA_TEXTURE_DIMENSION,
+    val maxMediaTextureDimension: Int = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
     val mediaFrameQueueMaxBytes: Long = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
 ) {
     companion object {
@@ -193,7 +193,8 @@ data class DeviceTierDefaults(
         const val STANDARD_VIDEO_MAX_TEMP_FILE_BYTES: Long = 256L * 1024L * 1024L
         const val HIGH_END_VIDEO_MAX_TEMP_FILE_BYTES: Long = 512L * 1024L * 1024L
         const val DEFAULT_VIDEO_MIN_FREE_DISK_MB = 256
-        const val DEFAULT_MAX_MEDIA_TEXTURE_DIMENSION = 2048
+        const val STANDARD_MAX_MEDIA_TEXTURE_DIMENSION = 1024
+        const val HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION = 2048
         const val CONSTRAINED_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 4L * 1024L * 1024L
         const val STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 32L * 1024L * 1024L
@@ -315,7 +316,7 @@ data class DeviceTierDefaults(
             videoMaxDurationMs = STANDARD_VIDEO_MAX_DURATION_MS,
             videoMaxTempFileBytes = STANDARD_VIDEO_MAX_TEMP_FILE_BYTES,
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
-            maxMediaTextureDimension = DEFAULT_MAX_MEDIA_TEXTURE_DIMENSION,
+            maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
         )
 
@@ -374,7 +375,7 @@ data class DeviceTierDefaults(
             videoMaxDurationMs = HIGH_END_VIDEO_MAX_DURATION_MS,
             videoMaxTempFileBytes = HIGH_END_VIDEO_MAX_TEMP_FILE_BYTES,
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
-            maxMediaTextureDimension = DEFAULT_MAX_MEDIA_TEXTURE_DIMENSION,
+            maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES,
         )
 

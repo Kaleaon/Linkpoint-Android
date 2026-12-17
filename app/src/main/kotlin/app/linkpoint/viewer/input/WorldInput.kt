@@ -637,6 +637,12 @@ sealed class CapturedInput {
  * Automatically suppresses 3D bindings whenever a Compose text field has focus (`textInputFocused`)
  * or when the World viewport is not currently visible (`worldActive`).
  */
+enum class InputModality {
+    TOUCH,
+    KEYBOARD,
+    GAMEPAD,
+}
+
 class WorldInputController(
     initialConfig: InputConfig = InputConfig.DEFAULT,
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -727,6 +733,11 @@ class WorldInputController(
 
     /** Most recently active physical (non-virtual) gamepad `InputDevice` ID, or `null` when none is active. */
     val activeGamepadDeviceId: StateFlow<Int?> = _activeGamepadDeviceId.asStateFlow()
+
+    private val _activeInputModality = MutableStateFlow(InputModality.TOUCH)
+
+    /** Most recently used input modality (touchscreen, hardware keyboard, or physical gamepad). */
+    val activeInputModality: StateFlow<InputModality> = _activeInputModality.asStateFlow()
 
     private val _gamepadLive = MutableStateFlow(GamepadLiveState())
 
@@ -836,6 +847,30 @@ class WorldInputController(
 
     internal val lastHardwareEventMs: Long
         get() = maxOf(lastKeyboardHardwareMs, lastGamepadHardwareMs)
+
+    /**
+     * Records a touchscreen interaction so world haptics immediately route back to the phone
+     * instead of staying pinned to an idle Bluetooth gamepad. Ignores non-touchscreen motion
+     * sources (such as joystick, gamepad, or mouse hover) so controller input never clears
+     * gamepad modality.
+     */
+    fun onTouchInteraction(source: Int = InputDevice.SOURCE_TOUCHSCREEN) {
+        if ((source and InputDevice.SOURCE_TOUCHSCREEN) != InputDevice.SOURCE_TOUCHSCREEN) return
+        _activeInputModality.value = InputModality.TOUCH
+    }
+
+    /**
+     * Returns the active physical gamepad `InputDevice` ID for world haptic routing only when
+     * the player's active input modality is [InputModality.GAMEPAD] and physical gamepad input
+     * occurred within [HARDWARE_ACTIVE_TIMEOUT_MS].
+     */
+    fun activeGamepadIdForHaptics(nowMs: Long = clockMs()): Int? {
+        val deviceId = _activeGamepadDeviceId.value ?: return null
+        if (_activeInputModality.value != InputModality.GAMEPAD) return null
+        val lastGamepadMs = lastGamepadHardwareMs
+        if (lastGamepadMs <= 0L) return null
+        return if ((nowMs - lastGamepadMs) < HARDWARE_ACTIVE_TIMEOUT_MS) deviceId else null
+    }
 
     fun updateConfig(newConfig: InputConfig) {
         _config.value = newConfig
@@ -1211,6 +1246,7 @@ class WorldInputController(
         leftTrigger = lt
         rightTrigger = rt
         lastGamepadHardwareMs = clockMs()
+        _activeInputModality.value = InputModality.GAMEPAD
         recomputeAxes()
         scheduleHardwareExpiry()
     }
@@ -1322,7 +1358,12 @@ class WorldInputController(
             // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.
             if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && virtualHeldPadButtons.remove(keyCode)) {
                 syncVirtualAxisReleased(keyCode)
-                return captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled)
+                val consumed = captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled)
+                if (consumed && captureListener == null) {
+                    lastGamepadHardwareMs = clockMs()
+                    _activeInputModality.value = InputModality.GAMEPAD
+                }
+                return consumed
             }
         }
 
@@ -1407,8 +1448,10 @@ class WorldInputController(
         val nowMs = clockMs()
         if (isGamepad) {
             lastGamepadHardwareMs = nowMs
+            _activeInputModality.value = InputModality.GAMEPAD
         } else {
             lastKeyboardHardwareMs = nowMs
+            _activeInputModality.value = InputModality.KEYBOARD
         }
         var axesRecomputed = false
         when (action) {

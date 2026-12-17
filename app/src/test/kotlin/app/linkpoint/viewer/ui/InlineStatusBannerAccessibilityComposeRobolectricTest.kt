@@ -292,8 +292,8 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
 
         // 1. Item confirmation branch: open no-copy dialog while connected, then disconnect to trigger blocked banner.
         val _ = composeRule.onNodeWithTag("inventory_share_picker_list")
-            .performScrollToNode(hasTestTag("inventory_share_picker_item_${noCopyItem.id}"))
-        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${noCopyItem.id}").performClick()
+            .performScrollToNode(hasTestTag("inventory_share_picker_share_item_${noCopyItem.id}"))
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_share_item_${noCopyItem.id}").performClick()
         composeRule.waitForIdle()
 
         composeRule.runOnUiThread { isConnected = false }

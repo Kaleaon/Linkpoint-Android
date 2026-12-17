@@ -89,11 +89,11 @@ class MediaFrameQueueBudgetTest {
             val objectId = UUID.randomUUID()
             seedMediaObject(session, objectId, widthPx = 1024, heightPx = 512)
 
-            // Verify CONSTRAINED tier capped the impl's resolved media texture dimensions to 256x128.
+            // Verify CONSTRAINED tier capped the impl's resolved media texture dimensions to 256x256.
             val impl = session.mediaImplFor(objectId, 0)
             assertNotNull(impl)
             assertEquals(256, impl!!.textureWidth)
-            assertEquals(128, impl.textureHeight)
+            assertEquals(256, impl.textureHeight)
 
             assertTrue(session.submitMediaFrame(objectId, 0, frameWithTag(16, 1)))
             assertEquals(frameBytes, session.mediaFrameQueueBytesUsed)
