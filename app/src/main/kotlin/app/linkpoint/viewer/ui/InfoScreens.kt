@@ -167,6 +167,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -1204,7 +1205,7 @@ fun InventoryScreen(host: ViewerHost) {
                                                 contentDescription = stringResource(R.string.inventory_preview_more_actions),
                                             )
                                         }
-                                        DropdownMenu(
+                                        ThemedDropdownMenu(
                                             expanded = folderActionsMenuExpanded,
                                             onDismissRequest = { folderActionsMenuExpanded = false },
                                         ) {
@@ -5733,7 +5734,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("group_notices_sort_button"),
                                             )
-                                            DropdownMenu(
+                                            ThemedDropdownMenu(
                                                 expanded = noticeSortMenuExpanded,
                                                 onDismissRequest = { noticeSortMenuExpanded = false },
                                             ) {
@@ -6030,7 +6031,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                         tint = if (activeRoleFilter != null) cs.primary else cs.onSurfaceVariant,
                                                     )
                                                 }
-                                                DropdownMenu(
+                                                ThemedDropdownMenu(
                                                     expanded = roleFilterExpanded,
                                                     onDismissRequest = { roleFilterExpanded = false },
                                                 ) {
@@ -6877,7 +6878,7 @@ internal fun GroupChatSilencePreferenceRow(
                 tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
             )
         }
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
@@ -7025,7 +7026,7 @@ internal fun GroupMemberCard(
                         contentDescription = stringResource(R.string.group_member_actions_cd),
                     )
                 }
-                DropdownMenu(
+                ThemedDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
@@ -7407,7 +7408,7 @@ private fun InviteGroupMemberDialog(
                     ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
                         Text(selectedRoleLabel)
                     }
-                    DropdownMenu(
+                    ThemedDropdownMenu(
                         expanded = roleMenuExpanded,
                         onDismissRequest = { roleMenuExpanded = false },
                     ) {

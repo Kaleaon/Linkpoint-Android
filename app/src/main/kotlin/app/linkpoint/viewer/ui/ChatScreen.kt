@@ -117,6 +117,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -1567,7 +1568,7 @@ private fun Messages(
                                 contentDescription = stringResource(R.string.tab_more),
                             )
                         }
-                        DropdownMenu(
+                        ThemedDropdownMenu(
                             expanded = showImOverflowMenu,
                             onDismissRequest = { showImOverflowMenu = false },
                             modifier = Modifier.testTag("im_header_more_menu"),
@@ -2066,7 +2067,7 @@ internal fun ConferenceConversationView(
                         contentDescription = stringResource(R.string.tab_more),
                     )
                 }
-                DropdownMenu(
+                ThemedDropdownMenu(
                     expanded = showConferenceOverflowMenu,
                     onDismissRequest = { showConferenceOverflowMenu = false },
                     modifier = Modifier.testTag("conference_header_more_menu"),
@@ -2861,7 +2862,7 @@ private fun GroupsChat(
                                     contentDescription = stringResource(R.string.tab_more),
                                 )
                             }
-                            DropdownMenu(
+                            ThemedDropdownMenu(
                                 expanded = showGroupOverflowMenu,
                                 onDismissRequest = { showGroupOverflowMenu = false },
                                 modifier = Modifier.testTag("group_header_more_menu"),
@@ -3050,7 +3051,7 @@ private fun GroupsChat(
                                     )
                                 }
                             }
-                            DropdownMenu(
+                            ThemedDropdownMenu(
                                 expanded = showGroupMuteMenu,
                                 onDismissRequest = { showGroupMuteMenu = false },
                                 modifier = Modifier.testTag("group_mute_options_menu"),
@@ -4343,7 +4344,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("group_mute_snooze_chip"),
         )
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {

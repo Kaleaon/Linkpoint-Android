@@ -148,6 +148,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -1243,7 +1244,7 @@ fun FriendsScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("friends_sort_button"),
                             )
-                            DropdownMenu(
+                            ThemedDropdownMenu(
                                 expanded = sortMenuExpanded,
                                 onDismissRequest = { sortMenuExpanded = false },
                             ) {
@@ -2835,7 +2836,7 @@ internal fun RadarScreenContent(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("radar_sort_chip"),
                                 )
-                                DropdownMenu(
+                                ThemedDropdownMenu(
                                     expanded = sortMenuExpanded,
                                     onDismissRequest = { sortMenuExpanded = false },
                                 ) {
@@ -2952,7 +2953,7 @@ internal fun RadarScreenContent(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("radar_sort_chip"),
                                 )
-                                DropdownMenu(
+                                ThemedDropdownMenu(
                                     expanded = sortMenuExpanded,
                                     onDismissRequest = { sortMenuExpanded = false },
                                 ) {
