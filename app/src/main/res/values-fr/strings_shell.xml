@@ -329,6 +329,13 @@
     <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
     <string name="privacy_shield_screenshot_banner_enable">Activer</string>
     <string name="privacy_shield_screenshot_banner_title">Capture d\'écran détectée</string>
+    <string name="privacy_shield_topbar_pill_cd">Bouclier de confidentialité</string>
+    <string name="privacy_shield_topbar_pill_label">Bouclier</string>
+    <string name="privacy_shield_topbar_recording_action">Afficher l’état de la protection d’enregistrement d’écran</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Le bouclier de confidentialité reste actif automatiquement pendant l’enregistrement d’écran.</string>
+    <string name="privacy_shield_topbar_state_active">Actif</string>
+    <string name="privacy_shield_topbar_state_recording">Actif pendant l’enregistrement d’écran</string>
+    <string name="privacy_shield_topbar_turn_off_action">Désactiver le bouclier de confidentialité</string>
     <string name="qr_action_close">Fermer la feuille QR</string>
     <string name="qr_action_scan">Scanner le QR</string>
     <string name="qr_action_show">Afficher le QR</string>

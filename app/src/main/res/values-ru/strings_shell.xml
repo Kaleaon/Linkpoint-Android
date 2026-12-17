@@ -337,6 +337,13 @@
     <string name="privacy_shield_screenshot_banner_body">Щит приватности выключен. Включите его, чтобы скрыть баланс, названия регионов и предпросмотр чата.</string>
     <string name="privacy_shield_screenshot_banner_enable">Включить</string>
     <string name="privacy_shield_screenshot_banner_title">Обнаружен снимок экрана</string>
+    <string name="privacy_shield_topbar_pill_cd">Щит приватности</string>
+    <string name="privacy_shield_topbar_pill_label">Щит</string>
+    <string name="privacy_shield_topbar_recording_action">Показать статус защиты при записи экрана</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Щит приватности автоматически остаётся активным во время записи экрана.</string>
+    <string name="privacy_shield_topbar_state_active">Активен</string>
+    <string name="privacy_shield_topbar_state_recording">Активен при записи экрана</string>
+    <string name="privacy_shield_topbar_turn_off_action">Выключить Щит приватности</string>
     <string name="qr_action_close">Закрыть панель QR</string>
     <string name="qr_action_scan">Сканировать QR</string>
     <string name="qr_action_show">Показать QR</string>

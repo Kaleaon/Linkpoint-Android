@@ -795,6 +795,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "texture", label = "Texture", shortLabel = "TEX", code = "05"),
                 SubViewEntry(id = "contents", label = "Contents", shortLabel = "CNT", code = "06"),
                 SubViewEntry(id = "features", label = "Features", shortLabel = "FTR", code = "07"),
+                SubViewEntry(id = "align", label = "Align", shortLabel = "ALN", code = "08"),
             ),
         )
 
