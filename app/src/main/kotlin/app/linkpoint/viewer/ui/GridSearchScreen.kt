@@ -118,7 +118,10 @@ fun GridSearchScreen(host: ViewerHost) {
     var regionDraft by rememberSaveable { mutableStateOf(searchState.regionFilter) }
     var profileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     val ctx = LocalContext.current
-    val savedReminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
+    val activeGridScope by host.activeGridCacheKey.collectAsState()
+    val savedReminders by remember(ctx, activeGridScope) {
+        EventReminderStore.observe(ctx, gridScope = activeGridScope)
+    }.collectAsState()
     var eventReminderDraft by remember { mutableStateOf<CalendarEventDraft?>(null) }
     var selectedPlace by remember { mutableStateOf<ParcelDirectoryInfo?>(null) }
     var selectedEvent by remember { mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null) }
@@ -367,6 +370,13 @@ fun GridSearchScreen(host: ViewerHost) {
                         } else {
                             ThemedButtonVariant.OUTLINED
                         },
+                        stateDescription = stringResource(
+                            if (filtersExpanded) {
+                                R.string.settings_panel_state_expanded
+                            } else {
+                                R.string.settings_panel_state_collapsed
+                            },
+                        ),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_filter_toggle"),
                     ) {
                         Text(
@@ -1403,8 +1413,14 @@ fun GridSearchScreen(host: ViewerHost) {
 
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
-        val eventDraft = remember(info) { EventCalendarIntents.fromEventDirectoryInfo(info) }
-        val existingReminder = eventDraft?.let { draft -> savedReminders.firstOrNull { it.id == draft.id } }
+        val eventDraft = remember(info, activeGridScope) {
+            EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope)
+        }
+        val existingReminder = eventDraft?.let { draft ->
+            savedReminders.firstOrNull {
+                it.id == draft.id || it.id == "event_${info.eventId}"
+            }
+        }
         ThemedDialog(
             title = info.name.ifBlank { "Event #${info.eventId}" },
             subtitle = buildList {
