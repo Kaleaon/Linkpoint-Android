@@ -25,6 +25,7 @@ import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
@@ -1349,7 +1350,10 @@ class ViewerSession(
         onUpdatedCategoryVersions = ::applyInventoryFolderVersions,
         canFetchCof = {
             _state.value == ConnectionState.CONNECTED &&
-                (!_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() || circuit != null)
+                (
+                    !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() ||
+                        (_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch && circuit != null)
+                    )
         },
         onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
         updateInventory = { transform -> updateInventoryState { st, _ -> transform(st) } },
@@ -1598,9 +1602,37 @@ class ViewerSession(
     private val inFlightLibraryFolderCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val outfitMutationMutex = kotlinx.coroutines.sync.Mutex()
     private val _activeOutfitOperationFolderId = MutableStateFlow<UUID?>(null)
+    private val _isOutfitMutationBusy = MutableStateFlow(false)
 
     /** Folder ID of the currently executing outfit wear/remove operation, or `null` when idle. */
     val activeOutfitOperationFolderId: StateFlow<UUID?> = _activeOutfitOperationFolderId
+
+    /**
+     * `true` while any serialized outfit mutation (outfit wear/remove, save, update-in-place,
+     * RLVa shared folder attach/detach, or bulk wear/detach) holds [outfitMutationMutex].
+     */
+    val isOutfitMutationBusy: StateFlow<Boolean> = _isOutfitMutationBusy
+
+    private suspend fun <T> withOutfitMutationLock(
+        folderId: UUID? = null,
+        block: suspend () -> T,
+    ): T = outfitMutationMutex.withLock {
+        _isOutfitMutationBusy.value = true
+        _activeOutfitOperationFolderId.value = folderId
+        try {
+            block()
+        } finally {
+            _activeOutfitOperationFolderId.value = null
+            _isOutfitMutationBusy.value = false
+        }
+    }
+
+    private fun outfitMutationBusyResult(): OutfitActionResult.Failed? {
+        if (!outfitMutationMutex.isLocked) return null
+        val msg = "Another outfit operation is in progress; please wait."
+        val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+        return OutfitActionResult.Failed(msg)
+    }
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
 
     internal fun activeMuteXferCount(): Int = activeMuteXfers.size
@@ -2270,6 +2302,8 @@ class ViewerSession(
     internal var udpLinkReplyTimeoutMs: Long = 3_000L
     internal var udpFolderFetchTimeoutMs: Long = 15_000L
     internal var folderFetchCapWaitTimeoutMs: Long = 5_000L
+    internal var inventoryHttpFetchMaxAttempts: Int = 3
+    internal var inventoryHttpFetchRetryBaseDelayMs: Long = 250L
     internal var rlvaCofSyncTimeoutMs: Long = 1_000L
     internal var rlvaLinkFetchTimeoutMs: Long = 5_000L
     internal var rlvaWearablesSyncTimeoutMs: Long = 3_000L
@@ -2394,6 +2428,7 @@ class ViewerSession(
         inFlightLibraryItemCopies.clear()
         inFlightLibraryFolderCopies.clear()
         _activeOutfitOperationFolderId.value = null
+        _isOutfitMutationBusy.value = false
         resetPresenceState()
         updateInventoryState { _, index ->
             index.clear()
@@ -11595,46 +11630,49 @@ class ViewerSession(
         val total = uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
 
-        var succeeded = 0
-        var failed = 0
-        val failedIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<String>()
-        var done = 0
+        return withOutfitMutationLock {
+            requireConnected()
+            var succeeded = 0
+            var failed = 0
+            val failedIds = LinkedHashSet<UUID>()
+            val errors = ArrayList<String>()
+            var done = 0
 
-        for (item in uniqueItems) {
-            val state = _inventory.value
-            val effType = state.effectiveAssetType(item)
-            val result = try {
-                when (effType) {
-                    5, 13 -> wearItemResult(item, replace = false)
-                    6, 49 -> attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                    else -> OutfitActionResult.UnsupportedItem(effType, "Item cannot be worn or attached.")
+            for (item in uniqueItems) {
+                val state = _inventory.value
+                val effType = state.effectiveAssetType(item)
+                val result = try {
+                    when (effType) {
+                        5, 13 -> wearItemResultInternal(item, replace = false)
+                        6, 49 -> attachInventoryItemResultInternal(item, attachmentPt = 0, add = true)
+                        else -> OutfitActionResult.UnsupportedItem(effType, "Item cannot be worn or attached.")
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    OutfitActionResult.Failed(e.message ?: "Could not wear item")
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                OutfitActionResult.Failed(e.message ?: "Could not wear item")
+                if (result.isSuccess) {
+                    succeeded++
+                } else {
+                    failed++
+                    failedIds.add(item.id)
+                    errors.add(result.toString())
+                }
+                done++
+                onProgress(done, total)
+                if (done < total) {
+                    delay(UDP_BULK_THROTTLE_MS)
+                }
             }
-            if (result.isSuccess) {
-                succeeded++
-            } else {
-                failed++
-                failedIds.add(item.id)
-                errors.add(result.toString())
-            }
-            done++
-            onProgress(done, total)
-            if (done < total) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
-        }
 
-        return BulkInventoryResult(
-            succeeded = succeeded,
-            failed = failed,
-            failedIds = failedIds,
-            errors = errors,
-        )
+            BulkInventoryResult(
+                succeeded = succeeded,
+                failed = failed,
+                failedIds = failedIds,
+                errors = errors,
+            )
+        }
     }
 
     /**
@@ -11649,40 +11687,43 @@ class ViewerSession(
         val total = uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
 
-        var succeeded = 0
-        var failed = 0
-        val failedIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<String>()
-        var done = 0
+        return withOutfitMutationLock {
+            requireConnected()
+            var succeeded = 0
+            var failed = 0
+            val failedIds = LinkedHashSet<UUID>()
+            val errors = ArrayList<String>()
+            var done = 0
 
-        for (item in uniqueItems) {
-            val result = try {
-                takeOffOrDetachItemResult(item)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                OutfitActionResult.Failed(e.message ?: "Could not detach item")
+            for (item in uniqueItems) {
+                val result = try {
+                    takeOffOrDetachItemResultInternal(item)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    OutfitActionResult.Failed(e.message ?: "Could not detach item")
+                }
+                if (result.isSuccess) {
+                    succeeded++
+                } else {
+                    failed++
+                    failedIds.add(item.id)
+                    errors.add(result.toString())
+                }
+                done++
+                onProgress(done, total)
+                if (done < total) {
+                    delay(UDP_BULK_THROTTLE_MS)
+                }
             }
-            if (result.isSuccess) {
-                succeeded++
-            } else {
-                failed++
-                failedIds.add(item.id)
-                errors.add(result.toString())
-            }
-            done++
-            onProgress(done, total)
-            if (done < total) {
-                delay(UDP_BULK_THROTTLE_MS)
-            }
+
+            BulkInventoryResult(
+                succeeded = succeeded,
+                failed = failed,
+                failedIds = failedIds,
+                errors = errors,
+            )
         }
-
-        return BulkInventoryResult(
-            succeeded = succeeded,
-            failed = failed,
-            failedIds = failedIds,
-            errors = errors,
-        )
     }
 
     /**
@@ -12443,9 +12484,18 @@ class ViewerSession(
     }
 
     private suspend fun dispatchRlvaSharedAttach(eff: RlvaEffect.AttachSharedFolder) {
+        withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+            dispatchRlvaSharedAttachLocked(eff)
+        }
+    }
+
+    private suspend fun dispatchRlvaSharedAttachLocked(eff: RlvaEffect.AttachSharedFolder) {
         val c = circuit ?: return
         hydrateSharedFolderPath(eff.subPath, includeDescendants = eff.recursive)
+        if (!isConnectedForOutfitAction()) return
         ensureCurrentOutfitFolderLoaded()
+        if (!isConnectedForOutfitAction()) return
         val initialEntries = rlva.collectSharedFolderItems(_inventory.value, eff.subPath, eff.recursive)
         if (initialEntries.isEmpty()) return
 
@@ -12736,9 +12786,18 @@ class ViewerSession(
     }
 
     private suspend fun dispatchRlvaSharedDetach(eff: RlvaEffect.DetachSharedFolder) {
+        withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+            dispatchRlvaSharedDetachLocked(eff)
+        }
+    }
+
+    private suspend fun dispatchRlvaSharedDetachLocked(eff: RlvaEffect.DetachSharedFolder) {
         val c = circuit ?: return
         hydrateSharedFolderPath(eff.subPath, includeDescendants = eff.recursive)
+        if (!isConnectedForOutfitAction()) return
         ensureCurrentOutfitFolderLoaded()
+        if (!isConnectedForOutfitAction()) return
         val inv = _inventory.value
         val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
         if (entries.isEmpty()) return
@@ -15172,6 +15231,15 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        outfitMutationBusyResult()?.let { return it }
+        return wearItemResultInternal(item, replace)
+    }
+
+    private fun wearItemResultInternal(item: InventoryItem, replace: Boolean = false): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val inv = _inventory.value
         if (inv.isItemInTrash(item)) {
             val msg = "Restore \"${item.name}\" from Trash before wearing it."
@@ -15187,16 +15255,18 @@ class ViewerSession(
             if (hasItemFetchCapability()) {
                 scope.launch {
                     ensureLinkTargetsLoaded(listOf(item))
-                    if (_state.value != ConnectionState.CONNECTED || circuit == null) return@launch
-                    val updatedInv = _inventory.value
-                    val resolvedTarget = updatedInv.resolveItem(item)
-                    if (updatedInv.isItemInTrash(resolvedTarget)) {
-                        _notices.tryEmit(ViewerNotice.Error("Restore \"${resolvedTarget.name}\" from Trash before wearing it."))
-                    } else if (resolvedTarget.assetType != AT_LINK) {
-                        wearResolvedItem(resolvedTarget, replace)
-                    } else {
-                        _notices.tryEmit(ViewerNotice.Error("Could not load linked item \"${item.name}\""))
-                        requestAgentWearables()
+                    withOutfitMutationLock {
+                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                        val updatedInv = _inventory.value
+                        val resolvedTarget = updatedInv.resolveItem(item)
+                        if (updatedInv.isItemInTrash(resolvedTarget)) {
+                            val _ = _notices.tryEmit(ViewerNotice.Error("Restore \"${resolvedTarget.name}\" from Trash before wearing it."))
+                        } else if (resolvedTarget.assetType != AT_LINK) {
+                            val _ = wearResolvedItem(resolvedTarget, replace)
+                        } else {
+                            val _ = _notices.tryEmit(ViewerNotice.Error("Could not load linked item \"${item.name}\""))
+                            requestAgentWearables()
+                        }
                     }
                 }
                 return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
@@ -15219,7 +15289,7 @@ class ViewerSession(
         val slot = resolveWearableType(resolved)
         if (slot == null) {
             return if (resolved.assetType == 6 || resolved.assetType == 49) {
-                attachInventoryItemResult(resolved, attachmentPt = 0, add = !replace)
+                attachInventoryItemResultInternal(resolved, attachmentPt = 0, add = !replace)
             } else {
                 OutfitActionResult.UnsupportedItem(
                     assetType = resolved.assetType,
@@ -15294,15 +15364,17 @@ class ViewerSession(
             scope.launch {
                 try {
                     val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
-                    if (!isConnectedForOutfitAction()) return@launch
-                    val latestInv = _inventory.value
-                    val copiedItem = latestInv.findItem(copiedId)
-                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                        val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                        _notices.tryEmit(ViewerNotice.Error(msg))
-                        return@launch
+                    withOutfitMutationLock {
+                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                        val latestInv = _inventory.value
+                        val copiedItem = latestInv.findItem(copiedId)
+                        if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                            val msg = "Could not copy \"${resolved.name}\" to My Inventory."
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            return@withOutfitMutationLock
+                        }
+                        val _ = wearResolvedItem(copiedItem, replace)
                     }
-                    val _ = wearResolvedItem(copiedItem, replace)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -15381,6 +15453,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        outfitMutationBusyResult()?.let { return it }
         if (wearableType.isBodyPart) {
             _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${wearableType.label}) without a replacement"))
             return OutfitActionResult.MandatoryBodyPart(wearableType)
@@ -15424,6 +15497,15 @@ class ViewerSession(
 
     /** Remove a single currently worn wearable identified by its inventory [itemId] (or link ID), returning a typed [OutfitActionResult]. */
     fun takeOffWearableItemResult(itemId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        return takeOffWearableItemResultInternal(itemId)
+    }
+
+    private fun takeOffWearableItemResultInternal(itemId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
@@ -15549,6 +15631,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        outfitMutationBusyResult()?.let { return it }
         if (delta == 0) {
             return OutfitActionResult.Failed("Layer order is unchanged.")
         }
@@ -15841,6 +15924,15 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        outfitMutationBusyResult()?.let { return it }
+        return takeOffOrDetachItemResultInternal(item)
+    }
+
+    private fun takeOffOrDetachItemResultInternal(item: InventoryItem): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val inv = _inventory.value
         if (isBodyPartItem(item, inv)) {
             val slot = resolveWearableSlot(item, inv)
@@ -15849,23 +15941,26 @@ class ViewerSession(
         }
         val targetId = inv.linkTargetId(item)
         if (isWearableItem(item, inv)) {
-            val primary = takeOffWearableItemResult(targetId)
+            val primary = takeOffWearableItemResultInternal(targetId)
             if (primary !is OutfitActionResult.NotWorn || item.id == targetId) return primary
-            return takeOffWearableItemResult(item.id)
+            return takeOffWearableItemResultInternal(item.id)
         }
         val pointName = resolveAttachmentPointName(targetId) ?: resolveAttachmentPointName(item.id) ?: ""
-        return detachInventoryItemResult(targetId, pointName)
+        return detachInventoryItemInternal(targetId, pointName, syncCof = true)
     }
 
     /** Suspend variant of [takeOffWearableItem] that fetches an unloaded COF before lookup. */
     suspend fun takeOffWearableItemAsync(itemId: UUID): Boolean {
         requireConnected()
-        currentOutfitFolderId()?.let { cofId ->
-            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                val _ = cofCoordinator.ensureCofLoaded(cofId)
+        return withOutfitMutationLock {
+            requireConnected()
+            currentOutfitFolderId()?.let { cofId ->
+                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    val _ = cofCoordinator.ensureCofLoaded(cofId)
+                }
             }
+            takeOffWearableItemResultInternal(itemId).isSuccess
         }
-        return takeOffWearableItem(itemId)
     }
 
     /**
@@ -15888,6 +15983,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        outfitMutationBusyResult()?.let { return it }
         val current = _wornWearables.value
         val inv = _inventory.value
         val cofId = currentOutfitFolderId()
@@ -16000,32 +16096,27 @@ class ViewerSession(
             return OutfitActionResult.Failed("Already copying \"$folderName\" to My Inventory…")
         }
         try {
-            return outfitMutationMutex.withLock {
-                _activeOutfitOperationFolderId.value = folderId
-                try {
-                    if (!isConnectedForOutfitAction()) {
-                        _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
-                        return@withLock OutfitActionResult.NotConnected
-                    }
-                    val freshInvBefore = _inventory.value
-                    val freshCofId = freshInvBefore.currentOutfitFolderId()
-                    if (folderId == freshCofId || freshInvBefore.isCurrentOutfitFolder(folderId)) {
-                        val msg = "Current Outfit cannot be worn as an outfit folder."
-                        _notices.tryEmit(ViewerNotice.Error(msg))
-                        return@withLock OutfitActionResult.Failed(msg)
-                    }
-                    val freshTrashId = freshInvBefore.trashFolderId()
-                    if (freshInvBefore.folders[folderId]?.typeDefault == 14 ||
-                        (freshTrashId != null && freshInvBefore.isInSubtree(folderId, freshTrashId))
-                    ) {
-                        val msg = "Restore this folder from Trash before wearing it as an outfit."
-                        _notices.tryEmit(ViewerNotice.Error(msg))
-                        return@withLock OutfitActionResult.Failed(msg)
-                    }
-                    wearOutfitFolderResultInternal(folderId, replace, freshInvBefore, freshCofId, isLibrarySourceFolder)
-                } finally {
-                    _activeOutfitOperationFolderId.value = null
+            return withOutfitMutationLock(folderId = folderId) {
+                if (!isConnectedForOutfitAction()) {
+                    _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                    return@withOutfitMutationLock OutfitActionResult.NotConnected
                 }
+                val freshInvBefore = _inventory.value
+                val freshCofId = freshInvBefore.currentOutfitFolderId()
+                if (folderId == freshCofId || freshInvBefore.isCurrentOutfitFolder(folderId)) {
+                    val msg = "Current Outfit cannot be worn as an outfit folder."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return@withOutfitMutationLock OutfitActionResult.Failed(msg)
+                }
+                val freshTrashId = freshInvBefore.trashFolderId()
+                if (freshInvBefore.folders[folderId]?.typeDefault == 14 ||
+                    (freshTrashId != null && freshInvBefore.isInSubtree(folderId, freshTrashId))
+                ) {
+                    val msg = "Restore this folder from Trash before wearing it as an outfit."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return@withOutfitMutationLock OutfitActionResult.Failed(msg)
+                }
+                wearOutfitFolderResultInternal(folderId, replace, freshInvBefore, freshCofId, isLibrarySourceFolder)
             }
         } finally {
             if (isLibrarySourceFolder) {
@@ -16717,13 +16808,8 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return outfitMutationMutex.withLock {
-            _activeOutfitOperationFolderId.value = folderId
-            try {
-                removeOutfitFolderResultInternal(folderId)
-            } finally {
-                _activeOutfitOperationFolderId.value = null
-            }
+        return withOutfitMutationLock(folderId = folderId) {
+            removeOutfitFolderResultInternal(folderId)
         }
     }
 
@@ -19070,6 +19156,19 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        outfitMutationBusyResult()?.let { return it }
+        return attachInventoryItemResultInternal(item, attachmentPt, add)
+    }
+
+    private fun attachInventoryItemResultInternal(
+        item: InventoryItem,
+        attachmentPt: Int = 0,
+        add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
         if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
@@ -19079,7 +19178,7 @@ class ViewerSession(
         }
         val effType = inv.effectiveAssetType(resolved)
         if (effType == 5 || effType == 13) {
-            return wearItemResult(resolved, replace = !add)
+            return wearItemResultInternal(resolved, replace = !add)
         }
         if (effType != 6 && effType != 49) {
             return OutfitActionResult.UnsupportedItem(
@@ -19124,15 +19223,17 @@ class ViewerSession(
             scope.launch {
                 try {
                     val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
-                    if (!isConnectedForOutfitAction()) return@launch
-                    val latestInv = _inventory.value
-                    val copiedItem = latestInv.findItem(copiedId)
-                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                        val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                        _notices.tryEmit(ViewerNotice.Error(msg))
-                        return@launch
+                    withOutfitMutationLock {
+                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                        val latestInv = _inventory.value
+                        val copiedItem = latestInv.findItem(copiedId)
+                        if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                            val msg = "Could not copy \"${resolved.name}\" to My Inventory."
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            return@withOutfitMutationLock
+                        }
+                        val _ = attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
                     }
-                    val _ = attachInventoryItemResult(copiedItem, attachmentPt = attachmentPt, add = add)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -19213,7 +19314,14 @@ class ViewerSession(
     ): Boolean = attachInventoryItemResult(item, attachmentPt, add).isSuccess
 
     /** Detach an attachment back into inventory (or remove a single clothing wearable), returning a typed [OutfitActionResult]. */
-    fun detachInventoryItemResult(itemId: UUID, attachmentPointName: String = ""): OutfitActionResult = detachInventoryItemInternal(itemId, attachmentPointName, syncCof = true)
+    fun detachInventoryItemResult(itemId: UUID, attachmentPointName: String = ""): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        return detachInventoryItemInternal(itemId, attachmentPointName, syncCof = true)
+    }
 
     private fun detachInventoryItemInternal(
         itemId: UUID,
@@ -19234,7 +19342,7 @@ class ViewerSession(
                 if (targetId != null) allWornWearables().firstOrNull { it.itemId == targetId } else null
             }
         if (wornMatch != null) {
-            return takeOffWearableItemResult(wornMatch.itemId)
+            return takeOffWearableItemResultInternal(wornMatch.itemId)
         }
         val cofId = currentOutfitFolderId()
         val cofLink = cofId
@@ -19315,6 +19423,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        outfitMutationBusyResult()?.let { return it }
         val globalDetachDecision = attachmentRlvaGate.canDetachAllGlobal()
         if (globalDetachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(globalDetachDecision.reason))
@@ -19586,7 +19695,14 @@ class ViewerSession(
      * normalized point aliases) and clean up worn tracking, RLVa locks, and Current Outfit Folder
      * links.
      */
-    fun detachWornObjectResult(localId: Long, attachmentPointName: String = ""): OutfitActionResult = detachSceneObjectInternal(localId, attachmentPointName)
+    fun detachWornObjectResult(localId: Long, attachmentPointName: String = ""): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        return detachSceneObjectInternal(localId, attachmentPointName)
+    }
 
     /**
      * Detach a worn attachment (such as a HUD) directly by [localId] without blocking on
@@ -23884,6 +24000,16 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return SaveOutfitResult.NotConnected
         }
+        return withOutfitMutationLock {
+            saveCurrentOutfitResultLocked(outfitName)
+        }
+    }
+
+    private suspend fun saveCurrentOutfitResultLocked(outfitName: String): SaveOutfitResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return SaveOutfitResult.NotConnected
+        }
         val cleanName = outfitName.trim().ifBlank { "New Outfit" }.take(63)
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId
             ?: run {
@@ -24040,6 +24166,16 @@ class ViewerSession(
      * links on network error.
      */
     suspend fun updateCurrentOutfitInPlace(targetFolderId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        return withOutfitMutationLock {
+            updateCurrentOutfitInPlaceLocked(targetFolderId)
+        }
+    }
+
+    private suspend fun updateCurrentOutfitInPlaceLocked(targetFolderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
@@ -26933,6 +27069,14 @@ class ViewerSession(
         _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
     }
 
+    private fun missingInventoryFetchCapMessage(isLibrary: Boolean): String = if (isLibrary) {
+        "FetchLibDescendents2/FetchInventoryDescendents2 capability unavailable"
+    } else {
+        "FetchInventoryDescendents2 capability unavailable"
+    }
+
+    private fun isRetryableInventoryHttpStatus(status: Int): Boolean = status == 408 || status == 429 || status in 500..599
+
     /**
      * Wait briefly for an in-flight region capability fetch (`startCaps`) when [_capabilities] is
      * empty (for example immediately after login/reconnect or a region teleport) so folder fetches
@@ -26988,6 +27132,13 @@ class ViewerSession(
                 }
                 val cap = folderFetchCap(isLibrary)
                 if (cap == null) {
+                    if (!_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch) {
+                        throw InventoryFetchException(
+                            message = missingInventoryFetchCapMessage(isLibrary),
+                            statusCode = null,
+                            retryable = false,
+                        )
+                    }
                     for (folderId in groupIds) {
                         fetchInventoryFolderViaUdp(folderId)
                     }
@@ -27121,6 +27272,13 @@ class ViewerSession(
                             }
                             val cap = folderFetchCap(isLibrary)
                             if (cap == null) {
+                                if (!_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch) {
+                                    throw InventoryFetchException(
+                                        message = missingInventoryFetchCapMessage(isLibrary),
+                                        statusCode = null,
+                                        retryable = false,
+                                    )
+                                }
                                 for (folderId in groupIds) {
                                     fetchInventoryFolderViaUdp(folderId)
                                     loadedIds += folderId
@@ -27332,37 +27490,46 @@ class ViewerSession(
         } else {
             null
         }
-        val r = try {
-            http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
-        } catch (_: java.io.IOException) {
-            if (fallbackPersonalCap != null) {
-                return fetchAndParseInventoryFolderBatch(
-                    cap = fallbackPersonalCap,
-                    requestedIds = requestedIds,
-                    throwOnSingleBadFolder = throwOnSingleBadFolder,
-                    isLibrary = false,
-                    allowCapRefreshRetry = allowCapRefreshRetry,
-                )
-            }
-            if (allowCapRefreshRetry) {
-                awaitCapabilitiesIfPending()
-                val refreshedCap = folderFetchCap(isLibrary)
-                if (refreshedCap != null && refreshedCap != cap) {
-                    return fetchAndParseInventoryFolderBatch(
-                        cap = refreshedCap,
-                        requestedIds = requestedIds,
-                        throwOnSingleBadFolder = throwOnSingleBadFolder,
-                        isLibrary = isLibrary,
-                        allowCapRefreshRetry = false,
-                    )
+        val maxAttempts = inventoryHttpFetchMaxAttempts.coerceAtLeast(1)
+        val baseDelayMs = inventoryHttpFetchRetryBaseDelayMs.coerceAtLeast(0L)
+        var lastHttpResponse: HttpResponse? = null
+        var lastIoError: java.io.IOException? = null
+        var lastRetryable = true
+
+        for (attempt in 1..maxAttempts) {
+            lastHttpResponse = null
+            lastIoError = null
+            val responseAttempt = try {
+                http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
+            } catch (e: java.io.IOException) {
+                lastIoError = e
+                lastRetryable = if (e is HttpStatusException) !e.isPermanentClientError else true
+                if (attempt < maxAttempts && lastRetryable) {
+                    if (baseDelayMs > 0L) {
+                        val backoffMs = (baseDelayMs * (1L shl (attempt - 1).coerceAtMost(3))).coerceAtMost(1_000L)
+                        delay(backoffMs)
+                    }
+                    continue
                 }
+                break
             }
-            for (folderId in requestedIds) {
-                fetchInventoryFolderViaUdp(folderId)
+            lastHttpResponse = responseAttempt
+            if (responseAttempt.ok) {
+                break
             }
-            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
+            lastRetryable = isRetryableInventoryHttpStatus(responseAttempt.status)
+            if (attempt < maxAttempts && lastRetryable) {
+                if (baseDelayMs > 0L) {
+                    val backoffMs = (baseDelayMs * (1L shl (attempt - 1).coerceAtMost(3))).coerceAtMost(1_000L)
+                    delay(backoffMs)
+                }
+                continue
+            }
+            break
         }
-        if (!r.ok) {
+
+        val r = lastHttpResponse
+        if (r == null || !r.ok) {
             if (fallbackPersonalCap != null) {
                 return fetchAndParseInventoryFolderBatch(
                     cap = fallbackPersonalCap,
@@ -27385,10 +27552,38 @@ class ViewerSession(
                     )
                 }
             }
-            for (folderId in requestedIds) {
-                fetchInventoryFolderViaUdp(folderId)
+            if (_gridCapabilityProfile.value.supportsUdpInventoryFolderFetch) {
+                for (folderId in requestedIds) {
+                    fetchInventoryFolderViaUdp(folderId)
+                }
+                return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
             }
-            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
+            val capName = if (isLibrary) "FetchLibDescendents2" else "FetchInventoryDescendents2"
+            if (lastIoError != null) {
+                val statusCode = (lastIoError as? HttpStatusException)?.status
+                val detail = lastIoError.message?.takeIf { it.isNotBlank() } ?: lastIoError::class.java.simpleName
+                val message = if (statusCode != null) {
+                    "$capName failed with HTTP $statusCode: $detail"
+                } else {
+                    "$capName network error: $detail"
+                }
+                throw InventoryFetchException(
+                    message = message,
+                    statusCode = statusCode,
+                    retryable = lastRetryable,
+                    cause = lastIoError,
+                )
+            }
+            val statusCode = r?.status
+            throw InventoryFetchException(
+                message = if (statusCode != null) {
+                    "$capName failed with HTTP $statusCode"
+                } else {
+                    "$capName failed"
+                },
+                statusCode = statusCode,
+                retryable = lastRetryable,
+            )
         }
         val response = try {
             Llsd.parseXml(r.body).asLlsdMap()

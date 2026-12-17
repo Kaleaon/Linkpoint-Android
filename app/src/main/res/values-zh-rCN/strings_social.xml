@@ -603,11 +603,15 @@
     <string name="social_voice_action_join_spatial">加入空间之声</string>
     <string name="social_voice_action_leave">离开</string>
     <string name="social_voice_action_mute_mic">静音 Mic</string>
+    <string name="social_voice_action_resume_audio">恢复音频</string>
     <string name="social_voice_action_unmute_mic">解密密克语Name</string>
     <string name="social_voice_active_speakers_header">主动发言者(%1$d)</string>
     <string name="social_voice_aec_title">回声取消( AEC)</string>
     <string name="social_voice_agc_title">自动增益控制( AGC)</string>
     <string name="social_voice_audio_output_title">音频输出</string>
+    <string name="social_voice_audio_paused_body">另一个应用正在使用音频。轻点“恢复音频”即可重新收听其他发言者。</string>
+    <string name="social_voice_audio_paused_state">音频已被其他应用暂停</string>
+    <string name="social_voice_audio_paused_title">语音音频已暂停</string>
     <string name="social_voice_audio_processing_title">音频处理</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>
@@ -676,6 +680,7 @@
     <string name="social_voice_ns_max">马克斯</string>
     <string name="social_voice_ns_med">医疗</string>
     <string name="social_voice_ns_off">关闭</string>
+    <string name="social_voice_pill_audio_paused">音频已暂停</string>
     <string name="social_voice_pill_error">语音错误</string>
     <string name="social_voice_pill_idle">语音</string>
     <string name="social_voice_pill_joining">正在加入…</string>
@@ -696,6 +701,7 @@
     <string name="social_voice_ptt_tap_to_mute">将 ^ 磁带切入静音</string>
     <string name="social_voice_ptt_tap_to_talk">敲打到说话</string>
     <string name="social_voice_ptt_transmitting">传送…</string>
+    <string name="social_voice_resume_audio_cd">语音音频已被其他应用暂停。轻点以恢复语音音频。</string>
     <string name="social_voice_route_bluetooth">蓝牙耳机</string>
     <string name="social_voice_route_earpiece">听筒</string>
     <string name="social_voice_route_speaker">扬声器</string>
@@ -719,6 +725,7 @@
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空间语音连接 ^ %1$d 活动</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · 音频已暂停</string>
     <string name="social_voice_status_suffix_listen_only">· 仅听话</string>
     <string name="social_voice_status_suffix_mod_muted">* 主持人哑音</string>
     <string name="social_voice_status_unavailable">无法使用的声音: %1$s</string>
