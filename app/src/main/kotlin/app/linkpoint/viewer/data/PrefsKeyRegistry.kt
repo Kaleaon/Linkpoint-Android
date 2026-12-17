@@ -236,6 +236,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("auto_send_dictated_chat", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("chat_bar_command_line_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hide_self_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("mouselook_self_visibility", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("handheld_gyro_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("master_muted", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("master_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -293,6 +294,7 @@ object PrefsKeyRegistry {
         // ---- Social & AO ----
         add(ExactPrefKeySpec("contacts", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("chat_logs_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_SERVER_DM_HISTORY_SYNC_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("chat_translation_target_lang", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("chat_translation_local_auto", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("chat_translation_auto_threads", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))

@@ -24,25 +24,29 @@ class EventReminderReceiver : BroadcastReceiver() {
 
         when (intent.action) {
             ACTION_FIRE_REMINDER -> {
-                val persisted = EventReminderStore.findById(context, reminderId)
-                val reminder = persisted ?: buildFallbackReminder(intent, reminderId) ?: return
-                val isEnabled = runCatching { Prefs(context).notifyEventReminders }.getOrDefault(true)
-                val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull()
-                val isBusy = appHost?.session?.doNotDisturb?.value == true
-                val isInForeground = appHost?.appInForeground?.value == true
-                val result = EventReminderNotification.deliver(
-                    context = context,
-                    reminder = reminder,
-                    isEnabled = isEnabled,
-                    isBusy = isBusy,
-                    isInForeground = isInForeground,
-                    playForegroundChime = { appHost?.playEventReminderForegroundChime() },
-                )
-                val delivered = result == EventReminderDeliveryResult.FOREGROUND_CHIME ||
-                    result == EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
-                if (delivered && persisted != null) {
-                    val _ = EventReminderStore.markDelivered(context, reminderId)
+                val all = EventReminderStore.loadAll(context)
+                val persisted = all.firstOrNull { it.id == reminderId }
+                val reminder = persisted ?: buildFallbackReminder(intent, reminderId)
+                if (reminder != null) {
+                    val isEnabled = runCatching { Prefs(context).notifyEventReminders }.getOrDefault(true)
+                    val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull
+                    val isBusy = appHost?.session?.doNotDisturb?.value == true
+                    val isInForeground = appHost?.appInForeground?.value == true
+                    val result = EventReminderNotification.deliver(
+                        context = context,
+                        reminder = reminder,
+                        isEnabled = isEnabled,
+                        isBusy = isBusy,
+                        isInForeground = isInForeground,
+                        playForegroundChime = { appHost?.playEventReminderForegroundChime() },
+                    )
+                    val delivered = result == EventReminderDeliveryResult.FOREGROUND_CHIME ||
+                        result == EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
+                    if (delivered && persisted != null) {
+                        val _ = EventReminderStore.markDelivered(context, reminderId)
+                    }
                 }
+                val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = all)
             }
 
             ACTION_SNOOZE_REMINDER -> {

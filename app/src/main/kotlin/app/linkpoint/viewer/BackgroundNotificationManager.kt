@@ -19,7 +19,6 @@ import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
-import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.createBitmap
@@ -32,6 +31,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
@@ -1688,8 +1688,7 @@ internal class AndroidBackgroundNotificationPoster(
 
     private fun canPostNotifications(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
+            val granted = context.checkSelfPermission(
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return false
@@ -1817,6 +1816,8 @@ class BackgroundNotificationManager internal constructor(
     private val sessionStateFlow: StateFlow<ConnectionState> = session.state,
     private val scriptTeleportRequestsFlow: kotlinx.coroutines.flow.SharedFlow<app.linkpoint.core.model.ScriptTeleportRequestEvent> =
         session.scriptTeleportRequests,
+    private val experiencePermissionsFlow: StateFlow<List<ExperiencePermissionPrompt>> =
+        session.experiencePermissions,
     private val isGroupMuted: (UUID) -> Boolean = { false },
 ) {
     constructor(
@@ -1934,6 +1935,7 @@ class BackgroundNotificationManager internal constructor(
         observeOffers()
         observeDialogs()
         observeScriptPermissions()
+        observeExperiencePermissions()
         observeScriptTeleportRequests()
         observeNotifications()
         observeLogoutForTrackedReplies()
@@ -2807,6 +2809,37 @@ class BackgroundNotificationManager internal constructor(
         }
     }
 
+    private fun observeExperiencePermissions() {
+        val _ = scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            experiencePermissionsFlow.collect { prompts ->
+                val currentByKey = prompts.associateBy { experiencePermissionAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    val _ = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
+                for (key in added) {
+                    val prompt = currentByKey[key] ?: continue
+                    when (AlertEventClassifier.classifyExperiencePermission(prompt).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS ->
+                            onNewInventoryOffer(key, formatExperiencePermissionLine(prompt, strings), prompt.receivedAt)
+
+                        else ->
+                            onNewWorldAlert(key, formatExperiencePermissionLine(prompt, strings), prompt.receivedAt)
+                    }
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
     private fun observeScriptTeleportRequests() {
         scope.launch {
             var sequence = 0L
@@ -2921,6 +2954,8 @@ class BackgroundNotificationManager internal constructor(
 
         internal fun permissionAlertKey(prompt: ScriptPermissionPrompt): String = "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
 
+        internal fun experiencePermissionAlertKey(prompt: ExperiencePermissionPrompt): String = "exp_perm:${prompt.experienceId}"
+
         internal fun recordAlertKey(record: NotificationRecord): String = when (record.kind) {
             NotificationKind.OFFER -> "offer:${record.referenceId ?: record.id}"
 
@@ -3000,6 +3035,15 @@ class BackgroundNotificationManager internal constructor(
             } else {
                 strings.permissionRequest(obj, perms)
             }
+        }
+
+        internal fun formatExperiencePermissionLine(
+            prompt: ExperiencePermissionPrompt,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val title = prompt.displayTitle.trim().ifBlank { strings.fallbackScriptedObject }
+            val detail = prompt.displayDescription.trim().replace('\n', ' ').ifBlank { strings.permissionFallback }
+            return strings.permissionRequest(title, detail)
         }
 
         internal fun formatNotificationRecordLine(

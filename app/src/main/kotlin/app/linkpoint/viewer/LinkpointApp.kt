@@ -108,10 +108,27 @@ internal fun mapTrimMemoryLevel(
 open class LinkpointApp : Application() {
     lateinit var bugReporter: AutoBugReporter
         private set
-    lateinit var host: ViewerHost
-        private set
 
-    internal fun hostOrNull(): ViewerHost? = if (::host.isInitialized) host else null
+    private val hostLock = Any()
+
+    @Volatile
+    private var _host: ViewerHost? = null
+
+    private lateinit var appPrefs: Prefs
+
+    /**
+     * Non-initializing accessor for opportunistic background callers (widgets, Quick Settings tiles,
+     * broadcast receivers, locale refresh) so they never force heavy 3D viewer initialization.
+     */
+    val hostOrNull: ViewerHost?
+        get() = _host
+
+    /**
+     * Thread-safe lazily initialized [ViewerHost]. First access loads [NativeJ2kDecoder],
+     * constructs [ViewerHost], and installs the Coil image loader exactly once.
+     */
+    val host: ViewerHost
+        get() = _host ?: ensureHostInitialized()
 
     @Volatile
     private var lastObservedLocaleTag: String? = null
@@ -145,6 +162,7 @@ open class LinkpointApp : Application() {
         deviceTier = resolvedTier
         deviceTierDefaults = tierDefaults
         val prefs = Prefs(this, tierDefaults)
+        appPrefs = prefs
         // Install automatic crash/ANR/error capture before native graphics initialization.
         bugReporter = AutoBugReporter(this, prefs)
         // Only run the bounded blocking flush if a previous launch recorded a pre-UI
@@ -154,8 +172,14 @@ open class LinkpointApp : Application() {
             bugReporter.flushPendingReportsBlocking()
         }
         NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }
-        val _ = NativeJ2kDecoder.installIfAvailable()
-        host = try {
+        lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
+    }
+
+    private fun ensureHostInitialized(): ViewerHost = synchronized(hostLock) {
+        _host?.let { return it }
+        val prefs = if (::appPrefs.isInitialized) appPrefs else Prefs(this, deviceTierDefaults)
+        val _ = installNativeJ2kDecoder()
+        val created = try {
             ViewerHost(this, prefs, bugReporter)
         } catch (t: Throwable) {
             // The app cannot run without the host, but persist the failure
@@ -171,15 +195,22 @@ open class LinkpointApp : Application() {
             throw t
         }
         try {
-            host.streamingCache.installCoilImageLoader()
+            created.streamingCache.installCoilImageLoader()
         } catch (t: Throwable) {
             val _ = bugReporter.captureException(
                 throwable = t,
                 title = "Coil image loader init failed",
             )
         }
-        lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
+        _host = created
+        created
     }
+
+    /**
+     * Installs native JPEG 2000 decoding (`liblinkpoint_j2k.so`) on first [ViewerHost] creation.
+     * Overridable in tests to verify lazy initialization without loading native libraries.
+     */
+    protected open fun installNativeJ2kDecoder(): Boolean = NativeJ2kDecoder.installIfAvailable()
 
     /**
      * Probes hardware RAM, heap class, and performance class once during startup.
@@ -222,9 +253,7 @@ open class LinkpointApp : Application() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val syncedTag = AppLocaleController.syncFromPlatform(this, Prefs(this))
-        if (::host.isInitialized) {
-            host.syncAppLanguageTagFromPlatform(syncedTag)
-        }
+        hostOrNull?.syncAppLanguageTagFromPlatform(syncedTag)
         val refreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
             createConfigurationContext(newConfig)
         } else {
@@ -240,14 +269,14 @@ open class LinkpointApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (!::host.isInitialized) return
+        val initializedHost = hostOrNull ?: return
         val tier = mapTrimMemoryLevel(level, deviceTier) ?: return
-        host.trimMemory(tier)
+        initializedHost.trimMemory(tier)
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        if (!::host.isInitialized) return
-        host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        val initializedHost = hostOrNull ?: return
+        initializedHost.trimMemory(MemoryTrimTier.AGGRESSIVE)
     }
 }

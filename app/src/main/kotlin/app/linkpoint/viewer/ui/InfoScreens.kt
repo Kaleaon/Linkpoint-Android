@@ -165,6 +165,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -636,7 +637,7 @@ fun InventoryScreen(host: ViewerHost) {
     }
 
     // Fetch notecard asset text whenever a notecard is opened or retried.
-    LaunchedEffect(readingNotecard?.id, notecardReloadNonce) {
+    LaunchedEffect(readingNotecard?.id, readingNotecard?.assetId, notecardReloadNonce) {
         val card = readingNotecard ?: return@LaunchedEffect
         notecardLoading = true
         notecardError = null
@@ -645,7 +646,13 @@ fun InventoryScreen(host: ViewerHost) {
         notecardEmbeddedItemCount = 0
         notecardEmbeddedItems = emptyList()
         try {
-            val parsed = host.session.fetchNotecard(card)
+            val parsed = if (card.parentId == Messages.NULL_UUID) {
+                val assetId = card.assetId
+                    ?: throw java.io.IOException("This embedded notecard has no readable asset ID.")
+                host.session.fetchNotecardByAssetId(assetId)
+            } else {
+                host.session.fetchNotecard(card)
+            }
             notecardBody = parsed.bodyText
             notecardEmbeddedItemsBlock = parsed.embeddedItemsBlock
             notecardEmbeddedItemCount = parsed.embeddedItemCount
@@ -1368,14 +1375,10 @@ fun InventoryScreen(host: ViewerHost) {
                 } else {
                     filtersLabel
                 }
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 2.dp)
                         .testTag("inventory_utility_row"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (visible.isRecentView) {
                         for (window in RecentTimeWindow.entries) {
@@ -2609,16 +2612,26 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Notecard UTF-8 Reader Bottom Sheet (with embedded items copy & SLurl extraction)
+    // Notecard UTF-8 Reader Bottom Sheet (with embedded items copy, direct open, & SLurl extraction)
     readingNotecard?.let { notecard ->
+        val isNestedNotecard = notecard.parentId == Messages.NULL_UUID
+        fun embeddedAsInventoryItem(embedded: NotecardEmbeddedItem): InventoryItem = InventoryItem(
+            id = embedded.itemId,
+            parentId = Messages.NULL_UUID,
+            name = embedded.name,
+            assetType = embedded.assetType,
+            invType = if (embedded.invType >= 0) embedded.invType else embedded.assetType,
+            description = embedded.description,
+            assetId = embedded.assetId,
+        )
         NotecardReaderBottomSheet(
-            notecardKey = notecard.id to notecardReloadNonce,
+            notecardKey = Triple(notecard.id, notecard.assetId, notecardReloadNonce),
             title = notecard.name,
             loading = notecardLoading,
             error = notecardError,
             body = notecardBody,
             embeddedItems = notecardEmbeddedItems,
-            canEdit = InventoryActionLogic.canEditInventoryItem(inv, notecard),
+            canEdit = !isNestedNotecard && InventoryActionLogic.canEditInventoryItem(inv, notecard),
             onDismiss = { readingNotecard = null },
             onRetryLoad = { notecardReloadNonce++ },
             onEdit = {
@@ -2641,6 +2654,18 @@ fun InventoryScreen(host: ViewerHost) {
                     notecardItemId = notecard.id,
                     embeddedItem = embeddedItem,
                 )
+            },
+            onTeleportLandmark = { embeddedItem ->
+                confirmLandmarkTeleport = embeddedAsInventoryItem(embeddedItem)
+            },
+            onPreviewTexture = { embeddedItem ->
+                previewingTexture = embeddedAsInventoryItem(embeddedItem)
+            },
+            onPreviewSound = { embeddedItem ->
+                previewingMedia = embeddedAsInventoryItem(embeddedItem)
+            },
+            onOpenNotecard = { embeddedItem ->
+                readingNotecard = embeddedAsInventoryItem(embeddedItem)
             },
         )
     }
@@ -3019,13 +3044,7 @@ private fun InventoryBulkActionBar(
                         modifier = Modifier.testTag("inventory_bulk_protected_hint"),
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                ThemedFlowActionRow {
                     ThemedButton(
                         onClick = onMove,
                         enabled = !busy && capabilities.canMove,
@@ -4875,13 +4894,11 @@ fun GroupsScreen(host: ViewerHost) {
         ) {
             if (rolesPickerGroups.size > 1) {
                 item(key = "roles_group_picker") {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup()
                             .testTag("roles_group_picker"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         rolesPickerGroups.forEach { g ->
                             ThemedChip(
@@ -6024,12 +6041,9 @@ fun GroupsScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                     if (groups.size > 1 && liveNotices.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ThemedFlowActionRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalSpacing = 6.dp,
                         ) {
                             ThemedChip(
                                 selected = selectedGroupFilter == null,
