@@ -340,6 +340,7 @@
     <string name="parcel_audio_stop">توقف</string>
     <string name="parcel_audio_volume_label">مجلد موسيقى بارسيل</string>
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
     <string name="privacy_shield_screenshot_banner_body">درع الخصوصية متوقف. فعّله لإخفاء الرصيد وأسماء المناطق ومعاينات الدردشة.</string>
@@ -836,6 +837,7 @@
     <string name="shell_update_retry">إعادة المحاولة</string>
     <string name="shell_update_skip_version">دق هذه النسخة</string>
     <string name="shell_update_up_to_date">أنت تستخدم أحدث إصدار — v%1$s</string>
+    <string name="state_block_loading_progress_cd">تقدم التحميل</string>
     <string name="system_dialog_experience_allow">سماح</string>
     <string name="system_dialog_experience_allow_cd">السماح للتجربة %1$s (المالك: %2$s)</string>
     <string name="system_dialog_experience_block">حظر</string>

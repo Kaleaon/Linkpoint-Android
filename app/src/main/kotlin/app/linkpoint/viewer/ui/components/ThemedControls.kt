@@ -7,16 +7,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -982,6 +988,111 @@ fun ThemedContentColumn(
                 .fillMaxWidth()
                 .padding(resolvedPadding),
             verticalArrangement = Arrangement.spacedBy(resolvedSpacing),
+            horizontalAlignment = horizontalAlignment,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Resolves the effective maximum content width for a responsive screen container by taking the
+ * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
+ * `520.dp`) whenever both are specified.
+ */
+fun effectiveResponsiveMaxWidth(
+    maxWidth: Dp,
+    lookMeasure: Dp?,
+): Dp = when {
+    lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
+    lookMeasure != null -> lookMeasure
+    else -> maxWidth
+}
+
+/**
+ * Shared responsive screen container that centers its child on wide viewports and applies
+ * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
+ * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`).
+ */
+@Composable
+fun ResponsiveScreenContainer(
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 760.dp,
+    fillMaxHeight: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    recessed: Boolean = false,
+    highlighted: Boolean = false,
+    contentModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val backdropModifier = when {
+        highlighted -> Modifier.background(look.highlightedSurface)
+        recessed -> Modifier.background(look.recessedSurface)
+        else -> Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+            .then(backdropModifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
+                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(contentPadding)
+                .then(contentModifier),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
+ * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
+ * `LocalLinkpointLook.current.measure`.
+ */
+@Composable
+fun ResponsiveLazyColumn(
+    modifier: Modifier = Modifier,
+    listModifier: Modifier = Modifier,
+    maxWidth: Dp = 760.dp,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    recessed: Boolean = false,
+    highlighted: Boolean = false,
+    content: LazyListScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val backdropModifier = when {
+        highlighted -> Modifier.background(look.highlightedSurface)
+        recessed -> Modifier.background(look.recessedSurface)
+        else -> Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .then(backdropModifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .then(listModifier),
+            state = state,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
             horizontalAlignment = horizontalAlignment,
             content = content,
         )

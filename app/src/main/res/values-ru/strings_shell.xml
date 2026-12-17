@@ -324,6 +324,7 @@
     <string name="parcel_audio_stop">Остановить</string>
     <string name="parcel_audio_volume_label">Громкость музыки участка</string>
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
     <string name="privacy_shield_screenshot_banner_body">Щит приватности выключен. Включите его, чтобы скрыть баланс, названия регионов и предпросмотр чата.</string>
@@ -810,6 +811,7 @@
     <string name="shell_update_retry">Повторить</string>
     <string name="shell_update_skip_version">Пропустить эту версию</string>
     <string name="shell_update_up_to_date">У вас последняя версия — v%1$s</string>
+    <string name="state_block_loading_progress_cd">Ход загрузки</string>
     <string name="system_dialog_experience_allow">Разрешить</string>
     <string name="system_dialog_experience_allow_cd">Разрешить опыт %1$s (Владелец: %2$s)</string>
     <string name="system_dialog_experience_block">Заблокировать</string>
