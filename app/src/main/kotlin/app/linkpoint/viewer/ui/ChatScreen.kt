@@ -277,6 +277,7 @@ fun ChatScreen(host: ViewerHost) {
     val pendingChatDropPayload by host.pendingChatDropPayload.collectAsState()
     val chatSnackbarHost = LocalSnackbarHostState.current
     val shareFailedMsg = stringResource(R.string.inventory_share_failed)
+    val chatContext = LocalContext.current
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
     val scope = rememberCoroutineScope()
     val micPermRequester = rememberMicrophonePermissionRequester(
@@ -303,6 +304,7 @@ fun ChatScreen(host: ViewerHost) {
         selfId = host.session.selfId,
         rlvaEnabled = host.rlvaEnabled.value,
         rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+        resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
     )
 
     fun showChatDropFeedback(message: String) {

@@ -281,6 +281,7 @@ internal object CockpitDropRouter {
         selfId: UUID?,
         rlvaEnabled: Boolean = false,
         rlvaAllowsShare: Boolean = true,
+        resolveShareBlockedReason: (InventoryShareBlockedReason) -> String = ::defaultShareBlockedReasonMessage,
     ): ChatDropAction {
         val item = inv.findItem(payload.itemId)
             ?: return ChatDropAction.Rejected("Item \"${payload.name}\" is no longer in inventory.")
@@ -304,7 +305,8 @@ internal object CockpitDropRouter {
         }
         val eval = InventorySharePickerLogic.evaluateItem(inv, item)
         if (!eval.canShare) {
-            return ChatDropAction.Rejected(eval.blockedReason ?: "This item cannot be shared.")
+            val reason = eval.blockedReason?.let(resolveShareBlockedReason) ?: "This item cannot be shared."
+            return ChatDropAction.Rejected(reason)
         }
         val recipientName = recipient.second.ifBlank { "Resident" }
         return ChatDropAction.ShareItemWithImRecipient(
@@ -314,6 +316,22 @@ internal object CockpitDropRouter {
             requiresNoCopyConfirm = eval.requiresNoCopyConfirm,
             label = "Share ${item.name} with $recipientName",
         )
+    }
+
+    private fun defaultShareBlockedReasonMessage(reason: InventoryShareBlockedReason): String = when (reason) {
+        InventoryShareBlockedReason.LIBRARY_FOLDER -> "Library folders cannot be shared."
+        InventoryShareBlockedReason.SYSTEM_FOLDER -> "System folders cannot be shared."
+        InventoryShareBlockedReason.TRASH_FOLDER -> "Trash cannot be shared."
+        InventoryShareBlockedReason.CURRENT_OUTFIT_FOLDER -> "Current Outfit cannot be shared."
+        InventoryShareBlockedReason.FOLDER_CONTAINS_LINKS -> "Folders containing links cannot be shared."
+        InventoryShareBlockedReason.FOLDER_CONTAINS_NON_TRANSFERABLE -> "Folders containing non-transferable items cannot be shared."
+        InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED -> "This folder cannot be shared."
+        InventoryShareBlockedReason.LIBRARY_ITEM -> "Library items cannot be shared."
+        InventoryShareBlockedReason.CURRENT_OUTFIT_ITEM -> "Current Outfit items cannot be shared."
+        InventoryShareBlockedReason.TRASH_ITEM -> "Items in Trash cannot be shared."
+        InventoryShareBlockedReason.LINK_ITEM -> "Inventory links cannot be shared."
+        InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM -> "This item is no-transfer and cannot be shared."
+        InventoryShareBlockedReason.ITEM_CANNOT_BE_SHARED -> "This item cannot be shared."
     }
 
     /** Appends [slurl] to [existingDraft] with clean whitespace separation. */

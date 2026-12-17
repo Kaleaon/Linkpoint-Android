@@ -3250,7 +3250,7 @@ private fun LcarsSplitFrameShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .shellChatDropTarget(state, dest, shape)
+                                    .shellChatDropTarget(state, dest, navShape)
                                     .padding(horizontal = 6.dp, vertical = 5.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.End,

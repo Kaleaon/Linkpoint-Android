@@ -2840,8 +2840,9 @@ fun WorldScreen(
         }
     }
 
-    val worldDropTarget = remember(renderer, host, worldSnackbarHost) {
+    val worldDropTarget = remember(renderer, host, worldSnackbarHost, ctx) {
         dragAndStylusState.createDropTarget(
+            context = ctx,
             renderer = renderer,
             host = host,
             scope = scope,
@@ -7606,6 +7607,7 @@ private class WorldDragAndStylusState {
     }
 
     fun createDropTarget(
+        context: Context,
         renderer: WorldRenderEngine,
         host: ViewerHost,
         scope: CoroutineScope,
@@ -7691,7 +7693,7 @@ private class WorldDragAndStylusState {
                 when (val action = evaluateWorldDrop(host, payload, hit)) {
                     is WorldDropAction.RezObject -> {
                         val result = host.session.rezInventoryItemResult(action.item)
-                        val msg = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
                         }
                         onFeedback(msg, !result.isSuccess)
@@ -7699,7 +7701,7 @@ private class WorldDragAndStylusState {
 
                     is WorldDropAction.WearItem -> {
                         val result = host.session.wearItemResult(action.item, replace = false)
-                        val msg = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() } ?: "Wearing ${action.item.name}."
                         }
                         onFeedback(msg, !result.isSuccess)
