@@ -622,8 +622,9 @@ internal fun GestureEditorDialogContent(
     )
     val fieldsEnabled = !isReadOnly && !saving
 
+    val dismissAction = GestureEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)
     val requestDismiss = {
-        when (GestureEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)) {
+        when (dismissAction) {
             GestureEditorDismissAction.BLOCK -> Unit
             GestureEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
             GestureEditorDismissAction.DISMISS -> onDismiss()
@@ -638,6 +639,12 @@ internal fun GestureEditorDialogContent(
     ThemedDialog(
         title = dialogTitle,
         onDismissRequest = requestDismiss,
+        canDismiss = dismissAction == GestureEditorDismissAction.DISMISS,
+        onDismissBlocked = {
+            if (dismissAction == GestureEditorDismissAction.CONFIRM_DISCARD) {
+                showDiscardConfirm = true
+            }
+        },
         modifier = Modifier.testTag("gesture_editor_dialog"),
         confirmButton = {
             ThemedButton(

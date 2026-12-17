@@ -428,6 +428,7 @@ internal fun InventorySharePickerSheetContent(
                         },
                     ),
                     onDismissRequest = { if (!sending) pendingTarget = null },
+                    canDismiss = !sending,
                     confirmButton = {
                         ThemedButton(
                             enabled = blocked == null && !sending && recipientEligible,
@@ -545,6 +546,7 @@ internal fun InventorySharePickerSheetContent(
                         },
                     ),
                     onDismissRequest = { if (!sending) pendingTarget = null },
+                    canDismiss = !sending,
                     confirmButton = {
                         ThemedButton(
                             enabled = !isVerifying && blocked == null && !sending && recipientEligible,

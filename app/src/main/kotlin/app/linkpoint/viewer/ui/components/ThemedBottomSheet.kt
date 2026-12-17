@@ -324,6 +324,7 @@ fun ThemedBottomSheet(
     paneTitleText: String? = title,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
+    onDismissBlocked: (() -> Unit)? = null,
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
@@ -335,6 +336,7 @@ fun ThemedBottomSheet(
     val resolvedLook = LocalLinkpointLook.current
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
     val transitionAudio = rememberModalTransitionAudioController(
         playTransitionSound = playTransitionSound,
         canDismiss = canDismiss,
@@ -343,6 +345,8 @@ fun ThemedBottomSheet(
         if (currentCanDismiss) {
             transitionAudio.emitCloseOnce()
             currentOnDismiss()
+        } else {
+            currentOnDismissBlocked?.invoke()
         }
     }
     val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
@@ -367,7 +371,7 @@ fun ThemedBottomSheet(
         containerColor = Color.Transparent,
         contentColor = tokens.contentColor,
         dragHandle = null,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
         modifier = modifier,
     ) {
         SyncDialogWindowSystemBars()
@@ -379,7 +383,13 @@ fun ThemedBottomSheet(
 
         ThemedDockedSheetSurface(
             modifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
+                if (
+                    shouldDismissOverlayOnKeyEvent(
+                        keyEvent.key,
+                        keyEvent.type,
+                        currentCanDismiss || currentOnDismissBlocked != null,
+                    )
+                ) {
                     handleDismissRequest()
                     true
                 } else {
