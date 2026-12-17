@@ -77,6 +77,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -96,6 +97,7 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.AutoReconnectController
@@ -120,16 +122,22 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
+import app.linkpoint.core.scene.BodyLandmark3D
+import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
+import app.linkpoint.core.scene.PoseRetargetOptions
+import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
@@ -493,22 +501,21 @@ internal data class DisconnectBannerActions(
 internal fun disconnectBannerActions(
     kicked: Boolean,
     hasRetainedChat: Boolean,
-): DisconnectBannerActions =
-    if (kicked) {
-        DisconnectBannerActions(
-            showReconnect = false,
-            showDismiss = false,
-            showAcknowledge = true,
-            showViewChat = false,
-        )
-    } else {
-        DisconnectBannerActions(
-            showReconnect = true,
-            showDismiss = true,
-            showAcknowledge = false,
-            showViewChat = hasRetainedChat,
-        )
-    }
+): DisconnectBannerActions = if (kicked) {
+    DisconnectBannerActions(
+        showReconnect = false,
+        showDismiss = false,
+        showAcknowledge = true,
+        showViewChat = false,
+    )
+} else {
+    DisconnectBannerActions(
+        showReconnect = true,
+        showDismiss = true,
+        showAcknowledge = false,
+        showViewChat = hasRetainedChat,
+    )
+}
 
 internal fun hasRetainedLiveChat(
     chat: List<ChatEntry>,
@@ -7826,6 +7833,44 @@ class ViewerHost(
     fun saveCurrentPosePreset(name: String) = avatarPoserController.saveCurrentPosePreset(name)
 
     fun deleteCustomPosePreset(id: String) = avatarPoserController.deleteCustomPosePreset(id)
+
+    fun compileCurrentPoseAnim(
+        options: PoseAnimExportOptions = PoseAnimExportOptions(),
+    ): CompiledPoseAnim = avatarPoserController.compileCurrentPoseAnim(options)
+
+    fun applyCapturedPoseLandmarks(
+        landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
+        options: PoseRetargetOptions = PoseRetargetOptions(),
+    ): PoseRetargetResult = avatarPoserController.applyCapturedPoseLandmarks(landmarks, options)
+
+    suspend fun requestPoseAnimationUploadQuote(
+        name: String,
+        description: String = "Created in Linkpoint Poser Studio",
+    ): AssetUploadQuote = session.requestAnimationUploadQuote(
+        name = name,
+        description = description,
+    )
+
+    suspend fun uploadPoseAnimationAsset(
+        name: String,
+        animBytes: ByteArray,
+        description: String = "Created in Linkpoint Poser Studio",
+        quote: AssetUploadQuote,
+    ): UploadedAssetResult = session.uploadAnimationAsset(
+        name = name,
+        animBytes = animBytes,
+        description = description,
+        quote = quote,
+    )
+
+    fun finishPublishedPoseUpload(
+        assetId: UUID,
+        playInWorld: Boolean,
+    ) = avatarPoserController.completePublishedPoseUpload(
+        assetId = assetId,
+        playInWorld = playInWorld,
+        onPlayAnimation = { id -> session.sendAnimations(listOf(id to true)) },
+    )
 
     // ---- Floating 3D Mini-Map & Compass Waypoint Autopilot ----
     fun setMiniMapVisible(visible: Boolean) {
