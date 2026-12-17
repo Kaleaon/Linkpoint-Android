@@ -37,8 +37,8 @@ class GpuTexture(
     val isPreviewMip: Boolean = false,
     val targetMaxDimension: Int = width,
     val pixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
-    val height: Int = width,
     val requiresShaderSrgbDecode: Boolean = false,
+    val height: Int = width,
 )
 
 /**
@@ -170,6 +170,8 @@ class GpuTextures(
             colorSpace: TextureColorSpace,
             allowCompactRgb565: Boolean,
         ): GpuTexture = uploadTexture(id, data, entry, colorSpace, allowCompactRgb565)
+
+        override fun maxMediaDimension(): Int = effectiveMediaMaxDimension
 
         override fun supportsSrgbMedia(): Boolean = supportsSrgb8A8
 
@@ -966,15 +968,7 @@ class GpuTextures(
             textureWidth: Int,
             textureHeight: Int,
             frame: MediaFrame,
-        ): Boolean = textureWidth > 0 &&
-            textureHeight > 0 &&
-            frame.dirtyX >= 0 &&
-            frame.dirtyY >= 0 &&
-            frame.dirtyWidth > 0 &&
-            frame.dirtyHeight > 0 &&
-            frame.dirtyX.toLong() + frame.dirtyWidth.toLong() <= textureWidth.toLong() &&
-            frame.dirtyY.toLong() + frame.dirtyHeight.toLong() <= textureHeight.toLong() &&
-            frame.rgba.size.toLong() >= frame.dirtyWidth.toLong() * frame.dirtyHeight.toLong() * 4L
+        ): Boolean = SharedTextureCacheCoordinator.mediaSubRectFitsTexture(textureWidth, textureHeight, frame)
 
         /**
          * Build a Filament `PixelBufferDescriptor` for initializing a media texture with

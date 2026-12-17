@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -297,6 +298,7 @@ internal object TransactionsLogic {
     fun computeTopRecipients(
         notices: List<PaymentNotice>,
         limit: Int = 5,
+        locale: Locale = Locale.getDefault(),
     ): List<TopRecipientTotal> {
         if (limit <= 0) return emptyList()
         val totals = LinkedHashMap<String, Pair<Int, Int>>()
@@ -312,6 +314,7 @@ internal object TransactionsLogic {
             val prev = totals[key]
             totals[key] = if (prev == null) amt to 1 else (prev.first + amt) to (prev.second + 1)
         }
+        val nameComparator = LocaleFormatters.stringComparator(locale = locale)
         return totals.entries
             .map { (key, agg) ->
                 TopRecipientTotal(
@@ -320,7 +323,13 @@ internal object TransactionsLogic {
                     count = agg.second,
                 )
             }
-            .sortedWith(compareByDescending<TopRecipientTotal> { it.totalOutflow }.thenBy { it.name.lowercase(Locale.ROOT) })
+            .sortedWith(
+                compareByDescending<TopRecipientTotal> { it.totalOutflow }
+                    .thenComparator { a, b ->
+                        val nameCmp = nameComparator.compare(a.name, b.name)
+                        if (nameCmp != 0) nameCmp else a.name.compareTo(b.name)
+                    },
+            )
             .take(limit)
     }
 
@@ -423,7 +432,11 @@ fun TransactionsScreen(
     }
     val todayOutflow = remember(notices) { TransactionsLogic.computeTodayOutflow(notices) }
     val sevenDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 7L) }
-    val topRecipients = remember(filtered) { TransactionsLogic.computeTopRecipients(filtered, limit = 3) }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val topRecipients = remember(filtered, activeLocaleTags, defaultLocale) {
+        TransactionsLogic.computeTopRecipients(filtered, limit = 3, locale = defaultLocale)
+    }
 
     val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
@@ -999,7 +1012,6 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            shape = MaterialTheme.shapes.large,
             icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
@@ -1042,7 +1054,6 @@ fun TransactionsScreen(
         }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
-            shape = MaterialTheme.shapes.large,
             icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },
             title = { Text(stringResource(R.string.transactions_receipt_title)) },
             text = {

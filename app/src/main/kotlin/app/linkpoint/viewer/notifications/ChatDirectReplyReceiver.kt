@@ -14,13 +14,13 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.BackgroundNotificationChannelConfig
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
 import app.linkpoint.viewer.data.Prefs
 import java.util.UUID
 
@@ -508,12 +508,7 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
         val prefs = host?.prefs ?: Prefs(appContext)
         val poster = AndroidBackgroundNotificationPoster(
             context = localizedContext,
-            channelConfigProvider = { channel ->
-                BackgroundNotificationChannelConfig(
-                    revision = prefs.notificationChannelRevision(channel.channelId),
-                    toneUri = prefs.notificationToneUri(channel.channelId),
-                )
-            },
+            channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
             isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
             sessionScopeProvider = { host?.activeDirectReplySessionScope() },
         )
