@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -2402,6 +2403,8 @@ private fun NearbyChatOverlayStrip(
                 border = pillBorder,
                 modifier = Modifier
                     .padding(end = 24.dp)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
                     .then(pillChromeModifier)
                     .clip(shape)
                     .clickable(
@@ -2423,14 +2426,18 @@ private fun NearbyChatOverlayStrip(
                     }
                     append(body)
                 }
-                Text(
-                    text = formattedLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                Box(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                )
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = formattedLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

@@ -13,6 +13,17 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      baseline_sha:
+        description: 'Optional audited ancestor commit SHA to advance the guardrail baseline (must be an ancestor of HEAD)'
+        required: false
+        type: string
+        default: ''
+      acknowledgment_reason:
+        description: 'Audit reason for acknowledging historical commits up to baseline_sha (required when baseline_sha is provided)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -47,10 +58,45 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_ACTOR: ${{ github.actor }}
           TARGET_COMMIT: ${{ github.event_name == 'push' && github.sha || 'HEAD' }}
+          INPUT_BASELINE_SHA: ${{ inputs.baseline_sha }}
+          INPUT_ACKNOWLEDGMENT_REASON: ${{ inputs.acknowledgment_reason }}
         run: |
           set -euo pipefail
-          ./tools/ci/check_main_merge_commit.sh \
-            --checkpoint-workflow main-push-guardrail.yml \
-            --before "${GITHUB_EVENT_BEFORE:-}" \
-            "${TARGET_COMMIT:-HEAD}"
+          BASELINE_SHA_TRIMMED="$(printf '%s' "${INPUT_BASELINE_SHA:-}" | tr -d '[:space:]')"
+          REASON_TRIMMED="$(printf '%s' "${INPUT_ACKNOWLEDGMENT_REASON:-}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+          if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && [ -n "${BASELINE_SHA_TRIMMED}" ]; then
+            if [ -z "${REASON_TRIMMED}" ]; then
+              echo "::error title=Missing acknowledgment reason for baseline override::acknowledgment_reason is required when baseline_sha is provided on workflow_dispatch."
+              echo "main-push-guardrail error: acknowledgment_reason must be non-empty when baseline_sha is set." >&2
+              exit 1
+            fi
+            ./tools/ci/check_main_merge_commit.sh \
+              --checkpoint-workflow main-push-guardrail.yml \
+              --before "${GITHUB_EVENT_BEFORE:-}" \
+              --baseline-sha "${BASELINE_SHA_TRIMMED}" \
+              "${TARGET_COMMIT:-HEAD}"
+
+            RESOLVED_BASELINE="$(git rev-parse --verify "${BASELINE_SHA_TRIMMED}^{commit}" 2>/dev/null || echo "${BASELINE_SHA_TRIMMED}")"
+            RESOLVED_TARGET="$(git rev-parse --verify "${TARGET_COMMIT:-HEAD}^{commit}" 2>/dev/null || echo "${TARGET_COMMIT:-HEAD}")"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Main Push Guardrail — Audited Baseline Acknowledgment"
+                echo ""
+                echo "- **Actor:** \`${GITHUB_ACTOR:-unknown}\`"
+                echo "- **Acknowledged baseline SHA:** \`${RESOLVED_BASELINE}\`"
+                echo "- **Verified checkpoint HEAD SHA:** \`${RESOLVED_TARGET}\`"
+                echo "- **Reason:** ${REASON_TRIMMED}"
+                echo "- **Workflow Run ID:** \`${GITHUB_RUN_ID:-unknown}\`"
+                echo ""
+                echo "All first-parent commits in \`${RESOLVED_BASELINE}..${RESOLVED_TARGET}\` (including \`${RESOLVED_TARGET}\`) passed pull request provenance verification. Future \`push\` runs on \`refs/heads/main\` will anchor from \`${RESOLVED_TARGET}\`."
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+          else
+            ./tools/ci/check_main_merge_commit.sh \
+              --checkpoint-workflow main-push-guardrail.yml \
+              --before "${GITHUB_EVENT_BEFORE:-}" \
+              "${TARGET_COMMIT:-HEAD}"
+          fi

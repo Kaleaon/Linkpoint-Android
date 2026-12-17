@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -77,25 +78,29 @@ object EstateTopObjectsState {
         entries: List<LandStatEntry>,
         filterText: String,
         sortOrder: LandStatSortOrder,
+        locale: Locale = Locale.getDefault(),
     ): List<LandStatEntry> {
-        val needle = filterText.trim().lowercase(Locale.getDefault())
+        val needle = filterText.trim().lowercase(locale)
         val filtered = if (needle.isEmpty()) {
             entries
         } else {
             entries.filter { entry ->
-                entry.taskName.lowercase(Locale.getDefault()).contains(needle) ||
-                    entry.ownerName.lowercase(Locale.getDefault()).contains(needle)
+                entry.taskName.lowercase(locale).contains(needle) ||
+                    entry.ownerName.lowercase(locale).contains(needle)
             }
         }
+        val nameComparator = LocaleFormatters.stringComparator(locale = locale)
         return when (sortOrder) {
             LandStatSortOrder.SCORE_DESC -> filtered.sortedWith(
                 compareByDescending<LandStatEntry> { it.score }
-                    .thenBy { it.taskName.lowercase(Locale.getDefault()) },
+                    .thenBy(nameComparator) { it.taskName }
+                    .thenBy { it.taskLocalId },
             )
 
             LandStatSortOrder.NAME_ASC -> filtered.sortedWith(
-                compareBy<LandStatEntry> { it.taskName.lowercase(Locale.getDefault()) }
-                    .thenByDescending { it.score },
+                compareBy<LandStatEntry, String>(nameComparator) { it.taskName }
+                    .thenByDescending { it.score }
+                    .thenBy { it.taskLocalId },
             )
         }
     }
@@ -304,8 +309,10 @@ internal fun EstateTopObjectsContent(
     } else {
         EstateTopObjectsState.TAB_TOP_COLLIDERS
     }
-    val visibleEntries = remember(reportState.entries, filterText, sortOrder) {
-        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder)
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val visibleEntries = remember(reportState.entries, filterText, sortOrder, activeLocaleTags, defaultLocale) {
+        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder, locale = defaultLocale)
     }
     val msTemplate = stringResource(R.string.settings_estate_top_objects_score_ms)
 
