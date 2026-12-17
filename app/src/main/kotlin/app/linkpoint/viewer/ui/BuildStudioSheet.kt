@@ -565,6 +565,47 @@ private fun TransformSectionHeader(
     }
 }
 
+private fun createBuildStudioExtendedFields(
+    restoredSnapshot: BuildObjectSnapshot?,
+    baselineObject: SimObject?,
+    inspectInfo: ObjectInspectInfo?,
+): BuildStudioExtendedFields {
+    val initialFlags =
+        restoredSnapshot?.flags ?: BuildObjectFlagsSnapshot.fromUpdateFlags(baselineObject?.updateFlags ?: 0L)
+    val initialSaleType = inspectInfo?.saleType ?: restoredSnapshot?.sale?.saleType ?: 0
+    val initialSalePrice = inspectInfo?.salePrice ?: restoredSnapshot?.sale?.salePrice ?: 0
+    val initialTexture = restoredSnapshot?.texture ?: BuildTextureSnapshot.from(baselineObject?.textures)
+    val initialFeatures =
+        restoredSnapshot?.features
+            ?: baselineObject?.let { BuildFeaturesSnapshot.from(it) }
+            ?: BuildFeaturesSnapshot(null, null, null, ObjectPhysicsData())
+    val initialSnapshot =
+        restoredSnapshot ?: baselineObject?.let { obj ->
+            BuildObjectSnapshot(
+                position = obj.position,
+                rotationEulerDeg = obj.rotation.toEulerDegrees(),
+                scale = obj.scale,
+                params = obj.params,
+                texture = initialTexture,
+                features = initialFeatures,
+                flags = initialFlags,
+                sale = BuildSaleSnapshot(
+                    saleType = initialSaleType,
+                    salePrice = initialSalePrice,
+                ),
+                kind = BuildEditKind.TRANSFORM,
+            )
+        }
+    return BuildStudioExtendedFields(
+        initialFlags = initialFlags,
+        initialSaleType = initialSaleType,
+        initialSalePrice = initialSalePrice,
+        initialTexture = initialTexture,
+        initialFeatures = initialFeatures,
+        initialSnapshot = initialSnapshot,
+    )
+}
+
 /**
  * Full Second Life / OpenSim Build Studio panel:
  * - Create / Rez primitives in front of the avatar + Multi-select & Link/Delink
@@ -646,19 +687,22 @@ fun BuildStudioSheet(
         hasLoadedAssetNames = true
     }
 
+    val selectedObjectId = selectedObject?.localId
     val liveSelectedObject =
         remember(selectedObject, sceneStructuralRevision) {
             selectedObject?.let { session.scene.get(it.localId) ?: it }
         }
+    val liveSelectedObjectId = liveSelectedObject?.localId
+    val liveSelectedObjectParentId = liveSelectedObject?.parentId
     val linksetMembers =
-        remember(liveSelectedObject?.localId, liveSelectedObject?.parentId, sceneStructuralRevision) {
+        remember(liveSelectedObjectId, liveSelectedObjectParentId, sceneStructuralRevision) {
             if (liveSelectedObject == null) {
                 emptyList()
             } else {
                 session.scene.linksetMembers(liveSelectedObject)
             }
         }
-    val isChildPrim = (liveSelectedObject?.parentId ?: 0L) != 0L
+    val isChildPrim = (liveSelectedObjectParentId ?: 0L) != 0L
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
@@ -670,13 +714,13 @@ fun BuildStudioSheet(
         }
     val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
-    var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
-    val showGroupPickerState = remember(selectedObject?.localId) { mutableStateOf(false) }
-    val showDeedConfirmState = remember(selectedObject?.localId) { mutableStateOf(false) }
+    var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
+    val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
+    val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val objectCostController = rememberObjectCostUiController(
         session = session,
-        selectionKey = selectedObject?.localId,
+        selectionKey = selectedObjectId,
         targetFullId = objId ?: liveSelectedObject?.fullId,
         cachedCost = liveSelectedObject?.costData,
         isConnected = isConnected,
@@ -734,7 +778,7 @@ fun BuildStudioSheet(
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
-    var localCopyWearError by remember(selectedObject?.localId) {
+    var localCopyWearError by remember(selectedObjectId) {
         mutableStateOf<String?>(null)
     }
     val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
@@ -747,14 +791,14 @@ fun BuildStudioSheet(
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var readingNotecard by remember(selectedObject?.localId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
-    var notecardBody by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
-    var notecardEmbeddedItems by remember(selectedObject?.localId, objId) {
+    var readingNotecard by remember(selectedObjectId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
+    var notecardBody by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
+    var notecardEmbeddedItems by remember(selectedObjectId, objId) {
         mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
     }
-    var notecardLoading by remember(selectedObject?.localId, objId) { mutableStateOf(false) }
-    var notecardError by remember(selectedObject?.localId, objId) { mutableStateOf<String?>(null) }
-    var notecardReloadNonce by remember(selectedObject?.localId, objId) { mutableIntStateOf(0) }
+    var notecardLoading by remember(selectedObjectId, objId) { mutableStateOf(false) }
+    var notecardError by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
+    var notecardReloadNonce by remember(selectedObjectId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
     var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
 
@@ -787,7 +831,7 @@ fun BuildStudioSheet(
         }
     }
 
-    LaunchedEffect(selectedObject?.localId, activeTab, isConnected) {
+    LaunchedEffect(selectedObjectId, activeTab, isConnected) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
             val _ = runConnectedSessionAction(session) {
                 session.requestTaskInventory(selectedObject.localId)
@@ -796,15 +840,15 @@ fun BuildStudioSheet(
     }
 
     val effectiveSelectedIds =
-        remember(selectedLocalIds, selectedObject?.localId) {
+        remember(selectedLocalIds, selectedObjectId) {
             when {
                 selectedLocalIds.isNotEmpty() -> selectedLocalIds
-                selectedObject != null -> listOf(selectedObject.localId)
+                selectedObjectId != null -> listOf(selectedObjectId)
                 else -> emptyList()
             }
         }
     val canLink = effectiveSelectedIds.size >= 2
-    val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObject?.localId
+    val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObjectId
 
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
@@ -817,127 +861,59 @@ fun BuildStudioSheet(
     }
 
     val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
-    val activeHistory = selectedObject?.let { obj ->
-        historyByObject.getOrPut(obj.localId) { EditHistoryStack() }
+    val activeHistory = selectedObjectId?.let { id ->
+        historyByObject.getOrPut(id) { EditHistoryStack() }
     }
     val baselineObject = liveSelectedObject ?: selectedObject
-    val initialEuler = remember(selectedObject?.localId, baselineObject?.rotation) {
-        baselineObject?.rotation?.toEulerDegrees() ?: Vec3.ZERO
+    val baselineRotation = baselineObject?.rotation
+    val initialEuler = remember(selectedObjectId, baselineRotation) {
+        baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
-    val restoredSnapshot = remember(selectedObject?.localId) { activeHistory?.current }
-    var px by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.position?.x ?: baselineObject?.position?.x ?: 0f,
-                decimals = 3,
-            ),
-        )
+    val restoredSnapshot = remember(selectedObjectId) { activeHistory?.current }
+    val initialPosition = restoredSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO
+    val initialScale = restoredSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f)
+    val initialRotation = restoredSnapshot?.rotationEulerDeg ?: initialEuler
+    var px by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.x, decimals = 3))
     }
-    var py by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.position?.y ?: baselineObject?.position?.y ?: 0f,
-                decimals = 3,
-            ),
-        )
+    var py by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.y, decimals = 3))
     }
-    var pz by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.position?.z ?: baselineObject?.position?.z ?: 0f,
-                decimals = 3,
-            ),
-        )
+    var pz by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.z, decimals = 3))
     }
-    var sx by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.scale?.x ?: baselineObject?.scale?.x ?: 0.5f,
-                decimals = 3,
-            ),
-        )
+    var sx by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialScale.x, decimals = 3))
     }
-    var sy by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.scale?.y ?: baselineObject?.scale?.y ?: 0.5f,
-                decimals = 3,
-            ),
-        )
+    var sy by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialScale.y, decimals = 3))
     }
-    var sz by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.scale?.z ?: baselineObject?.scale?.z ?: 0.5f,
-                decimals = 3,
-            ),
-        )
+    var sz by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialScale.z, decimals = 3))
     }
-    var rx by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.rotationEulerDeg?.x ?: initialEuler.x,
-                decimals = 1,
-            ),
-        )
+    var rx by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.x, decimals = 1))
     }
-    var ry by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.rotationEulerDeg?.y ?: initialEuler.y,
-                decimals = 1,
-            ),
-        )
+    var ry by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.y, decimals = 1))
     }
-    var rz by remember(selectedObject?.localId) {
-        mutableStateOf(
-            LocaleFormatters.formatDecimal(
-                restoredSnapshot?.rotationEulerDeg?.z ?: initialEuler.z,
-                decimals = 1,
-            ),
-        )
+    var rz by remember(selectedObjectId) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.z, decimals = 1))
     }
-    var transformErrors by remember(selectedObject?.localId) { mutableStateOf(BuildTransformErrors()) }
-    var shapeParams by remember(selectedObject?.localId) {
+    var transformErrors by remember(selectedObjectId) { mutableStateOf(BuildTransformErrors()) }
+    var shapeParams by remember(selectedObjectId) {
         mutableStateOf(restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams())
     }
-    val extendedFields = remember(selectedObject?.localId) {
-        val initialFlags =
-            restoredSnapshot?.flags ?: BuildObjectFlagsSnapshot.fromUpdateFlags(baselineObject?.updateFlags ?: 0L)
-        val initialSaleType = inspectInfo?.saleType ?: restoredSnapshot?.sale?.saleType ?: 0
-        val initialSalePrice = inspectInfo?.salePrice ?: restoredSnapshot?.sale?.salePrice ?: 0
-        val initialTexture = restoredSnapshot?.texture ?: BuildTextureSnapshot.from(baselineObject?.textures)
-        val initialFeatures =
-            restoredSnapshot?.features
-                ?: baselineObject?.let { BuildFeaturesSnapshot.from(it) }
-                ?: BuildFeaturesSnapshot(null, null, null, ObjectPhysicsData())
-        val initialSnapshot =
-            restoredSnapshot ?: baselineObject?.let { obj ->
-                BuildObjectSnapshot(
-                    position = obj.position,
-                    rotationEulerDeg = obj.rotation.toEulerDegrees(),
-                    scale = obj.scale,
-                    params = obj.params,
-                    texture = initialTexture,
-                    features = initialFeatures,
-                    flags = initialFlags,
-                    sale = BuildSaleSnapshot(
-                        saleType = initialSaleType,
-                        salePrice = initialSalePrice,
-                    ),
-                    kind = BuildEditKind.TRANSFORM,
-                )
-            }
-        BuildStudioExtendedFields(
-            initialFlags = initialFlags,
-            initialSaleType = initialSaleType,
-            initialSalePrice = initialSalePrice,
-            initialTexture = initialTexture,
-            initialFeatures = initialFeatures,
-            initialSnapshot = initialSnapshot,
+    val extendedFields = remember(selectedObjectId) {
+        createBuildStudioExtendedFields(
+            restoredSnapshot = restoredSnapshot,
+            baselineObject = baselineObject,
+            inspectInfo = inspectInfo,
         )
     }
-    LaunchedEffect(selectedObject?.localId, inspectInfo?.saleType, inspectInfo?.salePrice) {
+    val inspectSaleType = inspectInfo?.saleType
+    val inspectSalePrice = inspectInfo?.salePrice
+    LaunchedEffect(selectedObjectId, inspectSaleType, inspectSalePrice) {
         if (inspectInfo != null && activeHistory?.canUndo != true && activeHistory?.canRedo != true) {
             extendedFields.saleType = inspectInfo.saleType
             extendedFields.salePrice = inspectInfo.salePrice.toString()
