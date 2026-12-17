@@ -293,6 +293,25 @@ internal object MinimapAccessibility {
  * - Tap an avatar pip to inspect with Walk/TP callout pill; tap empty terrain to walk via autopilot; long-press to local teleport
  * - Respects RLVa `@showminimap=n`, `@showloc=n`, and `@shownames=n`
  */
+private val MINIMAP_MIN_COORDS_WIDTH_DP: Dp = 80.dp
+private val MINIMAP_HEADER_BUTTON_WIDTH_DP: Dp = 48.dp
+
+/**
+ * Returns `true` when keeping the coordinate label on the same row as the minimap header
+ * icon buttons would leave less than `80.dp * fontScale` of horizontal width for the
+ * coordinate readout.
+ */
+internal fun shouldStackMinimapHeader(
+    containerWidthDp: Dp,
+    fontScale: Float,
+    buttonCount: Int = 2,
+    horizontalPaddingDp: Dp = 16.dp,
+): Boolean {
+    val remainingWidthDp = containerWidthDp - horizontalPaddingDp - (MINIMAP_HEADER_BUTTON_WIDTH_DP * buttonCount)
+    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * fontScale.coerceAtLeast(1f)
+    return remainingWidthDp < requiredWidthDp
+}
+
 @Composable
 fun WorldMinimapOverlay(
     state: MiniMapState,
@@ -400,10 +419,23 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val widthModifier = if (compact) Modifier.width(168.dp) else Modifier.width(196.dp)
+    val fontScale = LocalDensity.current.fontScale
+    val overlayWidthDp = if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val widthModifier = Modifier.width(overlayWidthDp)
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
+    val headerLabel = if (rlvaCanShowLocation) {
+        "${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}"
+    } else {
+        "Mini-Map"
+    }
 
     if (collapsedToPill) {
+        val stackCollapsedHeader = shouldStackMinimapHeader(
+            containerWidthDp = overlayWidthDp,
+            fontScale = fontScale,
+            buttonCount = 1,
+            horizontalPaddingDp = 12.dp,
+        )
         ThemedHudSurface(
             modifier = modifier
                 .then(widthModifier)
@@ -413,35 +445,68 @@ fun WorldMinimapOverlay(
             accentColor = cs.primary,
             showTopStrip = true,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (rlvaCanShowLocation) {
-                        "${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}"
-                    } else {
-                        "Mini-Map"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (stackCollapsedHeader) {
+                Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .linkpointFocusableHeader(headerFocusRequester),
-                )
-                ThemedIconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("minimap_close_button"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointFocusableHeader(headerFocusRequester)
+                            .testTag("minimap_coords_label"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedIconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("minimap_close_button"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .linkpointFocusableHeader(headerFocusRequester)
+                            .testTag("minimap_coords_label"),
+                    )
+                    ThemedIconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("minimap_close_button"),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -454,6 +519,13 @@ fun WorldMinimapOverlay(
         null
     }
 
+    val stackExpandedHeader = shouldStackMinimapHeader(
+        containerWidthDp = overlayWidthDp,
+        fontScale = fontScale,
+        buttonCount = 2,
+        horizontalPaddingDp = 16.dp,
+    )
+
     ThemedHudSurface(
         modifier = modifier
             .then(widthModifier)
@@ -463,193 +535,84 @@ fun WorldMinimapOverlay(
         showTopStrip = true,
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (rlvaCanShowLocation) {
-                        "${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}"
-                    } else {
-                        "Mini-Map"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointFocusableHeader(headerFocusRequester),
-                )
-                Box {
-                    ThemedIconButton(
-                        onClick = { menuExpanded = true },
+            if (stackExpandedHeader) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("minimap_menu_button"),
+                            .fillMaxWidth()
+                            .linkpointFocusableHeader(headerFocusRequester)
+                            .testTag("minimap_coords_label"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.world_minimap_menu_cd),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    ThemedDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.testTag("minimap_overflow_menu"),
-                    ) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_chat_rings)) },
-                            leadingIcon = {
-                                if (state.showChatRings) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showChatRings,
-                            onClick = { onToggleChatRings(!state.showChatRings) },
-                            modifier = Modifier.testTag("minimap_menu_chat_rings"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_ring_whisper)) },
-                            enabled = state.showChatRings,
-                            leadingIcon = {
-                                if (state.showWhisperRing) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showWhisperRing,
-                            onClick = { onToggleWhisperRing(!state.showWhisperRing) },
-                            modifier = Modifier.testTag("minimap_menu_whisper_ring"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_ring_chat)) },
-                            enabled = state.showChatRings,
-                            leadingIcon = {
-                                if (state.showChatRing) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showChatRing,
-                            onClick = { onToggleChatRing(!state.showChatRing) },
-                            modifier = Modifier.testTag("minimap_menu_chat_ring"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_ring_shout)) },
-                            enabled = state.showChatRings,
-                            leadingIcon = {
-                                if (state.showShoutRing) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showShoutRing,
-                            onClick = { onToggleShoutRing(!state.showShoutRing) },
-                            modifier = Modifier.testTag("minimap_menu_shout_ring"),
-                        )
-                        HorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_auto_center)) },
-                            leadingIcon = {
-                                if (state.autoCenter) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.autoCenter,
-                            onClick = { onToggleAutoCenter(!state.autoCenter) },
-                            modifier = Modifier.testTag("minimap_menu_auto_center"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_recenter)) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onRecenter()
-                            },
-                            modifier = Modifier.testTag("minimap_menu_recenter"),
-                        )
-                        if (state.trackedAvatarId != null) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.world_minimap_stop_tracking)) },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onStopTracking()
-                                },
-                                modifier = Modifier.testTag("minimap_menu_stop_tracking"),
-                            )
-                        }
-                        HorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_show_objects)) },
-                            leadingIcon = {
-                                if (state.showObjects) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showObjects,
-                            onClick = { onToggleShowObjects(!state.showObjects) },
-                            modifier = Modifier.testTag("minimap_menu_show_objects"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_show_property_lines)) },
-                            leadingIcon = {
-                                if (state.showPropertyLines) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showPropertyLines,
-                            onClick = { onToggleShowPropertyLines(!state.showPropertyLines) },
-                            modifier = Modifier.testTag("minimap_menu_show_property_lines"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_show_parcels_for_sale)) },
-                            leadingIcon = {
-                                if (state.showParcelsForSale) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showParcelsForSale,
-                            onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
-                            modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
-                        )
-                        HorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_about_land)) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Landscape, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenAboutLand()
-                            },
-                            modifier = Modifier.testTag("minimap_menu_about_land"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_world_map)) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenWorldMap()
-                            },
-                            modifier = Modifier.testTag("minimap_menu_world_map"),
+                        MinimapHeaderActions(
+                            state = state,
+                            menuExpanded = menuExpanded,
+                            onMenuExpandedChange = { menuExpanded = it },
+                            onToggleChatRings = onToggleChatRings,
+                            onToggleWhisperRing = onToggleWhisperRing,
+                            onToggleChatRing = onToggleChatRing,
+                            onToggleShoutRing = onToggleShoutRing,
+                            onToggleAutoCenter = onToggleAutoCenter,
+                            onRecenter = onRecenter,
+                            onStopTracking = onStopTracking,
+                            onToggleShowObjects = onToggleShowObjects,
+                            onToggleShowPropertyLines = onToggleShowPropertyLines,
+                            onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+                            onOpenAboutLand = onOpenAboutLand,
+                            onOpenWorldMap = onOpenWorldMap,
+                            onClose = onClose,
                         )
                     }
                 }
-                ThemedIconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("minimap_close_button"),
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointFocusableHeader(headerFocusRequester)
+                            .testTag("minimap_coords_label"),
+                    )
+                    MinimapHeaderActions(
+                        state = state,
+                        menuExpanded = menuExpanded,
+                        onMenuExpandedChange = { menuExpanded = it },
+                        onToggleChatRings = onToggleChatRings,
+                        onToggleWhisperRing = onToggleWhisperRing,
+                        onToggleChatRing = onToggleChatRing,
+                        onToggleShoutRing = onToggleShoutRing,
+                        onToggleAutoCenter = onToggleAutoCenter,
+                        onRecenter = onRecenter,
+                        onStopTracking = onStopTracking,
+                        onToggleShowObjects = onToggleShowObjects,
+                        onToggleShowPropertyLines = onToggleShowPropertyLines,
+                        onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+                        onOpenAboutLand = onOpenAboutLand,
+                        onOpenWorldMap = onOpenWorldMap,
+                        onClose = onClose,
+                    )
                 }
             }
 
@@ -1665,5 +1628,194 @@ fun WaypointAutopilotStrip(
                 Icon(Icons.Filled.Stop, contentDescription = stringResource(R.string.world_minimap_stop_autopilot_cd), modifier = Modifier.size(18.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun MinimapHeaderActions(
+    state: MiniMapState,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
+    onToggleChatRings: (Boolean) -> Unit,
+    onToggleWhisperRing: (Boolean) -> Unit,
+    onToggleChatRing: (Boolean) -> Unit,
+    onToggleShoutRing: (Boolean) -> Unit,
+    onToggleAutoCenter: (Boolean) -> Unit,
+    onRecenter: () -> Unit,
+    onStopTracking: () -> Unit,
+    onToggleShowObjects: (Boolean) -> Unit,
+    onToggleShowPropertyLines: (Boolean) -> Unit,
+    onToggleShowParcelsForSale: (Boolean) -> Unit,
+    onOpenAboutLand: () -> Unit,
+    onOpenWorldMap: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Box {
+        ThemedIconButton(
+            onClick = { onMenuExpandedChange(true) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("minimap_menu_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.world_minimap_menu_cd),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        ThemedDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { onMenuExpandedChange(false) },
+            modifier = Modifier.testTag("minimap_overflow_menu"),
+        ) {
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_chat_rings)) },
+                leadingIcon = {
+                    if (state.showChatRings) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showChatRings,
+                onClick = { onToggleChatRings(!state.showChatRings) },
+                modifier = Modifier.testTag("minimap_menu_chat_rings"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_ring_whisper)) },
+                enabled = state.showChatRings,
+                leadingIcon = {
+                    if (state.showWhisperRing) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showWhisperRing,
+                onClick = { onToggleWhisperRing(!state.showWhisperRing) },
+                modifier = Modifier.testTag("minimap_menu_whisper_ring"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_ring_chat)) },
+                enabled = state.showChatRings,
+                leadingIcon = {
+                    if (state.showChatRing) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showChatRing,
+                onClick = { onToggleChatRing(!state.showChatRing) },
+                modifier = Modifier.testTag("minimap_menu_chat_ring"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_ring_shout)) },
+                enabled = state.showChatRings,
+                leadingIcon = {
+                    if (state.showShoutRing) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showShoutRing,
+                onClick = { onToggleShoutRing(!state.showShoutRing) },
+                modifier = Modifier.testTag("minimap_menu_shout_ring"),
+            )
+            HorizontalDivider()
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_auto_center)) },
+                leadingIcon = {
+                    if (state.autoCenter) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.autoCenter,
+                onClick = { onToggleAutoCenter(!state.autoCenter) },
+                modifier = Modifier.testTag("minimap_menu_auto_center"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_recenter)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onRecenter()
+                },
+                modifier = Modifier.testTag("minimap_menu_recenter"),
+            )
+            if (state.trackedAvatarId != null) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.world_minimap_stop_tracking)) },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        onMenuExpandedChange(false)
+                        onStopTracking()
+                    },
+                    modifier = Modifier.testTag("minimap_menu_stop_tracking"),
+                )
+            }
+            HorizontalDivider()
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_show_objects)) },
+                leadingIcon = {
+                    if (state.showObjects) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showObjects,
+                onClick = { onToggleShowObjects(!state.showObjects) },
+                modifier = Modifier.testTag("minimap_menu_show_objects"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_show_property_lines)) },
+                leadingIcon = {
+                    if (state.showPropertyLines) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showPropertyLines,
+                onClick = { onToggleShowPropertyLines(!state.showPropertyLines) },
+                modifier = Modifier.testTag("minimap_menu_show_property_lines"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_show_parcels_for_sale)) },
+                leadingIcon = {
+                    if (state.showParcelsForSale) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showParcelsForSale,
+                onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
+                modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
+            )
+            HorizontalDivider()
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_about_land)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Landscape, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onOpenAboutLand()
+                },
+                modifier = Modifier.testTag("minimap_menu_about_land"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_world_map)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onOpenWorldMap()
+                },
+                modifier = Modifier.testTag("minimap_menu_world_map"),
+            )
+        }
+    }
+    ThemedIconButton(
+        onClick = onClose,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("minimap_close_button"),
+    ) {
+        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
     }
 }

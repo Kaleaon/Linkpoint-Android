@@ -1,11 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -13,12 +22,16 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.McpApprovalChoice
@@ -35,6 +48,8 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -422,5 +437,206 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .assertTextEquals("Free Orbit · Reset")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Free orbit active"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWorldChatBarPreserves180DpInputWidthAndProvidesOverflowTranslateAndSend() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val focusRequester = FocusRequester()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .width(360.dp)
+                        .padding(horizontal = 8.dp),
+                ) {
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = focusRequester,
+                        onOpenFullChat = {},
+                        compactLayout = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val inputBounds = composeRule.onNodeWithTag("world_chat_input").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact WorldChatBar input width (${inputBounds.width}) must be >= 180.dp on 360.dp phone",
+            inputBounds.width >= 180.dp,
+        )
+
+        // Secondary actions collapse into compact overflow menu with >= 48dp target
+        val overflowToggle = composeRule.onNodeWithTag("world_chat_overflow_toggle")
+        val _ = overflowToggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_overflow_menu").assertIsDisplayed()
+        val translateItem = composeRule.onNodeWithTag("world_chat_translate_toggle")
+        val _ = translateItem.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        // Active outgoing translation banner remains visible in compact mode
+        val _ = composeRule.onNodeWithTag("chat_outgoing_translation_preview").assertIsDisplayed()
+
+        // Typing reveals the 48dp send button in the trailing slot
+        composeRule.onNodeWithTag("world_chat_input").performTextInput("Hello world")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_send").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun minimapCompactHeaderStacksCoordinatesAboveButtonsAt2xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        WorldMinimapOverlay(
+                            state = MiniMapState(visible = true),
+                            selfPos = Vec3(256f, 256f, 25f),
+                            selfId = null,
+                            cameraYawRad = 0f,
+                            nearbyAvatars = emptyList(),
+                            rlvaCanShowMinimap = true,
+                            rlvaCanShowLocation = true,
+                            onTapWalk = { _, _ -> },
+                            onLongPressTeleport = { _, _ -> },
+                            onCycleZoom = {},
+                            onToggleRotate = {},
+                            onClose = {},
+                            compact = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val coordsBounds = composeRule.onNodeWithTag("minimap_coords_label").getUnclippedBoundsInRoot()
+        val menuBounds = composeRule.onNodeWithTag("minimap_menu_button").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("minimap_close_button").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Stacked coordinate label width (${coordsBounds.width}) must be >= 140.dp instead of crushed 56.dp",
+            coordsBounds.width >= 140.dp,
+        )
+        assertTrue(
+            "Coordinate label (${coordsBounds.bottom}) must sit above header buttons (${menuBounds.top})",
+            coordsBounds.bottom <= menuBounds.top,
+        )
+        assertTrue("Close button must preserve >= 48.dp touch target", closeBounds.width >= 48.dp && closeBounds.height >= 48.dp)
+    }
+
+    @Test
+    fun contextualFireButtonExpandsGracefullyAt2xFontScaleWithoutClipping() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ContextualFireButton(
+                        pressed = false,
+                        onPressedChanged = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag("world_fire_button").getUnclippedBoundsInRoot()
+        assertTrue("Fire button width (${bounds.width}) must be >= 64.dp", bounds.width >= 64.dp)
+        assertTrue("Fire button height (${bounds.height}) must be >= 64.dp", bounds.height >= 64.dp)
+    }
+
+    @Test
+    fun themedFlowActionRowWrapsButtonsOntoMultipleLinesAt320DpWidthAnd2xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        ThemedFlowActionRow {
+                            ThemedButton(
+                                onClick = {},
+                                modifier = Modifier.defaultMinSize(minWidth = 120.dp, minHeight = 48.dp).testTag("flow_btn_1"),
+                            ) { Text("Owner Profile") }
+                            ThemedButton(
+                                onClick = {},
+                                modifier = Modifier.defaultMinSize(minWidth = 120.dp, minHeight = 48.dp).testTag("flow_btn_2"),
+                            ) { Text("Activate Tag") }
+                            ThemedButton(
+                                onClick = {},
+                                modifier = Modifier.defaultMinSize(minWidth = 120.dp, minHeight = 48.dp).testTag("flow_btn_3"),
+                            ) { Text("Group Chat") }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val btn1 = composeRule.onNodeWithTag("flow_btn_1").getUnclippedBoundsInRoot()
+        val btn3 = composeRule.onNodeWithTag("flow_btn_3").getUnclippedBoundsInRoot()
+        assertTrue("Button 1 right (${btn1.right}) must stay within 320.dp", btn1.right <= 320.dp)
+        assertTrue("Button 3 right (${btn3.right}) must stay within 320.dp", btn3.right <= 320.dp)
+        assertTrue(
+            "Third button (${btn3.top}) must wrap onto a subsequent line below first button (${btn1.bottom})",
+            btn3.top >= btn1.bottom,
+        )
+    }
+
+    @Test
+    fun worldModeBannersWrapActionsWithin320DpWidthAt2xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.width(320.dp)) {
+                        HudAdjustModeBanner(
+                            activeHudLabel = "Long HUD Attachment Name",
+                            hudScalePercent = 125,
+                            onReset = {},
+                            onDone = {},
+                        )
+                        DiagnosticPickModeBanner(
+                            onInspectReticle = {},
+                            onCancel = {},
+                        )
+                        RenderFallbackModeBanner(
+                            fallbackMessage = "Vulkan device unavailable; running OpenGL ES 3.2 fallback.",
+                            onOpenSettings = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        for (tag in listOf(
+            "world_hud_adjust_bar",
+            "world_hud_adjust_reset",
+            "world_hud_adjust_done",
+            "world_diagnostic_pick_banner",
+            "world_diagnostic_pick_reticle",
+            "world_diagnostic_pick_cancel",
+            "render_fallback_banner",
+            "render_fallback_settings_button",
+            "render_fallback_dismiss_button",
+        )) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("$tag right (${bounds.right}) must stay within 320.dp", bounds.right <= 320.dp)
+        }
     }
 }

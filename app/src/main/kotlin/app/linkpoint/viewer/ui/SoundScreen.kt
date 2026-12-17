@@ -115,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -406,7 +407,7 @@ fun SoundScreen(host: ViewerHost) {
                         },
                         modifier = Modifier.fillMaxWidth().testTag("sound_custom_stream_input"),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedFlowActionRow {
                         ThemedButton(
                             enabled =
                             customUrlDraft.isNotBlank() &&
@@ -891,7 +892,7 @@ fun SoundScreen(host: ViewerHost) {
                             val isVideo = isLikelyVideoUrl(media.url, media.type)
                             val externalUrl = validatedExternalParcelMediaUrl(media.url)
                             if (isVideo || externalUrl != null) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ThemedFlowActionRow {
                                     if (isVideo) {
                                         ThemedButton(
                                             onClick = { videoPlayerUrl = media.url },
@@ -965,7 +966,7 @@ fun SoundScreen(host: ViewerHost) {
                         ),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedFlowActionRow {
                         ThemedButton(
                             onClick = { pendingClearBucket = CacheBucket.SOUNDS },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),

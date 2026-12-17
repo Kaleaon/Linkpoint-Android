@@ -345,6 +345,18 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun computeChatBarInputWidthDpMatchesCompactAndWideChromeBudgets() {
+        // Compact (< 420dp): 360 - 16 outer - (8 row + 3*2 gaps + 48 history + 48 range+ch + 48 trailing + 4 inner) = 182dp
+        assertEquals(182f, computeChatBarInputWidthDp(360f), 0.01f)
+        assertEquals(142f, computeChatBarInputWidthDp(320f), 0.01f)
+
+        // Wide (>= 420dp) with SpeechRecognizer: 500 - 16 - (8 + 5*2 + 48 + 62 + 46 + 6 + 48 + 48 + 48 + 8) = 152dp
+        assertEquals(152f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = true), 0.01f)
+        // Wide (>= 420dp) without SpeechRecognizer: saves 48dp dictate button + 2dp gap = +50dp
+        assertEquals(202f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = false), 0.01f)
+    }
+
+    @Test
     fun mergeDictatedTextPreservesChannelPrefixesEmotesAndExistingText() {
         assertEquals("hello everyone", mergeDictatedText("", "  hello everyone  "))
         assertEquals("hello everyone", mergeDictatedText("   ", "hello everyone"))

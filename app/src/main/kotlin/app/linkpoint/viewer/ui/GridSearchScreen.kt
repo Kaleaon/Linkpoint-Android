@@ -1665,8 +1665,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 if (profile.founderId != Messages.NULL_UUID) {
