@@ -1291,6 +1291,177 @@ class BuildAndTaskInventoryTest {
     }
 
     @Test
+    fun taskInventoryParserRetainsBaseGroupEveryoneMasksAndGroupId() {
+        val taskId = UUID.randomUUID()
+        val fullItemId = UUID.randomUUID()
+        val defaultItemId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val raw = buildString {
+            appendLine("inv_object\t0")
+            appendLine("{")
+            appendLine("\tobj_id\t$taskId")
+            appendLine("}")
+            appendLine("inv_item\t0")
+            appendLine("{")
+            appendLine("\titem_id\t$fullItemId")
+            appendLine("\tparent_id\t$taskId")
+            appendLine("\tpermissions 0")
+            appendLine("\t{")
+            appendLine("\t\tbase_mask\t7fffffff")
+            appendLine("\t\towner_mask\t0000c000")
+            appendLine("\t\tgroup_mask\t00004000")
+            appendLine("\t\teveryone_mask\t00008000")
+            appendLine("\t\tnext_owner_mask\t00002000")
+            appendLine("\t\towner_id\t$ownerId")
+            appendLine("\t\tgroup_id\t$groupId")
+            appendLine("\t}")
+            appendLine("\ttype\tlsltext")
+            appendLine("\tinv_type\tlsl")
+            appendLine("\tname\tGroup Script|")
+            appendLine("}")
+            appendLine("inv_item\t0")
+            appendLine("{")
+            appendLine("\titem_id\t$defaultItemId")
+            appendLine("\tparent_id\t$taskId")
+            appendLine("\tpermissions 0")
+            appendLine("\t{")
+            appendLine("\t\towner_mask\t00008000")
+            appendLine("\t\tgroup_id\t00000000-0000-0000-0000-000000000000")
+            appendLine("\t}")
+            appendLine("\ttype\tlsltext")
+            appendLine("\tinv_type\tlsl")
+            appendLine("\tname\tMinimal Script|")
+            appendLine("}")
+        }
+
+        val byId = TaskInventoryParser.parse(raw).associateBy { it.itemId }
+        val fullItem = requireNotNull(byId[fullItemId])
+        assertEquals(0x7fffffffL, fullItem.baseMask)
+        assertEquals(0x0000c000L, fullItem.ownerMask)
+        assertEquals(0x00004000L, fullItem.groupMask)
+        assertEquals(0x00008000L, fullItem.everyoneMask)
+        assertEquals(0x00002000L, fullItem.nextOwnerMask)
+        assertEquals(ownerId, fullItem.ownerId)
+        assertEquals(groupId, fullItem.groupId)
+
+        val defaultItem = requireNotNull(byId[defaultItemId])
+        assertEquals(0L, defaultItem.baseMask)
+        assertEquals(0x00008000L, defaultItem.ownerMask)
+        assertEquals(0L, defaultItem.groupMask)
+        assertEquals(0L, defaultItem.everyoneMask)
+        assertEquals(0L, defaultItem.nextOwnerMask)
+        assertEquals(null, defaultItem.ownerId)
+        assertEquals(null, defaultItem.groupId)
+    }
+
+    @Test
+    fun objectPermissionsLogicEvaluatesTaskScriptControlAndTaskItemModify() {
+        val agent = UUID.randomUUID()
+        val other = UUID.randomUUID()
+        val group = UUID.randomUUID()
+        val otherGroup = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+
+        fun script(
+            ownerId: UUID? = agent,
+            groupId: UUID? = null,
+            ownerMask: Long = ObjectPermissionsLogic.PERM_ALL,
+            groupMask: Long = 0L,
+            everyoneMask: Long = 0L,
+        ) = app.linkpoint.core.model.TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "Test Script",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = ownerMask,
+            ownerId = ownerId,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+            groupMask = groupMask,
+            everyoneMask = everyoneMask,
+            groupId = groupId,
+        )
+
+        // 1. Third-party non-modifiable prim denies both script control and script editing even if script ownerMask has PERM_MODIFY.
+        val thirdPartyPrim = app.linkpoint.core.model.ObjectInspectInfo(
+            objectId = objId,
+            ownerId = other,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val thirdPartyScript = script(ownerId = other, ownerMask = ObjectPermissionsLogic.PERM_ALL)
+        assertFalse(ObjectPermissionsLogic.canControlTaskScripts(thirdPartyPrim, agent, group))
+        assertFalse(ObjectPermissionsLogic.canModifyTaskItem(thirdPartyPrim, thirdPartyScript, agent, group))
+
+        // 2. Owned modifiable prim with a commercial no-modify script allows control but keeps source read-only.
+        val ownedPrim = app.linkpoint.core.model.ObjectInspectInfo(
+            objectId = objId,
+            ownerId = agent,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+        )
+        val ownedNoModScript = script(ownerId = agent, ownerMask = ObjectPermissionsLogic.PERM_COPY)
+        val ownedModScript = script(ownerId = agent, ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY)
+        assertTrue(ObjectPermissionsLogic.canControlTaskScripts(ownedPrim, agent, group))
+        assertFalse(ObjectPermissionsLogic.canModifyTaskItem(ownedPrim, ownedNoModScript, agent, group))
+        assertTrue(ObjectPermissionsLogic.canModifyTaskItem(ownedPrim, ownedModScript, agent, group))
+
+        // 3. Group-shared modifiable prim and script require matching active group and PERM_MODIFY in groupMask.
+        val groupPrim = app.linkpoint.core.model.ObjectInspectInfo(
+            objectId = objId,
+            ownerId = other,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupId = group,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val groupModScript = script(
+            ownerId = other,
+            groupId = group,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val groupNoModScript = script(
+            ownerId = other,
+            groupId = group,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupMask = ObjectPermissionsLogic.PERM_COPY,
+        )
+        assertTrue(ObjectPermissionsLogic.canControlTaskScripts(groupPrim, agent, group))
+        assertTrue(ObjectPermissionsLogic.canModifyTaskItem(groupPrim, groupModScript, agent, group))
+        assertFalse(ObjectPermissionsLogic.canModifyTaskItem(groupPrim, groupNoModScript, agent, group))
+        assertFalse(ObjectPermissionsLogic.canControlTaskScripts(groupPrim, agent, otherGroup))
+        assertFalse(ObjectPermissionsLogic.canModifyTaskItem(groupPrim, groupModScript, agent, otherGroup))
+
+        // 4. Everyone-modifiable prim and script allow modify even without group membership.
+        val everyonePrim = app.linkpoint.core.model.ObjectInspectInfo(
+            objectId = objId,
+            ownerId = other,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val everyoneModScript = script(
+            ownerId = other,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val everyoneNoModScript = script(
+            ownerId = other,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            everyoneMask = ObjectPermissionsLogic.PERM_COPY,
+        )
+        assertTrue(ObjectPermissionsLogic.canControlTaskScripts(everyonePrim, agent, null))
+        assertTrue(ObjectPermissionsLogic.canModifyTaskItem(everyonePrim, everyoneModScript, agent, null))
+        assertFalse(ObjectPermissionsLogic.canModifyTaskItem(everyonePrim, everyoneNoModScript, agent, null))
+
+        // 5. Absent or zero-mask ObjectInspectInfo stays fail-open for script control while still respecting item masks.
+        assertTrue(ObjectPermissionsLogic.canControlTaskScripts(null, agent, group))
+        assertTrue(ObjectPermissionsLogic.canModifyTaskItem(null, ownedModScript, agent, group))
+        assertFalse(ObjectPermissionsLogic.canModifyTaskItem(null, ownedNoModScript, agent, group))
+        assertFalse(ObjectPermissionsLogic.canModifyTaskItem(null, thirdPartyScript, agent, group))
+    }
+
+    @Test
     fun copyInventoryToTaskPreservesNoCopyItemUntilSimulatorFolderRefresh() = runBlocking {
         val sim = FakeSim()
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
