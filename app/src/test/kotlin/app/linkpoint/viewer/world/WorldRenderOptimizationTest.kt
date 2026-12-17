@@ -1186,10 +1186,20 @@ class WorldRenderOptimizationTest {
                 parsed.variantFilter.any { it.equals("skinning", ignoreCase = true) },
             )
             assertTrue(
-                "$name must strip unused vsm and stereo variants via variantFilter",
-                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) } &&
-                    parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
+                "$name must strip unused stereo variants via variantFilter",
+                parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
             )
+            if (name in litCorePrimNames) {
+                assertFalse(
+                    "$name must retain vsm variants so PCSS soft shadows do not fail with missing variants",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+            } else {
+                assertTrue(
+                    "$name must strip unused vsm variants via variantFilter",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+            }
             assertEquals(name.removeSuffix(".mat"), parsed.name)
             assertTrue("$name requires uv0 & tangents", "uv0" in parsed.requires && "tangents" in parsed.requires)
             assertTrue("$name declares uGlow", parsed.parameters.any { it.name == "uGlow" })
@@ -1198,6 +1208,18 @@ class WorldRenderOptimizationTest {
                     assertTrue("$name missing $param", parsed.parameters.any { it.name == param })
                 }
             }
+        }
+        for (litWorldMat in listOf("terrain.mat", "prim_mirror.mat")) {
+            val parsed = app.linkpoint.core.scene.MatFileParser.parse(readExpanded(litWorldMat))
+            assertFalse(
+                "$litWorldMat must retain vsm variants for PCSS soft shadows",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
+            assertTrue(
+                "$litWorldMat must keep skinning and stereo in variantFilter",
+                parsed.variantFilter.any { it.equals("skinning", ignoreCase = true) } &&
+                    parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
+            )
         }
 
         val maskMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_lit_mask.mat"))
@@ -1976,6 +1998,156 @@ class WorldRenderOptimizationTest {
         assertEquals(DisplayOutputColorSpace.DISPLAY_P3, highEndDevice.outputColorSpace)
         assertTrue(highEndDevice.wideColorGamutEnabled)
         assertTrue(highEndDevice.temporalDitheringEnabled)
+    }
+
+    @Test
+    fun `dof-only look selects HIGH LUT and bloom or dof edits leave ColorGradingBuildKey unchanged`() {
+        val neutralGrade = app.linkpoint.core.scene.CinematicLook.resolve(
+            app.linkpoint.core.scene.CinematicLookSettings.DEFAULT,
+        )
+        val dofOnlyGrade = app.linkpoint.core.scene.CinematicLook.resolve(
+            app.linkpoint.core.scene.CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusDistanceMeters = 12.0f,
+                dofApertureFStop = 1.8f,
+            ),
+        )
+        assertTrue(dofOnlyGrade.active)
+        assertFalse(dofOnlyGrade.colorGradingActive)
+
+        val neutralProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = neutralGrade.colorGradingActive,
+            displayWideColorGamut = true,
+        )
+        val dofProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = dofOnlyGrade.colorGradingActive,
+            displayWideColorGamut = true,
+        )
+        assertEquals(ColorGradingLutQuality.HIGH, neutralProfile.lutQuality)
+        assertEquals(ColorGradingLutQuality.HIGH, dofProfile.lutQuality)
+
+        val neutralKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = neutralGrade,
+            lutQuality = neutralProfile.lutQuality,
+            wideColorGamutEnabled = neutralProfile.wideColorGamutEnabled,
+        )
+        val dofKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = dofOnlyGrade,
+            lutQuality = dofProfile.lutQuality,
+            wideColorGamutEnabled = dofProfile.wideColorGamutEnabled,
+        )
+        assertEquals(
+            "Enabling DoF and changing focus distance/aperture must not change ColorGradingBuildKey",
+            neutralKey,
+            dofKey,
+        )
+
+        // Bloom slider edits change FilamentPostProcessPlan without altering ColorGradingBuildKey.
+        val bloomLow = app.linkpoint.core.scene.FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = app.linkpoint.core.env.AuroraRenderSettings(bloomStrength = 0.2f),
+            auroraFrame = null,
+            toneMapper = dofOnlyGrade.toneMapper,
+        )
+        val bloomHigh = app.linkpoint.core.scene.FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = app.linkpoint.core.env.AuroraRenderSettings(bloomStrength = 0.85f),
+            auroraFrame = null,
+            toneMapper = dofOnlyGrade.toneMapper,
+        )
+        assertTrue("Bloom strength edit must change post-process plan", bloomLow != bloomHigh)
+        val afterBloomKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = dofOnlyGrade,
+            lutQuality = dofProfile.lutQuality,
+            wideColorGamutEnabled = dofProfile.wideColorGamutEnabled,
+        )
+        assertEquals(neutralKey, afterBloomKey)
+    }
+
+    @Test
+    fun `resolveInteractiveColorGradingLutQuality defers ULTRA during rapid drags and never promotes MEDIUM`() {
+        val settleWindowNs = WorldRenderOptimization.COLOR_GRADING_ULTRA_SETTLE_WINDOW_NANOS
+
+        // First-frame initialization builds immediately at ULTRA without waiting for the settle window.
+        assertEquals(
+            ColorGradingLutQuality.ULTRA,
+            WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = ColorGradingLutQuality.ULTRA,
+                hasAppliedColorGrading = false,
+                nowNanos = 1_000_000_000L,
+                lastGradingInputChangeNanos = null,
+            ),
+        )
+
+        // Rapid slider drags stay capped at HIGH while edits occur inside the settle window.
+        var lastChangeNs = 1_000_000_000L
+        assertEquals(
+            ColorGradingLutQuality.HIGH,
+            WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = ColorGradingLutQuality.ULTRA,
+                hasAppliedColorGrading = true,
+                nowNanos = lastChangeNs,
+                lastGradingInputChangeNanos = lastChangeNs,
+            ),
+        )
+        assertEquals(
+            ColorGradingLutQuality.HIGH,
+            WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = ColorGradingLutQuality.ULTRA,
+                hasAppliedColorGrading = true,
+                nowNanos = lastChangeNs + settleWindowNs - 1L,
+                lastGradingInputChangeNanos = lastChangeNs,
+            ),
+        )
+
+        // Another drag tick resets the settle window.
+        lastChangeNs += 100_000_000L
+        assertEquals(
+            ColorGradingLutQuality.HIGH,
+            WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = ColorGradingLutQuality.ULTRA,
+                hasAppliedColorGrading = true,
+                nowNanos = lastChangeNs + 150_000_000L,
+                lastGradingInputChangeNanos = lastChangeNs,
+            ),
+        )
+
+        // Once inputs stay stable past the settle window, promote to ULTRA.
+        assertEquals(
+            ColorGradingLutQuality.ULTRA,
+            WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = ColorGradingLutQuality.ULTRA,
+                hasAppliedColorGrading = true,
+                nowNanos = lastChangeNs + settleWindowNs,
+                lastGradingInputChangeNanos = lastChangeNs,
+            ),
+        )
+
+        // Battery saver / constrained tier / thermal throttling MEDIUM must never promote to HIGH or ULTRA.
+        val mediumProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = true,
+            batterySaverEnabled = true,
+        )
+        assertEquals(ColorGradingLutQuality.MEDIUM, mediumProfile.lutQuality)
+        assertEquals(
+            ColorGradingLutQuality.MEDIUM,
+            WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = mediumProfile.lutQuality,
+                hasAppliedColorGrading = true,
+                nowNanos = lastChangeNs + settleWindowNs * 5L,
+                lastGradingInputChangeNanos = lastChangeNs,
+            ),
+        )
+        assertEquals(
+            ColorGradingLutQuality.MEDIUM,
+            WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = mediumProfile.lutQuality,
+                hasAppliedColorGrading = false,
+                nowNanos = lastChangeNs,
+                lastGradingInputChangeNanos = null,
+            ),
+        )
     }
 
     @Test

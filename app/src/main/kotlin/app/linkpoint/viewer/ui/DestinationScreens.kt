@@ -596,7 +596,7 @@ fun TransactionsScreen(
                                         color = cs.onSurfaceVariant,
                                     )
                                     Text(
-                                        text = balance?.let { LocaleFormatters.formatLinden(it) } ?: "L$ —",
+                                        text = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —"),
                                         style = MaterialTheme.typography.headlineSmall.copy(
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
@@ -701,7 +701,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(totals.inflow, template = "+L$ %s"),
+                                    text = LocaleFormatters.formatSignedLinden(totals.inflow, alwaysShowPositiveSign = true),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -727,7 +727,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(totals.outflow, template = "-L$ %s"),
+                                    text = LocaleFormatters.formatSignedLinden(-totals.outflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -758,7 +758,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(todayOutflow, template = "-L$ %s"),
+                                    text = LocaleFormatters.formatSignedLinden(-todayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -782,7 +782,7 @@ fun TransactionsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = LocaleFormatters.formatLinden(sevenDayOutflow, template = "-L$ %s"),
+                                    text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
@@ -861,7 +861,7 @@ fun TransactionsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "${recipient.name} (${LocaleFormatters.formatInteger(recipient.count)})",
+                                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = cs.onSurface,
                                             maxLines = 1,
@@ -869,7 +869,7 @@ fun TransactionsScreen(
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = LocaleFormatters.formatLinden(recipient.totalOutflow, template = "-L$ %s"),
+                                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.SemiBold,

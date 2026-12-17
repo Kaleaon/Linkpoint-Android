@@ -319,15 +319,15 @@ fun ObjectBuySheet(
         balanceError = balanceError,
         contentsError = contentsError,
     )
-    val priceFormatted = "L$${ObjectBuySheetLogic.formatLinden(price)}"
-    val balanceFormatted = balance?.let { "L$${ObjectBuySheetLogic.formatLinden(it)}" } ?: "—"
+    val priceFormatted = LocaleFormatters.formatLinden(price, template = "L$%s")
+    val balanceFormatted = balance?.let { LocaleFormatters.formatLinden(it, template = "L$%s") } ?: "—"
     val remainingFormatted = remaining?.let {
-        if (it < 0) "-L$${ObjectBuySheetLogic.formatLinden(-it)}" else "L$${ObjectBuySheetLogic.formatLinden(it)}"
+        LocaleFormatters.formatSignedLinden(it, spaceAfterSymbol = false)
     } ?: "—"
 
     ThemedCommerceConfirmationDialog(
-        title = objectTitle,
-        subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, props.saleTypeLabel)}$priceFormatted",
+        title = LocaleFormatters.isolateBidi(objectTitle),
+        subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, LocaleFormatters.isolateBidi(props.saleTypeLabel))}$priceFormatted",
         onDismissRequest = onDismiss,
         canDismiss = !submitting,
         onDismissBlocked = {
@@ -608,7 +608,7 @@ fun ObjectBuySheet(
                     Text(
                         text = when (props.saleType) {
                             1 -> stringResource(R.string.commerce_object_buy_delivery_original)
-                            3 -> stringResource(R.string.commerce_object_buy_delivery_contents, deliveryFolderName)
+                            3 -> stringResource(R.string.commerce_object_buy_delivery_contents, LocaleFormatters.isolateBidi(deliveryFolderName))
                             else -> stringResource(R.string.commerce_object_buy_delivery_received_items)
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -763,7 +763,7 @@ fun ObjectBuySheet(
                                         onPurchased(
                                             resources.getString(
                                                 R.string.commerce_object_buy_purchased,
-                                                props.name.ifBlank { displayName },
+                                                LocaleFormatters.isolateBidi(objectTitle),
                                                 priceFormatted,
                                             ),
                                         )

@@ -145,8 +145,8 @@ internal fun SpendGuardrailBanner(
                     text = stringResource(
                         R.string.commerce_guardrail_duplicate_detected,
                         dup.amount,
-                        dup.targetName.ifBlank { "—" },
-                        priorTime,
+                        LocaleFormatters.isolateBidi(dup.targetName.ifBlank { "—" }),
+                        LocaleFormatters.isolateLtr(priorTime),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentColor,

@@ -88,9 +88,9 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
@@ -324,7 +324,7 @@ fun LoginScreen(host: ViewerHost) {
                                 val filledAccountKey = "${resolved.gridKey}|${resolved.residentName}"
                                 credentialManagerFilledAccountKey = filledAccountKey
                                 gridKey = resolved.gridKey
-                                prefs.gridKey = resolved.gridKey
+                                host.selectActiveGrid(resolved.gridKey)
                                 name = resolved.residentName
                                 password = result.password
                                 passwordEditedManually = false
@@ -700,7 +700,7 @@ fun LoginScreen(host: ViewerHost) {
                                 showDisconnectChatSheet = false
                             }
                             gridKey = account.gridKey
-                            prefs.gridKey = account.gridKey
+                            host.selectActiveGrid(account.gridKey)
                             name = account.residentName
                             compactPane = CompactLoginPane.SIGN_IN
                             selectedDest = item.destination
@@ -1478,53 +1478,57 @@ fun LoginScreen(host: ViewerHost) {
                                         color = cs.error,
                                     )
                                     Text(
-                                        text = notice.formattedDetail(),
+                                        text = notice.typedReason.formatLocalized(notice.regionName),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = cs.onSurface,
                                         modifier = Modifier.linkpointAssertiveAlert(),
                                     )
                                 }
                             }
-                            if (bannerActions.showDismiss) ThemedIconButton(
-                                onClick = { host.dismissDisconnectNotice() },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("login_disconnect_dismiss"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
-                                    tint = cs.onSurfaceVariant,
-                                )
+                            if (bannerActions.showDismiss) {
+                                ThemedIconButton(
+                                    onClick = { host.dismissDisconnectNotice() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("login_disconnect_dismiss"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
-                        if (bannerActions.showReconnect) ThemedButton(
-                            onClick = {
-                                host.login(
-                                    grid,
-                                    name,
-                                    password,
-                                    rememberMe,
-                                    "last",
-                                    mfa,
-                                    savePassword,
-                                    effectiveTosAccepted,
-                                    passwordEditedManually = passwordEditedManually,
+                        if (bannerActions.showReconnect) {
+                            ThemedButton(
+                                onClick = {
+                                    host.login(
+                                        grid,
+                                        name,
+                                        password,
+                                        rememberMe,
+                                        "last",
+                                        mfa,
+                                        savePassword,
+                                        effectiveTosAccepted,
+                                        passwordEditedManually = passwordEditedManually,
+                                    )
+                                },
+                                enabled = canReconnect,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("login_disconnect_reconnect"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                            },
-                            enabled = canReconnect,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("login_disconnect_reconnect"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(reconnectLabel)
+                                Spacer(Modifier.width(8.dp))
+                                Text(reconnectLabel)
+                            }
                         }
                         if (bannerActions.showAcknowledge) {
                             ThemedButton(
@@ -1617,7 +1621,7 @@ fun LoginScreen(host: ViewerHost) {
                                                 showDisconnectChatSheet = false
                                             }
                                             gridKey = account.gridKey
-                                            prefs.gridKey = account.gridKey
+                                            host.selectActiveGrid(account.gridKey)
                                             name = account.residentName
                                             credentialManagerFilledAccountKey = null
                                             passwordEditedManually = false
@@ -1715,7 +1719,7 @@ fun LoginScreen(host: ViewerHost) {
                                     selectedFavoriteName = null
                                 }
                                 gridKey = g.key
-                                prefs.gridKey = g.key
+                                host.selectActiveGrid(g.key)
                                 menu = false
                             },
                         )
@@ -1768,7 +1772,7 @@ fun LoginScreen(host: ViewerHost) {
                                         selectedFavoriteName = null
                                     }
                                     gridKey = g.key
-                                    prefs.gridKey = g.key
+                                    host.selectActiveGrid(g.key)
                                     menu = false
                                 },
                                 modifier = Modifier.testTag("login_custom_grid_${g.key}"),
@@ -1959,7 +1963,7 @@ fun LoginScreen(host: ViewerHost) {
                 }
                 if (needsMfa != null) {
                     Text(
-                        text = needsMfa.message,
+                        text = needsMfa.typedReason?.formatLocalized() ?: needsMfa.message,
                         color = if (needsMfa.rejectedCode) cs.error else cs.tertiary,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
@@ -2297,7 +2301,10 @@ fun LoginScreen(host: ViewerHost) {
                                 selectedDest = parsed
                                 if (parsed != null) {
                                     start = parsed.toStartLocationUri()
-                                    SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
+                                    SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
                                 }
                                 startMenu = false
                             },
@@ -2320,7 +2327,10 @@ fun LoginScreen(host: ViewerHost) {
                                 selectedDest = dest
                                 if (dest != null) {
                                     start = dest.toStartLocationUri()
-                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { gridKey = it }
+                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { resolvedKey ->
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
                                     qrScanNotice = "Destination set: ${dest.toDisplayLabel()}"
                                 }
                             }
@@ -2402,7 +2412,12 @@ fun LoginScreen(host: ViewerHost) {
                             selectedDest = parsed
                             if (parsed != null) {
                                 start = parsed.toStartLocationUri()
-                                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
+                                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { resolvedKey ->
+                                    if (resolvedKey != gridKey) {
+                                        gridKey = resolvedKey
+                                        host.selectActiveGrid(resolvedKey)
+                                    }
+                                }
                             }
                         },
                         label = { Text(stringResource(R.string.shell_login_region_region_x_y_z)) },
@@ -2599,7 +2614,7 @@ fun LoginScreen(host: ViewerHost) {
                                             .size(20.dp),
                                     )
                                     Text(
-                                        text = u.message,
+                                        text = u.typedReason?.formatLocalized() ?: u.message,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = cs.onErrorContainer,
                                     )

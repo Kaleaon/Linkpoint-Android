@@ -60,8 +60,8 @@ data class RenderDebugFilter(
     val showSkyAurora: Boolean = true,
     val showGodRays: Boolean = true,
     val showFilamentBloom: Boolean = true,
-    /** Filament built-in Y-up View.FogOptions (off by default for Z-up world space). */
-    val showFilamentViewFog: Boolean = false,
+    /** Filament built-in View.FogOptions configured for Z-up-safe flat distance fog (enabled by default). */
+    val showFilamentViewFog: Boolean = true,
     val enableDynamicResolution: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
@@ -146,7 +146,7 @@ data class RenderDebugFilter(
             !showSkyAurora ||
             !showGodRays ||
             !showFilamentBloom ||
-            showFilamentViewFog ||
+            !showFilamentViewFog ||
             !enableDynamicResolution ||
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null ||

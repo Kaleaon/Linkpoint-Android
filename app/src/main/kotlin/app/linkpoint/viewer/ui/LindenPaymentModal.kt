@@ -857,7 +857,8 @@ fun LindenPaymentModal(
                                     )
                                     ConfirmationDetailRow(
                                         label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
-                                        value = balance?.let { formatSignedLindenBalance(it - confirmedAmount) } ?: "L$ —",
+                                        value = balance?.let { LocaleFormatters.formatSignedLinden(it - confirmedAmount) }
+                                            ?: LocaleFormatters.isolateLtr("L$ —"),
                                     )
                                 }
 
@@ -868,12 +869,12 @@ fun LindenPaymentModal(
                                         } else {
                                             stringResource(R.string.commerce_linden_payment_modal_object)
                                         },
-                                        value = recipientName,
+                                        value = LocaleFormatters.isolateBidi(recipientName),
                                     )
                                     if (target is PaymentTarget.InWorldObject) {
                                         ConfirmationDetailRow(
                                             label = stringResource(R.string.commerce_linden_payment_modal_owner),
-                                            value = ownerDisplayName ?: "—",
+                                            value = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
                                         )
                                     }
                                     ConfirmationDetailRow(
@@ -883,7 +884,8 @@ fun LindenPaymentModal(
                                     )
                                     ConfirmationDetailRow(
                                         label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
-                                        value = balance?.let { formatSignedLindenBalance(it - confirmedAmount) } ?: "L$ —",
+                                        value = balance?.let { LocaleFormatters.formatSignedLinden(it - confirmedAmount) }
+                                            ?: LocaleFormatters.isolateLtr("L$ —"),
                                     )
                                     if (target.isResident && cleanNote.isNotEmpty()) {
                                         ConfirmationDetailRow(
@@ -989,7 +991,7 @@ fun LindenPaymentModal(
                     val biometricPromptSubtitle = stringResource(
                         R.string.commerce_linden_payment_biometric_subtitle,
                         confirmedAmount,
-                        recipientName,
+                        LocaleFormatters.isolateBidi(recipientName),
                     )
                     val biometricCancelledMsg = stringResource(
                         R.string.commerce_linden_payment_biometric_cancelled,
@@ -1112,11 +1114,14 @@ fun LindenPaymentModal(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("payment_confirm_send_button"),
                         ) {
+                            val formattedConfirmedAmount = LocaleFormatters.isolateLtr(
+                                LocaleFormatters.formatInteger(confirmedAmount),
+                            )
                             Text(
                                 if (target is PaymentTarget.AssetUploadFee) {
-                                    stringResource(R.string.commerce_linden_payment_modal_confirm_upload_l, confirmedAmount)
+                                    stringResource(R.string.commerce_linden_payment_modal_confirm_upload_l, formattedConfirmedAmount)
                                 } else {
-                                    stringResource(R.string.commerce_linden_payment_modal_confirm_pay_l, confirmedAmount)
+                                    stringResource(R.string.commerce_linden_payment_modal_confirm_pay_l, formattedConfirmedAmount)
                                 },
                             )
                         }
@@ -1368,22 +1373,18 @@ internal fun PaymentNoticeRow(
         PaymentStatus.FAILED -> "Failed"
     }
     val signedAmount = when (notice.direction) {
-        PaymentDirection.OUTGOING -> LocaleFormatters.formatLinden(
-            notice.amount,
-            template = "-L$ %s",
-            locale = currentLocale,
-        )
+        PaymentDirection.OUTGOING -> LocaleFormatters.formatSignedLinden(-notice.amount, locale = currentLocale)
 
-        PaymentDirection.INCOMING -> LocaleFormatters.formatLinden(
+        PaymentDirection.INCOMING -> LocaleFormatters.formatSignedLinden(
             notice.amount,
-            template = "+L$ %s",
+            alwaysShowPositiveSign = true,
             locale = currentLocale,
         )
 
         PaymentDirection.SYSTEM -> if (notice.amount > 0) {
             LocaleFormatters.formatLinden(notice.amount, locale = currentLocale)
         } else {
-            "L$ —"
+            LocaleFormatters.isolateLtr("L$ —", locale = currentLocale)
         }
     }
 
@@ -1465,13 +1466,4 @@ internal fun PaymentNoticeRow(
             }
         }
     }
-}
-
-private fun formatSignedLindenBalance(
-    amount: Int,
-    locale: Locale = Locale.getDefault(),
-): String = if (amount < 0) {
-    LocaleFormatters.formatLinden(-amount, template = "-L$ %s", locale = locale)
-} else {
-    LocaleFormatters.formatLinden(amount, locale = locale)
 }
