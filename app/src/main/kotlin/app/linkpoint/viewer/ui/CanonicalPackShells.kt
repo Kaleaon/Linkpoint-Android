@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
@@ -140,7 +139,7 @@ internal fun SwissGridShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLow)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_swiss_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
@@ -304,7 +303,7 @@ internal fun BrutalistShell(
                     modifier = Modifier
                         .background(cs.surface)
                         .border(BorderStroke(1.dp, cs.outline), RectangleShape)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_brutalist_bar"),
                     contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
                     horizontalArrangement = Arrangement.Start,
@@ -470,7 +469,7 @@ internal fun SkeuomorphShell(
                         .testTag("shell_skeuomorph_dock"),
                 ) {
                     AdaptiveCompactNavBar(
-                        modifier = Modifier.navigationBarsPadding(),
+                        modifier = Modifier.safeBottomBarPadding(),
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 8.dp),
                             vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
@@ -639,7 +638,7 @@ internal fun CyberpunkShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLowest)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_cyberpunk_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))

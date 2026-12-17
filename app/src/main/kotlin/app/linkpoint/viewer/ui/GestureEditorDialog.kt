@@ -23,11 +23,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
@@ -67,7 +69,9 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,12 +80,28 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
+
+/** Target for [GestureEditorLoaderDialog]: a loaded inventory item or an active gesture by ID. */
+sealed interface GestureEditorTarget {
+    val itemId: UUID
+    val displayName: String
+
+    data class Item(val item: InventoryItem) : GestureEditorTarget {
+        override val itemId: UUID get() = item.id
+        override val displayName: String get() = item.name.ifBlank { "Gesture" }
+    }
+
+    data class ActiveItem(
+        override val itemId: UUID,
+        override val displayName: String,
+        val assetId: UUID? = null,
+    ) : GestureEditorTarget
+}
 
 /** Mode for [GestureEditorDialog]: creating a new gesture or editing/inspecting an existing one. */
 sealed interface GestureEditMode {
@@ -113,6 +133,23 @@ internal data class GestureStepEditorRequest(
     val kind: GestureStepKind,
     val editIndex: Int? = null,
     val initialStep: GestureStep? = null,
+)
+
+internal data class WaitSecondsValidation(
+    val seconds: Float?,
+    val errorMessage: String?,
+) {
+    val isValid: Boolean get() = seconds != null && errorMessage == null
+}
+
+internal data class DeletedGestureStep(
+    val step: GestureStep,
+    val index: Int,
+)
+
+internal data class AssetPickerLoadState(
+    val loading: Boolean = false,
+    val error: String? = null,
 )
 
 /**
@@ -214,6 +251,40 @@ internal object GestureEditorLogic {
         return steps.toMutableList().apply { val _ = removeAt(index) }
     }
 
+    fun restoreStep(steps: List<GestureStep>, deleted: DeletedGestureStep): List<GestureStep> {
+        if (steps.size >= MAX_STEPS) return steps
+        val targetIndex = deleted.index.coerceIn(0, steps.size)
+        return steps.toMutableList().apply { add(targetIndex, sanitizeStep(deleted.step)) }
+    }
+
+    /**
+     * Validate user-entered Wait step seconds against `[0, MAX_WAIT_SECONDS]` without silent clamping.
+     */
+    fun validateWaitSeconds(input: String): WaitSecondsValidation {
+        val trimmed = input.trim()
+        val maxSecondsInt = MAX_WAIT_SECONDS.toInt()
+        if (trimmed.isEmpty()) {
+            return WaitSecondsValidation(
+                seconds = null,
+                errorMessage = "Enter a duration between 0 and $maxSecondsInt seconds.",
+            )
+        }
+        val parsed = trimmed.toFloatOrNull()
+        if (parsed == null || !parsed.isFinite()) {
+            return WaitSecondsValidation(
+                seconds = null,
+                errorMessage = "Enter a valid number between 0 and $maxSecondsInt seconds.",
+            )
+        }
+        if (parsed < 0f || parsed > MAX_WAIT_SECONDS) {
+            return WaitSecondsValidation(
+                seconds = null,
+                errorMessage = "Duration must be between 0 and $maxSecondsInt seconds.",
+            )
+        }
+        return WaitSecondsValidation(seconds = parsed, errorMessage = null)
+    }
+
     fun moveStep(steps: List<GestureStep>, fromIndex: Int, toIndex: Int): List<GestureStep> {
         if (fromIndex !in steps.indices || toIndex !in steps.indices || fromIndex == toIndex) return steps
         return steps.toMutableList().apply {
@@ -295,7 +366,7 @@ internal object GestureEditorLogic {
 
         is GestureStep.Wait -> buildString {
             if (step.waitForTime) {
-                val formatted = String.format(Locale.US, "%.1f", step.waitSeconds.coerceIn(0f, MAX_WAIT_SECONDS))
+                val formatted = String.format(Locale.ROOT, "%.1f", step.waitSeconds.coerceIn(0f, MAX_WAIT_SECONDS))
                     .trimEnd('0')
                     .trimEnd('.')
                 append("${formatted}s")
@@ -319,36 +390,118 @@ fun GestureEditorLoaderDialog(
     item: InventoryItem,
     onDismiss: () -> Unit,
 ) {
+    GestureEditorLoaderDialog(
+        host = host,
+        target = GestureEditorTarget.Item(item),
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * Resolves an inventory or active gesture [target] (fetching real item metadata when uncached)
+ * and loads its gesture asset before presenting [GestureEditorDialog].
+ */
+@Composable
+fun GestureEditorLoaderDialog(
+    host: ViewerHost,
+    target: GestureEditorTarget,
+    onDismiss: () -> Unit,
+) {
     val inv by host.session.inventory.collectAsState()
     val activeGestures by host.session.activeGestures.collectAsState()
-    val resolved = remember(inv, item) { inv.resolveItem(item) }
-    val isLibrary = remember(inv, resolved) { inv.isLibraryItem(resolved) }
-    val readOnlyReason = remember(resolved, isLibrary) {
-        GestureEditorLogic.resolveReadOnlyReason(resolved, isLibrary)
-    }
-    val initiallyActive = remember(activeGestures, resolved.id) {
-        activeGestures.any { it.itemId == resolved.id }
-    }
 
-    var loading by remember(resolved.id) { mutableStateOf(true) }
-    var loadError by remember(resolved.id) { mutableStateOf<String?>(null) }
-    var loadedAsset by remember(resolved.id) { mutableStateOf<GestureAsset?>(null) }
-    var reloadNonce by remember(resolved.id) { mutableIntStateOf(0) }
+    GestureEditorLoaderDialogContent(
+        target = target,
+        inventory = inv,
+        activeGestures = activeGestures,
+        onFetchInventoryItem = { itemId ->
+            val fetched = host.session.fetchInventoryItems(listOf(itemId))
+            val latestInv = host.session.inventory.value
+            val raw = fetched.firstOrNull { it.id == itemId } ?: latestInv.findItem(itemId)
+            raw?.let { latestInv.resolveItem(it) }
+        },
+        onFetchGestureAsset = { assetId ->
+            host.session.fetchGestureAsset(assetId)
+        },
+        onDismiss = onDismiss,
+        editorContent = { mode ->
+            GestureEditorDialog(
+                host = host,
+                mode = mode,
+                onSaved = { onDismiss() },
+                onDismiss = onDismiss,
+            )
+        },
+    )
+}
 
-    LaunchedEffect(resolved.id, resolved.assetId, reloadNonce) {
+@Composable
+internal fun GestureEditorLoaderDialogContent(
+    target: GestureEditorTarget,
+    inventory: InventoryState,
+    activeGestures: List<ActiveGesture>,
+    onFetchInventoryItem: suspend (UUID) -> InventoryItem?,
+    onFetchGestureAsset: suspend (UUID) -> GestureAsset?,
+    onDismiss: () -> Unit,
+    editorContent: @Composable (GestureEditMode.Edit) -> Unit,
+) {
+    var loading by remember(target.itemId) { mutableStateOf(true) }
+    var loadError by remember(target.itemId) { mutableStateOf<String?>(null) }
+    var resolvedItemState by remember(target.itemId) { mutableStateOf<InventoryItem?>(null) }
+    var loadedAsset by remember(target.itemId) { mutableStateOf<GestureAsset?>(null) }
+    var reloadNonce by remember(target.itemId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(target.itemId, reloadNonce) {
         loading = true
         loadError = null
-        val assetId = resolved.assetId
+        loadedAsset = null
+
+        val resolvedItem = when (target) {
+            is GestureEditorTarget.Item -> inventory.resolveItem(target.item)
+
+            is GestureEditorTarget.ActiveItem -> {
+                val cached = inventory.findItem(target.itemId)
+                if (cached != null) {
+                    inventory.resolveItem(cached)
+                } else {
+                    try {
+                        val fetched = onFetchInventoryItem(target.itemId)
+                        if (fetched == null) {
+                            loadError = "Could not load inventory metadata for \"${target.displayName}\"."
+                            loading = false
+                            return@LaunchedEffect
+                        }
+                        inventory.resolveItem(fetched)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        loadError = e.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not load inventory metadata for \"${target.displayName}\"."
+                        loading = false
+                        return@LaunchedEffect
+                    }
+                }
+            }
+        }
+
+        resolvedItemState = resolvedItem
+        val assetId = resolvedItem.assetId
         if (assetId == null || assetId == Messages.NULL_UUID) {
             loadedAsset = GestureAsset()
             loading = false
             return@LaunchedEffect
         }
-        val fetched = host.session.fetchGestureAsset(assetId)
-        if (fetched != null) {
-            loadedAsset = fetched
+        val fetchedAsset = try {
+            onFetchGestureAsset(assetId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (fetchedAsset != null) {
+            loadedAsset = fetchedAsset
         } else {
-            val activeFallback = activeGestures.firstOrNull { it.itemId == resolved.id && it.loaded }
+            val activeFallback = activeGestures.firstOrNull { it.itemId == resolvedItem.id && it.loaded }
             if (activeFallback != null) {
                 loadedAsset = GestureAsset(
                     version = GestureEngine.VERSION,
@@ -357,29 +510,34 @@ fun GestureEditorLoaderDialog(
                     steps = activeFallback.steps,
                 )
             } else {
-                loadError = "Could not load gesture asset for \"${resolved.name}\"."
+                loadError = "Could not load gesture asset for \"${resolvedItem.name.ifBlank { target.displayName }}\"."
             }
         }
         loading = false
     }
 
+    val resolved = resolvedItemState?.let { inventory.resolveItem(it) }
     val asset = loadedAsset
-    if (asset != null) {
-        GestureEditorDialog(
-            host = host,
-            mode = GestureEditMode.Edit(
+    if (resolved != null && asset != null) {
+        val isLibrary = remember(inventory, resolved) { inventory.isLibraryItem(resolved) }
+        val readOnlyReason = remember(resolved, isLibrary) {
+            GestureEditorLogic.resolveReadOnlyReason(resolved, isLibrary)
+        }
+        val initiallyActive = remember(activeGestures, resolved.id) {
+            activeGestures.any { it.itemId == resolved.id }
+        }
+        editorContent(
+            GestureEditMode.Edit(
                 item = resolved,
                 initialAsset = asset,
                 initiallyActive = initiallyActive,
                 readOnly = readOnlyReason != null,
                 readOnlyReason = readOnlyReason,
             ),
-            onSaved = { onDismiss() },
-            onDismiss = onDismiss,
         )
     } else {
         ThemedDialog(
-            title = resolved.name.ifBlank { "Gesture" },
+            title = (resolved?.name ?: target.displayName).ifBlank { "Gesture" },
             onDismissRequest = onDismiss,
             modifier = Modifier.testTag("gesture_editor_load_dialog"),
             confirmButton = {
@@ -452,20 +610,61 @@ fun GestureEditorDialog(
     val inv by host.session.inventory.collectAsState()
     val allItems = remember(inv.items) { inv.items.values.flatten() }
 
-    // Best-effort preload of Animations (typeDefault == 20) and Sounds (typeDefault == 1) folders for step pickers.
-    LaunchedEffect(inv.folders.size) {
+    var animationPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
+    var soundPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
+    var animationReloadNonce by remember { mutableIntStateOf(0) }
+    var soundReloadNonce by remember { mutableIntStateOf(0) }
+
+    // Preload Animations (typeDefault == 20) folder and expose inline reload/error state for pickers.
+    LaunchedEffect(inv.folders.size, animationReloadNonce) {
+        val force = animationReloadNonce > 0
         val foldersToLoad = inv.folders.values
-            .filter { (it.typeDefault == InventoryActionLogic.ASSET_ANIMATION || it.typeDefault == InventoryActionLogic.ASSET_SOUND) && it.id !in inv.loaded }
+            .filter { it.typeDefault == InventoryActionLogic.ASSET_ANIMATION && (force || it.id !in inv.loaded) }
             .map { it.id }
+        if (foldersToLoad.isEmpty()) {
+            animationPickerLoadState = AssetPickerLoadState()
+            return@LaunchedEffect
+        }
+        animationPickerLoadState = AssetPickerLoadState(loading = true, error = null)
+        var firstError: String? = null
         for (folderId in foldersToLoad) {
             try {
                 host.session.fetchInventoryFolder(folderId)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Best-effort preload; already-indexed inventory items remain pickable.
+            } catch (e: Exception) {
+                if (firstError == null) {
+                    firstError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load Animations folder."
+                }
             }
         }
+        animationPickerLoadState = AssetPickerLoadState(loading = false, error = firstError)
+    }
+
+    // Preload Sounds (typeDefault == 1) folder and expose inline reload/error state for pickers.
+    LaunchedEffect(inv.folders.size, soundReloadNonce) {
+        val force = soundReloadNonce > 0
+        val foldersToLoad = inv.folders.values
+            .filter { it.typeDefault == InventoryActionLogic.ASSET_SOUND && (force || it.id !in inv.loaded) }
+            .map { it.id }
+        if (foldersToLoad.isEmpty()) {
+            soundPickerLoadState = AssetPickerLoadState()
+            return@LaunchedEffect
+        }
+        soundPickerLoadState = AssetPickerLoadState(loading = true, error = null)
+        var firstError: String? = null
+        for (folderId in foldersToLoad) {
+            try {
+                host.session.fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (firstError == null) {
+                    firstError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load Sounds folder."
+                }
+            }
+        }
+        soundPickerLoadState = AssetPickerLoadState(loading = false, error = firstError)
     }
 
     DisposableEffect(host.worldInput) {
@@ -475,6 +674,10 @@ fun GestureEditorDialog(
     GestureEditorDialogContent(
         mode = mode,
         inventoryItems = allItems,
+        animationPickerLoadState = animationPickerLoadState,
+        soundPickerLoadState = soundPickerLoadState,
+        onReloadAnimations = { animationReloadNonce++ },
+        onReloadSounds = { soundReloadNonce++ },
         textFieldModifier = { Modifier.worldTextInputFocus(host.worldInput) },
         onPreview = { draftAsset, displayName ->
             host.session.executeGestureSteps(
@@ -541,6 +744,10 @@ internal fun GestureEditorDialogContent(
     onPreview: suspend (GestureAsset, String) -> Unit,
     onSave: suspend (name: String, description: String, asset: GestureAsset, active: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    animationPickerLoadState: AssetPickerLoadState = AssetPickerLoadState(),
+    soundPickerLoadState: AssetPickerLoadState = AssetPickerLoadState(),
+    onReloadAnimations: (() -> Unit)? = null,
+    onReloadSounds: (() -> Unit)? = null,
     textFieldModifier: () -> Modifier = { Modifier },
 ) {
     val scope = rememberCoroutineScope()
@@ -601,6 +808,7 @@ internal fun GestureEditorDialogContent(
     var saving by remember { mutableStateOf(false) }
     var previewing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var deletedStepUndo by remember(mode) { mutableStateOf<DeletedGestureStep?>(null) }
     var showDiscardConfirm by remember(mode) { mutableStateOf(false) }
     var stepEditorRequest by remember { mutableStateOf<GestureStepEditorRequest?>(null) }
 
@@ -622,11 +830,17 @@ internal fun GestureEditorDialogContent(
     )
     val fieldsEnabled = !isReadOnly && !saving
 
+    val dismissAction = GestureEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)
     val requestDismiss = {
-        when (GestureEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)) {
+        when (dismissAction) {
             GestureEditorDismissAction.BLOCK -> Unit
+
             GestureEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
-            GestureEditorDismissAction.DISMISS -> onDismiss()
+
+            GestureEditorDismissAction.DISMISS -> {
+                deletedStepUndo = null
+                onDismiss()
+            }
         }
     }
 
@@ -638,6 +852,12 @@ internal fun GestureEditorDialogContent(
     ThemedDialog(
         title = dialogTitle,
         onDismissRequest = requestDismiss,
+        canDismiss = dismissAction == GestureEditorDismissAction.DISMISS,
+        onDismissBlocked = {
+            if (dismissAction == GestureEditorDismissAction.CONFIRM_DISCARD) {
+                showDiscardConfirm = true
+            }
+        },
         modifier = Modifier.testTag("gesture_editor_dialog"),
         confirmButton = {
             ThemedButton(
@@ -646,6 +866,7 @@ internal fun GestureEditorDialogContent(
                     scope.launch {
                         saving = true
                         error = null
+                        deletedStepUndo = null
                         try {
                             val built = GestureEditorLogic.buildAsset(
                                 mode = mode,
@@ -730,227 +951,244 @@ internal fun GestureEditorDialogContent(
         },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 460.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (isReadOnly) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.secondaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics(mergeDescendants = true) {}
-                        .testTag("gesture_editor_readonly_notice"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            error?.let { err ->
+                LinkpointInlineStatusBanner(
+                    feedback = AsyncActionFeedback.Error(err),
+                    onDismiss = { error = null },
+                    testTag = "gesture_editor_error",
+                )
+            }
+            deletedStepUndo?.let { deleted ->
+                LinkpointInlineStatusBanner(
+                    feedback = AsyncActionFeedback.Success(
+                        "Removed step ${deleted.index + 1} (${GestureEditorLogic.stepTypeLabel(deleted.step)}).",
+                    ),
+                    onDismiss = {
+                        steps = GestureEditorLogic.restoreStep(steps, deleted)
+                        deletedStepUndo = null
+                    },
+                    dismissLabel = "Undo",
+                    testTag = "gesture_editor_undo_banner",
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (isReadOnly) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.secondaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("gesture_editor_readonly_notice"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Lock,
-                            contentDescription = null,
-                            tint = cs.onSecondaryContainer,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = readOnlyReason ?: "Read-only gesture.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSecondaryContainer,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = cs.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = readOnlyReason ?: "Read-only gesture.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSecondaryContainer,
+                            )
+                        }
                     }
                 }
-            }
 
-            if (isCreate) {
+                if (isCreate) {
+                    ThemedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Gesture name") },
+                        singleLine = true,
+                        enabled = fieldsEnabled,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(textFieldModifier())
+                            .testTag("gesture_editor_name_input"),
+                    )
+                }
+
                 ThemedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Gesture name") },
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description") },
                     singleLine = true,
                     enabled = fieldsEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(textFieldModifier())
-                        .testTag("gesture_editor_name_input"),
+                        .testTag("gesture_editor_description_input"),
                 )
-            }
 
-            ThemedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Description") },
-                singleLine = true,
-                enabled = fieldsEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(textFieldModifier())
-                    .testTag("gesture_editor_description_input"),
-            )
-
-            ThemedTextField(
-                value = trigger,
-                onValueChange = { trigger = it },
-                label = { Text("Chat trigger (e.g. /wave)") },
-                singleLine = true,
-                enabled = fieldsEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(textFieldModifier())
-                    .testTag("gesture_editor_trigger_input"),
-            )
-
-            ThemedTextField(
-                value = replaceWith,
-                onValueChange = { replaceWith = it },
-                label = { Text("Replace trigger with (optional)") },
-                singleLine = true,
-                enabled = fieldsEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(textFieldModifier())
-                    .testTag("gesture_editor_replace_input"),
-            )
-
-            ThemedSwitchRow(
-                title = "Active gesture",
-                summary = "Fire automatically when trigger is typed in local chat",
-                checked = active,
-                onCheckedChange = { active = it },
-                enabled = fieldsEnabled,
-                modifier = Modifier.testTag("gesture_editor_active_switch"),
-            )
-
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Steps (${steps.size}/${GestureEditorLogic.MAX_STEPS})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("gesture_editor_steps_header"),
+                ThemedTextField(
+                    value = trigger,
+                    onValueChange = { trigger = it },
+                    label = { Text("Chat trigger (e.g. /wave)") },
+                    singleLine = true,
+                    enabled = fieldsEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(textFieldModifier())
+                        .testTag("gesture_editor_trigger_input"),
                 )
-                if (hasUnsavedEdits && !isReadOnly) {
-                    Text(
-                        text = if (isCreate) "Draft" else "Unsaved changes",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
 
-            if (!isReadOnly) {
-                val canAddStep = fieldsEnabled && steps.size < GestureEditorLogic.MAX_STEPS
-                FlowRow(
+                ThemedTextField(
+                    value = replaceWith,
+                    onValueChange = { replaceWith = it },
+                    label = { Text("Replace trigger with (optional)") },
+                    singleLine = true,
+                    enabled = fieldsEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(textFieldModifier())
+                        .testTag("gesture_editor_replace_input"),
+                )
+
+                ThemedSwitchRow(
+                    title = "Active gesture",
+                    summary = "Fire automatically when trigger is typed in local chat",
+                    checked = active,
+                    onCheckedChange = { active = it },
+                    enabled = fieldsEnabled,
+                    modifier = Modifier.testTag("gesture_editor_active_switch"),
+                )
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedButton(
-                        enabled = canAddStep,
-                        onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.ANIMATION) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_editor_add_animation"),
-                    ) {
-                        Icon(Icons.Filled.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Animation")
-                    }
-                    ThemedButton(
-                        enabled = canAddStep,
-                        onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.SOUND) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_editor_add_sound"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Sound")
-                    }
-                    ThemedButton(
-                        enabled = canAddStep,
-                        onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.CHAT) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_editor_add_chat"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Chat")
-                    }
-                    ThemedButton(
-                        enabled = canAddStep,
-                        onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.WAIT) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_editor_add_wait"),
-                    ) {
-                        Icon(Icons.Filled.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Wait")
-                    }
-                }
-            }
-
-            if (steps.isEmpty()) {
-                Text(
-                    text = "No steps yet. Add Animation, Sound, Chat, or Wait steps above.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("gesture_editor_empty_steps"),
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    steps.forEachIndexed { index, step ->
-                        GestureStepRow(
-                            index = index,
-                            totalCount = steps.size,
-                            step = step,
-                            enabled = fieldsEnabled,
-                            readOnly = isReadOnly,
-                            onEdit = {
-                                val kind = when (step) {
-                                    is GestureStep.Animation -> GestureStepKind.ANIMATION
-                                    is GestureStep.Sound -> GestureStepKind.SOUND
-                                    is GestureStep.Chat -> GestureStepKind.CHAT
-                                    is GestureStep.Wait -> GestureStepKind.WAIT
-                                }
-                                stepEditorRequest = GestureStepEditorRequest(
-                                    kind = kind,
-                                    editIndex = index,
-                                    initialStep = step,
-                                )
-                            },
-                            onMoveUp = { steps = GestureEditorLogic.moveStep(steps, index, index - 1) },
-                            onMoveDown = { steps = GestureEditorLogic.moveStep(steps, index, index + 1) },
-                            onDelete = { steps = GestureEditorLogic.removeStep(steps, index) },
+                    Text(
+                        text = "Steps (${steps.size}/${GestureEditorLogic.MAX_STEPS})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("gesture_editor_steps_header"),
+                    )
+                    if (hasUnsavedEdits && !isReadOnly) {
+                        Text(
+                            text = if (isCreate) "Draft" else "Unsaved changes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
-            }
 
-            error?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("gesture_editor_error"),
-                )
+                if (!isReadOnly) {
+                    val canAddStep = fieldsEnabled && steps.size < GestureEditorLogic.MAX_STEPS
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedButton(
+                            enabled = canAddStep,
+                            onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.ANIMATION) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gesture_editor_add_animation"),
+                        ) {
+                            Icon(Icons.Filled.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Animation")
+                        }
+                        ThemedButton(
+                            enabled = canAddStep,
+                            onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.SOUND) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gesture_editor_add_sound"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Sound")
+                        }
+                        ThemedButton(
+                            enabled = canAddStep,
+                            onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.CHAT) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gesture_editor_add_chat"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Chat")
+                        }
+                        ThemedButton(
+                            enabled = canAddStep,
+                            onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.WAIT) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gesture_editor_add_wait"),
+                        ) {
+                            Icon(Icons.Filled.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Wait")
+                        }
+                    }
+                }
+
+                if (steps.isEmpty()) {
+                    Text(
+                        text = "No steps yet. Add Animation, Sound, Chat, or Wait steps above.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("gesture_editor_empty_steps"),
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        steps.forEachIndexed { index, step ->
+                            GestureStepRow(
+                                index = index,
+                                totalCount = steps.size,
+                                step = step,
+                                enabled = fieldsEnabled,
+                                readOnly = isReadOnly,
+                                onEdit = {
+                                    val kind = when (step) {
+                                        is GestureStep.Animation -> GestureStepKind.ANIMATION
+                                        is GestureStep.Sound -> GestureStepKind.SOUND
+                                        is GestureStep.Chat -> GestureStepKind.CHAT
+                                        is GestureStep.Wait -> GestureStepKind.WAIT
+                                    }
+                                    stepEditorRequest = GestureStepEditorRequest(
+                                        kind = kind,
+                                        editIndex = index,
+                                        initialStep = step,
+                                    )
+                                },
+                                onMoveUp = { steps = GestureEditorLogic.moveStep(steps, index, index - 1) },
+                                onMoveDown = { steps = GestureEditorLogic.moveStep(steps, index, index + 1) },
+                                onDelete = {
+                                    deletedStepUndo = DeletedGestureStep(step = step, index = index)
+                                    steps = GestureEditorLogic.removeStep(steps, index)
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -959,6 +1197,10 @@ internal fun GestureEditorDialogContent(
         GestureStepEditorDialog(
             request = req,
             inventoryItems = inventoryItems,
+            animationPickerLoadState = animationPickerLoadState,
+            soundPickerLoadState = soundPickerLoadState,
+            onReloadAnimations = onReloadAnimations,
+            onReloadSounds = onReloadSounds,
             textFieldModifier = textFieldModifier,
             onConfirm = { newStep ->
                 steps = if (req.editIndex != null) {
@@ -984,6 +1226,7 @@ internal fun GestureEditorDialogContent(
             dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
             onConfirm = {
                 showDiscardConfirm = false
+                deletedStepUndo = null
                 onDismiss()
             },
             onDismiss = { showDiscardConfirm = false },
@@ -1105,6 +1348,10 @@ private fun GestureStepRow(
 private fun GestureStepEditorDialog(
     request: GestureStepEditorRequest,
     inventoryItems: List<InventoryItem>,
+    animationPickerLoadState: AssetPickerLoadState,
+    soundPickerLoadState: AssetPickerLoadState,
+    onReloadAnimations: (() -> Unit)?,
+    onReloadSounds: (() -> Unit)?,
     textFieldModifier: () -> Modifier,
     onConfirm: (GestureStep) -> Unit,
     onDismiss: () -> Unit,
@@ -1156,7 +1403,9 @@ private fun GestureStepEditorDialog(
                     ThemedButton(
                         onClick = onDismiss,
                         variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("gesture_step_cancel_button"),
                     ) {
                         Text(stringResource(R.string.commerce_grid_search_cancel))
                     }
@@ -1188,6 +1437,20 @@ private fun GestureStepEditorDialog(
                         onValueChange = { searchQuery = it },
                         label = { Text("Search inventory animations") },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                ThemedIconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("gesture_step_picker_search_clear"),
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1197,7 +1460,10 @@ private fun GestureStepEditorDialog(
                     InventoryAssetPickerList(
                         items = candidates,
                         selectedAssetId = selectedAssetId,
-                        emptyMessage = "No animations found in loaded inventory. Open your Animations folder in Inventory to index them.",
+                        emptyMessage = "No animations found in loaded inventory. Tap Reload to fetch your Animations folder.",
+                        loadState = animationPickerLoadState,
+                        hasSearchQuery = searchQuery.isNotBlank(),
+                        onReload = onReloadAnimations,
                         onSelect = { item ->
                             selectedName = item.name
                             selectedAssetId = item.assetId
@@ -1273,6 +1539,20 @@ private fun GestureStepEditorDialog(
                         onValueChange = { searchQuery = it },
                         label = { Text("Search inventory sounds") },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                ThemedIconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("gesture_step_picker_search_clear"),
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1282,7 +1562,10 @@ private fun GestureStepEditorDialog(
                     InventoryAssetPickerList(
                         items = candidates,
                         selectedAssetId = selectedAssetId,
-                        emptyMessage = "No sounds found in loaded inventory. Open your Sounds folder in Inventory to index them.",
+                        emptyMessage = "No sounds found in loaded inventory. Tap Reload to fetch your Sounds folder.",
+                        loadState = soundPickerLoadState,
+                        hasSearchQuery = searchQuery.isNotBlank(),
+                        onReload = onReloadSounds,
                         onSelect = { item ->
                             selectedName = item.name
                             selectedAssetId = item.assetId
@@ -1341,7 +1624,7 @@ private fun GestureStepEditorDialog(
             var secondsText by remember(request) {
                 mutableStateOf(
                     if (existing != null) {
-                        String.format(Locale.US, "%.1f", existing.waitSeconds.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS))
+                        String.format(Locale.ROOT, "%.1f", existing.waitSeconds.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS))
                             .trimEnd('0')
                             .trimEnd('.')
                             .ifEmpty { "0" }
@@ -1350,8 +1633,8 @@ private fun GestureStepEditorDialog(
                     },
                 )
             }
-            val parsedSeconds = secondsText.trim().toFloatOrNull()?.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS)
-            val canConfirm = (waitForTime && parsedSeconds != null) || waitForAnimations
+            val waitValidation = GestureEditorLogic.validateWaitSeconds(secondsText)
+            val canConfirm = (waitForTime || waitForAnimations) && (!waitForTime || waitValidation.isValid)
             ThemedDialog(
                 title = if (isEditing) "Edit Wait Step" else "Add Wait Step",
                 onDismissRequest = onDismiss,
@@ -1360,7 +1643,11 @@ private fun GestureStepEditorDialog(
                     ThemedButton(
                         enabled = canConfirm,
                         onClick = {
-                            val secs = if (waitForTime) (parsedSeconds ?: 0f) else 0f
+                            val secs = if (waitForTime) {
+                                waitValidation.seconds ?: return@ThemedButton
+                            } else {
+                                0f
+                            }
                             onConfirm(
                                 GestureStep.Wait(
                                     waitSeconds = secs,
@@ -1402,6 +1689,7 @@ private fun GestureStepEditorDialog(
                             value = secondsText,
                             onValueChange = { secondsText = it },
                             label = { Text("Seconds (0 - 30)") },
+                            errorMessage = waitValidation.errorMessage,
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1427,57 +1715,106 @@ private fun InventoryAssetPickerList(
     items: List<InventoryItem>,
     selectedAssetId: UUID?,
     emptyMessage: String,
+    loadState: AssetPickerLoadState = AssetPickerLoadState(),
+    hasSearchQuery: Boolean = false,
+    onReload: (() -> Unit)? = null,
     onSelect: (InventoryItem) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    if (items.isEmpty()) {
-        Text(
-            text = emptyMessage,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier
-                .padding(vertical = 8.dp)
-                .testTag("gesture_step_picker_empty"),
-        )
-    } else {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 220.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items.forEach { item ->
-                val selected = item.assetId == selectedAssetId
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.5f),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        loadState.error?.let { err ->
+            LinkpointInlineStatusBanner(
+                feedback = AsyncActionFeedback.Error(err),
+                onRetry = onReload,
+                retryLabel = "Reload",
+                testTag = "gesture_step_picker_error",
+            )
+        }
+        when {
+            loadState.loading && items.isEmpty() -> {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    label = "Loading inventory folder…",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) { onSelect(item) }
-                        .testTag("gesture_step_picker_item_${item.id}"),
+                        .padding(vertical = 8.dp)
+                        .testTag("gesture_step_picker_loading"),
+                )
+            }
+
+            items.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = item.name.ifBlank { "Unnamed asset" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (item.description.isNotBlank()) {
-                            Text(
-                                text = item.description,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) cs.onPrimaryContainer.copy(alpha = 0.8f) else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    Text(
+                        text = if (hasSearchQuery) "No matching assets found." else emptyMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("gesture_step_picker_empty"),
+                    )
+                    if (onReload != null && loadState.error == null) {
+                        ThemedButton(
+                            onClick = onReload,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gesture_step_picker_reload"),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Reload")
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items.forEach { item ->
+                        val selected = item.assetId == selectedAssetId
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onSelect(item) }
+                                .testTag("gesture_step_picker_item_${item.id}"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = item.name.ifBlank { "Unnamed asset" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (item.description.isNotBlank()) {
+                                    Text(
+                                        text = item.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) cs.onPrimaryContainer.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

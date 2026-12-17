@@ -8,6 +8,7 @@ import android.util.Log
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.ActiveSoundInfo
+import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundHistoryEntry
@@ -19,6 +20,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
+import app.linkpoint.viewer.world.StereoPcmRingBuffer
+import app.linkpoint.viewer.world.VideoAudioPcmTap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -132,6 +135,37 @@ class SoundController(
 
     fun trimMemory(aggressive: Boolean) {
         backend.trimMemory(aggressive)
+    }
+
+    /**
+     * Opens a non-blocking 44.1 kHz stereo PCM tap fed from [AndroidSoundBackend]'s binaural
+     * render loop via a bounded [StereoPcmRingBuffer]. Closing the returned tap detaches it.
+     */
+    fun openWorldAudioPcmTap(
+        capacityFrames: Int = StereoPcmRingBuffer.DEFAULT_CAPACITY_FRAMES,
+    ): VideoAudioPcmTap {
+        val ringBuffer = StereoPcmRingBuffer(
+            capacityFrames = capacityFrames,
+            channelCount = StereoPcmRingBuffer.STEREO_CHANNELS,
+        )
+        val detachHandle = backend.attachPcmTap { pcm, offset, sampleCount ->
+            val _ = ringBuffer.offer(pcm, offset, sampleCount)
+        }
+        return object : VideoAudioPcmTap {
+            override val sampleRateHz: Int = BinauralHrtfMixer.SAMPLE_RATE_HZ
+            override val channelCount: Int = StereoPcmRingBuffer.STEREO_CHANNELS
+
+            override fun drainInterleavedPcm16(
+                dest: ShortArray,
+                offset: Int,
+                maxSamples: Int,
+            ): Int = ringBuffer.drain(dest, offset, maxSamples)
+
+            override fun close() {
+                detachHandle.close()
+                ringBuffer.clear()
+            }
+        }
     }
 
     /**

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -2689,7 +2688,7 @@ private fun PolishedGlassShell(
                     Modifier
                         .fillMaxWidth()
                         .background(cs.background)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Surface(
@@ -2862,7 +2861,7 @@ private fun TerminalWireframeShell(
                     Modifier
                         .fillMaxWidth()
                         .background(cs.surface)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_terminal_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
@@ -3616,7 +3615,7 @@ private fun MetroPivotShell(
                     Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLow)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
                         .testTag("shell_metro_appbar"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3767,7 +3766,7 @@ private fun RuleAndRailShell(
                     Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLow)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_rule_rail_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.primary)
@@ -3939,7 +3938,7 @@ private fun PressEditorialShell(
                     Modifier
                         .fillMaxWidth()
                         .background(cs.surface)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_press_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
@@ -4123,7 +4122,7 @@ private fun OrbitalHudShell(
                     Modifier
                         .fillMaxWidth()
                         .background(cs.background)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Surface(
@@ -4281,7 +4280,7 @@ private fun CompactDockShell(
                     Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLow)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_compact_bar"),
                 ) {
                     HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
