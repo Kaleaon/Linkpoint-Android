@@ -10030,8 +10030,9 @@ class WorldRenderer(
 
     /**
      * Synchronize Filament texture-sampler hardware anisotropic filtering (`0f..8f`) from the
-     * active [GraphicsPreset], Battery Saver toggle, and thermal headroom tier, rebinding terrain
-     * detail slots and water normal maps whenever the anisotropy level changes.
+     * active [GraphicsPreset], [deviceTier], Battery Saver toggle, conserve/GPU-overload load
+     * policy, and thermal headroom tier, rebinding terrain detail slots and water normal maps
+     * whenever the anisotropy level changes.
      */
     private fun syncAnisotropy() {
         val powerPolicy = currentPowerLoadPolicy()
@@ -10041,6 +10042,9 @@ class WorldRenderer(
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalTier = appliedThermalTier,
             thermalThrottling = powerPolicy.thermalThrottling,
+            deviceTier = deviceTier,
+            conserveMode = powerPolicy.conserveMode,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
         )
         if (materials.setAnisotropy(targetAnisotropy)) {
             terrain.rebindDetailSamplers()
