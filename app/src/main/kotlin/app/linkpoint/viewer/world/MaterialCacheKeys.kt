@@ -41,6 +41,7 @@ internal data class UnlitMaterialKey(
     val twoPassBlend: Boolean = false,
     val outputLinear: Boolean = true,
     val hud: Boolean = false,
+    val baseTextureRequiresShaderSrgbDecode: Boolean = false,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
@@ -57,6 +58,7 @@ internal data class UnlitMaterialKey(
             khrBase: TextureTransform = TextureTransform(),
             masked: Boolean = false,
             cutoff: Float = 0f,
+            baseTextureRequiresShaderSrgbDecode: Boolean = false,
         ): UnlitMaterialKey = UnlitMaterialKey(
             blend = blend && !masked,
             masked = masked,
@@ -82,6 +84,7 @@ internal data class UnlitMaterialKey(
             twoPassBlend = blend && !masked && !hud && doubleSided && twoPassBlend,
             outputLinear = outputLinear,
             hud = hud,
+            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
             isolationKey = isolationKey,
         )
     }

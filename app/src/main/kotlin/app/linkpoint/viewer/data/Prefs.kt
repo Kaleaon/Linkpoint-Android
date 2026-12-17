@@ -30,6 +30,7 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.PersistedHudEntry
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
@@ -475,6 +476,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
+    /** Privacy toggle controlling Android AppSearch indexing of landmarks, friends, and outfits. */
+    var systemSearchIndexingEnabled: Boolean
+        get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, v) }
+
     var antiAliasingMode: AntiAliasingMode
         get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", deviceTierDefaults.antiAliasingModeKey))
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
@@ -610,6 +616,8 @@ class Prefs(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
+        const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
         const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
@@ -641,6 +649,7 @@ class Prefs(
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
+        const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"
@@ -1936,6 +1945,19 @@ class Prefs(
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
+    /** Android 17 Handoff (Continue On) support for transferring session navigation to nearby devices. */
+    var androidHandoffEnabled: Boolean
+        get() = sp.getBoolean(KEY_ANDROID_HANDOFF_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_ANDROID_HANDOFF_ENABLED, v) }
+
+    /**
+     * Opt-in local-network session release over NsdManager/mDNS during Android 17 Handoff.
+     * Defaults to false until the user explicitly opts in.
+     */
+    var localHandoffReleaseEnabled: Boolean
+        get() = sp.getBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, v) }
+
     /** World Map overlay: show people dots (nearby avatars & remote AGENT_LOCATIONS, default on). */
     var worldMapShowPeople: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, true)
@@ -1996,6 +2018,11 @@ class Prefs(
         set(v) = sp.edit {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
+
+    /** Enable glTF 2.0 PBR materials and PBR terrain layers (default true; auto-disabled on Vulkan < 1.2). */
+    var pbrMaterialsEnabled: Boolean
+        get() = sp.getBoolean("pbr_materials_enabled", true)
+        set(v) = sp.edit { putBoolean("pbr_materials_enabled", v) }
 
     /**
      * Crash-recovery marker for an in-flight Filament engine attempt, encoded by
@@ -2128,6 +2155,44 @@ class Prefs(
                 putFloat("hud_padding_bottom", normalized.bottomPadding)
             }
         }
+
+    /**
+     * Saved per-HUD scale, pan offset, and manual-hide overrides per avatar UUID, scoped per grid.
+     * Encoded as a versioned LRU-bounded JSON payload via [MultiHudStateCodec].
+     */
+    fun loadMultiHudState(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ): List<PersistedHudEntry> {
+        val scope = resolveGridScope(gridScope)
+        val key = multiHudStateKey(avatarId, scope)
+        return MultiHudStateCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveMultiHudState(
+        avatarId: UUID,
+        entries: List<PersistedHudEntry>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = multiHudStateKey(avatarId, scope)
+        sp.edit {
+            putString(key, MultiHudStateCodec.encode(entries))
+        }
+    }
+
+    fun clearMultiHudState(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = multiHudStateKey(avatarId, scope)
+        sp.edit {
+            remove(key)
+        }
+    }
+
+    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "multi_hud_state_${resolvedGridScope}_$avatarId"
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean

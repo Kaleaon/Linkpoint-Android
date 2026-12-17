@@ -151,34 +151,48 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Run Spotless check
-        if: needs.preflight.outputs.spotless == 'true'
+      - name: Run Spotless, core & mockgrid tests, and optional OAR check
+        id: core-mockgrid-tests
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
+          RUN_SPOTLESS: ${{ needs.preflight.outputs.spotless }}
+          RUN_CORE: ${{ needs.preflight.outputs.core }}
+          RUN_MOCKGRID: ${{ needs.preflight.outputs.mockgrid }}
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            RATCHET_FROM="none"
-          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
-            RATCHET_FROM="$(git rev-parse HEAD^1)"
-          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
-            if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "${PR_BASE_SHA}"
-            fi
-            RATCHET_FROM="${PR_BASE_SHA}"
-          elif [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ]; then
-            if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}"
-            fi
-            RATCHET_FROM="${MERGE_GROUP_BASE_SHA}"
-          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ]; then
-            if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "${PUSH_BEFORE}" || true
-            fi
-            if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-              RATCHET_FROM="${PUSH_BEFORE}"
+          GRADLE_ARGS=()
+          if [ "${RUN_SPOTLESS}" = "true" ]; then
+            if [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              RATCHET_FROM="none"
+            elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
+              RATCHET_FROM="$(git rev-parse HEAD^1)"
+            elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
+              if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+                git fetch --no-tags --depth=1 origin "${PR_BASE_SHA}"
+              fi
+              RATCHET_FROM="${PR_BASE_SHA}"
+            elif [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ]; then
+              if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
+                git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}"
+              fi
+              RATCHET_FROM="${MERGE_GROUP_BASE_SHA}"
+            elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ]; then
+              if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+                git fetch --no-tags --depth=1 origin "${PUSH_BEFORE}" || true
+              fi
+              if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+                RATCHET_FROM="${PUSH_BEFORE}"
+              elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                RATCHET_FROM="$(git rev-parse HEAD~1)"
+              else
+                if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+                  git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+                fi
+                RATCHET_FROM="origin/main"
+              fi
             elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
               RATCHET_FROM="$(git rev-parse HEAD~1)"
             else
@@ -187,37 +201,13 @@ jobs:
               fi
               RATCHET_FROM="origin/main"
             fi
-          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-            RATCHET_FROM="$(git rev-parse HEAD~1)"
-          else
-            if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
-              git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+            if [ "${RATCHET_FROM}" = "none" ]; then
+              echo "Running Spotless in full-repository mode (unratcheted; event=${GITHUB_EVENT_NAME})"
+            else
+              echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
             fi
-            RATCHET_FROM="origin/main"
+            GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")
           fi
-          if [ "${RATCHET_FROM}" = "none" ]; then
-            echo "Running Spotless in full-repository mode (unratcheted; event=${GITHUB_EVENT_NAME})"
-          else
-            echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
-          fi
-          ./gradlew spotlessCheck \
-            "-PspotlessRatchetFrom=${RATCHET_FROM}" \
-            -Plinkpoint.jvmOnly=true \
-            --dependency-verification=strict \
-            --no-configuration-cache \
-            --build-cache \
-            --no-daemon \
-            --stacktrace
-
-      - name: Run core & mockgrid tests and optional OAR check
-        id: core-mockgrid-tests
-        if: needs.preflight.outputs.jvm_tests == 'true'
-        env:
-          VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
-          RUN_CORE: ${{ needs.preflight.outputs.core }}
-          RUN_MOCKGRID: ${{ needs.preflight.outputs.mockgrid }}
-        run: |
-          GRADLE_ARGS=()
           if [ "${RUN_CORE}" = "true" ]; then
             GRADLE_ARGS+=(:core:test :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
@@ -347,8 +337,72 @@ jobs:
             --results-dir app/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
+      - name: Upload app JUnit XML and Android Lint reports
+        if: failure() && needs.preflight.outputs.app == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-test-and-lint-reports-${{ github.run_attempt }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/reports/lint-results-*.*
+          if-no-files-found: ignore
+
+  app-lint-release:
+    name: Android App Release Lint
+    needs: [preflight]
+    if: needs.preflight.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and Android Lint must run on JDK 21+ (compiled bytecode still targets Java 17).
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Cache shared Gradle build cache (app-lint-release)
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+
+      - name: Restore shared Gradle build cache (app-lint-release, read-only)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+
       - name: Run Android Release Lint
-        if: ${{ !cancelled() && needs.preflight.outputs.app == 'true' && steps.app-tests.outcome != 'skipped' }}
         run: >-
           ./gradlew
           :app:lintRelease
@@ -358,14 +412,12 @@ jobs:
           --no-daemon
           --stacktrace
 
-      - name: Upload app JUnit XML and Android Lint reports
-        if: failure() && needs.preflight.outputs.app == 'true'
+      - name: Upload Android Release Lint reports
+        if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: app-test-and-lint-reports-${{ github.run_attempt }}
+          name: app-lint-release-reports-${{ github.run_attempt }}
           path: |
-            app/build/test-results/testDebugUnitTest/**/*.xml
-            app/build/reports/tests/testDebugUnitTest/**
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
@@ -520,6 +572,7 @@ jobs:
         run: >-
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
+          -Plinkpoint.debugAbis=x86_64
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           --dependency-verification=strict
           --build-cache
@@ -624,7 +677,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation, import-build-compile]
+    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -638,6 +691,8 @@ jobs:
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_APP_TEST_LINT: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
           APP_TEST_LINT_RESULT: ${{ needs.app-test-and-lint.result }}
+          RUN_APP_LINT_RELEASE: ${{ needs.preflight.outputs.app == 'true' }}
+          APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}
           RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
           RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' }}
@@ -650,6 +705,7 @@ jobs:
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-test-and-lint: expected=${RUN_APP_TEST_LINT} result=${APP_TEST_LINT_RESULT}"
+          echo "app-lint-release: expected=${RUN_APP_LINT_RELEASE} result=${APP_LINT_RELEASE_RESULT}"
           echo "app-build: expected=${RUN_APP_BUILD} result=${APP_BUILD_RESULT}"
           echo "app-instrumentation: expected=${RUN_APP_INSTRUMENTATION} result=${APP_INSTRUMENTATION_RESULT}"
           echo "import-build-compile: expected=${RUN_IMPORT_BUILD} result=${IMPORT_BUILD_RESULT}"
@@ -681,6 +737,7 @@ jobs:
           check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
           check_job "app-test-and-lint" "${RUN_APP_TEST_LINT}" "${APP_TEST_LINT_RESULT}" || FAILED=1
+          check_job "app-lint-release" "${RUN_APP_LINT_RELEASE}" "${APP_LINT_RELEASE_RESULT}" || FAILED=1
           check_job "app-build" "${RUN_APP_BUILD}" "${APP_BUILD_RESULT}" || FAILED=1
           check_job "app-instrumentation" "${RUN_APP_INSTRUMENTATION}" "${APP_INSTRUMENTATION_RESULT}" || FAILED=1
           check_job "import-build-compile" "${RUN_IMPORT_BUILD}" "${IMPORT_BUILD_RESULT}" || FAILED=1

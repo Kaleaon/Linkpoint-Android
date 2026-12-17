@@ -1039,6 +1039,8 @@
     <string name="world_hud_quick_chip">Быстро</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
+    <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Уменьшить масштаб HUD</string>
     <string name="world_hud_scale_increase_cd">Увеличить масштаб HUD</string>
     <string name="world_hud_scale_reset_cd">Сбросить масштаб и положение HUD</string>
@@ -1064,7 +1066,11 @@
     <string name="world_lsl_script_editor_find_toggle">Поиск и замена</string>
     <string name="world_lsl_script_editor_goto_action">Перейти</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Строка №</string>
+    <string name="world_lsl_script_editor_indent">Увеличить отступ</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Перейти к строке %1$d, столбцу %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
@@ -1074,9 +1080,11 @@
     <string name="world_lsl_script_editor_match_case_short">Аа</string>
     <string name="world_lsl_script_editor_missing_asset_error">Идентификатор ресурса скрипта недоступен от симулятора</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">Уменьшить отступ</string>
     <string name="world_lsl_script_editor_read_only_badge">Только чтение</string>
     <string name="world_lsl_script_editor_read_only_body">Этот скрипт не даёт права на изменение. Его исходный код нельзя редактировать или перезаписывать, но вы по-прежнему можете просматривать его или переключать состояние выполнения.</string>
     <string name="world_lsl_script_editor_read_only_title">Скрипт только для чтения (без изменения)</string>
+    <string name="world_lsl_script_editor_redo">Повторить</string>
     <string name="world_lsl_script_editor_replace_action">Заменить</string>
     <string name="world_lsl_script_editor_replace_all_action">Все</string>
     <string name="world_lsl_script_editor_replace_placeholder">Заменить на…</string>
@@ -1086,6 +1094,9 @@
     <string name="world_lsl_script_editor_running">Работает</string>
     <string name="world_lsl_script_editor_save_compile">Сохранить и скомпилировать</string>
     <string name="world_lsl_script_editor_saving">Сохранение…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua не поддерживается в этом регионе</string>
+    <string name="world_lsl_script_editor_snippets">Вставить фрагмент</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Ошибка компиляции (%1$d ошибка)</item>
         <item quantity="few">Ошибка компиляции (%1$d ошибки)</item>
@@ -1102,6 +1113,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Ошибка сохранения</string>
     <string name="world_lsl_script_editor_status_stopped">Остановлен · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Остановлен</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Вставить %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Цель компилятора: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Отменить</string>
     <string name="world_lsl_script_editor_unsaved_changes">Несохранённые изменения</string>
     <string name="world_lsl_source_code_cd">Исходный код скрипта LSL</string>
     <string name="world_map_action_pan_east">Сдвинуть на восток</string>
@@ -1313,6 +1330,10 @@
     <string name="world_phototools_shadows">Тени</string>
     <string name="world_phototools_sky_aurora">Небесное сияние</string>
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Цветовая температура студийного света</string>
+    <string name="world_phototools_studio_light_intensity">Интенсивность студийного света</string>
+    <string name="world_phototools_studio_light_summary">Портретный свет только на клиенте — никогда не отправляется в грид</string>
+    <string name="world_phototools_studio_light_title">Студийный свет</string>
     <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>
     <string name="world_phototools_sun_elevation">Высота солнца</string>

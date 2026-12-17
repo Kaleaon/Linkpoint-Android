@@ -563,13 +563,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Acceso a la plancha</string>
     <string name="shell_login_agree_tos_checkbox">Acepto los Términos de servicio de la red a la que estoy accediendo</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 o secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">Es posible que el dispositivo anterior aún esté cerrando su sesión. Espera un momento o cierra sesión allí y vuelve a intentarlo.</string>
+    <string name="shell_login_already_logged_in_retry">Reintentar inicio de sesión</string>
     <string name="shell_login_avatar_name">Nombre de Avatar</string>
     <string name="shell_login_back_cd">Atrás</string>
     <string name="shell_login_before_logging_in_read_the">Antes de iniciar sesión, lea los Términos de servicio publicados por %1$s en su sitio web.</string>
     <string name="shell_login_biometric_cancelled">Desbloqueo biométrico cancelado. Introduce tu contraseña manualmente o inténtalo de nuevo.</string>
     <string name="shell_login_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
+    <string name="shell_login_biometric_not_found">No se encontró una contraseña guardada para esta cuenta. Introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_subtitle">Verifica tu identidad para rellenar la contraseña guardada de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear cuenta guardada</string>
+    <string name="shell_login_biometric_unavailable">El desbloqueo biométrico no está disponible. Introduce tu contraseña manualmente.</string>
     <string name="shell_login_blocker_accept_grid_tos">Acepta los Términos de servicio de %1$s para iniciar sesión.</string>
     <string name="shell_login_blocker_accept_tos">Acepta los Términos de servicio de la red para iniciar sesión.</string>
     <string name="shell_login_blocker_enter_mfa_code">Introduce el código de tu aplicación de autenticación para verificar e iniciar sesión.</string>
@@ -597,6 +601,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Red</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL DE AUTENTICACIÓN DE RED</string>
     <string name="shell_login_grid_label_optional">Grid label (opcional)</string>
+    <string name="shell_login_handoff_banner_local">Traspaso listo — al iniciar sesión se pedirá a tu otro dispositivo en esta red Wi-Fi que cierre sesión limpiamente primero.</string>
+    <string name="shell_login_handoff_banner_region">Continuando traspaso a %1$s (pestaña %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Continuando traspaso (pestaña %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar contraseña</string>
     <string name="shell_login_home">Inicio</string>
     <string name="shell_login_invalid_uri_error">Introduce un URI de inicio de sesión http:// o https:// válido</string>

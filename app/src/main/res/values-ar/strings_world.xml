@@ -1099,6 +1099,8 @@
     <string name="world_hud_quick_chip">سريع</string>
     <string name="world_hud_reattach_unavailable">إعادة الإرفاق غير متاحة (غير موجود في المخزون)</string>
     <string name="world_hud_recenter_xr_chip">إعادة توسيط XR</string>
+    <string name="world_hud_rlva_hidden_notice">تقييد RLVa نشط: شاشات HUD المرتداة مخفية (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">تقييد RLVa نشط: التفاعل مع شاشات HUD مقفل (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">تصغير مقياس HUD</string>
     <string name="world_hud_scale_increase_cd">تكبير مقياس HUD</string>
     <string name="world_hud_scale_reset_cd">إعادة ضبط مقياس وموضع HUD</string>
@@ -1124,7 +1126,11 @@
     <string name="world_lsl_script_editor_find_toggle">بحث واستبدال</string>
     <string name="world_lsl_script_editor_goto_action">انتقال</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">رقم السطر</string>
+    <string name="world_lsl_script_editor_indent">زيادة المسافة البادئة</string>
     <string name="world_lsl_script_editor_jump_to_error_action">الانتقال إلى السطر %1$d، العمود %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. لم يتغير النص البرمجي النشط على الخادم.</string>
     <string name="world_lsl_script_editor_load_error_fallback">رسّخ تحميل الأصول</string>
     <string name="world_lsl_script_editor_load_error_title">لا يمكن تحميل مصدر السيناريو</string>
@@ -1134,9 +1140,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">معرّف أصل البرنامج النصي غير متاح من المحاكي</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">إنقاص المسافة البادئة</string>
     <string name="world_lsl_script_editor_read_only_badge">للقراءة فقط</string>
     <string name="world_lsl_script_editor_read_only_body">لا يمنح هذا البرنامج النصي إذن التعديل. لا يمكن تحرير شفرته المصدرية أو استبدالها، ولكن لا يزال بإمكانك فحصه أو تبديل حالة تشغيله.</string>
     <string name="world_lsl_script_editor_read_only_title">البرنامج النصي للقراءة فقط (بدون تعديل)</string>
+    <string name="world_lsl_script_editor_redo">إعادة</string>
     <string name="world_lsl_script_editor_replace_action">استبدال</string>
     <string name="world_lsl_script_editor_replace_all_action">الكل</string>
     <string name="world_lsl_script_editor_replace_placeholder">استبدال بـ…</string>
@@ -1146,6 +1154,9 @@
     <string name="world_lsl_script_editor_running">تشغيل</string>
     <string name="world_lsl_script_editor_save_compile">حفظ وترجمة</string>
     <string name="world_lsl_script_editor_saving">إنقاذ…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua غير مدعوم في هذه المنطقة</string>
+    <string name="world_lsl_script_editor_snippets">إدراج مقتطف</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="zero">فشل التجميع (%1$d خطأ)</item>
         <item quantity="one">فشل التجميع (خطأ واحد: %1$d)</item>
@@ -1164,6 +1175,12 @@
     <string name="world_lsl_script_editor_status_save_failed">إنقاذ فاشل</string>
     <string name="world_lsl_script_editor_status_stopped">متوقف · %1$s</string>
     <string name="world_lsl_script_editor_stopped">توقف</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">إدراج %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">هدف المصرّف: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">تراجع</string>
     <string name="world_lsl_script_editor_unsaved_changes">التغييرات غير المنسَّقة</string>
     <string name="world_lsl_source_code_cd">الشيفرة المصدرية لنص LSL البرمجي</string>
     <string name="world_map_action_pan_east">شرقا</string>
@@ -1379,6 +1396,10 @@
     <string name="world_phototools_shadows">الظلال</string>
     <string name="world_phototools_sky_aurora">شفق السماء</string>
     <string name="world_phototools_sky_env_locked_rlva">تعديلات السماء والبيئة مقفلة بواسطة RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">درجة حرارة لون ضوء الاستوديو</string>
+    <string name="world_phototools_studio_light_intensity">شدة ضوء الاستوديو</string>
+    <string name="world_phototools_studio_light_summary">ضوء بورتريه محلي فقط — لا يُرسل أبدًا إلى الشبكة</string>
+    <string name="world_phototools_studio_light_title">ضوء الاستوديو</string>
     <string name="world_phototools_studio_portrait_backdrop">بورتريه الاستوديو والخلفية</string>
     <string name="world_phototools_sun_azimuth">سمت الشمس</string>
     <string name="world_phototools_sun_elevation">ارتفاع الشمس</string>

@@ -652,7 +652,11 @@ class TerrainRenderer(
     }
 
     /** Bind legacy diffuse or glTF 2.0 PBR terrain channels as they finish downloading. */
-    fun updateDetail(info: TerrainInfo?, textureCapabilityUrl: String? = null) {
+    fun updateDetail(
+        info: TerrainInfo?,
+        textureCapabilityUrl: String? = null,
+        pbrEnabled: Boolean = true,
+    ) {
         if (textureCapabilityUrl != lastTextureCapabilityUrl) {
             lastTextureCapabilityUrl = textureCapabilityUrl
             sliceCache.clearRetryBackoffs()
@@ -663,6 +667,7 @@ class TerrainRenderer(
             info = info,
             state = pbrState,
             fallbackTexture = materials.white,
+            pbrEnabled = pbrEnabled,
             requestMaterial = { id -> val _ = materialFetcher?.request(id) },
             peekMaterial = { id -> materialFetcher?.peek(id) },
             resolveBaseColorTexture = { id ->
@@ -1702,6 +1707,7 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     updateOcclusionUse: (FloatArray) -> Unit = {},
     updateOcclusionTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
     updateOcclusionOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
+    pbrEnabled: Boolean = true,
 ) {
     var normalUseChanged = false
     var mrUseChanged = false
@@ -1716,7 +1722,11 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     var occlusionOffsetsChanged = false
 
     for (i in 0..3) {
-        val rawMatId = info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+        val rawMatId = if (pbrEnabled) {
+            info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+        } else {
+            null
+        }
         if (state.activeMaterialIds[i] != rawMatId) {
             state.activeMaterialIds[i] = rawMatId
             state.resolvedMaterials[i] = null

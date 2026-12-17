@@ -1009,6 +1009,8 @@
     <string name="world_hud_quick_chip">Rapide</string>
     <string name="world_hud_reattach_unavailable">Réattachement indisponible (absent de l\'inventaire)</string>
     <string name="world_hud_recenter_xr_chip">Recentrer XR</string>
+    <string name="world_hud_rlva_hidden_notice">Restriction RLVa active : les HUD portés sont masqués (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Restriction RLVa active : l\'interaction avec les HUD est verrouillée (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Réduire l\'échelle du HUD</string>
     <string name="world_hud_scale_increase_cd">Agrandir l\'échelle du HUD</string>
     <string name="world_hud_scale_reset_cd">Réinitialiser l\'échelle et la position du HUD</string>
@@ -1034,7 +1036,11 @@
     <string name="world_lsl_script_editor_find_toggle">Rechercher et remplacer</string>
     <string name="world_lsl_script_editor_goto_action">Aller</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Ligne n°</string>
+    <string name="world_lsl_script_editor_indent">Indenter</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Aller à la ligne %1$d, colonne %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Votre script en direct sur le serveur est inchangé.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Le téléchargement de l\'actif du simulateur a échoué</string>
     <string name="world_lsl_script_editor_load_error_title">Impossible de charger la source du script</string>
@@ -1044,9 +1050,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">L\'ID de ressource du script est indisponible depuis le simulateur</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">Désindenter</string>
     <string name="world_lsl_script_editor_read_only_badge">Lecture seule</string>
     <string name="world_lsl_script_editor_read_only_body">Ce script n\'accorde pas l\'autorisation de modification. Son code source ne peut pas être modifié ni écrasé, mais vous pouvez toujours l\'inspecter ou basculer son état d\'exécution.</string>
     <string name="world_lsl_script_editor_read_only_title">Le script est en lecture seule (non modifiable)</string>
+    <string name="world_lsl_script_editor_redo">Rétablir</string>
     <string name="world_lsl_script_editor_replace_action">Remplacer</string>
     <string name="world_lsl_script_editor_replace_all_action">Tout</string>
     <string name="world_lsl_script_editor_replace_placeholder">Remplacer par…</string>
@@ -1056,6 +1064,9 @@
     <string name="world_lsl_script_editor_running">Courir</string>
     <string name="world_lsl_script_editor_save_compile">Enregistrer &amp; Compiler</string>
     <string name="world_lsl_script_editor_saving">Sauver…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua n’est pas pris en charge sur cette région</string>
+    <string name="world_lsl_script_editor_snippets">Insérer un extrait</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Compilé échoué (erreur %1$d)</item>
         <item quantity="many">Compilé échoué (erreurs %1$d)</item>
@@ -1071,6 +1082,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Enregistrer a échoué</string>
     <string name="world_lsl_script_editor_status_stopped">Arrêt · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Arrêts</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Insérer %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Cible du compilateur : %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Annuler</string>
     <string name="world_lsl_script_editor_unsaved_changes">Changements non enregistrés</string>
     <string name="world_lsl_source_code_cd">Code source du script LSL</string>
     <string name="world_map_action_pan_east">Pan est</string>
@@ -1280,6 +1297,10 @@
     <string name="world_phototools_shadows">Ombres</string>
     <string name="world_phototools_sky_aurora">Ciel Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Éditions Sky &amp; Environment verrouillées par RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Température de couleur de la lumière de studio</string>
+    <string name="world_phototools_studio_light_intensity">Intensité de la lumière de studio</string>
+    <string name="world_phototools_studio_light_summary">Lumière de portrait locale uniquement — jamais envoyée à la grille</string>
+    <string name="world_phototools_studio_light_title">Lumière de studio</string>
     <string name="world_phototools_studio_portrait_backdrop">Portrait et fond de studio</string>
     <string name="world_phototools_sun_azimuth">Soleil Azimuth</string>
     <string name="world_phototools_sun_elevation">Élévation du soleil</string>

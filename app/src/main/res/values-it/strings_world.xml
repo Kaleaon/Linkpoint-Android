@@ -1009,6 +1009,8 @@
     <string name="world_hud_quick_chip">Rapido</string>
     <string name="world_hud_reattach_unavailable">Ricollegamento non disponibile (non in inventario)</string>
     <string name="world_hud_recenter_xr_chip">Ricentra XR</string>
+    <string name="world_hud_rlva_hidden_notice">Restrizione RLVa attiva: gli HUD indossati sono nascosti (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Restrizione RLVa attiva: l\'interazione con gli HUD è bloccata (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Riduci scala HUD</string>
     <string name="world_hud_scale_increase_cd">Aumenta scala HUD</string>
     <string name="world_hud_scale_reset_cd">Ripristina scala e posizione HUD</string>
@@ -1034,7 +1036,11 @@
     <string name="world_lsl_script_editor_find_toggle">Trova e sostituisci</string>
     <string name="world_lsl_script_editor_goto_action">Vai</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Riga n.</string>
+    <string name="world_lsl_script_editor_indent">Aumenta rientro</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Vai alla riga %1$d, colonna %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Lo script attivo sul server non è stato modificato.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Download risorsa dal simulatore non riuscito</string>
     <string name="world_lsl_script_editor_load_error_title">Impossibile caricare il sorgente dello script</string>
@@ -1044,9 +1050,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">L\'ID risorsa dello script non è disponibile dal simulatore</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">Riduci rientro</string>
     <string name="world_lsl_script_editor_read_only_badge">Sola lettura</string>
     <string name="world_lsl_script_editor_read_only_body">Questo script non concede il permesso di modifica. Il codice sorgente non può essere modificato o sovrascritto, ma puoi comunque ispezionarlo o attivarne/disattivarne l\'esecuzione.</string>
     <string name="world_lsl_script_editor_read_only_title">Lo script è di sola lettura (nessuna modifica)</string>
+    <string name="world_lsl_script_editor_redo">Ripeti</string>
     <string name="world_lsl_script_editor_replace_action">Sostituisci</string>
     <string name="world_lsl_script_editor_replace_all_action">Tutto</string>
     <string name="world_lsl_script_editor_replace_placeholder">Sostituisci con…</string>
@@ -1056,6 +1064,9 @@
     <string name="world_lsl_script_editor_running">In esecuzione</string>
     <string name="world_lsl_script_editor_save_compile">Salva e compila</string>
     <string name="world_lsl_script_editor_saving">Salvataggio…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua non è supportato in questa regione</string>
+    <string name="world_lsl_script_editor_snippets">Inserisci frammento</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Compilazione non riuscita (%1$d errore)</item>
         <item quantity="many">Compilazione non riuscita (%1$d errori)</item>
@@ -1071,6 +1082,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Salvataggio non riuscito</string>
     <string name="world_lsl_script_editor_status_stopped">Fermo · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Fermo</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Inserisci %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Destinazione compilatore: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Annulla</string>
     <string name="world_lsl_script_editor_unsaved_changes">Modifiche non salvate</string>
     <string name="world_lsl_source_code_cd">Codice sorgente script LSL</string>
     <string name="world_map_action_pan_east">Sposta a est</string>
@@ -1280,6 +1297,10 @@
     <string name="world_phototools_shadows">Ombre</string>
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
     <string name="world_phototools_sky_env_locked_rlva">Modifiche a cielo e ambiente bloccate da RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Temperatura colore della luce da studio</string>
+    <string name="world_phototools_studio_light_intensity">Intensità della luce da studio</string>
+    <string name="world_phototools_studio_light_summary">Luce per ritratti solo locale — mai inviata alla griglia</string>
+    <string name="world_phototools_studio_light_title">Luce da studio</string>
     <string name="world_phototools_studio_portrait_backdrop">Ritratto e sfondo da studio</string>
     <string name="world_phototools_sun_azimuth">Azimut sole</string>
     <string name="world_phototools_sun_elevation">Elevazione sole</string>
