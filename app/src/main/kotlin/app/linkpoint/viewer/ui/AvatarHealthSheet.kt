@@ -28,10 +28,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.AvatarHealthSnapshot
+import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -56,6 +59,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * In-world **Avatar Health** modal bottom sheet providing Firestorm / Official Second Life Viewer
@@ -78,16 +83,53 @@ fun AvatarHealthSheet(
     },
 ) {
     val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     val connState by host.session.state.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
+    val capabilities by host.session.capabilities.collectAsState()
+    val hasAttachmentResourcesCap = !capabilities["AttachmentResources"].isNullOrBlank()
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
     val scriptControls by host.session.scriptControls.collectAsState()
     val snapshot = remember(appearanceRevision, scriptControls, connState) {
-        if (isConnected) host.session.avatarHealthSnapshot() else AvatarHealthSnapshot()
+        if (isConnected) {
+            runCatching { host.session.avatarHealthSnapshot() }.getOrElse { AvatarHealthSnapshot() }
+        } else {
+            AvatarHealthSnapshot()
+        }
     }
     val skeletonResetStatus = stringResource(R.string.world_avatar_health_skeleton_reset_status)
     val offlineHint = stringResource(R.string.world_avatar_health_offline_hint)
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var scriptsState by remember {
+        mutableStateOf<ResourceLoadState<AttachmentResourcesReport>>(
+            if (!isConnected || !hasAttachmentResourcesCap) {
+                ResourceLoadState.Unavailable
+            } else {
+                ResourceLoadState.Idle
+            },
+        )
+    }
+
+    fun refreshAttachmentScripts() {
+        if (!isConnected || !hasAttachmentResourcesCap) {
+            scriptsState = ResourceLoadState.Unavailable
+            return
+        }
+        scriptsState = ResourceLoadState.Loading
+        scope.launch {
+            scriptsState = try {
+                host.session.requestAttachmentResources().toResourceLoadState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ResourceLoadState.Error(e.message ?: "Request failed")
+            }
+        }
+    }
+
+    LaunchedEffect(isConnected, hasAttachmentResourcesCap) {
+        refreshAttachmentScripts()
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.world_avatar_health_title),
@@ -244,6 +286,166 @@ fun AvatarHealthSheet(
                     .linkpointPoliteStatus()
                     .testTag("avatar_health_status"),
             )
+        }
+
+        // Worn attachment script memory (AttachmentResources capability)
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = cs.surfaceContainerLow,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("avatar_health_scripts_section"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_avatar_health_scripts_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedButton(
+                        onClick = ::refreshAttachmentScripts,
+                        enabled = scriptsState !is ResourceLoadState.Loading,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("avatar_health_scripts_refresh"),
+                    ) {
+                        Text(stringResource(R.string.world_avatar_health_scripts_refresh))
+                    }
+                }
+
+                when (val currentScripts = scriptsState) {
+                    ResourceLoadState.Idle,
+                    ResourceLoadState.Loading,
+                    -> {
+                        Text(
+                            text = stringResource(R.string.world_avatar_health_scripts_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("avatar_health_scripts_status"),
+                        )
+                    }
+
+                    ResourceLoadState.Unavailable -> {
+                        Text(
+                            text = stringResource(R.string.world_avatar_health_scripts_unavailable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("avatar_health_scripts_status"),
+                        )
+                    }
+
+                    is ResourceLoadState.Error -> {
+                        Text(
+                            text = stringResource(R.string.world_avatar_health_scripts_error, currentScripts.message),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("avatar_health_scripts_status"),
+                        )
+                    }
+
+                    is ResourceLoadState.Loaded -> {
+                        val report = currentScripts.data
+                        val summaryLine =
+                            if (report.summary.availableMemoryKb != null) {
+                                stringResource(
+                                    R.string.world_avatar_health_scripts_summary_with_limit,
+                                    report.summary.usedMemoryKb.toString(),
+                                    report.summary.availableMemoryKb.toString(),
+                                    report.summary.usedUrls.toString(),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.world_avatar_health_scripts_summary,
+                                    report.summary.usedMemoryKb.toString(),
+                                    report.summary.usedUrls.toString(),
+                                )
+                            }
+                        Text(
+                            text = summaryLine,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("avatar_health_scripts_summary"),
+                        )
+                        if (report.attachments.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.world_avatar_health_scripts_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("avatar_health_scripts_status"),
+                            )
+                        } else {
+                            for ((idx, entry) in report.attachments.withIndex()) {
+                                if (idx > 0) {
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = entry.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (entry.attachmentPoint.isNotBlank()) {
+                                            Text(
+                                                text = entry.attachmentPoint,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stringResource(
+                                            R.string.world_avatar_health_scripts_entry_metrics,
+                                            entry.memoryKb.toString(),
+                                            entry.urls.toString(),
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Primary Full Avatar Reset CTA
