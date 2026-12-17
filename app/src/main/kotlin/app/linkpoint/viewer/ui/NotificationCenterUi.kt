@@ -854,8 +854,8 @@ fun NotificationCenterDrawer(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 420.dp),
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(0.88f),
         ) {
             Surface(
                 shape = LocalLinkpointLayout.current.startDockedDrawerShape(),

@@ -45,6 +45,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -237,11 +238,10 @@ fun HelpAndGridStatusScreen(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 780.dp)
-                .testTag("help_grid_status_screen"),
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            listModifier = Modifier.testTag("help_grid_status_screen"),
+            maxWidth = 780.dp,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

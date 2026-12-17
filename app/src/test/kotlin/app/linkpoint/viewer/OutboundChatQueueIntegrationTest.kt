@@ -37,7 +37,7 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost must clear outboundChatQueue silently on logout / transient state reset",
-            hostSrc.contains("quickRoutineRunner.stop(\"Session ended\")\n        outboundChatQueue.clear()"),
+            hostSrc.contains("mcpApprovalNotifications.cancelForSessionReset()\n        outboundChatQueue.clear()"),
         )
         assertTrue(
             "ViewerHost must drain outboundChatQueue and notify failed direct replies on non-reconnecting disconnect",
@@ -45,7 +45,7 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost must drain outboundChatQueue when AutoReconnectState.Exhausted settles disconnected",
-            hostSrc.contains("is AutoReconnectState.Exhausted -> {\n                        if (session.state.value == ConnectionState.DISCONNECTED) {\n                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }"),
+            hostSrc.contains("is AutoReconnectState.Exhausted -> {\n                        refreshActiveGrid()\n                        if (session.state.value == ConnectionState.DISCONNECTED) {\n                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }"),
         )
     }
 
@@ -61,11 +61,11 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost.cancelLogin must clear outboundChatQueue and session notifications",
-            hostSrc.contains("loginUi.value = LoginUi.Idle\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            hostSrc.contains("loginUi.value = LoginUi.Idle\n        refreshActiveGrid()\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
         assertTrue(
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
-            hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        autoReconnectController.cancel()\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        autoReconnectController.cancel()\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
         assertTrue(
             "ViewerHost.switchActiveGridCacheLocked must clear outboundChatQueue and session notifications on grid change",
