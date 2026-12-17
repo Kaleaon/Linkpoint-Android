@@ -14,13 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,9 +41,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
@@ -162,7 +162,7 @@ fun EstateAdminTabs(
             }
         }
 
-        PrimaryTabRow(
+        ThemedTabRow(
             selectedTabIndex = activeTab.ordinal,
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.primary,
@@ -197,7 +197,7 @@ fun EstateAdminTabs(
                         EstateAccessListKind.MANAGERS to stringResource(R.string.settings_estate_admin_list_managers, estateAccess.managers.size),
                     )
                     for ((kind, label) in chips) {
-                        FilterChip(
+                        ThemedChip(
                             selected = activeListKind == kind,
                             onClick = { activeListKind = kind },
                             label = { Text(label) },
@@ -857,7 +857,7 @@ private fun EstateSwitchRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        Switch(
+        ThemedSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,

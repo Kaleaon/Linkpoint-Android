@@ -53,6 +53,7 @@ import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -741,6 +742,68 @@ fun ThemedSwitch(
             SkinSwitchIndicator(checked = checked, enabled = enabled)
         }
     }
+}
+
+/**
+ * Standalone skin-native interactive checkbox wrapping [SkinCheckboxIndicator] with >= 48dp
+ * touch target, haptics, and `Role.Checkbox` semantics for inline selection slots where a
+ * full [ThemedCheckboxRow] is not applicable.
+ */
+@Composable
+fun ThemedCheckbox(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (onCheckedChange == null) {
+        SkinCheckboxIndicator(checked = checked, enabled = enabled, modifier = modifier)
+        return
+    }
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
+    CompositionLocalProvider(LocalFocusRingShape provides MaterialTheme.shapes.small) {
+        Box(
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = { next ->
+                        LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                        onCheckedChange(next)
+                        LinkpointUiAudio.performToggle(performUiAudio, next)
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            SkinCheckboxIndicator(checked = checked, enabled = enabled)
+        }
+    }
+}
+
+/**
+ * Themed primary tab row: screen files use this instead of raw Material 3 `PrimaryTabRow`
+ * so tab chrome stays behind the themed-control boundary (LookTokenAndControlContractTest).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemedTabRow(
+    selectedTabIndex: Int,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    contentColor: Color = MaterialTheme.colorScheme.primary,
+    tabs: @Composable () -> Unit,
+) {
+    PrimaryTabRow(
+        selectedTabIndex = selectedTabIndex,
+        modifier = modifier,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        tabs = tabs,
+    )
 }
 
 /**
