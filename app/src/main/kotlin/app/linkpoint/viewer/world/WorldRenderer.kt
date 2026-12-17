@@ -2040,19 +2040,25 @@ class WorldRenderer(
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
     override fun attach(sv: WorldSurfaceView) {
-        val previous = attachedSurface
-        if (previous != null && previous !== sv) {
-            previous.holder.removeCallback(this)
-            surfaceFrameRateApplier.reset()
-            swapChainCoordinator.onSurfaceDestroyed()
-            framePacing.resetPresentedTimestamp()
-            viewportWidth = 0
-            viewportHeight = 0
-        }
-        attachedSurface = sv
-        displayPowerMonitor.updateDisplay(sv.display)
-        vsyncDirty = true
-        sv.holder.addCallback(this)
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = sv,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
+                swapChainCoordinator.onSurfaceDestroyed()
+                framePacing.resetPresentedTimestamp()
+                viewportWidth = 0
+                viewportHeight = 0
+            },
+            onAttachSurface = { surfaceView ->
+                attachedSurface = surfaceView
+                displayPowerMonitor.updateDisplay(surfaceView.display)
+                vsyncDirty = true
+            },
+        )
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
@@ -2436,7 +2442,8 @@ class WorldRenderer(
     @Volatile private var destroyed = false
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!destroyed && holder.surface.isValid) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
             clearFirstFrameCallback()
@@ -2451,7 +2458,7 @@ class WorldRenderer(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (width <= 0 || height <= 0) {
             viewportWidth = 0
             viewportHeight = 0
@@ -2501,7 +2508,7 @@ class WorldRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         surfaceFrameRateApplier.reset()
         clearFirstFrameCallback()
         swapChainCoordinator.onSurfaceDestroyed()
@@ -5867,7 +5874,24 @@ class WorldRenderer(
      */
     private fun isLitBlendAllowed(): Boolean = !effectiveBatterySaver && currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
 
-    private fun isBlendShaderPath(path: String): Boolean = path == "prim_blend" || path == "prim_lit_blend"
+    private fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
+
+    /**
+     * Synchronize Filament render priority and water-reflection caster layer mask from the
+     * entity's current per-face shader paths. No-op for HUD entities, and preserves mirror
+     * reflection probe layer ownership.
+     */
+    private fun syncEntityBlendRenderState(inst: Int, d: Drawn, o: SimObject, hud: Boolean) {
+        if (hud) return
+        val state = WorldRenderOptimization.resolveEntityBlendRenderState(
+            shaderPaths = d.appliedShaderPath,
+            isMirror = o.reflectionProbe?.isMirror == true,
+        )
+        rm.setPriority(inst, state.priority)
+        state.waterLayerMaskValues?.let { layerValues ->
+            rm.setLayerMask(inst, WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
+        }
+    }
 
     private fun instanceForWithLabel(
         o: SimObject,
@@ -7146,9 +7170,7 @@ class WorldRenderer(
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
-                if (wantStaticHighlight) {
-                    rm.setPriority(inst, FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
-                }
+                syncEntityBlendRenderState(inst, d, o, hud)
                 continue
             }
 
@@ -7368,9 +7390,29 @@ class WorldRenderer(
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                 (mrTex?.isPreviewMip == true) ||
                 (emissiveTex?.isPreviewMip == true)
-            val blendTierChanged = d.appliedLitBlendAllowed[i] != allowLitBlend &&
-                isBlendShaderPath(d.appliedShaderPath[i])
-            val wantHighlightForFace = highlightTransparent && (texHidden || faceAlpha < 0.99f || isBlendShaderPath(d.appliedShaderPath[i]) || tex?.hasAlpha == true)
+            val blendTierChanged = WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = d.appliedLitBlendAllowed[i],
+                allowLitBlend = allowLitBlend,
+                appliedShaderPath = d.appliedShaderPath[i],
+            )
+            val isMirror = o.reflectionProbe?.isMirror == true
+            val wantHighlightForFace = WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = highlightTransparent,
+                hud = hud,
+                isMirror = isMirror,
+                isInvisibleTexture = resolvedBase.isInvisible,
+                faceAlpha = faceAlpha,
+                isBom = isBom,
+                textureHasAlpha = tex?.hasAlpha == true,
+                textureFullyTransparent = tex?.isFullyTransparent == true,
+                pbrAlphaMode = pbr?.alphaMode,
+                pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+                fullbright = app?.fullbright == true,
+                glow = app?.glow ?: 0f,
+                allowLitBlend = allowLitBlend,
+            )
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == (texHidden && !wantHighlightForFace) &&
                 d.appliedHighlightTransparent[i] == wantHighlightForFace && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
@@ -7386,7 +7428,7 @@ class WorldRenderer(
                 continue
             }
             if (texHidden) {
-                val wantTexHighlight = highlightTransparent
+                val wantTexHighlight = wantHighlightForFace
                 val hiddenMi = if (wantTexHighlight) {
                     materials.face(
                         HIGHLIGHT_TRANSPARENT_APPEARANCE,
@@ -7423,9 +7465,7 @@ class WorldRenderer(
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
-                if (wantTexHighlight) {
-                    rm.setPriority(inst, FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
-                }
+                syncEntityBlendRenderState(inst, d, o, hud)
                 continue
             }
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
@@ -7441,9 +7481,24 @@ class WorldRenderer(
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = liveEmissiveTex == null)
                 continue
             }
-            val (resolvedMi, resolvedShaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
-            val applyHighlight = highlightTransparent && (isBlendShaderPath(resolvedShaderLabel) || faceAlpha < 0.99f)
-            val mi = if (applyHighlight) {
+            val applyHighlight = WorldRenderOptimization.shouldHighlightTransparentFace(
+                highlightTransparent = highlightTransparent,
+                hud = hud,
+                isMirror = isMirror,
+                isInvisibleTexture = resolvedBase.isInvisible,
+                faceAlpha = faceAlpha,
+                isBom = isBom,
+                textureHasAlpha = liveTex?.hasAlpha == true,
+                textureFullyTransparent = liveTex?.isFullyTransparent == true,
+                pbrAlphaMode = pbr?.alphaMode,
+                pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+                fullbright = app?.fullbright == true,
+                glow = app?.glow ?: 0f,
+                allowLitBlend = allowLitBlend,
+            )
+            val (mi, shaderLabel) = if (applyHighlight) {
                 materials.face(
                     HIGHLIGHT_TRANSPARENT_APPEARANCE,
                     null,
@@ -7452,11 +7507,10 @@ class WorldRenderer(
                     doubleSided = true,
                     outputLinear = true,
                     hud = false,
-                )
+                ) to WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT
             } else {
-                resolvedMi
+                instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             }
-            val shaderLabel = if (applyHighlight) "prim_blend_highlight" else resolvedShaderLabel
             rm.setMaterialInstanceAt(inst, i, mi)
             touchIfUnbound(d.applied[i], effectiveId)
             d.applied[i] = effectiveId
@@ -7498,21 +7552,7 @@ class WorldRenderer(
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
             d.appliedLitBlendAllowed[i] = allowLitBlend
-            if (!hud) {
-                val hasBlend = d.appliedShaderPath.any { isBlendShaderPath(it) }
-                val allBlend = d.appliedShaderPath.isNotEmpty() && d.appliedShaderPath.all { isBlendShaderPath(it) }
-                rm.setPriority(
-                    inst,
-                    if (hasBlend) FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES else FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
-                )
-                if (o.reflectionProbe?.isMirror != true) {
-                    rm.setLayerMask(
-                        inst,
-                        WaterRenderLayers.NON_CASTER_LAYER_SELECT,
-                        if (allBlend) WaterRenderLayers.NON_CASTER_LAYER_VALUES else WaterRenderLayers.CASTER_LAYER_VALUES,
-                    )
-                }
-            }
+            syncEntityBlendRenderState(inst, d, o, hud)
         }
     }
 

@@ -85,8 +85,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import kotlinx.coroutines.launch
@@ -193,9 +198,14 @@ internal interface AdaptiveCompactNavBarScope : RowScope {
 @Composable
 internal fun AdaptiveCompactNavBar(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = (LocalLinkpointLayout.current.spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+        vertical = (LocalLinkpointLayout.current.spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+    ),
     horizontalArrangement: Arrangement.Horizontal = Arrangement.SpaceEvenly,
-    scrollHorizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(4.dp),
+    scrollHorizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(
+        (LocalLinkpointLook.current.listSpacing * 0.5f).coerceIn(2.dp, 8.dp),
+    ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
@@ -260,9 +270,14 @@ internal fun <T> AdaptiveCompactNavBar(
     items: List<T>,
     selectedItem: T?,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = (LocalLinkpointLayout.current.spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+        vertical = (LocalLinkpointLayout.current.spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+    ),
     horizontalArrangement: Arrangement.Horizontal = Arrangement.SpaceEvenly,
-    scrollHorizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(4.dp),
+    scrollHorizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(
+        (LocalLinkpointLook.current.listSpacing * 0.5f).coerceIn(2.dp, 8.dp),
+    ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
@@ -411,7 +426,7 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
- * Shared navigation and chrome state passed from [Main] to all 17 Linkpoint layout-pack shells.
+ * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.
  */
 internal data class ShellChromeState(
     val title: String,
@@ -428,6 +443,8 @@ internal data class ShellChromeState(
     val selectedDestination: NavDestination,
     val onSelectDestination: (NavDestination) -> Unit,
     val dockedDestination: NavDestination? = null,
+    val layout: LayoutPack = LayoutPacks.DEFAULT,
+    val look: ResolvedLook = LookResolver.default(),
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -694,8 +711,12 @@ internal fun ScrollableShellRail(
     modifier: Modifier = Modifier,
     baseWidth: Dp? = null,
     applySystemBarPadding: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    contentPadding: PaddingValues = PaddingValues(
+        vertical = (LocalLinkpointLayout.current.spacingUnit * 0.5f).coerceIn(0.dp, 8.dp),
+    ),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(
+        (LocalLinkpointLook.current.listSpacing * 0.5f).coerceIn(0.dp, 8.dp),
+    ),
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -780,10 +801,10 @@ internal fun ShellTitleHeading(
 @Composable
 internal fun ShellTabSurface(
     selected: Boolean,
-    shape: Shape,
     color: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     contentColor: Color = LocalContentColor.current,
     border: BorderStroke? = null,
     contentAlignment: Alignment = Alignment.Center,

@@ -274,16 +274,16 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Filament 'matc' binary not found", result.stderr)
 
-    def test_compiled_filamat_asset_edit_requires_matc(self) -> None:
+    def test_staged_compiled_filamat_asset_is_rejected(self) -> None:
         repo = self._create_git_fixture()
         filamat_file = repo / "app/src/main/assets/materials/test_shader.filamat"
         filamat_file.parent.mkdir(parents=True, exist_ok=True)
         filamat_file.write_bytes(b"FILAMAT_TEST")
-        self._git(repo, "add", "app/src/main/assets/materials/test_shader.filamat")
+        self._git(repo, "add", "-f", "app/src/main/assets/materials/test_shader.filamat")
 
         result = self._run_pre_commit_without_matc(repo)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Filament 'matc' binary not found", result.stderr)
+        self.assertIn("Compiled .filamat binaries must not be committed", result.stderr)
 
     def test_pnm_corrupted_staged_blob_fails_even_with_clean_working_tree(self) -> None:
         for ext, clean_bytes in (

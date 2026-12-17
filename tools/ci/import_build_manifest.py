@@ -4,8 +4,7 @@
 Shared single source of truth used by:
   - `tools/ci/check_import_build_budget.py`
   - `tools/ci/export_sync_branches.py`
-  - `scripts/export-import-build.sh`
-so the file-budget guardrail and the `import-build` exporters cannot drift.
+so the file-budget guardrail and the `import-build` exporter cannot drift.
 """
 
 from __future__ import annotations

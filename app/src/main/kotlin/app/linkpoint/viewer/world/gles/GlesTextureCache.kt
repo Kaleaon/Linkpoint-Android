@@ -131,15 +131,18 @@ internal fun mediaSubRectFitsTexture(
     textureWidth: Int,
     textureHeight: Int,
     frame: MediaFrame,
-): Boolean = textureWidth > 0 &&
-    textureHeight > 0 &&
-    frame.dirtyX >= 0 &&
-    frame.dirtyY >= 0 &&
-    frame.dirtyWidth > 0 &&
-    frame.dirtyHeight > 0 &&
-    frame.dirtyX.toLong() + frame.dirtyWidth.toLong() <= textureWidth.toLong() &&
-    frame.dirtyY.toLong() + frame.dirtyHeight.toLong() <= textureHeight.toLong() &&
-    frame.rgba.size.toLong() >= frame.dirtyWidth.toLong() * frame.dirtyHeight.toLong() * 4L
+): Boolean = SharedTextureCacheCoordinator.mediaSubRectFitsTexture(textureWidth, textureHeight, frame)
+
+/**
+ * Populate [buf] directly with [width] x [height] RGBA8 pixels of [backgroundColorArgb] and flip
+ * it for GL upload, avoiding an intermediate JVM heap `ByteArray`.
+ */
+internal fun fillMediaClearBuffer(
+    buf: ByteBuffer,
+    width: Int,
+    height: Int,
+    backgroundColorArgb: Int,
+) = fillRgbaClearBuffer(buf, width, height, backgroundColorArgb)
 
 /**
  * Fill [buf] directly with [width] x [height] RGBA8 pixels of [backgroundColorArgb] and flip it
@@ -155,7 +158,7 @@ internal fun fillRgbaClearBuffer(
     val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
     val b = (backgroundColorArgb and 0xFF).toByte()
     val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
-    val pixelCount = width * height
+    val pixelCount = width.coerceAtLeast(0) * height.coerceAtLeast(0)
     for (i in 0 until pixelCount) {
         val _ = buf.put(r)
         val _ = buf.put(g)
@@ -270,6 +273,8 @@ internal class GlesTextureCache(
             }
             return uploaded
         }
+
+        override fun maxMediaDimension(): Int = effectiveMediaMaxDimension
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
 
         override fun estimateMediaBytes(texture: GlesTexture, requestedWidth: Int, requestedHeight: Int): Long = texture.width.toLong() * texture.height.toLong() * 4L

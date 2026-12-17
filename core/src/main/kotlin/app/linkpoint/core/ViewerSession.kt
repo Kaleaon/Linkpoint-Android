@@ -89,6 +89,9 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureAsset
+import app.linkpoint.core.tools.GestureAuthoringError
+import app.linkpoint.core.tools.GestureAuthoringIoException
+import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.LandmarkAssetParser
@@ -441,6 +444,7 @@ class ViewerSession(
     maxRetainedGroupChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedGroupChatSessions,
     maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedConferenceChatSessions,
     maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
+    maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
 ) {
     @Volatile
@@ -449,6 +453,9 @@ class ViewerSession(
 
     @Volatile
     private var tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
+
+    @Volatile
+    private var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
 
     @Volatile
     private var inventoryMaxLoadedItems: Int = inventoryMaxLoadedItems
@@ -605,6 +612,14 @@ class ViewerSession(
         _mapBlocks.value = mapBlocksBacking.toMap()
         mapItemsBacking.updateMaxEntries(defaults.mapItemsCacheCap)
         _mapItems.value = mapItemsBacking.toMap()
+
+        synchronized(mediaFrameQueueLock) {
+            effectiveMaxMediaFrameQueueBytes = defaults.mediaFrameQueueMaxBytes.coerceAtLeast(1L)
+            while (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes > effectiveMaxMediaFrameQueueBytes) {
+                val dropped = mediaFrameQueue.removeFirst()
+                mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+            }
+        }
     }
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = (
         circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
@@ -801,6 +816,10 @@ class ViewerSession(
 
     /** Reactive snapshot of learned resident and object names (`GetDisplayNames` / `UUIDNameReply` / `ObjectPropertiesFamily`). */
     val knownNames: StateFlow<Map<UUID, String>> = _knownNames
+    private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
+
+    /** Reactive snapshot of learned group names (`UUIDGroupNameReply` / `GroupProfileReply` / `AgentGroupDataUpdate`). */
+    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames
     private val _displayNameFormat = MutableStateFlow(initialDisplayNameFormat)
 
     /** Active resident name formatting preference reflected in [knownNames]. */
@@ -1969,10 +1988,6 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
-    private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
-
-    /** Reactive map of resolved group names from `UUIDGroupNameReply` and agent group lists. */
-    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -2518,7 +2533,7 @@ class ViewerSession(
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         waterPrimTracker.clear()
         _waterPrims.value = emptyMap()
         _meanCollisions.value = emptyList()
@@ -3078,8 +3093,23 @@ class ViewerSession(
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
     private val mediaImpls = ConcurrentHashMap<Pair<UUID, Int>, MediaImplState>()
 
-    /** Decoded media frames waiting for the render thread to upload (bounded, drop-oldest like soundEvents). */
-    private val mediaFrameQueue = ConcurrentLinkedQueue<MediaFrameEvent>()
+    /** Decoded media frames waiting for the render thread to upload (bounded by count and RGBA byte budget, drop-oldest). */
+    private val mediaFrameQueueLock = Any()
+    private val mediaFrameQueue = ArrayDeque<MediaFrameEvent>()
+    private var mediaFrameQueueBytes: Long = 0L
+
+    internal val mediaFrameQueueBytesUsed: Long
+        get() = synchronized(mediaFrameQueueLock) { mediaFrameQueueBytes }
+
+    internal val mediaFrameQueueByteBudget: Long
+        get() = effectiveMaxMediaFrameQueueBytes
+
+    private fun clearMediaFrameQueue() {
+        synchronized(mediaFrameQueueLock) {
+            mediaFrameQueue.clear()
+            mediaFrameQueueBytes = 0L
+        }
+    }
 
     /** The playback impl for one media face, or null when that face has no media. */
     fun mediaImplFor(objectId: UUID, faceIndex: Int): MediaImplState? = mediaImpls[objectId to faceIndex]
@@ -3092,13 +3122,16 @@ class ViewerSession(
      * decoder calls this on any thread; the world drains the queue once per
      * frame and uploads the dirty rect into the media texture. Returns false
      * (frame dropped) when there is no impl for the face, the frame is
-     * invalid, or the impl is not loading or playing.
+     * invalid, the frame alone exceeds the tier RGBA byte budget, or the impl
+     * is not loading or playing.
      */
     fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean {
         if (!frame.isValid) return false
+        val frameBytes = frame.rgba.size.toLong()
+        if (frameBytes > effectiveMaxMediaFrameQueueBytes) return false
         val key = objectId to faceIndex
         var accepted = false
-        mediaImpls.computeIfPresent(key) { _, impl ->
+        val _ = mediaImpls.computeIfPresent(key) { _, impl ->
             if (impl.state == ObjectMediaPlayback.MediaPlaybackState.LOADING ||
                 impl.state == ObjectMediaPlayback.MediaPlaybackState.PLAYING
             ) {
@@ -3109,16 +3142,30 @@ class ViewerSession(
             }
         }
         if (!accepted) return false
-        while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED) mediaFrameQueue.poll()
-        mediaFrameQueue.offer(MediaFrameEvent(objectId, faceIndex, frame))
+        synchronized(mediaFrameQueueLock) {
+            val currentBudget = effectiveMaxMediaFrameQueueBytes
+            if (frameBytes > currentBudget) return false
+            while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
+                (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes + frameBytes > currentBudget)
+            ) {
+                val dropped = mediaFrameQueue.removeFirst()
+                mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+            }
+            mediaFrameQueue.addLast(MediaFrameEvent(objectId, faceIndex, frame))
+            mediaFrameQueueBytes += frameBytes
+        }
         return true
     }
 
     /** Drain the queued media frames (render thread, once per frame). */
-    fun drainMediaFrames(): List<MediaFrameEvent> {
-        val out = ArrayList<MediaFrameEvent>()
-        while (true) out.add(mediaFrameQueue.poll() ?: break)
-        return out
+    fun drainMediaFrames(): List<MediaFrameEvent> = synchronized(mediaFrameQueueLock) {
+        if (mediaFrameQueue.isEmpty()) return emptyList()
+        val out = ArrayList<MediaFrameEvent>(mediaFrameQueue.size)
+        while (mediaFrameQueue.isNotEmpty()) {
+            val _ = out.add(mediaFrameQueue.removeFirst())
+        }
+        mediaFrameQueueBytes = 0L
+        out
     }
 
     /** The world reports a media texture (re)created, so the impl stops asking for one. */
@@ -3233,7 +3280,7 @@ class ViewerSession(
      * entry went empty lose their impl. Impls for objects that left the
      * region are pruned.
      */
-    private fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
+    internal fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
         val obj = scene.findByFullId(fullId) ?: return
         val autoPlay = parcelMediaAutoPlayEnabled()
         val tentative = tentativeAutoPlay()
@@ -3245,7 +3292,7 @@ class ViewerSession(
                 return@forEachIndexed
             }
             val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
-            mediaImpls.compute(key) { _, previous ->
+            val _ = mediaImpls.compute(key) { _, previous ->
                 val base = previous ?: ObjectMediaPlayback.newImpl(
                     objectId = fullId,
                     faceIndex = faceIndex,
@@ -3457,7 +3504,7 @@ class ViewerSession(
         _mediaPlayback.value = MediaPlayback()
         _mapServerUrl.value = result.mapServerUrl
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
         serverDmFetched.set(false)
@@ -4273,7 +4320,7 @@ class ViewerSession(
         }
         _cameraConstraintPlane.value = null
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         startedGroupSessions.clear()
         resetInventoryRepository()
 
@@ -6575,7 +6622,10 @@ class ViewerSession(
                     val groupNameUpdates = m.groups
                         .filter { it.groupName.isNotBlank() }
                         .associate { it.groupId to it.groupName }
-                    if (groupNameUpdates.isNotEmpty()) groupNames.putAll(groupNameUpdates)
+                    if (groupNameUpdates.isNotEmpty()) {
+                        groupNames.putAll(groupNameUpdates)
+                        _knownGroupNames.value = groupNames.toMap()
+                    }
                 }
                 _avatarGroups.update { prev ->
                     val existing = prev[m.avatarId].orEmpty()
@@ -7644,6 +7694,7 @@ class ViewerSession(
                 val knownGroupName = resolveGroupNameOrNull(groupId) ?: Messages.extractGroupNameFromInvitationText(text)
                 if (knownGroupName != null && groupId != UUID(0, 0)) {
                     groupNames[groupId] = knownGroupName
+                    _knownGroupNames.value = groupNames.toMap()
                 } else if (groupId != UUID(0, 0)) {
                     requestGroupNames(listOf(groupId))
                 }
@@ -9290,26 +9341,51 @@ class ViewerSession(
     ): UUID? {
         requireConnected()
         val resolved = _inventory.value.resolveItem(item)
-        requireNotLibraryItem(resolved, "Library gestures are read-only. Copy the gesture to your inventory before editing.")
+        if (_inventory.value.isLibraryItem(resolved)) {
+            val msg = "Library gestures are read-only. Copy the gesture to your inventory before editing."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY,
+                message = msg,
+                itemName = resolved.name,
+            )
+        }
         if (!resolved.canModify) {
-            throw IllegalArgumentException("You do not have modify permission for \"${resolved.name}\".")
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.NO_MODIFY_PERMISSION,
+                message = "You do not have modify permission for \"${resolved.name}\".",
+                itemName = resolved.name,
+            )
         }
         val cap = _capabilities.value["UpdateGestureAgentInventory"]?.takeIf { it.isNotBlank() }
-            ?: throw java.io.IOException("This region does not advertise UpdateGestureAgentInventory.")
+            ?: throw GestureAuthoringIoException(
+                error = GestureAuthoringError.CAPABILITY_UNAVAILABLE,
+                message = "This region does not advertise UpdateGestureAgentInventory.",
+            )
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val reqBody = Llsd.toXml(mapOf("item_id" to resolved.id))
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!step1.ok) {
-            throw java.io.IOException("Gesture update request failed (HTTP ${step1.status}).")
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR,
+                message = "Gesture update request failed (HTTP ${step1.status}).",
+                httpStatus = step1.status,
+            )
         }
         val m1 = Llsd.parseXml(step1.body).asLlsdMap()
-            ?: throw java.io.IOException("Malformed UpdateGestureAgentInventory response.")
+            ?: throw GestureAuthoringIoException(
+                error = GestureAuthoringError.MALFORMED_UPDATE_RESPONSE,
+                message = "Malformed UpdateGestureAgentInventory response.",
+            )
         val uploader = m1["uploader"]?.toString()
         if (uploader.isNullOrBlank()) {
-            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
+            val serverDetail = m1["error"].asLlsdMap()?.get("message")?.toString()
                 ?: m1["state"]?.toString()
-                ?: "Gesture upload denied by region."
-            throw java.io.IOException(err)
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.UPLOAD_DENIED_BY_REGION,
+                message = serverDetail ?: "Gesture upload denied by region.",
+                detail = serverDetail,
+            )
         }
         val payload = GestureEngine.serializeAsset(asset)
         val step2 = http.post(
@@ -9320,13 +9396,21 @@ class ViewerSession(
             45_000,
         )
         if (!step2.ok) {
-            throw java.io.IOException("Gesture upload failed (HTTP ${step2.status}).")
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.UPLOAD_HTTP_ERROR,
+                message = "Gesture upload failed (HTTP ${step2.status}).",
+                httpStatus = step2.status,
+            )
         }
         val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
         val state = m2["state"]?.toString()
         if (state != null && state != "complete") {
-            val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Gesture save failed ($state)."
-            throw java.io.IOException(err)
+            val serverDetail = m2["error"].asLlsdMap()?.get("message")?.toString()
+            throw GestureAuthoringIoException(
+                error = GestureAuthoringError.SAVE_FAILED_STATE,
+                message = serverDetail ?: "Gesture save failed ($state).",
+                detail = serverDetail ?: state,
+            )
         }
         val newAssetId = m2["new_asset"] as? UUID
         val normalizedAsset = GestureEngine.parseAsset(payload) ?: asset
@@ -9381,7 +9465,14 @@ class ViewerSession(
         activate: Boolean = false,
     ): InventoryItem {
         requireConnected()
-        requireNotLibraryFolder(folderId, "Cannot create gestures inside the Library.")
+        if (_inventory.value.isLibraryFolder(folderId)) {
+            val msg = "Cannot create gestures inside the Library."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY,
+                message = msg,
+            )
+        }
         val cleanName = name.trim().ifBlank { "New Gesture" }.take(63)
         val cleanDesc = description.trim().take(127)
         val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
@@ -9456,8 +9547,10 @@ class ViewerSession(
             pendingCreations.remove(pending)
         }
         val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create gesture \"$cleanName\". Please try again.",
+            ?: throw GestureAuthoringIoException(
+                error = GestureAuthoringError.CREATE_TIMEOUT,
+                message = "Timed out waiting for simulator to create gesture \"$cleanName\". Please try again.",
+                itemName = cleanName,
             )
         recordLocalInventoryIds(finalItem.id)
         val newAsset = saveGestureAsset(finalItem, asset)
@@ -17583,16 +17676,9 @@ class ViewerSession(
 
     private fun newCopyWearablePermissions(
         nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
-    ): WearablePermissions = WearablePermissions(
-        baseMask = WearablePermissions.PERM_ALL,
-        ownerMask = WearablePermissions.PERM_ALL,
-        groupMask = 0L,
-        everyoneMask = 0L,
-        nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
-        creatorId = agentId,
+    ): WearablePermissions = WearablePermissions.forNewOwnedCopy(
         ownerId = agentId,
-        lastOwnerId = Messages.NULL_UUID,
-        groupId = Messages.NULL_UUID,
+        nextOwnerMask = nextOwnerMask,
     )
 
     private fun resolveWearableTargetFolderId(
@@ -24562,11 +24648,21 @@ class ViewerSession(
             diff.descriptionUpdates.isNotEmpty() ||
             staleLinkIdsToDelete.isNotEmpty()
         if (hasMutations) {
-            updateInventoryState { st, index ->
-                st.items[targetFolderId]?.forEach { item ->
-                    if (index[item.id] == targetFolderId) index.remove(item.id)
+            try {
+                fetchInventoryFolders(listOf(targetFolderId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateInventoryState { st, _ ->
+                    st.copy(loaded = st.loaded - targetFolderId)
                 }
-                st.copy(items = st.items - targetFolderId, loaded = st.loaded - targetFolderId)
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: "could not refresh folder contents"
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Updated \"${targetFolder.name}\", but $reason.",
+                        transientRecovery = true,
+                    ),
+                )
             }
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {
@@ -29592,13 +29688,20 @@ class ViewerSession(
     /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
     fun knownName(id: UUID): String? = names[id]
 
+    /** The simulator's name for a group UUID, if one has been learned this session. */
+    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
+        ?: _groupProfiles.value[id]?.name?.takeIf { it.isNotBlank() && it != "—" }
+
+    /** Request names for a batch of group UUIDs (nil and already-cached UUIDs skipped). */
+    fun requestGroupNames(ids: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED || ids.isEmpty()) return
+        requestGroupNames(ids.toList())
+    }
+
     /** Request display/legacy names for a batch of avatar UUIDs (nil UUIDs skipped). */
     fun requestAvatarNames(ids: Collection<UUID>) {
         ensureNamesRequested(ids.toList())
     }
-
-    /** Return the cached group name for [id], if learned via `UUIDGroupNameReply` or agent group lists. */
-    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
 
     /** Request group names for a batch of group UUIDs via `UUIDGroupNameRequest` without blocking. */
     fun requestGroupNamesForUi(ids: Collection<UUID>) {
@@ -31059,6 +31162,7 @@ class ViewerSession(
         _conferenceChat.value = emptyMap()
         _groupNotices.value = emptyList()
         groupNames.clear()
+        _knownGroupNames.value = emptyMap()
         requestedGroupNames.clear()
         startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }

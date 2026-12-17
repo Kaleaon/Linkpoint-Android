@@ -5,8 +5,8 @@
 resulting tree stays within the 999-file import-build limit.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
-`core/src/testFixtures/`, and `test-vectors/`, plus a deterministic `SYNC_MANIFEST.json`
-recording the exact source `main` commit SHA.
+`core/src/testFixtures/`, `test-vectors/`, `tools/opensim/`, and `tools/j2k/`, plus a
+deterministic `SYNC_MANIFEST.json` recording the exact source `main` commit SHA.
 """
 
 from __future__ import annotations
@@ -14,7 +14,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -39,6 +41,9 @@ IMPORT_BUILD_BRANCH = "import-build"
 TESTS_ONLY_BRANCH = "tests-only"
 SYNC_MANIFEST_FILENAME = "SYNC_MANIFEST.json"
 DEFAULT_MAX_IMPORT_FILES = 999
+EXTERNAL_TESTS_REPO_ENV = "LINKPOINT_TESTS_REPO"
+EXTERNAL_TESTS_TOKEN_ENV = "TESTS_REPO_TOKEN"
+EXTERNAL_TESTS_BRANCH = "main"
 
 IMPORT_BUILD_DIR_PREFIXES: tuple[str, ...] = IMPORT_BUILD_PREFIXES
 
@@ -52,6 +57,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/benchmarkTest/",
     "mockgrid/",
     "test-vectors/",
+    "tools/opensim/",
+    "tools/j2k/",
 )
 
 DEFAULT_AUTHOR_NAME = "github-actions[bot]"
@@ -283,6 +290,101 @@ def _build_tree_from_dir(repo_dir: Path, work_tree: Path) -> str:
         return tree_proc.stdout.strip()
 
 
+def _redact_secret(text: str, secret: str) -> str:
+    if not secret:
+        return text
+    return text.replace(secret, "***")
+
+
+def _resolve_external_repo_url(repo: str) -> str:
+    cleaned = repo.strip()
+    if not cleaned:
+        raise ExportError("external tests repository must not be empty.")
+    if cleaned.startswith("file://") or Path(cleaned).is_absolute():
+        return cleaned
+    slug = cleaned.rstrip("/")
+    if slug.endswith(".git"):
+        slug = slug[:-4]
+    if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", slug):
+        return f"https://github.com/{slug}.git"
+    raise ExportError(
+        f"invalid external tests repository '{cleaned}': expected 'owner/repo'."
+    )
+
+
+def _mirror_tests_only_to_external_repo(
+    tests_dir: Path,
+    source_sha: str,
+    commit_env: dict[str, str],
+    external_tests_repo: str,
+    external_tests_token: str,
+) -> None:
+    """Mirror the verified `tests-only` tree to an external repository's `main` branch.
+
+    Builds a clean non-shallow commit in an isolated temporary repository so shallow
+    fetches in the source checkout never trigger `shallow update not allowed` on the
+    external remote, and authenticates via a temporary `GIT_ASKPASS` helper so
+    `external_tests_token` never appears in git remote URLs, command arguments, or
+    error output.
+    """
+    url = _resolve_external_repo_url(external_tests_repo)
+    with tempfile.TemporaryDirectory(prefix="sync-external-mirror-") as tmpdir:
+        tmp_path = Path(tmpdir)
+        mirror_repo = tmp_path / "repo"
+        mirror_repo.mkdir()
+
+        init_proc = _run_git(["init", "--bare", "-b", EXTERNAL_TESTS_BRANCH], cwd=mirror_repo)
+        if init_proc.returncode != 0:
+            raise ExportError(
+                f"git init failed for external mirror repo: {init_proc.stderr.strip()}"
+            )
+
+        tree_sha = _build_tree_from_dir(mirror_repo, tests_dir)
+        commit_proc = _run_git(
+            [
+                "commit-tree",
+                tree_sha,
+                "-m",
+                f"Sync {TESTS_ONLY_BRANCH} from main ({source_sha[:12]})\n\nSource-Commit: {source_sha}",
+            ],
+            cwd=mirror_repo,
+            env=commit_env,
+        )
+        if commit_proc.returncode != 0:
+            raise ExportError(
+                f"git commit-tree failed for external mirror: {commit_proc.stderr.strip()}"
+            )
+        mirror_sha = commit_proc.stdout.strip()
+
+        askpass_path = tmp_path / "git-askpass.sh"
+        askpass_path.write_text(
+            "#!/bin/sh\n"
+            'case "$1" in\n'
+            '  *[Uu]sername*) printf \'%s\\n\' "x-access-token" ;;\n'
+            '  *) printf \'%s\\n\' "${_LINKPOINT_TESTS_REPO_TOKEN}" ;;\n'
+            "esac\n",
+            encoding="utf-8",
+        )
+        askpass_path.chmod(stat.S_IRWXU)
+
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_ASKPASS"] = str(askpass_path)
+        env["_LINKPOINT_TESTS_REPO_TOKEN"] = external_tests_token
+
+        push_proc = _run_git(
+            ["push", "--force", url, f"{mirror_sha}:refs/heads/{EXTERNAL_TESTS_BRANCH}"],
+            cwd=mirror_repo,
+            env=env,
+        )
+        if push_proc.returncode != 0:
+            stderr = _redact_secret(push_proc.stderr.strip(), external_tests_token)
+            raise ExportError(
+                f"mirroring '{TESTS_ONLY_BRANCH}' to external repository "
+                f"'{external_tests_repo}' failed: {stderr}"
+            )
+
+
 def publish_staged_branches(
     repo_dir: Path,
     staging_dir: Path,
@@ -290,8 +392,14 @@ def publish_staged_branches(
     source_sha: str | None = None,
     max_import_files: int = DEFAULT_MAX_IMPORT_FILES,
     dry_run: bool = False,
+    external_tests_repo: str | None = None,
+    external_tests_token: str | None = None,
 ) -> dict[str, str | None]:
     """Commit staged `import-build` and `tests-only` trees and push atomically.
+
+    When `external_tests_repo` and `external_tests_token` are both non-empty and
+    `dry_run` is False, mirrors the verified `tests-only` commit to the external
+    repository's `main` branch only after the atomic push to `remote` succeeds.
 
     Returns a mapping ``{branch: new_commit_sha_or_None_if_unchanged}``.
     """
@@ -375,6 +483,17 @@ def publish_staged_branches(
                 f"atomic git push to '{remote}' failed: {push_proc.stderr.strip()}"
             )
 
+    ext_repo = (external_tests_repo or "").strip()
+    ext_token = (external_tests_token or "").strip()
+    if not dry_run and ext_repo and ext_token:
+        _mirror_tests_only_to_external_repo(
+            tests_dir=tests_dir,
+            source_sha=sha,
+            commit_env=commit_env,
+            external_tests_repo=ext_repo,
+            external_tests_token=ext_token,
+        )
+
     return updates
 
 
@@ -429,6 +548,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Source ref recorded in SYNC_MANIFEST.json (default: refs/heads/main).",
     )
     parser.add_argument(
+        "--external-tests-repo",
+        default=None,
+        help=(
+            "Optional external GitHub repository ('owner/repo') to mirror `tests-only` "
+            f"to after atomic push succeeds (defaults to ${EXTERNAL_TESTS_REPO_ENV}; "
+            f"requires ${EXTERNAL_TESTS_TOKEN_ENV})."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="With --publish-from-staging, create commits locally without pushing to --remote.",
@@ -469,6 +597,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(format_directory_counts(result.tests_only_files))
 
         if args.publish_from_staging is not None:
+            ext_repo = (
+                args.external_tests_repo
+                if args.external_tests_repo is not None
+                else os.environ.get(EXTERNAL_TESTS_REPO_ENV, "")
+            ).strip()
+            ext_token = os.environ.get(EXTERNAL_TESTS_TOKEN_ENV, "").strip()
             updates = publish_staged_branches(
                 repo_dir=args.source_dir,
                 staging_dir=args.publish_from_staging,
@@ -476,6 +610,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 source_sha=args.source_sha,
                 max_import_files=args.max_import_files,
                 dry_run=args.dry_run,
+                external_tests_repo=ext_repo or None,
+                external_tests_token=ext_token or None,
             )
             action = "Prepared (dry-run)" if args.dry_run else "Published"
             for branch_name, new_sha in updates.items():
@@ -483,6 +619,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(f"[export_sync_branches] {branch_name}: unchanged; skipped push.")
                 else:
                     print(f"[export_sync_branches] {action} {branch_name} -> {new_sha}")
+            if ext_repo and ext_token:
+                if args.dry_run:
+                    print(
+                        f"[export_sync_branches] Dry-run: skipped mirroring {TESTS_ONLY_BRANCH} "
+                        f"to external repo '{ext_repo}' ({EXTERNAL_TESTS_BRANCH})."
+                    )
+                else:
+                    print(
+                        f"[export_sync_branches] Mirrored {TESTS_ONLY_BRANCH} "
+                        f"to external repo '{ext_repo}' ({EXTERNAL_TESTS_BRANCH})."
+                    )
+            else:
+                print(
+                    f"[export_sync_branches] External test repo mirror skipped "
+                    f"(set {EXTERNAL_TESTS_REPO_ENV} and {EXTERNAL_TESTS_TOKEN_ENV} to enable)."
+                )
     except ExportError as exc:
         print(f"export_sync_branches error: {exc}", file=sys.stderr)
         return 1
