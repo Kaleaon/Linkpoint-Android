@@ -5204,6 +5204,7 @@ class ViewerHost(
                         CacheBucket.GLTF_ASSETS -> {
                             materials.clear()
                             legacyMaterials.clear()
+                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                         }
 
                         CacheBucket.DOWNLOADS -> {
