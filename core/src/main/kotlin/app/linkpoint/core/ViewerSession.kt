@@ -1648,6 +1648,10 @@ class ViewerSession(
     private val activeMuteXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingMuteXfer>()
     private val inFlightLibraryItemCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val inFlightLibraryFolderCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val inFlightLinkTargetFetches = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val wearingLinkResolver = WearingLinkResolver(
+        confirmedMissingItemIds = { confirmedMissingInventoryItemIds },
+    )
     private val outfitMutationMutex = kotlinx.coroutines.sync.Mutex()
     private val _activeOutfitOperationFolderId = MutableStateFlow<UUID?>(null)
     private val _isOutfitMutationBusy = MutableStateFlow(false)
@@ -2510,6 +2514,7 @@ class ViewerSession(
         materialEditInFlight = false
         inFlightLibraryItemCopies.clear()
         inFlightLibraryFolderCopies.clear()
+        inFlightLinkTargetFetches.clear()
         _activeOutfitOperationFolderId.value = null
         _isOutfitMutationBusy.value = false
         resetPresenceState()
@@ -12019,6 +12024,24 @@ class ViewerSession(
 
         return withOutfitMutationLock {
             requireConnected()
+            val initialInv = _inventory.value
+            val linksToPrefetch = uniqueItems.mapNotNull { item ->
+                when (val resolution = wearingLinkResolver.resolve(item, initialInv)) {
+                    is WearingLinkResolution.NeedsFetch -> resolution.unresolvedLink
+                    else -> null
+                }
+            }
+            if (linksToPrefetch.isNotEmpty() && hasItemFetchCapability()) {
+                try {
+                    ensureLinkTargetsLoaded(linksToPrefetch)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort batch prefetch; unresolved links fail validation below.
+                }
+                requireConnected()
+            }
+
             var succeeded = 0
             var failed = 0
             val failedIds = LinkedHashSet<UUID>()
@@ -12027,12 +12050,42 @@ class ViewerSession(
 
             for (item in uniqueItems) {
                 val state = _inventory.value
-                val effType = state.effectiveAssetType(item)
                 val result = try {
-                    when (effType) {
-                        5, 13 -> wearItemResultInternal(item, replace = false)
-                        6, 49 -> attachInventoryItemResultInternal(item, attachmentPt = 0, add = true)
-                        else -> OutfitActionResult.UnsupportedItem(effType, "Item cannot be worn or attached.")
+                    when (val resolution = wearingLinkResolver.resolve(item, state)) {
+                        is WearingLinkResolution.InTrash -> {
+                            val msg = "Restore \"${resolution.item.name}\" from Trash before wearing it."
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            OutfitActionResult.Failed(msg)
+                        }
+
+                        is WearingLinkResolution.Broken -> {
+                            val msg = "Could not load linked item \"${item.name}\""
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            OutfitActionResult.Failed(msg)
+                        }
+
+                        is WearingLinkResolution.NeedsFetch -> {
+                            val alreadyWornWithAsset = allWornWearables().any {
+                                it.itemId == resolution.targetId && it.assetId != Messages.NULL_UUID
+                            }
+                            if (alreadyWornWithAsset) {
+                                wearItemResultInternal(item, replace = false)
+                            } else {
+                                val msg = "Could not load linked item \"${item.name}\""
+                                val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                                OutfitActionResult.Failed(msg)
+                            }
+                        }
+
+                        is WearingLinkResolution.Resolved -> {
+                            val resolved = resolution.targetItem
+                            val effType = state.effectiveAssetTypeForResolved(resolved)
+                            when (effType) {
+                                5, 13 -> wearItemResultInternal(resolved, replace = false)
+                                6, 49 -> attachInventoryItemResultInternal(resolved, attachmentPt = 0, add = true)
+                                else -> OutfitActionResult.UnsupportedItem(effType, "Item cannot be worn or attached.")
+                            }
+                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -15774,12 +15827,9 @@ class ViewerSession(
         !_capabilities.value["InventoryAPIv3"].isNullOrBlank()
 
     private fun needsLinkTargetFetch(item: InventoryItem, inv: InventoryState = _inventory.value): Boolean {
-        if (item.assetType != AT_LINK) return false
-        val targetId = item.assetId ?: return false
-        if (targetId == Messages.NULL_UUID) return false
-        if (inv.findItem(targetId) != null) return false
-        if (item.invType == 6 || item.invType == 17) return false
-        return allWornWearables().none { it.itemId == targetId && it.assetId != Messages.NULL_UUID }
+        val resolution = wearingLinkResolver.resolve(item, inv) as? WearingLinkResolution.NeedsFetch
+            ?: return false
+        return allWornWearables().none { it.itemId == resolution.targetId && it.assetId != Messages.NULL_UUID }
     }
 
     /**
@@ -15805,48 +15855,100 @@ class ViewerSession(
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
-        if (inv.isItemInTrash(item)) {
-            val msg = "Restore \"${item.name}\" from Trash before wearing it."
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.Failed(msg)
-        }
-        if (needsLinkTargetFetch(item, inv)) {
-            if (!rlva.canAddOutfit()) {
-                val msg = "Outfit changes are restricted by RLVa"
+        when (val resolution = wearingLinkResolver.resolve(item, inv)) {
+            is WearingLinkResolution.InTrash -> {
+                val msg = "Restore \"${resolution.item.name}\" from Trash before wearing it."
                 _notices.tryEmit(ViewerNotice.Error(msg))
-                return OutfitActionResult.BlockedByRlva(msg)
+                return OutfitActionResult.Failed(msg)
             }
-            if (hasItemFetchCapability()) {
-                scope.launch {
-                    ensureLinkTargetsLoaded(listOf(item))
-                    withOutfitMutationLock {
-                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
-                        val updatedInv = _inventory.value
-                        val resolvedTarget = updatedInv.resolveItem(item)
-                        if (updatedInv.isItemInTrash(resolvedTarget)) {
-                            val _ = _notices.tryEmit(ViewerNotice.Error("Restore \"${resolvedTarget.name}\" from Trash before wearing it."))
-                        } else if (resolvedTarget.assetType != AT_LINK) {
-                            val _ = wearResolvedItem(resolvedTarget, replace)
-                        } else {
-                            val _ = _notices.tryEmit(ViewerNotice.Error("Could not load linked item \"${item.name}\""))
+
+            is WearingLinkResolution.Broken -> {
+                val msg = "Could not load linked item \"${item.name}\""
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                if (item.invType == 18) {
+                    requestAgentWearables()
+                }
+                return OutfitActionResult.Failed(msg)
+            }
+
+            is WearingLinkResolution.NeedsFetch -> {
+                val isAttachmentLink = resolution.unresolvedLink.invType == 6 ||
+                    resolution.unresolvedLink.invType == 17 ||
+                    resolution.unresolvedLink.invType == 22
+                if (needsLinkTargetFetch(item, inv)) {
+                    if (!isAttachmentLink && !rlva.canAddOutfit()) {
+                        val msg = "Outfit changes are restricted by RLVa"
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        return OutfitActionResult.BlockedByRlva(msg)
+                    }
+                    if (!hasItemFetchCapability()) {
+                        val msg = "Could not load linked item \"${item.name}\""
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        if (!isAttachmentLink) {
                             requestAgentWearables()
                         }
+                        return OutfitActionResult.Failed(msg)
                     }
+                    if (!inFlightLinkTargetFetches.add(resolution.targetId)) {
+                        return OutfitActionResult.Success(
+                            itemCount = 1,
+                            detail = "Already loading linked item \"${item.name}\"...",
+                        )
+                    }
+                    scope.launch {
+                        try {
+                            ensureLinkTargetsLoaded(listOf(resolution.unresolvedLink))
+                            withOutfitMutationLock {
+                                if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                                val updatedInv = _inventory.value
+                                when (val refreshed = wearingLinkResolver.resolve(item, updatedInv)) {
+                                    is WearingLinkResolution.InTrash -> {
+                                        val _ = _notices.tryEmit(
+                                            ViewerNotice.Error("Restore \"${refreshed.item.name}\" from Trash before wearing it."),
+                                        )
+                                    }
+
+                                    is WearingLinkResolution.Resolved -> {
+                                        val _ = wearResolvedItem(refreshed.targetItem, replace)
+                                    }
+
+                                    is WearingLinkResolution.Broken,
+                                    is WearingLinkResolution.NeedsFetch,
+                                    -> {
+                                        val _ = _notices.tryEmit(
+                                            ViewerNotice.Error("Could not load linked item \"${item.name}\""),
+                                        )
+                                        if (!isAttachmentLink) {
+                                            requestAgentWearables()
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val msg = e.message?.takeIf { it.isNotBlank() }
+                                ?: "Could not load linked item \"${item.name}\""
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                        } finally {
+                            val _ = inFlightLinkTargetFetches.remove(resolution.targetId)
+                        }
+                    }
+                    return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
                 }
-                return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
+                val resolved = resolveLinkedItem(item, inv)
+                if (inv.isItemInTrash(resolved)) {
+                    val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
+                }
+                return wearResolvedItem(resolved, replace)
             }
-            val msg = "Could not load linked item \"${item.name}\""
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            requestAgentWearables()
-            return OutfitActionResult.Failed(msg)
+
+            is WearingLinkResolution.Resolved -> {
+                return wearResolvedItem(resolution.targetItem, replace)
+            }
         }
-        val resolved = resolveLinkedItem(item, inv)
-        if (inv.isItemInTrash(resolved)) {
-            val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.Failed(msg)
-        }
-        return wearResolvedItem(resolved, replace)
     }
 
     private fun wearResolvedItem(resolved: InventoryItem, replace: Boolean = false): OutfitActionResult {
@@ -16909,19 +17011,15 @@ class ViewerSession(
         val candidateAttachmentItems = mutableListOf<InventoryItem>()
         var unresolvedAttachments = 0
         for (item in attachmentItems) {
-            val resolved = inv.resolveItem(item)
-            if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
-                unresolvedAttachments++
-                continue
+            when (wearingLinkResolver.resolve(item, inv)) {
+                is WearingLinkResolution.Resolved,
+                is WearingLinkResolution.NeedsFetch,
+                -> candidateAttachmentItems += item
+
+                is WearingLinkResolution.InTrash,
+                is WearingLinkResolution.Broken,
+                -> unresolvedAttachments++
             }
-            if (resolved.assetType == AT_LINK) {
-                val targetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
-                if (targetId == null || (hasItemFetchCap && targetId in confirmedMissingInventoryItemIds)) {
-                    unresolvedAttachments++
-                    continue
-                }
-            }
-            candidateAttachmentItems += item
         }
 
         val attachDecision = if (candidateAttachmentItems.isNotEmpty()) {
@@ -19726,13 +19824,77 @@ class ViewerSession(
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
-        val resolved = inv.resolveItem(item)
-        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
-            val msg = "Restore \"${item.name}\" from Trash before attaching it."
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.Failed(msg)
+        val linkResolution = wearingLinkResolver.resolve(item, inv)
+        val (resolved, targetId) = when (linkResolution) {
+            is WearingLinkResolution.InTrash -> {
+                val msg = "Restore \"${linkResolution.item.name}\" from Trash before attaching it."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+
+            is WearingLinkResolution.Broken -> {
+                val msg = "Could not load linked item \"${item.name}\""
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+
+            is WearingLinkResolution.NeedsFetch -> {
+                if (!hasItemFetchCapability()) {
+                    val msg = "Could not load linked item \"${item.name}\""
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
+                }
+                if (!inFlightLinkTargetFetches.add(linkResolution.targetId)) {
+                    return OutfitActionResult.Success(
+                        itemCount = 1,
+                        detail = "Already loading linked item \"${item.name}\"…",
+                    )
+                }
+                scope.launch {
+                    try {
+                        ensureLinkTargetsLoaded(listOf(linkResolution.unresolvedLink))
+                        withOutfitMutationLock {
+                            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                            val latestInv = _inventory.value
+                            when (val refreshed = wearingLinkResolver.resolve(item, latestInv)) {
+                                is WearingLinkResolution.Resolved -> {
+                                    val _ = attachInventoryItemResultInternal(
+                                        item,
+                                        attachmentPt = attachmentPt,
+                                        add = add,
+                                    )
+                                }
+
+                                is WearingLinkResolution.InTrash -> {
+                                    val msg = "Restore \"${refreshed.item.name}\" from Trash before attaching it."
+                                    val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                                }
+
+                                is WearingLinkResolution.Broken,
+                                is WearingLinkResolution.NeedsFetch,
+                                -> {
+                                    val msg = "Could not load linked item \"${item.name}\""
+                                    val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val msg = e.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not load linked item \"${item.name}\""
+                        val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                    } finally {
+                        val _ = inFlightLinkTargetFetches.remove(linkResolution.targetId)
+                    }
+                }
+                val statusText = "Loading linked item \"${item.name}\"…"
+                return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+            }
+
+            is WearingLinkResolution.Resolved -> linkResolution.targetItem to linkResolution.targetId
         }
-        val effType = inv.effectiveAssetType(resolved)
+        val effType = inv.effectiveAssetTypeForResolved(resolved)
         if (effType == 5 || effType == 13) {
             return wearItemResultInternal(resolved, replace = !add)
         }
@@ -19743,7 +19905,6 @@ class ViewerSession(
             )
         }
         val basePt = attachmentPt and 0x7F
-        val targetId = inv.linkTargetId(resolved)
         val attachDecision = attachmentRlvaGate.canAttach(
             attachmentPt = basePt,
             add = add,
@@ -20704,14 +20865,13 @@ class ViewerSession(
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()
         val unresolvedLinks = rawItems.mapNotNull { item ->
-            if (inv.isItemInTrash(item)) return@mapNotNull null
-            val resolved = inv.resolveItem(item)
-            if (resolved.assetType != AT_LINK || inv.isItemInTrash(resolved)) return@mapNotNull null
-            val targetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: return@mapNotNull null
-            if (inv.findItem(targetId) != null) return@mapNotNull null
-            val isAttachmentLink = resolved.invType == 6 || resolved.invType == 17 || resolved.invType == 22
-            if (isAttachmentLink || allWornWearables().none { it.itemId == targetId && it.assetId != Messages.NULL_UUID }) {
-                resolved
+            val resolution = wearingLinkResolver.resolve(item, inv) as? WearingLinkResolution.NeedsFetch
+                ?: return@mapNotNull null
+            val isAttachmentLink = resolution.unresolvedLink.invType == 6 ||
+                resolution.unresolvedLink.invType == 17 ||
+                resolution.unresolvedLink.invType == 22
+            if (isAttachmentLink || allWornWearables().none { it.itemId == resolution.targetId && it.assetId != Messages.NULL_UUID }) {
+                resolution.unresolvedLink
             } else {
                 null
             }
@@ -20848,20 +21008,22 @@ class ViewerSession(
             }
         }
         for (rawItem in nonWearableItems) {
-            val resolved = inv.resolveItem(rawItem)
+            val resolution = wearingLinkResolver.resolve(rawItem, inv)
+            val resolved = when (resolution) {
+                is WearingLinkResolution.Resolved -> resolution.targetItem
+
+                is WearingLinkResolution.NeedsFetch -> resolution.unresolvedLink
+
+                is WearingLinkResolution.InTrash,
+                is WearingLinkResolution.Broken,
+                -> inv.resolveItem(rawItem)
+            }
             val effType = inv.effectiveAssetTypeForResolved(resolved)
             when {
                 effType == 6 || effType == 49 -> {
-                    if (inv.isItemInTrash(rawItem) || inv.isItemInTrash(resolved)) {
+                    if (resolution is WearingLinkResolution.InTrash || resolution is WearingLinkResolution.Broken) {
                         unresolvedAttachments++
                         continue
-                    }
-                    if (resolved.assetType == AT_LINK) {
-                        val targetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
-                        if (targetId == null || (linkTargetsPrefetched && targetId in confirmedMissingInventoryItemIds)) {
-                            unresolvedAttachments++
-                            continue
-                        }
                     }
                     val item = resolveLinkedItem(rawItem, inv)
                     if (attachmentsAllowed) {
