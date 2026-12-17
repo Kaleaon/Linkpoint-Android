@@ -109,6 +109,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
@@ -598,6 +599,7 @@ fun WorldMinimapOverlay(
     perfProbe?.let { it.overlayCompositions++ }
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val look = LocalLinkpointLook.current
     val headerFocusRequester = remember { FocusRequester() }
     NonModalPanelFocusEffect(
@@ -1019,7 +1021,7 @@ fun WorldMinimapOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(lp.overlayScrim.copy(alpha = 0.42f)),
+                        .background(mapPalette.overlayScrim.copy(alpha = 0.42f)),
                 )
 
                 val haloColor = cs.background
