@@ -444,7 +444,14 @@ internal fun ThemedDialog(
                 .imePadding()
                 .accessibleOverlayPane(paneTitleText)
                 .onPreviewKeyEvent { keyEvent ->
-                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentDismissOnBackPress)) {
+                    if (
+                        shouldRouteOverlayEscapeToDismissHandler(
+                            keyEvent.key,
+                            keyEvent.type,
+                            currentDismissOnBackPress,
+                            currentCanDismiss,
+                        )
+                    ) {
                         handleDismiss()
                         true
                     } else {

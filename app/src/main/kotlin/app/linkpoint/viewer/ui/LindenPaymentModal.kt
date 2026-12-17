@@ -143,6 +143,29 @@ data class PaymentDraftEvaluation(
 )
 
 /**
+ * Generation guard for one [LindenPaymentModal] instance's biometric prompt. A prompt callback
+ * may transmit only while its attempt is still the latest and the modal has not been dismissed
+ * or disposed; a success arriving after dismissal (or from a superseded prompt) is dropped, so
+ * closing the modal can never leave a payment to fire behind the user's back.
+ */
+internal class BiometricPaymentAttemptGuard {
+    private var generation = 0
+    private var invalidated = false
+
+    fun begin(): Int {
+        generation += 1
+        return generation
+    }
+
+    fun invalidate() {
+        invalidated = true
+        generation += 1
+    }
+
+    fun isCurrent(attempt: Int): Boolean = !invalidated && attempt == generation
+}
+
+/**
  * Pure presentation & guardrail rules for [LindenPaymentModal], mirroring Official Viewer
  * `llfloaterpay.cpp` / `llpayinfo.h` (`PAY_HIDE = -1`, `PAY_DEFAULT = -2`, `[1, 5, 10, 20]`).
  */
@@ -312,6 +335,7 @@ fun LindenPaymentModal(
     var submitError by remember(target) { mutableStateOf<String?>(null) }
     var submitRejectedReason by remember(target) { mutableStateOf<PaymentValidationResult?>(null) }
     var authenticatingBiometric by remember(target) { mutableStateOf(false) }
+    val biometricAttemptGuard = remember(target) { BiometricPaymentAttemptGuard() }
     var guardrailAcknowledged by remember(target) { mutableStateOf(false) }
     var showGuardrailsDialog by remember(target) { mutableStateOf(false) }
 
@@ -320,14 +344,16 @@ fun LindenPaymentModal(
     }
 
     val handleDismiss: () -> Unit = {
+        biometricAttemptGuard.invalidate()
         if (!uploadConfirmed && target is PaymentTarget.AssetUploadFee) {
             target.onCancelUpload()
         }
         onDismiss()
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(biometricAttemptGuard) {
         onDispose {
+            biometricAttemptGuard.invalidate()
             host.worldInput.textInputFocused = false
         }
     }
@@ -460,6 +486,13 @@ fun LindenPaymentModal(
             is PaymentTarget.InWorldObject -> "In-World Object Payment"
         },
         onDismissRequest = handleDismiss,
+        canDismiss = !authenticatingBiometric,
+        onDismissBlocked = {
+            submitError = context.getString(
+                R.string.commerce_linden_payment_biometric_required_notice,
+                effectiveAmount ?: 0,
+            )
+        },
         modifier = Modifier.testTag("linden_payment_modal"),
     ) {
         Column(
@@ -997,6 +1030,7 @@ fun LindenPaymentModal(
                         if (target is PaymentTarget.AssetUploadFee) {
                             ThemedButton(
                                 onClick = handleDismiss,
+                                enabled = !authenticatingBiometric,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_cancel_button"),
@@ -1011,6 +1045,7 @@ fun LindenPaymentModal(
                                     submitRejectedReason = null
                                     step = PaymentModalStep.ENTRY
                                 },
+                                enabled = !authenticatingBiometric,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_back_button"),
@@ -1042,27 +1077,30 @@ fun LindenPaymentModal(
                                         GateDecision.RequirePrompt -> {
                                             submitError = null
                                             submitRejectedReason = null
+                                            val attempt = biometricAttemptGuard.begin()
                                             authenticatingBiometric = true
                                             BiometricGate.authenticate(
                                                 context = context,
                                                 title = biometricPromptTitle,
                                                 subtitle = biometricPromptSubtitle,
                                             ) { authResult ->
-                                                authenticatingBiometric = false
-                                                when (authResult) {
-                                                    BiometricAuthResult.Succeeded,
-                                                    is BiometricAuthResult.NotAvailable,
-                                                    -> transmitConfirmedPayment()
+                                                if (biometricAttemptGuard.isCurrent(attempt)) {
+                                                    authenticatingBiometric = false
+                                                    when (authResult) {
+                                                        BiometricAuthResult.Succeeded,
+                                                        is BiometricAuthResult.NotAvailable,
+                                                        -> transmitConfirmedPayment()
 
-                                                    BiometricAuthResult.Cancelled -> {
-                                                        submitError = biometricCancelledMsg
-                                                    }
+                                                        BiometricAuthResult.Cancelled -> {
+                                                            submitError = biometricCancelledMsg
+                                                        }
 
-                                                    is BiometricAuthResult.Failed -> {
-                                                        submitError = context.getString(
-                                                            R.string.commerce_linden_payment_biometric_failed,
-                                                            authResult.message,
-                                                        )
+                                                        is BiometricAuthResult.Failed -> {
+                                                            submitError = context.getString(
+                                                                R.string.commerce_linden_payment_biometric_failed,
+                                                                authResult.message,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }

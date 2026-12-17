@@ -2632,6 +2632,41 @@ class AccessibleControlsTest {
             ),
         )
 
+        // Escape routing: locked dismissal routes to the handler for blocked feedback,
+        // while a no-Back-dismiss dialog that may dismiss keeps Escape unrouted.
+        assertTrue(
+            shouldRouteOverlayEscapeToDismissHandler(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                dismissOnBackPress = true,
+                canDismiss = true,
+            ),
+        )
+        assertTrue(
+            shouldRouteOverlayEscapeToDismissHandler(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                dismissOnBackPress = false,
+                canDismiss = false,
+            ),
+        )
+        assertFalse(
+            shouldRouteOverlayEscapeToDismissHandler(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                dismissOnBackPress = false,
+                canDismiss = true,
+            ),
+        )
+        assertFalse(
+            shouldRouteOverlayEscapeToDismissHandler(
+                key = Key.Escape,
+                type = KeyEventType.KeyUp,
+                dismissOnBackPress = false,
+                canDismiss = false,
+            ),
+        )
+
         // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
         val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
         val hostFn = controlsSrc

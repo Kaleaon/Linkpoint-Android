@@ -1450,6 +1450,20 @@ internal fun shouldDismissOverlayOnKeyEvent(
 ): Boolean = canDismiss && type == KeyEventType.KeyDown && key == Key.Escape
 
 /**
+ * Pure key-event predicate for routing a hardware Escape press to a dialog's dismiss handler.
+ * Escape routes when Back dismissal is enabled (the handler then dismisses or reports blocked),
+ * and also whenever dismissal is currently locked ([canDismiss] false) so the handler can surface
+ * blocked feedback instead of swallowing the key silently. A dialog that disables Back dismissal
+ * while dismissal is otherwise allowed keeps Escape unrouted, exactly as before.
+ */
+internal fun shouldRouteOverlayEscapeToDismissHandler(
+    key: Key,
+    type: KeyEventType,
+    dismissOnBackPress: Boolean,
+    canDismiss: Boolean,
+): Boolean = type == KeyEventType.KeyDown && key == Key.Escape && (dismissOnBackPress || !canDismiss)
+
+/**
  * Shared modal overlay host backed by Compose [Dialog] so Android isolates keyboard, D-pad,
  * Switch Access, and TalkBack traversal from obscured background screens and `WorldSurfaceView`
  * (WCAG 2.2 SC 2.4.11, SC 2.4.7, SC 2.4.3, SC 2.1.2; Failures F85 & F78; Techniques G59 & G21).

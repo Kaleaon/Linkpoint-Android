@@ -330,6 +330,9 @@ fun ObjectBuySheet(
         subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, props.saleTypeLabel)}$priceFormatted",
         onDismissRequest = onDismiss,
         canDismiss = !submitting,
+        onDismissBlocked = {
+            feedbackError = resources.getString(R.string.commerce_object_buy_processing)
+        },
         closeTestTag = "object_buy_close",
         closeContentDescription = stringResource(R.string.commerce_object_buy_close_preview),
         paneTitleText = objectTitle,
