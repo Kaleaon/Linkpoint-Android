@@ -55,6 +55,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -5750,6 +5751,8 @@ class ViewerSession(
                     userLocation = userLocation,
                     userLookAt = userLookAt,
                     otherCleanTime = otherCleanTime,
+                    parcelId = (d["ParcelID"] as? UUID)
+                        ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                 )
                 _parcel.value = info
                 _parcelPropertiesRevision.update { it + 1L }
@@ -23135,6 +23138,282 @@ class ViewerSession(
             scene.updateObjectLocal(existing.localId) { it.copy(physicsData = parsed) }
         }
         return parsed
+    }
+
+    /**
+     * Fetches Land Impact and component weights (Download, Physics, Server) for one or more
+     * in-world objects via the optional `GetObjectCost` capability. Caches parsed [ObjectCostData]
+     * on each matching [SimObject] in [scene]. Returns an empty map gracefully when disconnected,
+     * when the capability is absent, or when the request fails.
+     */
+    suspend fun requestObjectCosts(objectIds: List<UUID>): Map<UUID, ObjectCostData> {
+        val ids = objectIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
+            ?: return emptyMap()
+        val payload = Llsd.toXml(mapOf("object_ids" to ids)).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        if (resp.status !in 200..299 || resp.body.isEmpty()) return emptyMap()
+        val root = runCatching { Llsd.parseXml(resp.body) }.getOrNull() ?: return emptyMap()
+        val parsedAll = ObjectCostData.parseAllFromLlsdResponse(root).toMutableMap()
+        if (parsedAll.isEmpty() && ids.size == 1) {
+            ObjectCostData.parseFromLlsdResponse(root, ids.first())?.let { parsedAll[ids.first()] = it }
+        }
+        for ((id, cost) in parsedAll) {
+            scene.findByFullId(id)?.let { existing ->
+                scene.updateObjectLocal(existing.localId) { it.copy(costData = cost) }
+            }
+        }
+        return parsedAll
+    }
+
+    /**
+     * Convenience wrapper around [requestObjectCosts] for a single in-world object.
+     * Returns [CapabilityResourceResult.CapabilityUnavailable] when `GetObjectCost` is not exposed
+     * by the current simulator.
+     */
+    suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> {
+        val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
+            ?: return CapabilityResourceResult.CapabilityUnavailable
+        val payload = Llsd.toXml(mapOf("object_ids" to listOf(objectId))).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return CapabilityResourceResult.Error(e.message ?: "Request failed")
+        }
+        if (resp.status !in 200..299) {
+            return CapabilityResourceResult.Error("HTTP ${resp.status}")
+        }
+        if (resp.body.isEmpty()) {
+            return CapabilityResourceResult.Error("Empty response")
+        }
+        val parsed = runCatching {
+            ObjectCostData.parseFromLlsdResponse(Llsd.parseXml(resp.body), objectId)
+        }.getOrNull() ?: return CapabilityResourceResult.Error("Unrecognized object cost response")
+        scene.findByFullId(objectId)?.let { existing ->
+            scene.updateObjectLocal(existing.localId) { it.copy(costData = parsed) }
+        }
+        return CapabilityResourceResult.Available(parsed)
+    }
+
+    /**
+     * Convenience wrapper returning the parsed [ObjectCostData] or `null` on missing capability or error.
+     */
+    suspend fun requestObjectCost(objectId: UUID): ObjectCostData? = (requestObjectCostResult(objectId) as? CapabilityResourceResult.Available)?.data
+
+    /**
+     * Fetches worn attachment script memory (KB) and script URL counts via the optional
+     * `AttachmentResources` capability.
+     */
+    suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> {
+        val capUrl = _capabilities.value["AttachmentResources"]?.takeIf { it.isNotBlank() }
+            ?: return CapabilityResourceResult.CapabilityUnavailable
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.get(
+                url = capUrl,
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return CapabilityResourceResult.Error(e.message ?: "Request failed")
+        }
+        if (resp.status !in 200..299) {
+            return CapabilityResourceResult.Error("HTTP ${resp.status}")
+        }
+        if (resp.body.isEmpty()) {
+            return CapabilityResourceResult.Error("Empty response")
+        }
+        val parsed = runCatching {
+            AttachmentResourcesReport.parseFromLlsdResponse(Llsd.parseXml(resp.body))
+        }.getOrNull() ?: return CapabilityResourceResult.Error("Unrecognized attachment resources response")
+        return CapabilityResourceResult.Available(parsed)
+    }
+
+    /**
+     * Resolves a global parcel UUID for [parcel] using `parcel.parcelId` when available,
+     * or by querying `RemoteParcelRequest` with the current region ID and agent position.
+     */
+    suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = _parcel.value): UUID? {
+        val direct = parcel?.parcelId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        if (direct != null) return direct
+        val remoteCapUrl = _capabilities.value["RemoteParcelRequest"]?.takeIf { it.isNotBlank() }
+            ?: return null
+        val regionId = _region.value?.regionId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            ?: return null
+        val pos = _agentPosition.value ?: Vec3.ZERO
+        val payload = Llsd.toXml(
+            mapOf(
+                "location" to listOf(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()),
+                "region_id" to regionId,
+            ),
+        ).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            val _ = endpointPolicy.validateUrl(remoteCapUrl, allowUnresolvedHost = true)
+            http.post(
+                url = remoteCapUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (resp.status !in 200..299 || resp.body.isEmpty()) return null
+        val map = runCatching { Llsd.parseXml(resp.body).asLlsdMap() }.getOrNull() ?: return null
+        val resolved = when (val raw = map["parcel_id"]) {
+            is UUID -> raw
+            is String -> runCatching { UUID.fromString(raw.trim()) }.getOrNull()
+            else -> null
+        }?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        if (resolved != null) {
+            _parcel.value?.let { current ->
+                if (current.localId == parcel?.localId && current.parcelId == null) {
+                    _parcel.value = current.copy(parcelId = resolved)
+                }
+            }
+        }
+        return resolved
+    }
+
+    /**
+     * Executes the two-step `LandResources` capability flow for [parcelId]:
+     * 1. POST `{"parcel_id": parcelId}` to `LandResources` to obtain `ScriptResourceSummary`
+     *    and `ScriptResourceDetails` URLs.
+     * 2. GET both returned URLs (validating each against [endpointPolicy] with 15-second timeouts
+     *    and [Caps.MAX_CAPABILITY_RESPONSE_BYTES]) and merge into a [LandResourcesReport].
+     */
+    suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport> {
+        val capUrl = _capabilities.value["LandResources"]?.takeIf { it.isNotBlank() }
+            ?: return CapabilityResourceResult.CapabilityUnavailable
+        val step1Payload = Llsd.toXml(mapOf("parcel_id" to parcelId)).toByteArray(Charsets.UTF_8)
+        val step1Resp = try {
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            http.post(
+                url = capUrl,
+                body = step1Payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return CapabilityResourceResult.Error(e.message ?: "Request failed")
+        }
+        if (step1Resp.status !in 200..299) {
+            return CapabilityResourceResult.Error("HTTP ${step1Resp.status}")
+        }
+        if (step1Resp.body.isEmpty()) {
+            return CapabilityResourceResult.Error("Empty response")
+        }
+        val endpoints = runCatching {
+            LandResourcesEndpoints.parseFromLlsdResponse(Llsd.parseXml(step1Resp.body))
+        }.getOrNull() ?: return CapabilityResourceResult.Error("Missing ScriptResourceSummary/Details URLs")
+
+        var summaryRoot: Any? = null
+        var detailsRoot: Any? = null
+        var lastError: String? = null
+
+        endpoints.summaryUrl?.let { url ->
+            val r = try {
+                val _ = endpointPolicy.validateUrl(url, allowUnresolvedHost = true)
+                http.get(
+                    url = url,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e.message ?: "Summary fetch failed"
+                null
+            }
+            if (r != null) {
+                if (r.status in 200..299 && r.body.isNotEmpty()) {
+                    summaryRoot = runCatching { Llsd.parseXml(r.body) }.getOrNull()
+                } else {
+                    lastError = "HTTP ${r.status}"
+                }
+            }
+        }
+
+        endpoints.detailsUrl?.let { url ->
+            val r = try {
+                val _ = endpointPolicy.validateUrl(url, allowUnresolvedHost = true)
+                http.get(
+                    url = url,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e.message ?: "Details fetch failed"
+                null
+            }
+            if (r != null) {
+                if (r.status in 200..299 && r.body.isNotEmpty()) {
+                    detailsRoot = runCatching { Llsd.parseXml(r.body) }.getOrNull()
+                } else {
+                    lastError = "HTTP ${r.status}"
+                }
+            }
+        }
+
+        if (summaryRoot == null && detailsRoot == null) {
+            return CapabilityResourceResult.Error(lastError ?: "Failed to load parcel script resources")
+        }
+
+        return CapabilityResourceResult.Available(
+            LandResourcesReport.parseSummaryAndDetails(summaryRoot, detailsRoot),
+        )
+    }
+
+    /**
+     * Convenience helper that resolves the current parcel's UUID and fetches its [LandResourcesReport].
+     */
+    suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport> {
+        if (_capabilities.value["LandResources"].isNullOrBlank()) {
+            return CapabilityResourceResult.CapabilityUnavailable
+        }
+        val parcelId = resolveParcelIdForLandResources(_parcel.value)
+            ?: return CapabilityResourceResult.Error("Parcel ID unavailable")
+        return requestLandResources(parcelId)
     }
 
     /**

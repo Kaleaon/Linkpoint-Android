@@ -834,6 +834,17 @@
     <string name="settings_parcel_bounds_zoom_in">Zoom In</string>
     <string name="settings_parcel_bounds_zoom_level">%1$s×</string>
     <string name="settings_parcel_bounds_zoom_out">Zoom Out</string>
+    <string name="settings_parcel_script_info_empty">No scripted objects reported on this parcel.</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s KB · URLs: %2$s</string>
+    <string name="settings_parcel_script_info_error">Could not load parcel script info (%1$s).</string>
+    <string name="settings_parcel_script_info_loading">Loading parcel script usage…</string>
+    <string name="settings_parcel_script_info_refresh">Refresh</string>
+    <string name="settings_parcel_script_info_summary">Total: %1$s KB · URLs: %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">Total: %1$s / %2$s KB · URLs: %3$s</string>
+    <string name="settings_parcel_script_info_title">Parcel Script Info</string>
+    <string name="settings_parcel_script_info_toggle_hide">Hide Script Info</string>
+    <string name="settings_parcel_script_info_toggle_show">Script Info</string>
+    <string name="settings_parcel_script_info_unavailable">Parcel script info is unavailable on this grid or while disconnected.</string>
     <string name="settings_parcel_terraform_mode_tab">Terraform Brush</string>
     <string name="settings_reduce_motion">Reduce motion</string>
     <string name="settings_reduce_motion_disabled_summary">Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint</string>
