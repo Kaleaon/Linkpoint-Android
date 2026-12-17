@@ -408,12 +408,16 @@ fun LoginScreen(host: ViewerHost) {
         biometricUnlockFeedback = feedback
         biometricUnlockError = when (outcome) {
             BiometricUnlockOutcome.UNLOCKED -> null
+
             BiometricUnlockOutcome.NOT_FOUND ->
                 context.getString(R.string.shell_login_biometric_not_found)
+
             BiometricUnlockOutcome.CANCELLED ->
                 context.getString(R.string.shell_login_biometric_cancelled)
+
             BiometricUnlockOutcome.UNAVAILABLE ->
                 context.getString(R.string.shell_login_biometric_unavailable)
+
             BiometricUnlockOutcome.FAILED ->
                 context.getString(R.string.shell_login_biometric_failed, detail.orEmpty())
         }
@@ -421,7 +425,7 @@ fun LoginScreen(host: ViewerHost) {
             hasSavedPasswordForAccount = false
         }
         if (feedback?.shouldFocusPasswordField == true) {
-            runCatching { passwordFocusRequester.requestFocus() }
+            val _ = runCatching { passwordFocusRequester.requestFocus() }
         }
     }
 
