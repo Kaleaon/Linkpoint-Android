@@ -1427,31 +1427,7 @@ constructor(
         val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_test.exe" else "linkpoint_j2k_test")
         binary.delete()
 
-        val openjpegSources =
-            listOf(
-                "bio.c",
-                "cio.c",
-                "dwt.c",
-                "event.c",
-                "function_list.c",
-                "ht_dec.c",
-                "image.c",
-                "invert.c",
-                "j2k.c",
-                "jp2.c",
-                "mct.c",
-                "mqc.c",
-                "openjpeg.c",
-                "opj_clock.c",
-                "opj_malloc.c",
-                "pi.c",
-                "sparse_array.c",
-                "t1.c",
-                "t2.c",
-                "tcd.c",
-                "tgt.c",
-                "thread.c",
-            )
+        val openjpegSources = listOf("openjp2_amalgam.c")
 
         val workQueue = workerExecutor.noIsolation()
         val objectFiles = mutableListOf<String>()
