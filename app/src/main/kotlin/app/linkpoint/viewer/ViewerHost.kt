@@ -3417,6 +3417,9 @@ class ViewerHost(
         voiceEngine.setTelecomRouteSelector { deviceType ->
             voiceTelecomCoordinator.requestEndpointChange(deviceType)
         }
+        voiceEngine.setTelecomResumeRequester {
+            voiceTelecomCoordinator.requestResumeCall()
+        }
         val _ = voiceTelecomCoordinator.registerAppOnStartup()
         session.voice.setPttEnabled(prefs.voicePttEnabled)
         session.voice.setPttToggleMode(prefs.voicePttToggleMode)
