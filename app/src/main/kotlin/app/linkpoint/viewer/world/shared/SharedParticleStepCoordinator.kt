@@ -139,6 +139,7 @@ class SharedParticleStepCoordinator(
                         ownerJellyDolled = ownerJellyDolled,
                         distSq = d2,
                         maxDistanceMeters = maxParticleDist,
+                        attachmentPoint = attachRoot?.attachmentPoint ?: 0,
                     )
                 ) {
                     continue
