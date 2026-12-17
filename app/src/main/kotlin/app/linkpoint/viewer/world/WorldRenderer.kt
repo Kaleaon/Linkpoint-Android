@@ -742,6 +742,25 @@ class WorldRenderer(
 
         /** Cached local-space AABB applied to both [entity] and [blendEntity] on rebuilds. */
         var localBoundingBox: Box = Box(0f, 0f, 0f, localHalfExtents.x, localHalfExtents.y, localHalfExtents.z)
+
+        /**
+         * Lazily allocated per-face cache of the last UV transform
+         * `[repeatU, repeatV, offsetU, offsetV, rotation]` uploaded to Filament
+         * (`faces.size * TextureAnimParams.UV_SCRATCH_SIZE`, initialized to `Float.NaN`).
+         * Stays `null` for non-animated prims so they incur zero extra memory overhead.
+         */
+        var appliedTexAnimUv: FloatArray? = null
+
+        fun ensureAppliedTexAnimUv(): FloatArray {
+            appliedTexAnimUv?.let { return it }
+            return FilamentTextureAnimStepper.createAppliedUvCache(faces.size).also {
+                appliedTexAnimUv = it
+            }
+        }
+
+        fun invalidateTexAnimUv(faceIndex: Int) {
+            FilamentTextureAnimStepper.invalidateFace(appliedTexAnimUv, faceIndex)
+        }
     }
 
     private val drawn = HashMap<Long, Drawn>()
@@ -754,7 +773,8 @@ class WorldRenderer(
     private val flexDrawnIds = HashSet<Long>()
     private val flexiScratch = FlexiScratchBuffers()
     private var flexiFrameCounter = 0L
-    private val texAnimDrawnIds = HashSet<Long>()
+    private val texAnimDrawnIds = ArrayList<Long>()
+    private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
@@ -5088,23 +5108,33 @@ class WorldRenderer(
                 },
             )
         }
-        for (localId in texAnimDrawnIds) {
-            val d = drawn[localId] ?: continue
-            val o = session.scene.get(localId) ?: continue
-            val anim = o.textureAnim
-            if (anim != null && anim.isEnabled) {
-                for (i in d.faces.indices) {
-                    val faceIdx = d.faces[i].faceIndex
-                    if (!anim.appliesToFace(faceIdx)) continue
-                    val baseApp = d.apps.getOrNull(i) ?: WHITE_APPEARANCE
-                    val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
-                    val mi = materialInstanceForFace(d, i) ?: continue
-                    val _ = runCatching {
-                        mi.setParameter("uUvXform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
-                        mi.setParameter("uRotation", animated.rotation)
+        if (texAnimDrawnIds.isNotEmpty()) {
+            val _ = FilamentTextureAnimStepper.step(
+                texAnimDrawnIds = texAnimDrawnIds,
+                drawn = drawn,
+                scene = session.scene,
+                elapsedSeconds = elapsedSeconds,
+                frustumCuller = frustumCuller,
+                uvScratch = texAnimUvScratch,
+                defaultAppearance = WHITE_APPEARANCE,
+                faceCountOf = { it.faces.size },
+                faceIndexOf = { d, faceSlot -> d.faces[faceSlot].faceIndex },
+                appearanceOf = { d, faceSlot -> d.apps.getOrNull(faceSlot) },
+                worldCenterPosOf = { it.worldCenterPos },
+                worldHalfExtentsOf = { it.worldHalfExtents },
+                ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+                applyFaceUv = { d, faceSlot, repeatU, repeatV, offsetU, offsetV, rotation ->
+                    val mi = materialInstanceForFace(d, faceSlot)
+                    if (mi == null) {
+                        false
+                    } else {
+                        runCatching {
+                            mi.setParameter("uUvXform", repeatU, repeatV, offsetU, offsetV)
+                            mi.setParameter("uRotation", rotation)
+                        }.isSuccess
                     }
-                }
-            }
+                },
+            )
         }
     }
 
@@ -6021,7 +6051,10 @@ class WorldRenderer(
         for (p in d.primaryFaceIndices.indices) {
             if (d.primaryFaceIndices[p] == faceIndex) {
                 val inst = rm.getInstance(d.entity)
-                if (inst != 0) rm.setMaterialInstanceAt(inst, p, mi)
+                if (inst != 0) {
+                    rm.setMaterialInstanceAt(inst, p, mi)
+                    d.invalidateTexAnimUv(faceIndex)
+                }
                 return
             }
         }
@@ -6029,7 +6062,10 @@ class WorldRenderer(
             for (p in d.blendFaceIndices.indices) {
                 if (d.blendFaceIndices[p] == faceIndex) {
                     val inst = rm.getInstance(d.blendEntity)
-                    if (inst != 0) rm.setMaterialInstanceAt(inst, p, mi)
+                    if (inst != 0) {
+                        rm.setMaterialInstanceAt(inst, p, mi)
+                        d.invalidateTexAnimUv(faceIndex)
+                    }
                     return
                 }
             }
@@ -8060,6 +8096,7 @@ class WorldRenderer(
                 val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
                 for (i in d.faces.indices) {
                     rm.setMaterialInstanceAt(inst, i, mi)
+                    d.invalidateTexAnimUv(i)
                     touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.desiredBase[i] = null
@@ -8139,6 +8176,7 @@ class WorldRenderer(
                 if (d.appliedHidden[i]) {
                     val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
                     rm.setMaterialInstanceAt(inst, i, fallbackMi)
+                    d.invalidateTexAnimUv(i)
                     touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.appliedHidden[i] = false
@@ -8167,6 +8205,7 @@ class WorldRenderer(
                 instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
             }
             rm.setMaterialInstanceAt(inst, i, mi)
+            d.invalidateTexAnimUv(i)
             touchIfUnbound(d.applied[i], appliedId)
             d.applied[i] = appliedId
             d.desiredBase[i] = null
@@ -10122,6 +10161,162 @@ internal fun resolveWorldMeshLod(
 internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
+
+internal object FilamentTextureAnimStepper {
+    fun createAppliedUvCache(faceCount: Int): FloatArray = FloatArray(faceCount.coerceAtLeast(0) * TextureAnimParams.UV_SCRATCH_SIZE) { Float.NaN }
+
+    fun invalidateFace(cache: FloatArray?, faceSlot: Int) {
+        if (cache == null || faceSlot < 0) return
+        val base = faceSlot * TextureAnimParams.UV_SCRATCH_SIZE
+        if (base + TextureAnimParams.UV_SCRATCH_SIZE > cache.size) return
+        cache[base + TextureAnimParams.UV_REPEAT_U] = Float.NaN
+        cache[base + TextureAnimParams.UV_REPEAT_V] = Float.NaN
+        cache[base + TextureAnimParams.UV_OFFSET_U] = Float.NaN
+        cache[base + TextureAnimParams.UV_OFFSET_V] = Float.NaN
+        cache[base + TextureAnimParams.UV_ROTATION] = Float.NaN
+    }
+
+    inline fun <D> step(
+        texAnimDrawnIds: Collection<Long>,
+        drawn: Map<Long, D>,
+        scene: SceneStore,
+        elapsedSeconds: Float,
+        frustumCuller: FrustumCuller?,
+        uvScratch: FloatArray,
+        defaultAppearance: FaceAppearance,
+        faceCountOf: (D) -> Int,
+        faceIndexOf: (D, Int) -> Int,
+        appearanceOf: (D, Int) -> FaceAppearance?,
+        worldCenterPosOf: (D) -> Vec3,
+        worldHalfExtentsOf: (D) -> Vec3,
+        ensureAppliedUvCacheOf: (D) -> FloatArray,
+        applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
+    ): Int {
+        require(uvScratch.size >= TextureAnimParams.UV_SCRATCH_SIZE) {
+            "uvScratch must have length >= ${TextureAnimParams.UV_SCRATCH_SIZE}, got ${uvScratch.size}"
+        }
+        if (texAnimDrawnIds.isEmpty()) return 0
+        var updatedFaces = 0
+        if (texAnimDrawnIds is List<Long>) {
+            val count = texAnimDrawnIds.size
+            for (idx in 0 until count) {
+                updatedFaces += stepObject(
+                    localId = texAnimDrawnIds[idx],
+                    drawn = drawn,
+                    scene = scene,
+                    elapsedSeconds = elapsedSeconds,
+                    frustumCuller = frustumCuller,
+                    uvScratch = uvScratch,
+                    defaultAppearance = defaultAppearance,
+                    faceCountOf = faceCountOf,
+                    faceIndexOf = faceIndexOf,
+                    appearanceOf = appearanceOf,
+                    worldCenterPosOf = worldCenterPosOf,
+                    worldHalfExtentsOf = worldHalfExtentsOf,
+                    ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
+                    applyFaceUv = applyFaceUv,
+                )
+            }
+        } else {
+            for (localId in texAnimDrawnIds) {
+                updatedFaces += stepObject(
+                    localId = localId,
+                    drawn = drawn,
+                    scene = scene,
+                    elapsedSeconds = elapsedSeconds,
+                    frustumCuller = frustumCuller,
+                    uvScratch = uvScratch,
+                    defaultAppearance = defaultAppearance,
+                    faceCountOf = faceCountOf,
+                    faceIndexOf = faceIndexOf,
+                    appearanceOf = appearanceOf,
+                    worldCenterPosOf = worldCenterPosOf,
+                    worldHalfExtentsOf = worldHalfExtentsOf,
+                    ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
+                    applyFaceUv = applyFaceUv,
+                )
+            }
+        }
+        return updatedFaces
+    }
+
+    inline fun <D> stepObject(
+        localId: Long,
+        drawn: Map<Long, D>,
+        scene: SceneStore,
+        elapsedSeconds: Float,
+        frustumCuller: FrustumCuller?,
+        uvScratch: FloatArray,
+        defaultAppearance: FaceAppearance,
+        faceCountOf: (D) -> Int,
+        faceIndexOf: (D, Int) -> Int,
+        appearanceOf: (D, Int) -> FaceAppearance?,
+        worldCenterPosOf: (D) -> Vec3,
+        worldHalfExtentsOf: (D) -> Vec3,
+        ensureAppliedUvCacheOf: (D) -> FloatArray,
+        applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
+    ): Int {
+        val d = drawn[localId] ?: return 0
+        val o = scene.get(localId) ?: return 0
+        val anim = o.textureAnim ?: return 0
+        if (!anim.isEnabled) return 0
+        if (frustumCuller != null) {
+            val c = worldCenterPosOf(d)
+            val h = worldHalfExtentsOf(d)
+            val hx = kotlin.math.abs(h.x)
+            val hy = kotlin.math.abs(h.y)
+            val hz = kotlin.math.abs(h.z)
+            if (!frustumCuller.intersectsAabb(c.x - hx, c.y - hy, c.z - hz, c.x + hx, c.y + hy, c.z + hz)) {
+                return 0
+            }
+        }
+        val faceCount = faceCountOf(d)
+        if (faceCount <= 0) return 0
+        val appliedCache = ensureAppliedUvCacheOf(d)
+        var updatedFaces = 0
+        for (i in 0 until faceCount) {
+            val faceIdx = faceIndexOf(d, i)
+            if (!anim.appliesToFace(faceIdx)) continue
+            val baseApp = appearanceOf(d, i) ?: defaultAppearance
+            anim.evaluateUv(
+                baseRepeatU = baseApp.repeatU,
+                baseRepeatV = baseApp.repeatV,
+                baseOffsetU = baseApp.offsetU,
+                baseOffsetV = baseApp.offsetV,
+                baseRotation = baseApp.rotation,
+                faceIndex = faceIdx,
+                timeSeconds = elapsedSeconds,
+                out = uvScratch,
+            )
+            val repeatU = uvScratch[TextureAnimParams.UV_REPEAT_U]
+            val repeatV = uvScratch[TextureAnimParams.UV_REPEAT_V]
+            val offsetU = uvScratch[TextureAnimParams.UV_OFFSET_U]
+            val offsetV = uvScratch[TextureAnimParams.UV_OFFSET_V]
+            val rotation = uvScratch[TextureAnimParams.UV_ROTATION]
+            val cacheBase = i * TextureAnimParams.UV_SCRATCH_SIZE
+            if (cacheBase + TextureAnimParams.UV_SCRATCH_SIZE <= appliedCache.size &&
+                appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_U] == repeatU &&
+                appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_V] == repeatV &&
+                appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_U] == offsetU &&
+                appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_V] == offsetV &&
+                appliedCache[cacheBase + TextureAnimParams.UV_ROTATION] == rotation
+            ) {
+                continue
+            }
+            if (applyFaceUv(d, i, repeatU, repeatV, offsetU, offsetV, rotation)) {
+                if (cacheBase + TextureAnimParams.UV_SCRATCH_SIZE <= appliedCache.size) {
+                    appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_U] = repeatU
+                    appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_V] = repeatV
+                    appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_U] = offsetU
+                    appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_V] = offsetV
+                    appliedCache[cacheBase + TextureAnimParams.UV_ROTATION] = rotation
+                }
+                updatedFaces++
+            }
+        }
+        return updatedFaces
+    }
+}
 
 internal object FilamentFlexiStepper {
     inline fun <D, F> step(
