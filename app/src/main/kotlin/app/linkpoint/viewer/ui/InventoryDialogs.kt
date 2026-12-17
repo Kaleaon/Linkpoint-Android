@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -143,8 +144,10 @@ internal fun ResidentPickerDialog(
     }
 
     val query = searchQuery.trim()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     val friendOptions =
-        remember(friends, knownNames, query) {
+        remember(friends, knownNames, query, activeLocaleTags, defaultLocale) {
             friends
                 .map { f ->
                     val name = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
@@ -159,12 +162,13 @@ internal fun ResidentPickerDialog(
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
                 }.sortedWith(
                     compareByDescending<ShareRecipientOption> { it.subtitle == "Online" }
-                        .thenBy { it.displayName.lowercase(Locale.ROOT) },
+                        .thenBy(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.displayName }
+                        .thenBy { it.id },
                 )
         }
 
     val nearbyOptions =
-        remember(nearby, knownNames, query) {
+        remember(nearby, knownNames, query, activeLocaleTags, defaultLocale) {
             nearby
                 .map { n ->
                     val name = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
@@ -172,7 +176,10 @@ internal fun ResidentPickerDialog(
                     ShareRecipientOption(id = n.id, displayName = name, subtitle = dist)
                 }.filter {
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
-                }.sortedBy { it.displayName.lowercase(Locale.ROOT) }
+                }.sortedWith(
+                    compareBy<ShareRecipientOption, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.displayName }
+                        .thenBy { it.id },
+                )
         }
 
     val directoryOptions =

@@ -195,7 +195,7 @@ internal class ViewerSessionGestureHandler(
                 st.copy(
                     items = st.items + (
                         resolved.parentId to list.map { cur ->
-                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                         }
                         ),
                 )
@@ -321,7 +321,7 @@ internal class ViewerSessionGestureHandler(
             )
         session.recordLocalInventoryIds(finalItem.id)
         val newAsset = saveGestureAsset(finalItem, asset)
-        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset) else finalItem
+        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset).withRecomputedCrc32() else finalItem
         if (activate) {
             activateGesture(savedItem)
             val normalizedAsset = GestureEngine.parseAsset(GestureEngine.serializeAsset(asset)) ?: asset

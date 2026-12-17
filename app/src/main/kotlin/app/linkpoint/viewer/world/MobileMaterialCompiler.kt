@@ -779,7 +779,7 @@ object MobileMaterialCompiler {
         else -> MaterialBuilder.SpecularAmbientOcclusion.NONE
     }
 
-    private fun mapTransparencyMode(raw: String): MaterialBuilder.TransparencyMode = when (raw.lowercase()) {
+    internal fun mapTransparencyMode(raw: String): MaterialBuilder.TransparencyMode = when (raw.lowercase()) {
         "twopassesoneside", "two_passes_one_side" -> MaterialBuilder.TransparencyMode.TWO_PASSES_ONE_SIDE
         "twopassestwosides", "two_passes_two_sides" -> MaterialBuilder.TransparencyMode.TWO_PASSES_TWO_SIDES
         else -> MaterialBuilder.TransparencyMode.DEFAULT
