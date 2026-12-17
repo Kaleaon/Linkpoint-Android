@@ -11,10 +11,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXPORT_SCRIPT = REPO_ROOT / "tools/ci/export_sync_branches.py"
 SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-branches.yml"
+LEGACY_SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-import-build.yml"
 
 sys.path.insert(0, str(REPO_ROOT / "tools/ci"))
 import export_sync_branches  # noqa: E402
@@ -265,12 +267,185 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["import_build_file_count"], result.import_build_count)
         self.assertEqual(manifest["tests_only_file_count"], result.tests_only_count)
 
+    def test_external_tests_repo_mirroring_and_dry_run_skip(self) -> None:
+        remote, work, sha1 = self._create_synthetic_repo()
+        ext_base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        ext_remote = ext_base / "external-tests.git"
+        ext_remote.mkdir()
+        self._git(ext_remote, "init", "--bare", "-b", "main")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        # Dry-run skips both origin push and external mirroring.
+        export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=out_dir,
+            remote="origin",
+            source_sha=sha1,
+            dry_run=True,
+            external_tests_repo=str(ext_remote),
+            external_tests_token="dummy-secret-token",
+        )
+        self.assertEqual(self._git(ext_remote, "for-each-ref"), "")
+
+        # Missing token skips external mirroring while still publishing to origin.
+        first = export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=out_dir,
+            remote="origin",
+            source_sha=sha1,
+            external_tests_repo=str(ext_remote),
+            external_tests_token="",
+        )
+        self.assertIsNotNone(first["tests-only"])
+        self.assertEqual(self._git(ext_remote, "for-each-ref"), "")
+
+        # When both repo and token are provided, external repo main mirrors tests-only
+        # even when origin/tests-only is already up to date.
+        export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=out_dir,
+            remote="origin",
+            source_sha=sha1,
+            external_tests_repo=str(ext_remote),
+            external_tests_token="dummy-secret-token",
+        )
+        self.assertEqual(
+            self._git(ext_remote, "rev-parse", "refs/heads/main^{tree}"),
+            self._git(remote, "rev-parse", "refs/heads/tests-only^{tree}"),
+        )
+        ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
+        self.assertIn("SYNC_MANIFEST.json", ext_files)
+        self.assertEqual(len(ext_files), 10)
+
+        # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
+        (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
+        self._git(work, "add", "core/src/test/kotlin/CoreTest.kt")
+        self._git(work, "commit", "-m", "update test")
+        self._git(work, "push", "origin", "main")
+        sha2 = self._git(work, "rev-parse", "HEAD")
+
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+        secret_token = "ghp_super_secret_token_never_log_me"
+        cli_env = os.environ.copy()
+        cli_env["LINKPOINT_TESTS_REPO"] = str(ext_remote)
+        cli_env["TESTS_REPO_TOKEN"] = secret_token
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(EXPORT_SCRIPT),
+                "--source-dir",
+                str(work),
+                "--publish-from-staging",
+                str(out_dir),
+                "--remote",
+                "origin",
+                "--source-sha",
+                sha2,
+            ],
+            env=cli_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertNotIn(secret_token, proc.stdout)
+        self.assertNotIn(secret_token, proc.stderr)
+        self.assertIn("Mirrored tests-only to external repo", proc.stdout)
+        self.assertEqual(
+            self._git(ext_remote, "rev-parse", "refs/heads/main^{tree}"),
+            self._git(remote, "rev-parse", "refs/heads/tests-only^{tree}"),
+        )
+
+    def test_external_mirror_skipped_when_origin_push_fails_and_redacts_token(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        secret_token = "ghs_secret_token_987654321"
+
+        # 1. If atomic origin push fails, external mirror must not be called.
+        real_run_git = export_sync_branches._run_git
+
+        def fail_origin_push(args, cwd, env=None):
+            if args and args[0] == "push" and "--atomic" in args:
+                return subprocess.CompletedProcess(
+                    ["git", *args], 1, "", "simulated origin push failure"
+                )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        with (
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_origin_push),
+            mock.patch.object(
+                export_sync_branches, "_mirror_tests_only_to_external_repo"
+            ) as mirror_mock,
+        ):
+            with self.assertRaises(export_sync_branches.ExportError):
+                export_sync_branches.publish_staged_branches(
+                    repo_dir=work,
+                    staging_dir=out_dir,
+                    remote="origin",
+                    source_sha=sha1,
+                    external_tests_repo="Kaleaon/Linkpoint-Android-Tests",
+                    external_tests_token=secret_token,
+                )
+            mirror_mock.assert_not_called()
+
+        # 2. Direct mirror call must use clean HTTPS URL + GIT_ASKPASS and redact token on error.
+        captured_push_calls: list[tuple[list[str], dict[str, str] | None]] = []
+
+        def fake_mirror_push(args, cwd, env=None):
+            if args and args[0] == "push":
+                captured_push_calls.append((list(args), env))
+                return subprocess.CompletedProcess(
+                    ["git", *args], 1, "", f"fatal: auth failed for {secret_token}"
+                )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        commit_env = os.environ.copy()
+        commit_env.update(
+            {
+                "GIT_AUTHOR_NAME": "CI",
+                "GIT_AUTHOR_EMAIL": "ci@example.com",
+                "GIT_COMMITTER_NAME": "CI",
+                "GIT_COMMITTER_EMAIL": "ci@example.com",
+            }
+        )
+
+        with mock.patch.object(export_sync_branches, "_run_git", side_effect=fake_mirror_push):
+            with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    source_sha=sha1,
+                    commit_env=commit_env,
+                    external_tests_repo="Kaleaon/Linkpoint-Android-Tests",
+                    external_tests_token=secret_token,
+                )
+
+        self.assertNotIn(secret_token, str(ctx.exception))
+        self.assertIn("***", str(ctx.exception))
+        self.assertEqual(len(captured_push_calls), 1)
+        git_args, git_env = captured_push_calls[0]
+        self.assertEqual(git_args[:3], ["push", "--force", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"])
+        self.assertTrue(git_args[3].endswith(":refs/heads/main"))
+        self.assertTrue(all(secret_token not in arg for arg in git_args))
+        self.assertIsNotNone(git_env)
+        assert git_env is not None
+        self.assertEqual(git_env.get("GIT_TERMINAL_PROMPT"), "0")
+        self.assertTrue(git_env.get("GIT_ASKPASS"))
+
     def test_sync_workflow_configuration_guardrails(self) -> None:
         self.assertTrue(SYNC_WORKFLOW.is_file(), msg="sync-branches.yml must exist")
+        self.assertFalse(
+            LEGACY_SYNC_WORKFLOW.exists(),
+            msg="legacy sync-import-build.yml must be removed",
+        )
         text = SYNC_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("branches: [main]", text)
         self.assertIn("workflow_dispatch:", text)
-        self.assertIn("cancel-in-progress: false", text)
+        self.assertIn("cancel-in-progress: true", text)
+        self.assertNotIn("cancel-in-progress: false", text)
         self.assertIn("contents: read", text)
         self.assertIn("contents: write", text)
         self.assertIn("./.github/actions/setup-android-sdk", text)
@@ -279,6 +454,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("--dependency-verification=strict", text)
         self.assertIn("--max-import-files 999", text)
         self.assertIn("--publish-from-staging", text)
+        self.assertIn("LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}", text)
+        self.assertIn("TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}", text)
 
 
 if __name__ == "__main__":
