@@ -262,6 +262,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -369,6 +370,12 @@ internal fun WorldZenToggleButton(
     val look = LocalLinkpointLook.current
     val hostWindowView = LocalView.current
     val performUiAudio = rememberUiAudioPerformer()
+    val borderColor = resolveHudFloatingButtonBorderColor(
+        active = zenMode,
+        accent = cs.primary,
+        navChrome = look.navChrome,
+        colorScheme = cs,
+    )
     ThemedFilledTonalIconButton(
         onClick = {
             val nextZen = !zenMode
@@ -378,12 +385,12 @@ internal fun WorldZenToggleButton(
         },
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = cs.surface.copy(alpha = 0.94f),
             contentColor = cs.onSurface,
         ),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+            .border(1.5.dp, borderColor, look.buttonShape),
         playInteractionSound = false,
     ) {
         Icon(
@@ -1124,6 +1131,8 @@ fun WorldScreen(
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
+    val liveCaptionHeightPxState = remember { mutableIntStateOf(0) }
+    val chatInputBarHeightPxState = remember { mutableIntStateOf(0) }
     var topEndHudWidthPx by remember { mutableIntStateOf(0) }
     var topBannerHeightPx by remember { mutableIntStateOf(0) }
     var movementPadHeightPx by remember { mutableIntStateOf(0) }
@@ -3138,7 +3147,21 @@ fun WorldScreen(
                     topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
                 )
                 val chatBarVisible = !zenMode && pick == null
-                val hudBottomClearance = (if (chatBarVisible) 70.dp else 16.dp) + extraHudPadBottom
+                val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+                val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+                val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+                val measuredBottomHudHeight = if (persistentBottomChromeVisible) {
+                    val interItemSpacing = if (liveCaptionHeightPx > 0 && chatInputBarHeightPx > 0) 4.dp else 0.dp
+                    with(density) { (liveCaptionHeightPx + chatInputBarHeightPx).toDp() } +
+                        interItemSpacing + 12.dp + extraHudPadBottom
+                } else {
+                    0.dp
+                }
+                val hudBottomClearance = computeHudBottomClearance(
+                    measuredBottomHudHeight = measuredBottomHudHeight,
+                    bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
+                    extraBottomPadding = extraHudPadBottom,
+                )
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
@@ -5803,12 +5826,20 @@ fun WorldScreen(
                             .widthIn(max = 680.dp),
                     ) {
                         if (showLiveCaptionsOverlay) {
+                            DisposableEffect(Unit) {
+                                onDispose { liveCaptionHeightPxState.intValue = 0 }
+                            }
                             VoiceLiveCaptionOverlay(
                                 host = host,
-                                modifier = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                modifier = Modifier
+                                    .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
+                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                             )
                         }
                         if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
+                            DisposableEffect(Unit) {
+                                onDispose { chatInputBarHeightPxState.intValue = 0 }
+                            }
                             WorldChatBar(
                                 host = host,
                                 focusRequester = worldChatFocusRequester,
@@ -5831,6 +5862,7 @@ fun WorldScreen(
                                 onFeedExpandedChange = { expanded ->
                                     applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
                                 },
+                                onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 modifier = Modifier
                                     .then(
                                         if (chatMiniFeedExpanded) {
