@@ -822,7 +822,7 @@ internal object TextureRebindLogic {
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
-        if (isLitMaterial && (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap")) {
+        if (useFlagParam == "uUseTexture" || (isLitMaterial && useFlagParam == "uUseEmissiveMap")) {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
         }
         return null
@@ -1836,9 +1836,11 @@ class Materials(
         khr: TextureTransform? = null,
         masked: Boolean = false,
         cutoff: Float = 0.5f,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
         allowTwoPassBlend: Boolean = true,
     ): MaterialInstance {
         val validTex = validBindableTexture(texture)
+        val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val k = khr ?: TextureTransform()
         val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend
         val key = UnlitMaterialKey.of(
@@ -1854,6 +1856,7 @@ class Materials(
             khrBase = k,
             masked = masked,
             cutoff = cutoff,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
         )
         return instances.getOrPut(key) {
             val baseMaterial = when {
@@ -1873,7 +1876,13 @@ class Materials(
                 )
                 mi.setParameter("uGlow", app.glow)
                 mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
-                mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
+                mi.setParameter(
+                    "uUseTexture",
+                    TextureRebindLogic.resolveLitColorUseFlag(
+                        hasTexture = validTex != null,
+                        requiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    ),
+                )
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
                 mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
