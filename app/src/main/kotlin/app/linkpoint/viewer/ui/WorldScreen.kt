@@ -954,6 +954,10 @@ fun WorldScreen(
     LaunchedEffect(renderer, cameraConstraintPlane) {
         renderer.cameraRig.applyCameraConstraint(cameraConstraintPlane)
     }
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
+    LaunchedEffect(renderer, disableCameraConstraints) {
+        renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
+    }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }

@@ -1254,6 +1254,11 @@ class Prefs(
         get() = sp.getBoolean("handheld_gyro_enabled", false)
         set(v) = sp.edit { putBoolean("handheld_gyro_enabled", v) }
 
+    /** Expand camera zoom range up to 496m and bypass simulator constraint planes while keeping RLVa limits (default off). */
+    var disableCameraConstraints: Boolean
+        get() = sp.getBoolean("disable_camera_constraints", false)
+        set(v) = sp.edit { putBoolean("disable_camera_constraints", v) }
+
     /** Serialized editable keyboard & game controller InputConfig. */
     var inputConfigRaw: String?
         get() = sp.getString("input_config_v1", null)

@@ -182,6 +182,7 @@ internal class ViewerHostSettingsBackupController(
             mouselookSelfVisibility = reloadedMouselookVis,
         )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
+        host._disableCameraConstraints.value = prefs.disableCameraConstraints
         host.audioSettings.value = AudioSettings.load(prefs)
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 
