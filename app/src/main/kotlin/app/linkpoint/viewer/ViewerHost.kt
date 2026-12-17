@@ -61,8 +61,11 @@ import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
+import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginRetryClassifier
+import app.linkpoint.core.login.LoginTransportException
+import app.linkpoint.core.login.LoginValidationException
 import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationRuleEngine
@@ -82,6 +85,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.LoadUrlValidationResult
@@ -256,6 +260,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
+import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -437,8 +442,17 @@ internal fun resolveLocalLoginTarget(
 sealed class LoginUi {
     data object Idle : LoginUi()
     data object Working : LoginUi()
-    data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
-    data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
+    data class NeedsMfa(
+        val message: String,
+        val rejectedCode: Boolean = false,
+        val typedReason: LoginFailureReason? = null,
+    ) : LoginUi()
+
+    data class Failed(
+        val message: String,
+        val code: String = "login_failed",
+        val typedReason: LoginFailureReason? = null,
+    ) : LoginUi()
 }
 
 /**
@@ -464,6 +478,7 @@ data class DisconnectNotice(
     val regionName: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
     val kicked: Boolean = false,
+    val typedReason: DisconnectReason = DisconnectReason.fromLegacyReason(reason, kicked),
 ) {
     fun formattedDetail(): String {
         val cleanReason = reason.trim().ifBlank { "The simulator stopped responding" }.trimEnd('.')
@@ -2685,7 +2700,7 @@ class ViewerHost(
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
-            ?: if (st == ConnectionState.RECONNECTING) formatAutoReconnectStatusText(autoReconnectState.value) else null
+            ?: if (st == ConnectionState.RECONNECTING) autoReconnectState.value.formatStatusLocalized(app) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         if (ViewerService.isRunning) {
@@ -4237,6 +4252,7 @@ class ViewerHost(
                                 reason = notice.reason,
                                 regionName = session.region.value?.name ?: lastKnownRegionName,
                                 kicked = notice.kicked,
+                                typedReason = notice.typedReason,
                             )
                         }
                     }
@@ -4258,7 +4274,7 @@ class ViewerHost(
                     if (isExpectedHandoverRecovery) {
                         bugReporter.recordBreadcrumb(
                             err.category,
-                            "Transient recovery notice [${err.code}]: ${err.message} (attempts=${err.attempts})",
+                            "Transient recovery notice [${err.code}]: ${err.debugMessage} (attempts=${err.attempts})",
                         )
                     } else {
                         bugReporter.captureEvent(
@@ -4267,7 +4283,7 @@ class ViewerHost(
                             // message suffix split one failure into two fingerprints/reports
                             // ("[CAPS_FETCH] caps" vs "[CAPS_FETCH] caps: Operation failed…").
                             title = "[${err.code}] ${err.category}",
-                            message = err.message,
+                            message = err.debugMessage,
                             details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
                         )
                     }
@@ -4279,11 +4295,11 @@ class ViewerHost(
             autoReconnectState.collect { st ->
                 syncPowerWifiLock(autoReconnectActive = isAutoReconnectStateActive(st))
                 when (st) {
-                    is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = "Waiting for network…")
+                    is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
-                    is AutoReconnectState.Scheduled -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Scheduled -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
-                    is AutoReconnectState.Attempting -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Attempting -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
                     is AutoReconnectState.Exhausted -> {
                         refreshActiveGrid()
@@ -4748,6 +4764,7 @@ class ViewerHost(
             loginUi.value = LoginUi.Failed(
                 message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
                 code = "terms",
+                typedReason = LoginFailureReason.TermsOfServiceNotAccepted(grid.label),
             )
             return
         }
@@ -4807,7 +4824,10 @@ class ViewerHost(
                         startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
-                        loginUi.value = LoginUi.Failed(readyStatus.message)
+                        loginUi.value = LoginUi.Failed(
+                            message = readyStatus.message,
+                            typedReason = LoginFailureReason.LocalGridFailed(readyStatus.message),
+                        )
                         if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                             stopSessionForegroundService()
                         }
@@ -4948,22 +4968,50 @@ class ViewerHost(
                     prefs.clearMfaHash(grid.key, name)
                     stopViewerService()
                     loginUi.value = LoginUi.NeedsMfa(
-                        message = e.message,
+                        message = e.debugMessage,
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
+                        typedReason = e.typedReason,
                     )
                 } else {
-                    loginUi.value = LoginUi.Failed(e.message, code = e.code)
+                    loginUi.value = LoginUi.Failed(
+                        message = e.debugMessage,
+                        code = e.code,
+                        typedReason = e.typedReason,
+                    )
                 }
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
+                    stopSessionForegroundService()
+                }
+            } catch (e: LoginValidationException) {
+                loginUi.value = LoginUi.Failed(
+                    message = e.debugMessage,
+                    typedReason = e.typedReason,
+                )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: IllegalArgumentException) {
-                loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")
+                loginUi.value = LoginUi.Failed(
+                    message = e.message ?: "Check the details you entered",
+                    typedReason = LoginFailureReason.InvalidInput,
+                )
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
+                    stopSessionForegroundService()
+                }
+            } catch (e: LoginTransportException) {
+                loginUi.value = LoginUi.Failed(
+                    message = e.debugMessage,
+                    typedReason = e.typedReason,
+                )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: Exception) {
-                loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
+                val detail = e.message ?: e::class.simpleName ?: "Unknown error"
+                loginUi.value = LoginUi.Failed(
+                    message = "Could not connect: $detail",
+                    typedReason = LoginFailureReason.ConnectionError(detail),
+                )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
