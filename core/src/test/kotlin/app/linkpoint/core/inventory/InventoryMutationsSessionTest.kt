@@ -5,9 +5,11 @@ import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.awaitStateValue
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -1819,6 +1821,7 @@ class InventoryMutationsSessionTest {
                     }
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.inventoryHttpFetchRetryBaseDelayMs = 0L
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
 
@@ -4651,6 +4654,385 @@ class InventoryMutationsSessionTest {
                 assertFalse(landmarksId in session.inventory.value.loaded)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
             } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun secondLifeHttpFetchRetriesTransientErrorsAndRecovers(): Unit = runBlocking {
+        // 1. Transient HTTP 500 twice then HTTP 200 succeeds on the same capability URL without UDP fallback.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+            val recoveredItemId = UUID.fromString("10000000-0000-4000-8000-00000000a501")
+            val recoveredAssetId = UUID.fromString("20000000-0000-4000-8000-00000000a501")
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    )
+
+                    "http://sim.test/inv" -> {
+                        val n = attempts.incrementAndGet()
+                        if (n < 3) {
+                            HttpResponse(500, "Transient failure #$n".toByteArray())
+                        } else {
+                            val payload = mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to notecardsId,
+                                        "owner_id" to sim.agent,
+                                        "version" to 4,
+                                        "descendents" to 1,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to listOf(
+                                            mapOf(
+                                                "item_id" to recoveredItemId,
+                                                "parent_id" to notecardsId,
+                                                "name" to "Recovered Note",
+                                                "type" to 7,
+                                                "inv_type" to 7,
+                                                "desc" to "Loaded after retry",
+                                                "asset_id" to recoveredAssetId,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            )
+                            HttpResponse(200, Llsd.toXml(payload).toByteArray())
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"), grid = Grid.AGNI)
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+                assertFalse(session.gridCapabilityProfile.value.supportsUdpInventoryFolderFetch)
+
+                session.fetchInventoryFolder(notecardsId)
+                assertEquals(3, attempts.get())
+                assertEquals(listOf("Recovered Note"), session.inventory.value.items[notecardsId].orEmpty().map { it.name })
+                assertEquals(0, sim.packets.count { it.first == Msg.FetchInventoryDescendents })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // 2. Transient IOException then HTTP 429 then HTTP 200 succeeds without UDP fallback.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+            val recoveredItemId = UUID.fromString("10000000-0000-4000-8000-00000000a502")
+            val recoveredAssetId = UUID.fromString("20000000-0000-4000-8000-00000000a502")
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    )
+
+                    "http://sim.test/inv" -> {
+                        when (attempts.incrementAndGet()) {
+                            1 -> throw IOException("Simulated connection reset")
+
+                            2 -> HttpResponse(429, "Rate limited".toByteArray())
+
+                            else -> {
+                                val payload = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to userFolderId,
+                                            "owner_id" to sim.agent,
+                                            "version" to 2,
+                                            "descendents" to 1,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to listOf(
+                                                mapOf(
+                                                    "item_id" to recoveredItemId,
+                                                    "parent_id" to userFolderId,
+                                                    "name" to "Recovered After IO",
+                                                    "type" to 7,
+                                                    "inv_type" to 7,
+                                                    "desc" to "Loaded after IO + 429",
+                                                    "asset_id" to recoveredAssetId,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                HttpResponse(200, Llsd.toXml(payload).toByteArray())
+                            }
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"), grid = Grid.AGNI)
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+                session.fetchInventoryFolder(userFolderId)
+                assertEquals(3, attempts.get())
+                assertEquals(listOf("Recovered After IO"), session.inventory.value.items[userFolderId].orEmpty().map { it.name })
+                assertEquals(0, sim.packets.count { it.first == Msg.FetchInventoryDescendents })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun secondLifeHttpFetchFailsFastWithoutUdpFallbackOnPersistent5xx4xxAndMissingCap(): Unit = runBlocking {
+        // 1. Persistent HTTP 503 exhausts bounded retries, sends 0 UDP packets, throws retryable InventoryFetchException.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    )
+
+                    "http://sim.test/inv" -> {
+                        val _ = attempts.incrementAndGet()
+                        HttpResponse(503, "Service Unavailable".toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"), grid = Grid.AGNI)
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+                val ex = try {
+                    session.fetchInventoryFolder(notecardsId)
+                    null
+                } catch (e: InventoryFetchException) {
+                    e
+                }
+                assertNotNull("Expected InventoryFetchException on persistent HTTP 503", ex)
+                assertEquals(503, ex!!.statusCode)
+                assertTrue(ex.retryable)
+                assertEquals(3, attempts.get())
+                assertEquals(0, sim.packets.count { it.first == Msg.FetchInventoryDescendents })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // 2. Non-retryable HTTP 403 makes only 1 HTTP attempt, sends 0 UDP packets, throws non-retryable InventoryFetchException.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    )
+
+                    "http://sim.test/inv" -> {
+                        val _ = attempts.incrementAndGet()
+                        HttpResponse(403, "Forbidden".toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"), grid = Grid.AGNI)
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+                val ex = try {
+                    session.fetchInventoryFolder(notecardsId)
+                    null
+                } catch (e: InventoryFetchException) {
+                    e
+                }
+                assertNotNull("Expected InventoryFetchException on HTTP 403", ex)
+                assertEquals(403, ex!!.statusCode)
+                assertFalse(ex.retryable)
+                assertEquals("Non-retryable 403 must not retry", 1, attempts.get())
+                assertEquals(0, sim.packets.count { it.first == Msg.FetchInventoryDescendents })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // 3. Missing FetchInventoryDescendents2 on Second Life throws InventoryFetchException without UDP fallback.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url == "http://sim.test/seed") {
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, String>()).toByteArray())
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.folderFetchCapWaitTimeoutMs = 50L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "connected") { it == ConnectionState.CONNECTED }
+
+                val ex = try {
+                    session.fetchInventoryFolder(userFolderId)
+                    null
+                } catch (e: InventoryFetchException) {
+                    e
+                }
+                assertNotNull("Expected InventoryFetchException when cap missing on SL", ex)
+                assertNull(ex!!.statusCode)
+                assertFalse(ex.retryable)
+                assertEquals(0, sim.packets.count { it.first == Msg.FetchInventoryDescendents })
+
+                val batchEx = try {
+                    val _ = session.fetchInventoryFoldersBatch(listOf(userFolderId), requireAllRequested = false)
+                    null
+                } catch (e: InventoryFetchException) {
+                    e
+                }
+                assertNotNull("Expected InventoryFetchException from fetchInventoryFoldersBatch when cap missing on SL", batchEx)
+                assertEquals(0, sim.packets.count { it.first == Msg.FetchInventoryDescendents })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun openSimAndLocalGridFallBackToUdpWhenCapMissingOrHttpRetriesExhausted(): Unit = runBlocking {
+        // 1. OpenSim retries transient HTTP 500 first, then falls back to UDP FetchInventoryDescendents.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    )
+
+                    "http://sim.test/inv" -> {
+                        val _ = attempts.incrementAndGet()
+                        HttpResponse(500, "OpenSim HTTP failure".toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"), grid = Grid.OSGRID)
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+                assertTrue(session.gridCapabilityProfile.value.supportsUdpInventoryFolderFetch)
+
+                val udpItem = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-00000000b501"),
+                    parentId = notecardsId,
+                    name = "OpenSim UDP Fallback",
+                    assetType = 7,
+                    invType = 7,
+                    description = "Loaded via UDP after HTTP retries",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-00000000b501"),
+                )
+                val responder = scope.launch {
+                    val _ = sim.awaitPacket(Msg.FetchInventoryDescendents)
+                    sim.inject(
+                        Messages.inventoryDescendents(
+                            folderId = notecardsId,
+                            ownerId = sim.agent,
+                            version = 2,
+                            descendents = 1,
+                            folders = emptyList(),
+                            items = listOf(udpItem),
+                        ),
+                    )
+                }
+
+                session.fetchInventoryFolder(notecardsId)
+                responder.join()
+                assertEquals(3, attempts.get())
+                assertEquals(listOf("OpenSim UDP Fallback"), session.inventory.value.items[notecardsId].orEmpty().map { it.name })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // 2. LocalGrid falls back to UDP FetchInventoryDescendents when FetchInventoryDescendents2 is absent.
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url == "http://sim.test/seed") {
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, String>()).toByteArray())
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, scope)
+            session.folderFetchCapWaitTimeoutMs = 50L
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"), grid = Grid.LOCAL)
+                val _ = session.state.awaitState(what = "connected") { it == ConnectionState.CONNECTED }
+                assertTrue(session.gridCapabilityProfile.value.supportsUdpInventoryFolderFetch)
+
+                val udpItem = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-00000000b502"),
+                    parentId = userFolderId,
+                    name = "LocalGrid UDP Note",
+                    assetType = 7,
+                    invType = 7,
+                    description = "Loaded via UDP on LocalGrid",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-00000000b502"),
+                )
+                val responder = scope.launch {
+                    val _ = sim.awaitPacket(Msg.FetchInventoryDescendents)
+                    sim.inject(
+                        Messages.inventoryDescendents(
+                            folderId = userFolderId,
+                            ownerId = sim.agent,
+                            version = 2,
+                            descendents = 1,
+                            folders = emptyList(),
+                            items = listOf(udpItem),
+                        ),
+                    )
+                }
+
+                session.fetchInventoryFolder(userFolderId)
+                responder.join()
+                assertEquals(listOf("LocalGrid UDP Note"), session.inventory.value.items[userFolderId].orEmpty().map { it.name })
+            } finally {
+                session.logout()
                 scope.cancel()
             }
         }
