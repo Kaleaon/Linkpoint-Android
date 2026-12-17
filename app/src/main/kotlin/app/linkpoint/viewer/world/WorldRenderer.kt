@@ -72,11 +72,17 @@ import com.google.android.filament.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -1706,6 +1712,245 @@ class WorldRenderer(
     private var lastBudgetAllowSecondaryMaps: Boolean = true
     private var sunShadowsDirty: Boolean = false
 
+    private class HdrCaptureGpuResources(
+        val colorTexture: Texture,
+        val depthTexture: Texture,
+        val renderTarget: RenderTarget,
+        val hdrView: View,
+    ) {
+        private val released = AtomicBoolean(false)
+
+        fun release(engine: Engine, textureDestroyer: FilamentTextureDestroyer) {
+            if (!released.compareAndSet(false, true)) return
+            val _ = runCatching { engine.destroyView(hdrView) }
+            val _ = runCatching { engine.destroyRenderTarget(renderTarget) }
+            textureDestroyer.enqueue(colorTexture)
+            textureDestroyer.enqueue(depthTexture)
+        }
+    }
+
+    private class PendingHdrCaptureRequest(
+        val maxEdgePx: Int,
+        private val onComplete: (HdrLinearFrame?) -> Unit,
+    ) {
+        val cancelled = AtomicBoolean(false)
+        private val completed = AtomicBoolean(false)
+
+        fun finish(frame: HdrLinearFrame?) {
+            if (completed.compareAndSet(false, true)) {
+                onComplete(frame)
+            }
+        }
+    }
+
+    private val pendingHdrCapture = AtomicReference<PendingHdrCaptureRequest?>(null)
+    private val inFlightHdrResources: MutableSet<HdrCaptureGpuResources> =
+        Collections.synchronizedSet(mutableSetOf())
+    private var cachedRgba16fRenderable: Boolean? = null
+
+    /** True when the live viewport color grading is currently outputting Display P3. */
+    override val isDisplayP3OutputActive: Boolean
+        get() = appliedColorGradingProfile?.outputColorSpace == DisplayOutputColorSpace.DISPLAY_P3
+
+    /**
+     * Returns true when this device, OS version (API 34+), power mode, and Filament GPU backend
+     * support on-demand offscreen `RGBA16F` linear HDR snapshot capture.
+     */
+    override fun isHdrSnapshotEligible(batterySaverActive: Boolean): Boolean {
+        if (!SnapshotCapture.isUltraHdrSupported(deviceTier = deviceTier, batterySaverEnabled = batterySaverActive)) {
+            return false
+        }
+        if (!started || destroyed || viewportWidth <= 0 || viewportHeight <= 0) return false
+        return isRgba16fColorAttachmentSupported()
+    }
+
+    private fun isRgba16fColorAttachmentSupported(): Boolean {
+        cachedRgba16fRenderable?.let { return it }
+        val supported = runCatching {
+            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.RGBA16F) &&
+                Texture.isTextureFormatMipmappable(engine, Texture.InternalFormat.RGBA16F)
+        }.getOrDefault(false)
+        cachedRgba16fRenderable = supported
+        return supported
+    }
+
+    /**
+     * Queue a one-shot offscreen linear `RGBA16F` Filament render pass on the next frame and
+     * asynchronously read back the half-float pixels via `Renderer.readPixels`.
+     *
+     * Releases all temporary GPU textures, `RenderTarget`, and native readback buffers on both
+     * completion and cancellation. Returns `null` when ineligible or timed out so callers fall
+     * back cleanly to the standard SDR `PixelCopy` path.
+     */
+    override suspend fun captureHdrLinearFrame(
+        maxEdgePx: Int,
+        timeoutMs: Long,
+    ): HdrLinearFrame? {
+        if (!isHdrSnapshotEligible(effectiveBatterySaver)) return null
+        val clampedMaxEdge = maxEdgePx.coerceIn(64, 2048)
+        return withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine<HdrLinearFrame?> { cont ->
+                val request = PendingHdrCaptureRequest(
+                    maxEdgePx = clampedMaxEdge,
+                    onComplete = { frame ->
+                        if (cont.isActive) cont.resume(frame)
+                    },
+                )
+                val previous = pendingHdrCapture.getAndSet(request)
+                if (previous != null) {
+                    previous.cancelled.set(true)
+                    previous.finish(null)
+                }
+                cont.invokeOnCancellation {
+                    request.cancelled.set(true)
+                    val _ = pendingHdrCapture.compareAndSet(request, null)
+                }
+            }
+        }
+    }
+
+    private fun executeOffscreenHdrCapturePass(request: PendingHdrCaptureRequest) {
+        if (request.cancelled.get() || destroyed || !isHdrSnapshotEligible(effectiveBatterySaver)) {
+            request.finish(null)
+            return
+        }
+        val srcW = viewportWidth
+        val srcH = viewportHeight
+        if (srcW <= 0 || srcH <= 0) {
+            request.finish(null)
+            return
+        }
+        val longest = maxOf(srcW, srcH)
+        val (capW, capH) = if (longest > request.maxEdgePx) {
+            val scale = request.maxEdgePx.toDouble() / longest.toDouble()
+            (srcW * scale).roundToInt().coerceAtLeast(1) to (srcH * scale).roundToInt().coerceAtLeast(1)
+        } else {
+            srcW to srcH
+        }
+
+        var colorTex: Texture? = null
+        var depthTex: Texture? = null
+        var hdrTarget: RenderTarget? = null
+        var hdrView: View? = null
+        var resources: HdrCaptureGpuResources? = null
+        var submitted = false
+
+        try {
+            val builtColor = Texture.Builder()
+                .width(capW)
+                .height(capH)
+                .levels(1)
+                .sampler(Texture.Sampler.SAMPLER_2D)
+                .format(Texture.InternalFormat.RGBA16F)
+                .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.BLIT_SRC)
+                .build(engine)
+            colorTex = builtColor
+            val builtDepth = Texture.Builder()
+                .width(capW)
+                .height(capH)
+                .levels(1)
+                .sampler(Texture.Sampler.SAMPLER_2D)
+                .format(Texture.InternalFormat.DEPTH24)
+                .usage(Texture.Usage.DEPTH_ATTACHMENT)
+                .build(engine)
+            depthTex = builtDepth
+            val builtTarget = RenderTarget.Builder()
+                .texture(RenderTarget.AttachmentPoint.COLOR0, builtColor)
+                .texture(RenderTarget.AttachmentPoint.DEPTH, builtDepth)
+                .build(engine)
+            hdrTarget = builtTarget
+
+            // Render active camera view through a dedicated linear HDR View (post-processing
+            // disabled so Filament writes scene-referred radiance > 1.0 directly into RGBA16F
+            // without mutating the main viewport View).
+            val builtView = engine.createView().apply {
+                scene = this@WorldRenderer.scene
+                camera = this@WorldRenderer.camera
+                renderTarget = builtTarget
+                viewport = Viewport(0, 0, capW, capH)
+                isPostProcessingEnabled = false
+                isShadowingEnabled = view.isShadowingEnabled
+                shadowType = view.shadowType
+                fogOptions = view.fogOptions
+                antiAliasing = View.AntiAliasing.NONE
+                dithering = View.Dithering.NONE
+                dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
+                    enabled = false
+                }
+                setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
+                setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
+                setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+            }
+            hdrView = builtView
+
+            val gpuResources = HdrCaptureGpuResources(builtColor, builtDepth, builtTarget, builtView)
+            resources = gpuResources
+
+            renderer.render(builtView)
+
+            val byteCount = capW * capH * 8
+            val allocatedBuffer = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
+            var directBuffer: ByteBuffer? = allocatedBuffer
+            val exposureEv = appliedCinematicGrade?.exposureEv ?: 0f
+            val _ = inFlightHdrResources.add(gpuResources)
+
+            renderer.readRenderTargetPixels(
+                renderTarget = builtTarget,
+                xOffset = 0,
+                yOffset = 0,
+                width = capW,
+                height = capH,
+                buffer = allocatedBuffer,
+                format = Texture.Format.RGBA,
+                type = Texture.Type.HALF,
+                callbackExecutor = { runnable -> val _ = mainHandler.post(runnable) },
+            ) {
+                try {
+                    val buf = directBuffer
+                    if (request.cancelled.get() || destroyed || buf == null) {
+                        request.finish(null)
+                    } else {
+                        val copy = ByteArray(byteCount)
+                        buf.rewind()
+                        buf.get(copy)
+                        request.finish(
+                            HdrLinearFrame(
+                                halfFloatRgba = copy,
+                                width = capW,
+                                height = capH,
+                                exposureEv = exposureEv,
+                                isBottomUp = true,
+                            ),
+                        )
+                    }
+                } catch (_: Exception) {
+                    request.finish(null)
+                } finally {
+                    directBuffer = null
+                    val _ = inFlightHdrResources.remove(gpuResources)
+                    gpuResources.release(engine, textureDestroyer)
+                }
+            }
+            submitted = true
+        } catch (_: Exception) {
+            request.finish(null)
+        } finally {
+            if (!submitted) {
+                val res = resources
+                if (res != null) {
+                    val _ = inFlightHdrResources.remove(res)
+                    res.release(engine, textureDestroyer)
+                } else {
+                    hdrView?.let { val _ = runCatching { engine.destroyView(it) } }
+                    hdrTarget?.let { val _ = runCatching { engine.destroyRenderTarget(it) } }
+                    colorTex?.let { textureDestroyer.enqueue(it) }
+                    depthTex?.let { textureDestroyer.enqueue(it) }
+                }
+                request.finish(null)
+            }
+        }
+    }
+
     private fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = currentBudget.drawDistanceScale,
@@ -3039,6 +3284,10 @@ class WorldRenderer(
                     )
                     if (!pictureInPictureMode) {
                         hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                    }
+                    val hdrRequest = pendingHdrCapture.getAndSet(null)
+                    if (hdrRequest != null) {
+                        executeOffscreenHdrCapturePass(hdrRequest)
                     }
                 }
             } finally {
@@ -9469,6 +9718,18 @@ class WorldRenderer(
         planarMirrorPass.destroy()
         projectorShadowPass.destroy()
         gpuTextures.destroy()
+        pendingHdrCapture.getAndSet(null)?.let { req ->
+            req.cancelled.set(true)
+            req.finish(null)
+        }
+        val remainingHdr = synchronized(inFlightHdrResources) {
+            val copy = inFlightHdrResources.toList()
+            inFlightHdrResources.clear()
+            copy
+        }
+        for (res in remainingHdr) {
+            res.release(engine, textureDestroyer)
+        }
         textureDestroyer.flushAll()
         swapChainCoordinator.destroyAll()
         Geometry.releaseScratchBuffers()

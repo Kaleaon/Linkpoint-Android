@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
@@ -957,7 +958,11 @@ fun WorldScreen(
     var selectedVideoAudioMode by rememberSaveable {
         mutableStateOf(VideoAudioMode.WORLD_AUDIO)
     }
-    LaunchedEffect(deviceTier) {
+    LaunchedEffect(deviceTier, batterySaver) {
+        val clampedFormat = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
+        if (clampedFormat != selectedSnapshotFormat) {
+            selectedSnapshotFormat = clampedFormat
+        }
         val clampedSnapshot = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
         if (clampedSnapshot != selectedSnapshotResolution) {
             selectedSnapshotResolution = clampedSnapshot
@@ -2664,9 +2669,14 @@ fun WorldScreen(
     fun trigger2dSnapshot() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
-        val format = selectedSnapshotFormat
+        val format = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
         val resolution = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
         val metadata = currentSnapshotMetadata()
+        val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
+            ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        } else {
+            null
+        }
         scope.launch {
             runPhototools2dSnapshot(
                 format = format,
@@ -2679,6 +2689,15 @@ fun WorldScreen(
                         resolution = res,
                         metadata = metadata,
                         deviceTier = deviceTier,
+                        batterySaverEnabled = batterySaver,
+                        preferredColorSpace = preferredColorSpace,
+                        hdrLinearFrameProvider = if (
+                            fmt == SnapshotFormat.ULTRA_HDR && renderer.isHdrSnapshotEligible(batterySaver)
+                        ) {
+                            { renderer.captureHdrLinearFrame() }
+                        } else {
+                            null
+                        },
                     )
                 },
                 onCapturingChanged = { capturingPhoto = it },
@@ -2708,7 +2727,12 @@ fun WorldScreen(
                 if (hideHudBeforeSnapshotCapture) {
                     delay(80)
                 }
-                val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
+                val bmp = captureViewportSnapshotBitmap(
+                    sv = sv,
+                    renderer = renderer,
+                    requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
+                    batterySaver = batterySaver,
+                )
                 if (bmp != null) {
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
@@ -2750,7 +2774,12 @@ fun WorldScreen(
                 if (hideHudBeforeSnapshotCapture) {
                     delay(80)
                 }
-                val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
+                val bmp = captureViewportSnapshotBitmap(
+                    sv = sv,
+                    renderer = renderer,
+                    requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
+                    batterySaver = batterySaver,
+                )
                 if (bmp != null) {
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
@@ -8293,4 +8322,30 @@ internal fun WorldToolsTeleportHistoryPanel(
         }
         Spacer(Modifier.height(8.dp))
     }
+}
+
+private suspend fun captureViewportSnapshotBitmap(
+    sv: WorldSurfaceView,
+    renderer: WorldRenderEngine,
+    requestHdr: Boolean,
+    batterySaver: Boolean,
+): Bitmap? {
+    val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
+        ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+    } else {
+        null
+    }
+    val bmp = SnapshotCapture.captureSurfaceBitmap(
+        surfaceView = sv,
+        preferredColorSpace = preferredColorSpace,
+    ) ?: return null
+    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver)) {
+        val hdrFrame = renderer.captureHdrLinearFrame()
+        if (hdrFrame != null) {
+            val _ = withContext(Dispatchers.Default) {
+                SnapshotCapture.attachUltraHdrGainmap(bmp, hdrFrame)
+            }
+        }
+    }
+    return bmp
 }

@@ -254,6 +254,13 @@ fun SnapshotPreviewSheet(
     val caps by host.session.capabilities.collectAsState()
     val inventory by host.session.inventory.collectAsState()
     val deviceTier by host.deviceTierState.collectAsState()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
+    val allowedFormats = remember(deviceTier, batterySaverEnabled) {
+        SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled)
+    }
+    val effectiveFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
+        SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
+    }
     val allowedResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
     }
@@ -587,7 +594,7 @@ fun SnapshotPreviewSheet(
                             j2kH,
                             localW,
                             localH,
-                            selectedFormat.label,
+                            effectiveFormat.label,
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = cs.onSurfaceVariant,
@@ -625,12 +632,12 @@ fun SnapshotPreviewSheet(
                         modifier = Modifier.selectableGroup(),
                         horizontalSpacing = 6.dp,
                     ) {
-                        SnapshotFormat.entries.forEach { fmt ->
+                        allowedFormats.forEach { fmt ->
                             ThemedChip(
                                 onClick = { onSelectFormat(fmt) },
                                 label = { Text(fmt.label) },
                                 modifier = Modifier.testTag("snapshot_preview_fmt_${fmt.name.lowercase()}"),
-                                selected = selectedFormat == fmt,
+                                selected = effectiveFormat == fmt,
                                 enabled = !savingToDevice,
                             )
                         }
@@ -842,7 +849,7 @@ fun SnapshotPreviewSheet(
                                         val saved = SnapshotCapture.saveBitmapToDevice(
                                             context = ctx,
                                             bitmap = bmp,
-                                            format = selectedFormat,
+                                            format = effectiveFormat,
                                             resolution = effectiveResolution,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
@@ -850,6 +857,7 @@ fun SnapshotPreviewSheet(
                                             includePostcardBadge = showPostcardBadge,
                                             is360Panorama = is360Panorama,
                                             deviceTier = deviceTier,
+                                            batterySaverEnabled = batterySaverEnabled,
                                         )
                                         if (saved != null) {
                                             val msg = ctx.getString(R.string.phototools_status_saved_2d, saved)
@@ -907,7 +915,7 @@ fun SnapshotPreviewSheet(
                                         val prepared = SnapshotCapture.prepareShareSnapshotFile(
                                             context = ctx,
                                             bitmap = bmp,
-                                            format = selectedFormat,
+                                            format = effectiveFormat,
                                             resolution = effectiveResolution,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
@@ -915,6 +923,7 @@ fun SnapshotPreviewSheet(
                                             includePostcardBadge = showPostcardBadge,
                                             is360Panorama = is360Panorama,
                                             deviceTier = deviceTier,
+                                            batterySaverEnabled = batterySaverEnabled,
                                         )
                                         if (prepared != null) {
                                             performHaptic(HapticEffect.CONFIRM)
