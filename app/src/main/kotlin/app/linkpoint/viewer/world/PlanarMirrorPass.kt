@@ -180,3 +180,27 @@ class PlanarMirrorPass(
         private const val MIN_MIRROR_NEAR: Float = 0.05f
     }
 }
+
+/**
+ * Scopes planar mirror reflection texture binding to mono camera passes so non-mono
+ * renders (360° panorama cubemap captures and stereoscopic dual-eye previews) unbind
+ * any stale mono mirror reflection map and fall back to glossy metallic IBL instead of
+ * projecting a frozen mono frame.
+ */
+internal object PlanarMirrorPassScope {
+    inline fun renderPanoramaPass(
+        unbindPlanarMirror: () -> Unit,
+        renderPanoramaView: () -> Unit,
+    ) {
+        unbindPlanarMirror()
+        renderPanoramaView()
+    }
+
+    inline fun renderStereoPass(
+        unbindPlanarMirror: () -> Unit,
+        renderStereoEyes: () -> Unit,
+    ) {
+        unbindPlanarMirror()
+        renderStereoEyes()
+    }
+}
