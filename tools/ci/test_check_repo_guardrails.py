@@ -2381,6 +2381,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ruleset-sync.yml: top-level permissions must be {contents: read}", result.stderr)
 
+    def test_fails_when_ruleset_sync_drops_phase_input_or_phase1_option(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "          - phase1\n"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-sync.yml: workflow_dispatch.inputs.phase.options must be", result.stderr)
+
     def test_fails_when_revyl_pr_review_contains_secret_placeholder(self) -> None:
         fixture = self._create_repo_fixture()
         revyl_cfg = fixture / ".revyl/config.yaml"

@@ -1760,6 +1760,22 @@ else
       end
     end
 
+    phase_input = wd_cfg.is_a?(Hash) && wd_cfg["inputs"].is_a?(Hash) ? wd_cfg["inputs"]["phase"] : nil
+    if !phase_input.is_a?(Hash)
+      errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase must be defined"
+    else
+      unless phase_input["type"].to_s == "choice"
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.type must be choice (got #{phase_input["type"].inspect})"
+      end
+      phase_options = phase_input["options"].is_a?(Array) ? phase_input["options"].map(&:to_s) : []
+      unless phase_options.sort == %w[phase1 phase2]
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.options must be [\"phase1\", \"phase2\"] (got #{phase_options.inspect})"
+      end
+      unless phase_input["default"].to_s == "phase2"
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.default must be \"phase2\" (got #{phase_input["default"].inspect})"
+      end
+    end
+
     sync_jobs = sync_wf["jobs"]
     if !sync_jobs.is_a?(Hash) || sync_jobs.empty?
       errors << "ruleset-sync.yml: must define jobs"

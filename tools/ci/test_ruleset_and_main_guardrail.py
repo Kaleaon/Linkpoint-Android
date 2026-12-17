@@ -1298,6 +1298,11 @@ exit 2
         sync_text = (REPO_ROOT / ".github/workflows/ruleset-sync.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", sync_text)
         self.assertIn("default: true", sync_text)
+        self.assertIn("type: choice", sync_text)
+        self.assertIn("default: phase2", sync_text)
+        self.assertIn("- phase1", sync_text)
+        self.assertIn("- phase2", sync_text)
+        self.assertIn("RULESET_PHASE: ${{ inputs.phase || 'phase2' }}", sync_text)
         self.assertIn("contents: read", sync_text)
         self.assertNotIn("contents: write", sync_text)
         self.assertIn("github.ref == 'refs/heads/main'", sync_text)
@@ -1333,6 +1338,10 @@ exit 2
             step.get("env", {}).get("RULESET_ADMIN_TOKEN"),
             "${{ secrets.RULESET_ADMIN_TOKEN }}",
         )
+        self.assertEqual(
+            step.get("env", {}).get("RULESET_PHASE"),
+            "${{ inputs.phase || 'phase2' }}",
+        )
         script = step["run"]
 
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -1355,6 +1364,7 @@ exit 2
         summary_unset = tmpdir / "summary_unset.md"
         env_unset = os.environ.copy()
         env_unset.pop("RULESET_ADMIN_TOKEN", None)
+        env_unset.pop("RULESET_PHASE", None)
         env_unset["GITHUB_TOKEN"] = "read-only-default-token"
         env_unset["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
         env_unset["GITHUB_STEP_SUMMARY"] = str(summary_unset)
@@ -1373,7 +1383,7 @@ exit 2
         self.assertIn("Missing RULESET_ADMIN_TOKEN", res_unset.stdout)
         self.assertIn("RULESET_ADMIN_TOKEN", summary_unset.read_text(encoding="utf-8"))
 
-        # Case 2: RULESET_ADMIN_TOKEN set -> runs apply then --verify with GH_TOKEN=admin-token and GITHUB_TOKEN unset
+        # Case 2: RULESET_ADMIN_TOKEN set (default phase2) -> runs apply then --verify with --phase phase2
         summary_set = tmpdir / "summary_set.md"
         env_set = env_unset.copy()
         env_set["RULESET_ADMIN_TOKEN"] = "admin-sync-secret"
@@ -1393,11 +1403,55 @@ exit 2
         self.assertEqual(
             lines,
             [
-                "ARGS=--repo Kaleaon/Linkpoint-Android|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
-                "ARGS=--repo Kaleaon/Linkpoint-Android --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2 --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
             ],
         )
-        self.assertIn("Ruleset Sync Applied & Verified", summary_set.read_text(encoding="utf-8"))
+        self.assertIn("Ruleset Sync Applied & Verified (phase2)", summary_set.read_text(encoding="utf-8"))
+
+        # Case 3: RULESET_PHASE=phase1 -> runs apply then --verify with --phase phase1 and notes phase2 follow-up
+        invocations_log.unlink()
+        summary_p1 = tmpdir / "summary_p1.md"
+        env_p1 = env_set.copy()
+        env_p1["RULESET_PHASE"] = "phase1"
+        env_p1["GITHUB_STEP_SUMMARY"] = str(summary_p1)
+
+        res_p1 = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_p1,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_p1.returncode, 0, msg=f"stdout:\n{res_p1.stdout}\nstderr:\n{res_p1.stderr}")
+        lines_p1 = invocations_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines_p1,
+            [
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase1|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase1 --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+            ],
+        )
+        summary_p1_text = summary_p1.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Sync Applied & Verified (phase1)", summary_p1_text)
+        self.assertIn("phase=phase2", summary_p1_text)
+
+        # Case 4: Invalid RULESET_PHASE -> fails closed without invoking apply_main_ruleset.sh
+        invocations_log.unlink()
+        env_bad = env_set.copy()
+        env_bad["RULESET_PHASE"] = "invalid-phase"
+        res_bad = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_bad,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_bad.returncode, 0)
+        self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run for invalid phase")
+        self.assertIn("Invalid rollout phase", res_bad.stdout)
 
 
 if __name__ == "__main__":
