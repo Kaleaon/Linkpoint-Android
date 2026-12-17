@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -113,6 +114,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -150,6 +152,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -433,15 +436,16 @@ internal fun filterAddToTaskInventoryCandidates(
     inventoryState: InventoryState,
     query: String,
     limit: Int = 80,
+    locale: Locale = Locale.getDefault(),
 ): List<InventoryItem> {
     if (limit <= 0 || inventoryState.items.isEmpty()) return emptyList()
     val q = query.trim()
     val hasQuery = q.isNotEmpty()
     val trashId = inventoryState.trashFolderId()
-    val heap = PriorityQueue(limit, InventoryActionLogic.REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+    val itemComparator = InventoryActionLogic.itemNameComparator(locale = locale)
+    val heap = PriorityQueue(limit, itemComparator.reversed())
     var heapSize = 0
     var worst: InventoryItem? = null
-    var worstFirstAsciiLower = -1
 
     for ((folderId, folderItems) in inventoryState.items.entries) {
         if (folderId == trashId ||
@@ -469,25 +473,14 @@ internal fun filterAddToTaskInventoryCandidates(
                 val _ = heap.add(item)
                 heapSize++
                 if (heapSize == limit) {
-                    val root = heap.peek()
-                    worst = root
-                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                    worst = heap.peek()
                 }
             } else {
                 val currentWorst = worst ?: continue
-                if (worstFirstAsciiLower >= 0 && itemName.isNotEmpty()) {
-                    val c0 = itemName[0].code
-                    if (c0 < 128) {
-                        val itemLower0 = if (c0 in 65..90) c0 + 32 else c0
-                        if (itemLower0 > worstFirstAsciiLower) continue
-                    }
-                }
-                if (InventoryActionLogic.compareCaseInsensitive(itemName, currentWorst.name) < 0) {
+                if (itemComparator.compare(item, currentWorst) < 0) {
                     val _ = heap.poll()
                     val _ = heap.add(item)
-                    val root = heap.peek()
-                    worst = root
-                    worstFirstAsciiLower = InventoryActionLogic.firstAsciiLowerCode(root?.name)
+                    worst = heap.peek()
                 }
             }
         }
@@ -496,7 +489,7 @@ internal fun filterAddToTaskInventoryCandidates(
     val result = ArrayList<InventoryItem>(heapSize)
     val _ = result.addAll(heap)
     if (result.size > 1) {
-        result.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+        result.sortWith(itemComparator)
     }
     return result
 }
@@ -506,11 +499,13 @@ internal suspend fun filterAddToTaskInventoryCandidatesOffMainThread(
     query: String,
     limit: Int = 80,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    locale: Locale = Locale.getDefault(),
 ): List<InventoryItem> = withContext(dispatcher) {
     filterAddToTaskInventoryCandidates(
         inventoryState = inventoryState,
         query = query,
         limit = limit,
+        locale = locale,
     )
 }
 
@@ -564,6 +559,41 @@ private fun TransformSectionHeader(
         }
     }
 }
+
+private data class BuildHistoryUiState(
+    val canUndo: Boolean,
+    val canRedo: Boolean,
+    val nextUndoKind: BuildEditKind?,
+    val nextRedoKind: BuildEditKind?,
+)
+
+private fun resolveBuildHistoryUiState(
+    activeHistory: EditHistoryStack<BuildObjectSnapshot>?,
+): BuildHistoryUiState {
+    val canUndo = activeHistory?.canUndo == true
+    val canRedo = activeHistory?.canRedo == true
+    return BuildHistoryUiState(
+        canUndo = canUndo,
+        canRedo = canRedo,
+        nextUndoKind = if (canUndo) activeHistory.current?.kind else null,
+        nextRedoKind = activeHistory?.nextRedo?.kind,
+    )
+}
+
+private fun createBuildStudioTransformFields(
+    restoredSnapshot: BuildObjectSnapshot?,
+    baselineObject: SimObject?,
+    initialEuler: Vec3,
+): BuildStudioTransformFields = BuildStudioTransformFields(
+    initialPosition = restoredSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO,
+    initialScale = restoredSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f),
+    initialRotation = restoredSnapshot?.rotationEulerDeg ?: initialEuler,
+)
+
+private fun initialBuildStudioShapeParams(
+    restoredSnapshot: BuildObjectSnapshot?,
+    baselineObject: SimObject?,
+): PrimParams = restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams()
 
 private fun createBuildStudioExtendedFields(
     restoredSnapshot: BuildObjectSnapshot?,
@@ -870,18 +900,20 @@ fun BuildStudioSheet(
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
     val restoredSnapshot = remember(selectedObjectId) { activeHistory?.current }
-    val initialPosition = restoredSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO
-    val initialScale = restoredSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f)
-    val initialRotation = restoredSnapshot?.rotationEulerDeg ?: initialEuler
     val transformFields = remember(selectedObjectId) {
-        BuildStudioTransformFields(
-            initialPosition = initialPosition,
-            initialScale = initialScale,
-            initialRotation = initialRotation,
+        createBuildStudioTransformFields(
+            restoredSnapshot = restoredSnapshot,
+            baselineObject = baselineObject,
+            initialEuler = initialEuler,
         )
     }
     var shapeParams by remember(selectedObjectId) {
-        mutableStateOf(restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams())
+        mutableStateOf(
+            initialBuildStudioShapeParams(
+                restoredSnapshot = restoredSnapshot,
+                baselineObject = baselineObject,
+            ),
+        )
     }
     val extendedFields = remember(selectedObjectId) {
         createBuildStudioExtendedFields(
@@ -905,14 +937,13 @@ fun BuildStudioSheet(
         }
     }
     val historyRevision = extendedFields.historyRevision
-    val canUndoBuild = remember(activeHistory, historyRevision) { activeHistory?.canUndo == true }
-    val canRedoBuild = remember(activeHistory, historyRevision) { activeHistory?.canRedo == true }
-    val nextUndoKind = remember(activeHistory, historyRevision) {
-        if (activeHistory?.canUndo == true) activeHistory.current?.kind else null
+    val historyUiState = remember(activeHistory, historyRevision) {
+        resolveBuildHistoryUiState(activeHistory)
     }
-    val nextRedoKind = remember(activeHistory, historyRevision) {
-        activeHistory?.nextRedo?.kind
-    }
+    val canUndoBuild = historyUiState.canUndo
+    val canRedoBuild = historyUiState.canRedo
+    val nextUndoKind = historyUiState.nextUndoKind
+    val nextRedoKind = historyUiState.nextRedoKind
     val undoContentDesc = nextUndoKind?.let { kind ->
         stringResource(R.string.world_build_undo_kind_cd, editKindLabels.getValue(kind))
     } ?: stringResource(R.string.shell_undo_action)
@@ -2851,10 +2882,12 @@ private fun BuildStudioAddItemDialog(
     val cs = MaterialTheme.colorScheme
     var filter by remember { mutableStateOf("") }
     val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedCandidates by remember { mutableStateOf(false) }
     var lastCandidatesQuery by remember { mutableStateOf(filter) }
-    LaunchedEffect(inventoryState, filter) {
+    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale) {
         val queryChanged = filter != lastCandidatesQuery
         lastCandidatesQuery = filter
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
@@ -2869,6 +2902,7 @@ private fun BuildStudioAddItemDialog(
             inventoryState = inventoryState,
             query = filter,
             dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
         )
         hasLoadedCandidates = true
     }
@@ -4376,7 +4410,23 @@ internal fun BuildStudioContentsTab(
                                                 true,
                                             )
                                         } else {
-                                            onStatus("Copied ${item.name} to Inventory", false)
+                                            when (val outcome = copyResult.getOrThrow()) {
+                                                is TaskItemCopyResult.Verified -> {
+                                                    onStatus("Copied ${item.name} to Inventory", false)
+                                                }
+
+                                                is TaskItemCopyResult.PermissionDenied -> {
+                                                    onStatus(outcome.reason, true)
+                                                }
+
+                                                is TaskItemCopyResult.Unconfirmed -> {
+                                                    onStatus(outcome.reason, true)
+                                                }
+
+                                                is TaskItemCopyResult.Error -> {
+                                                    onStatus(outcome.reason, true)
+                                                }
+                                            }
                                         }
                                     }
                                 },

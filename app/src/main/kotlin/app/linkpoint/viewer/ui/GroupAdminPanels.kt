@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -73,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /** Descriptor pairing a [GroupPowers] bit with its localized label resource. */
@@ -702,8 +705,11 @@ internal fun BanResidentDialog(
     val invalidMsg = stringResource(R.string.group_ban_add_invalid)
     val protectedMsg = stringResource(R.string.group_ban_add_self_or_owner)
 
-    val candidates = remember(query, knownNames, protectedIds) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val candidates = remember(query, knownNames, protectedIds, activeLocaleTags, defaultLocale) {
         val q = query.trim().lowercase()
+        val nameComparator = LocaleFormatters.stringComparator(locale = defaultLocale)
         knownNames.entries
             .asSequence()
             .filter { (id, name) ->
@@ -712,7 +718,10 @@ internal fun BanResidentDialog(
                     name.isNotBlank() &&
                     (q.isEmpty() || name.lowercase().contains(q) || id.toString().lowercase().contains(q))
             }
-            .sortedBy { it.value.lowercase() }
+            .sortedWith(
+                compareBy<Map.Entry<UUID, String>, String>(nameComparator) { it.value }
+                    .thenBy { it.key },
+            )
             .take(8)
             .toList()
     }
@@ -892,6 +901,36 @@ internal fun AssignMemberRolesDialog(
     }
 }
 
+private data class EditGroupInfoDefaults(
+    val charterKey: String?,
+    val charter: String,
+    val insigniaKey: UUID?,
+    val insigniaText: String,
+    val feeKey: Int?,
+    val feeText: String,
+    val openEnrollmentKey: Boolean?,
+    val openEnrollment: Boolean,
+    val showInListKey: Boolean?,
+    val showInList: Boolean,
+    val maturePublishKey: Boolean?,
+    val maturePublish: Boolean,
+)
+
+private fun resolveEditGroupInfoDefaults(profile: GroupProfile?): EditGroupInfoDefaults = EditGroupInfoDefaults(
+    charterKey = profile?.charter,
+    charter = profile?.charter.orEmpty(),
+    insigniaKey = profile?.insigniaId,
+    insigniaText = profile?.insigniaId?.takeIf { it != Messages.NULL_UUID }?.toString().orEmpty(),
+    feeKey = profile?.membershipFee,
+    feeText = (profile?.membershipFee ?: 0).toString(),
+    openEnrollmentKey = profile?.openEnrollment,
+    openEnrollment = profile?.openEnrollment ?: false,
+    showInListKey = profile?.showInList,
+    showInList = profile?.showInList ?: true,
+    maturePublishKey = profile?.maturePublish,
+    maturePublish = profile?.maturePublish ?: false,
+)
+
 /** Dialog for updating group charter, insignia UUID, membership fee, and enrollment flags. */
 @Composable
 internal fun EditGroupInfoDialog(
@@ -900,24 +939,13 @@ internal fun EditGroupInfoDialog(
     profile: GroupProfile?,
     onDismiss: () -> Unit,
 ) {
-    var charter by remember(group.id, profile?.charter) { mutableStateOf(profile?.charter.orEmpty()) }
-    var insigniaText by remember(group.id, profile?.insigniaId) {
-        mutableStateOf(
-            profile?.insigniaId?.takeIf { it != Messages.NULL_UUID }?.toString().orEmpty(),
-        )
-    }
-    var feeText by remember(group.id, profile?.membershipFee) {
-        mutableStateOf((profile?.membershipFee ?: 0).toString())
-    }
-    var openEnrollment by remember(group.id, profile?.openEnrollment) {
-        mutableStateOf(profile?.openEnrollment ?: false)
-    }
-    var showInList by remember(group.id, profile?.showInList) {
-        mutableStateOf(profile?.showInList ?: true)
-    }
-    var maturePublish by remember(group.id, profile?.maturePublish) {
-        mutableStateOf(profile?.maturePublish ?: false)
-    }
+    val defaults = resolveEditGroupInfoDefaults(profile)
+    var charter by remember(group.id, defaults.charterKey) { mutableStateOf(defaults.charter) }
+    var insigniaText by remember(group.id, defaults.insigniaKey) { mutableStateOf(defaults.insigniaText) }
+    var feeText by remember(group.id, defaults.feeKey) { mutableStateOf(defaults.feeText) }
+    var openEnrollment by remember(group.id, defaults.openEnrollmentKey) { mutableStateOf(defaults.openEnrollment) }
+    var showInList by remember(group.id, defaults.showInListKey) { mutableStateOf(defaults.showInList) }
+    var maturePublish by remember(group.id, defaults.maturePublishKey) { mutableStateOf(defaults.maturePublish) }
     var insigniaError by remember { mutableStateOf<String?>(null) }
     var feeError by remember { mutableStateOf<String?>(null) }
     val invalidInsigniaMsg = stringResource(R.string.group_create_invalid_insignia)

@@ -11,9 +11,12 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -418,5 +421,76 @@ class NotecardReaderComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue(selected.size == 1 && selected.single().id == eligible.id)
+    }
+
+    @Test
+    fun notecardAttachmentPickerSearchFiltersOffMainThreadAndClearsStaleResults() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000791")
+        val subFolderId = UUID.fromString("00000000-0000-4000-8000-000000000792")
+        val rootItem = InventoryItem(
+            id = UUID.fromString("33333333-3333-4333-8333-333333333331"),
+            parentId = rootId,
+            name = "Root Welcome Note",
+            assetType = 7,
+            invType = 7,
+            description = "Top level item",
+            assetId = UUID.fromString("33333333-3333-4333-8333-333333333332"),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val nestedMatch = InventoryItem(
+            id = UUID.fromString("44444444-4444-4444-8444-444444444441"),
+            parentId = subFolderId,
+            name = "Harbor Lantern Landmark",
+            assetType = 3,
+            invType = 3,
+            description = "Dockside beacon",
+            assetId = UUID.fromString("44444444-4444-4444-8444-444444444442"),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                subFolderId to InventoryFolder(subFolderId, rootId, "Landmarks", 3, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(rootItem),
+                subFolderId to listOf(nestedMatch),
+            ),
+            loaded = setOf(rootId, subFolderId),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NotecardAttachmentPickerSheetContent(
+                    inv = inv,
+                    onFetchFolder = {},
+                    onSelectItem = {},
+                )
+            }
+        }
+
+        // Initial blank-query browsing shows only direct root children.
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notecard_attach_picker_folder_$subFolderId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("notecard_attach_picker_item_${rootItem.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("notecard_attach_picker_item_${nestedMatch.id}").assertDoesNotExist()
+
+        // First search query and refined query (exercising coalescing) surface nested match off main thread.
+        composeRule.onNodeWithTag("notecard_attach_picker_search").performTextInput("Harb")
+        composeRule.onNodeWithTag("notecard_attach_picker_search").performTextInput("or")
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("notecard_attach_picker_item_${nestedMatch.id}")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("notecard_attach_picker_item_${nestedMatch.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("notecard_attach_picker_item_${rootItem.id}").assertDoesNotExist()
+
+        // Clearing search immediately restores direct folder browsing with no stale search results.
+        composeRule.onNodeWithTag("notecard_attach_picker_search").performTextClearance()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notecard_attach_picker_item_${rootItem.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("notecard_attach_picker_item_${nestedMatch.id}").assertDoesNotExist()
     }
 }

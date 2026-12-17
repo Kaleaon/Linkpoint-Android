@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -307,10 +308,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
     }
     val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
 
-    var autoReturnError by remember(activeDraft?.localId) { mutableStateOf<String?>(null) }
-    var passPriceErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
-    var passHoursErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
-    var selectedOwnerIds by remember(p?.localId) { mutableStateOf<Set<UUID>>(emptySet()) }
+    val activeDraftLocalId = activeDraft?.localId
+    val parcelLocalId = p?.localId
+    var autoReturnError by remember(activeDraftLocalId) { mutableStateOf<String?>(null) }
+    var passPriceErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
+    var passHoursErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
+    var selectedOwnerIds by remember(parcelLocalId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
     var showUuidFallback by remember { mutableStateOf(false) }
@@ -3328,6 +3331,7 @@ private fun ParcelAccessResidentSuggestions(
                 selfId = host.session.selfId,
             ).take(8)
         }
+    val suggestionDensityTokens = LocalLinkpointLook.current.densityTokens
     for (suggestion in suggestions) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3335,11 +3339,16 @@ private fun ParcelAccessResidentSuggestions(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column(
-                Modifier
+                modifier = Modifier
                     .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
                     .clickable(role = Role.Button) {
                         onSelectResident(suggestion)
-                    }.testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+                    }
+                    .padding(vertical = suggestionDensityTokens.rowVerticalPadding)
+                    .testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
                 Text(

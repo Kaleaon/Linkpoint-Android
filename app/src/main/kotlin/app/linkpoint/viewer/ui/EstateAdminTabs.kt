@@ -37,9 +37,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.RegionFlags
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
 
@@ -78,6 +81,47 @@ private enum class EstateResidentPickerMode {
     TELEPORT_HOME,
     KICK_FROM_ESTATE,
 }
+
+private data class EstateRegionDraftDefaults(
+    val regionFlagsKey: Long?,
+    val maxAgentsKey: Int?,
+    val objectBonusKey: Float?,
+    val blockTerraform: Boolean,
+    val blockFly: Boolean,
+    val allowDamage: Boolean,
+    val restrictPush: Boolean,
+    val allowLandResell: Boolean,
+    val allowParcelChanges: Boolean,
+    val agentLimitText: String,
+    val objectBonusText: String,
+    val disableScripts: Boolean,
+    val disableCollisions: Boolean,
+    val disablePhysics: Boolean,
+)
+
+private fun resolveEstateRegionDraftDefaults(
+    region: RegionInfo?,
+    locale: Locale,
+): EstateRegionDraftDefaults = EstateRegionDraftDefaults(
+    regionFlagsKey = region?.effectiveRegionFlags,
+    maxAgentsKey = region?.maxAgents,
+    objectBonusKey = region?.objectBonusFactor,
+    blockTerraform = region?.blockTerraform ?: false,
+    blockFly = region?.blockFly ?: false,
+    allowDamage = region?.allowDamage ?: false,
+    restrictPush = region?.restrictPushObject ?: false,
+    allowLandResell = region?.allowLandResell ?: true,
+    allowParcelChanges = region?.allowParcelChanges ?: true,
+    agentLimitText = (region?.maxAgents ?: 40).coerceAtLeast(1).toString(),
+    objectBonusText = LocaleFormatters.formatTrimmedDecimal(
+        value = (region?.objectBonusFactor ?: 1.0f).toDouble(),
+        maxDecimals = 2,
+        locale = locale,
+    ),
+    disableScripts = region?.disableScripts ?: false,
+    disableCollisions = region?.disableCollisions ?: false,
+    disablePhysics = region?.disablePhysics ?: false,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,23 +163,24 @@ fun EstateAdminTabs(
     }
 
     // Region tab draft state synced to live RegionInfo.
-    var blockTerraform by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.blockTerraform ?: false) }
-    var blockFly by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.blockFly ?: false) }
-    var allowDamage by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.allowDamage ?: false) }
-    var restrictPush by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.restrictPushObject ?: false) }
-    var allowLandResell by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.allowLandResell ?: true) }
-    var allowParcelChanges by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.allowParcelChanges ?: true) }
-    var agentLimitText by remember(region?.maxAgents) {
-        mutableStateOf((region?.maxAgents ?: 40).coerceAtLeast(1).toString())
-    }
-    var objectBonusText by remember(region?.objectBonusFactor) {
-        mutableStateOf(String.format(Locale.ROOT, "%.2f", region?.objectBonusFactor ?: 1.0f))
+    val currentLocale = Locale.getDefault()
+    val regionDraft = resolveEstateRegionDraftDefaults(region, currentLocale)
+    val regionFlagsKey = regionDraft.regionFlagsKey
+    var blockTerraform by remember(regionFlagsKey) { mutableStateOf(regionDraft.blockTerraform) }
+    var blockFly by remember(regionFlagsKey) { mutableStateOf(regionDraft.blockFly) }
+    var allowDamage by remember(regionFlagsKey) { mutableStateOf(regionDraft.allowDamage) }
+    var restrictPush by remember(regionFlagsKey) { mutableStateOf(regionDraft.restrictPush) }
+    var allowLandResell by remember(regionFlagsKey) { mutableStateOf(regionDraft.allowLandResell) }
+    var allowParcelChanges by remember(regionFlagsKey) { mutableStateOf(regionDraft.allowParcelChanges) }
+    var agentLimitText by remember(regionDraft.maxAgentsKey) { mutableStateOf(regionDraft.agentLimitText) }
+    var objectBonusText by remember(regionDraft.objectBonusKey, currentLocale) {
+        mutableStateOf(regionDraft.objectBonusText)
     }
 
     // Debug tab draft state synced to live RegionInfo.
-    var disableScripts by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.disableScripts ?: false) }
-    var disableCollisions by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.disableCollisions ?: false) }
-    var disablePhysics by remember(region?.effectiveRegionFlags) { mutableStateOf(region?.disablePhysics ?: false) }
+    var disableScripts by remember(regionFlagsKey) { mutableStateOf(regionDraft.disableScripts) }
+    var disableCollisions by remember(regionFlagsKey) { mutableStateOf(regionDraft.disableCollisions) }
+    var disablePhysics by remember(regionFlagsKey) { mutableStateOf(regionDraft.disablePhysics) }
 
     // Estate tab draft state synced to live EstateSettingsState.
     var publicAccess by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.publicAccess) }
@@ -492,7 +537,7 @@ fun EstateAdminTabs(
                             )
                             ThemedTextField(
                                 value = objectBonusText,
-                                onValueChange = { objectBonusText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
+                                onValueChange = { objectBonusText = filterObjectBonusInput(it) },
                                 label = { Text(stringResource(R.string.settings_estate_admin_region_object_bonus)) },
                                 singleLine = true,
                                 enabled = canEdit,
@@ -506,7 +551,7 @@ fun EstateAdminTabs(
                         ThemedButton(
                             onClick = {
                                 val limit = agentLimitText.toIntOrNull()?.coerceIn(1, 200) ?: 40
-                                val bonus = objectBonusText.toFloatOrNull()?.coerceIn(0f, 10f) ?: 1.0f
+                                val bonus = LocaleFormatters.parseDecimalFloat(objectBonusText)?.coerceIn(0f, 10f) ?: 1.0f
                                 val access = region?.access ?: 13
                                 if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
                                         host.session.setRegionInfo(
@@ -894,4 +939,28 @@ private fun buildEstateFlags(
     setBit(RegionFlags.DENY_ANONYMOUS, denyAnonymous)
     setBit(RegionFlags.DENY_AGEUNVERIFIED, denyAgeUnverified)
     return flags
+}
+
+internal fun filterObjectBonusInput(
+    raw: String,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val localeDecimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    var seenSeparator = false
+    return buildString(raw.length.coerceAtMost(6)) {
+        for (ch in raw) {
+            if (length >= 6) break
+            if (LocaleFormatters.isDirectionalMark(ch)) continue
+            when {
+                Character.digit(ch, 10) >= 0 -> append(ch)
+
+                ch == '.' || ch == ',' || ch == '\u066B' || ch == localeDecimalSeparator -> {
+                    if (!seenSeparator) {
+                        seenSeparator = true
+                        append(ch)
+                    }
+                }
+            }
+        }
+    }
 }

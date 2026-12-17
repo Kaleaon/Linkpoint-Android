@@ -1672,4 +1672,88 @@ class VoiceAudioFocusControllerTest {
 
         controller.release()
     }
+
+    @Test
+    fun telecomManagedGuardsRefreshAvailableRoutesDefaultSpeakerAndRawRoutingHelpers() {
+        val hearingAidRoute = VoiceAudioRoute(
+            deviceType = AudioDeviceInfo.TYPE_HEARING_AID,
+            kind = VoiceAudioRouteKind.HEARING_AID,
+            productName = "Oticon More",
+        )
+        val speakerRoute = VoiceAudioRoute(
+            deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            kind = VoiceAudioRouteKind.SPEAKER,
+        )
+
+        // API 31+ path: raw communication routing and route discovery must not overwrite Telecom state.
+        val api34Bridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            )
+        }
+        val api34Controller = VoiceAudioFocusController(
+            bridge = api34Bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        api34Controller.setTelecomManaged(true)
+        assertTrue(api34Controller.acquire())
+        api34Controller.updateTelecomRoutingState(
+            availableRoutes = listOf(hearingAidRoute, speakerRoute),
+            activeRoute = hearingAidRoute,
+        )
+
+        api34Controller.refreshAvailableRoutes()
+        assertEquals(listOf(hearingAidRoute, speakerRoute), api34Controller.routingState.value.availableRoutes)
+        assertEquals(hearingAidRoute, api34Controller.routingState.value.activeRoute)
+        assertTrue(api34Bridge.setCommDeviceAttempts.isEmpty())
+
+        api34Controller.setDefaultHandheldSpeaker(true)
+        assertTrue(api34Controller.routingState.value.defaultHandheldSpeaker)
+        assertEquals(listOf(hearingAidRoute, speakerRoute), api34Controller.routingState.value.availableRoutes)
+        assertEquals(hearingAidRoute, api34Controller.routingState.value.activeRoute)
+        assertTrue(api34Bridge.setCommDeviceAttempts.isEmpty())
+
+        api34Controller.refreshCommunicationRouting()
+        assertTrue(api34Bridge.setCommDeviceAttempts.isEmpty())
+        assertEquals(0, api34Bridge.clearCommDeviceCount)
+        assertEquals(hearingAidRoute, api34Controller.routingState.value.activeRoute)
+        api34Controller.release()
+
+        // Legacy API 26-30 path: raw legacy routing and route discovery must not touch speakerphone/SCO.
+        val api29Bridge = FakeAudioBridge().apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+            scoAvailableOffCall = true
+        }
+        val api29Controller = VoiceAudioFocusController(
+            bridge = api29Bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        api29Controller.setTelecomManaged(true)
+        assertTrue(api29Controller.acquire())
+        api29Controller.updateTelecomRoutingState(
+            availableRoutes = listOf(speakerRoute),
+            activeRoute = speakerRoute,
+        )
+
+        api29Controller.refreshAvailableRoutes()
+        api29Controller.setDefaultHandheldSpeaker(true)
+        api29Controller.refreshLegacyRouting()
+
+        assertTrue(api29Controller.routingState.value.defaultHandheldSpeaker)
+        assertEquals(listOf(speakerRoute), api29Controller.routingState.value.availableRoutes)
+        assertEquals(speakerRoute, api29Controller.routingState.value.activeRoute)
+        assertEquals(0, api29Bridge.setSpeakerphoneOnCallCount)
+        assertEquals(0, api29Bridge.scoStartedCount)
+        assertFalse(api29Bridge.currentBluetoothScoOn)
+        api29Controller.release()
+    }
 }

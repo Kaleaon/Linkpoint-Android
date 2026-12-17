@@ -73,6 +73,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -325,309 +326,313 @@ fun RoutinesAndRulesContent(
     }
     val running = routineStatus as? QuickRoutineStatus.Running
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("routines_rules_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ResponsiveScreenContainer(
+        modifier = modifier.fillMaxWidth(),
+        fillMaxHeight = false,
+        contentModifier = Modifier.testTag("routines_rules_screen"),
     ) {
-        // Header row (+ New button always visible; back arrow when rendered standalone)
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (showTopBar) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    ThemedIconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("routines_rules_back_button"),
+            // Header row (+ New button always visible; back arrow when rendered standalone)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (showTopBar) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.automation_back_cd),
+                        ThemedIconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("routines_rules_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.automation_back_cd),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.automation_studio_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                } else {
                     Text(
-                        text = stringResource(R.string.automation_studio_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        text = stringResource(
+                            if (selectedTab == TAB_ROUTINES) {
+                                R.string.automation_routines_subtitle
+                            } else {
+                                R.string.automation_rules_subtitle
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            } else {
-                Text(
-                    text = stringResource(
+
+                ThemedButton(
+                    onClick = {
                         if (selectedTab == TAB_ROUTINES) {
-                            R.string.automation_routines_subtitle
+                            editingRoutine = null
+                            showRoutineBuilder = true
                         } else {
-                            R.string.automation_rules_subtitle
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                            editingRule = null
+                            showRuleEditor = true
+                        }
+                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("routines_rules_new_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.automation_new_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
-            ThemedButton(
-                onClick = {
-                    if (selectedTab == TAB_ROUTINES) {
-                        editingRoutine = null
-                        showRoutineBuilder = true
-                    } else {
-                        editingRule = null
-                        showRuleEditor = true
-                    }
-                },
-                variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("routines_rules_new_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.automation_new_button),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            // Two-segment control: Routines | Auto Rules
+            ThemedSegmentedSubViewBar(
+                entries = tabEntries,
+                selectedId = selectedTab,
+                onSelect = { selectedTab = it },
+                hideOnLcars = false,
+                scrollable = false,
+                testTagProvider = { "automation_tab_${it.id}" },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (killSwitchEngaged) {
+                Surface(
+                    color = cs.errorContainer.copy(alpha = 0.45f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
+                        .testTag("automation_kill_switch_banner"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.quick_routines_kill_switch_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
             }
-        }
 
-        // Two-segment control: Routines | Auto Rules
-        ThemedSegmentedSubViewBar(
-            entries = tabEntries,
-            selectedId = selectedTab,
-            onSelect = { selectedTab = it },
-            hideOnLcars = false,
-            scrollable = false,
-            testTagProvider = { "automation_tab_${it.id}" },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (killSwitchEngaged) {
-            Surface(
-                color = cs.errorContainer.copy(alpha = 0.45f),
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
+            // Scrollable tab content
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
-                    .testTag("automation_kill_switch_banner"),
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.quick_routines_kill_switch_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onErrorContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            }
-        }
-
-        // Scrollable tab content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (selectedTab == TAB_AUTO_RULES) {
-                if (rules.isEmpty()) {
-                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.automation_rules_empty_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = stringResource(R.string.automation_rules_empty_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                if (selectedTab == TAB_AUTO_RULES) {
+                    if (rules.isEmpty()) {
+                        ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.automation_rules_empty_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.automation_rules_empty_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        for (rule in rules) {
+                            val routine = allRoutines.firstOrNull { it.id == rule.routineId }
+                            AutomationRuleCard(
+                                rule = rule,
+                                routine = routine,
+                                enabled = !killSwitchEngaged,
+                                onToggle = { next -> onToggleRule(rule.id, next) },
+                                onEdit = {
+                                    editingRule = rule
+                                    showRuleEditor = true
+                                },
+                                onDelete = { pendingDeleteRule = rule },
                             )
                         }
                     }
                 } else {
-                    for (rule in rules) {
-                        val routine = allRoutines.firstOrNull { it.id == rule.routineId }
-                        AutomationRuleCard(
-                            rule = rule,
-                            routine = routine,
-                            enabled = !killSwitchEngaged,
-                            onToggle = { next -> onToggleRule(rule.id, next) },
-                            onEdit = {
-                                editingRule = rule
-                                showRuleEditor = true
-                            },
-                            onDelete = { pendingDeleteRule = rule },
-                        )
+                    // Custom routines first (editable, reorderable, deletable)
+                    if (customRoutines.isNotEmpty()) {
+                        ThemedSectionTitle(stringResource(R.string.automation_custom_routines_heading))
+                        customRoutines.forEachIndexed { idx, routine ->
+                            RoutineManageCard(
+                                routine = routine,
+                                isRunning = running?.routineId == routine.id,
+                                canRun = running == null && !killSwitchEngaged,
+                                canMoveUp = idx > 0,
+                                canMoveDown = idx < customRoutines.lastIndex,
+                                onRun = { onRunRoutine(routine) },
+                                onEdit = {
+                                    editingRoutine = routine
+                                    showRoutineBuilder = true
+                                },
+                                onMoveUp = { onMoveCustomRoutine(routine.id, -1) },
+                                onMoveDown = { onMoveCustomRoutine(routine.id, 1) },
+                                onDelete = { pendingDeleteRoutine = routine },
+                            )
+                        }
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                     }
-                }
-            } else {
-                // Custom routines first (editable, reorderable, deletable)
-                if (customRoutines.isNotEmpty()) {
-                    ThemedSectionTitle(stringResource(R.string.automation_custom_routines_heading))
-                    customRoutines.forEachIndexed { idx, routine ->
+
+                    // Built-in routines (runnable and duplicatable as custom)
+                    ThemedSectionTitle(stringResource(R.string.automation_builtin_routines_heading))
+                    for (routine in allRoutines.filter { it.isBuiltIn }) {
                         RoutineManageCard(
                             routine = routine,
                             isRunning = running?.routineId == routine.id,
                             canRun = running == null && !killSwitchEngaged,
-                            canMoveUp = idx > 0,
-                            canMoveDown = idx < customRoutines.lastIndex,
+                            canMoveUp = false,
+                            canMoveDown = false,
                             onRun = { onRunRoutine(routine) },
                             onEdit = {
-                                editingRoutine = routine
+                                // Duplicate built-in as a new custom routine
+                                editingRoutine = routine.copy(
+                                    id = "custom_${UUID.randomUUID().toString().take(8)}",
+                                    name = "${routine.name} Copy",
+                                    isBuiltIn = false,
+                                )
                                 showRoutineBuilder = true
                             },
-                            onMoveUp = { onMoveCustomRoutine(routine.id, -1) },
-                            onMoveDown = { onMoveCustomRoutine(routine.id, 1) },
-                            onDelete = { pendingDeleteRoutine = routine },
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onDelete = null,
                         )
                     }
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                }
-
-                // Built-in routines (runnable and duplicatable as custom)
-                ThemedSectionTitle(stringResource(R.string.automation_builtin_routines_heading))
-                for (routine in allRoutines.filter { it.isBuiltIn }) {
-                    RoutineManageCard(
-                        routine = routine,
-                        isRunning = running?.routineId == routine.id,
-                        canRun = running == null && !killSwitchEngaged,
-                        canMoveUp = false,
-                        canMoveDown = false,
-                        onRun = { onRunRoutine(routine) },
-                        onEdit = {
-                            // Duplicate built-in as a new custom routine
-                            editingRoutine = routine.copy(
-                                id = "custom_${UUID.randomUUID().toString().take(8)}",
-                                name = "${routine.name} Copy",
-                                isBuiltIn = false,
-                            )
-                            showRoutineBuilder = true
-                        },
-                        onMoveUp = {},
-                        onMoveDown = {},
-                        onDelete = null,
-                    )
                 }
             }
-        }
 
-        // Pinned execution / Undo confirmation banner at bottom (matching Stitch mockup)
-        if (running != null) {
-            val runningText = stringResource(
-                R.string.quick_routines_running_banner,
-                running.routineName,
-                running.stepIndex,
-                running.totalSteps,
-                running.stepLabel,
-            )
-            Surface(
-                color = cs.primaryContainer.copy(alpha = 0.22f),
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(runningText)
-                    .testTag("routines_studio_running_banner"),
-            ) {
-                Row(
+            // Pinned execution / Undo confirmation banner at bottom (matching Stitch mockup)
+            if (running != null) {
+                val runningText = stringResource(
+                    R.string.quick_routines_running_banner,
+                    running.routineName,
+                    running.stepIndex,
+                    running.totalSteps,
+                    running.stepLabel,
+                )
+                Surface(
+                    color = cs.primaryContainer.copy(alpha = 0.22f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .linkpointPoliteStatus(runningText)
+                        .testTag("routines_studio_running_banner"),
                 ) {
-                    Text(
-                        text = runningText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedButton(
-                        onClick = onStopRoutine,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.errorContainer,
-                            contentColor = cs.onErrorContainer,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    Row(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("routines_studio_stop_button"),
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(stringResource(R.string.quick_routines_stop_button))
+                        Text(
+                            text = runningText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThemedButton(
+                            onClick = onStopRoutine,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.errorContainer,
+                                contentColor = cs.onErrorContainer,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("routines_studio_stop_button"),
+                        ) {
+                            Text(stringResource(R.string.quick_routines_stop_button))
+                        }
                     }
                 }
-            }
-        } else if (bannerState != null) {
-            Surface(
-                color = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(bannerState.message)
-                    .testTag("routines_studio_undo_banner"),
-            ) {
-                Row(
+            } else if (bannerState != null) {
+                Surface(
+                    color = cs.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .linkpointPoliteStatus(bannerState.message)
+                        .testTag("routines_studio_undo_banner"),
                 ) {
-                    Text(
-                        text = bannerState.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (bannerState.canUndo) {
-                        ThemedButton(
-                            onClick = onUndoBanner,
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("routines_studio_undo_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.automation_undo_button),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    } else {
-                        ThemedButton(
-                            onClick = onDismissBanner,
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("routines_studio_dismiss_button"),
-                        ) {
-                            Text(stringResource(R.string.quick_routines_dismiss_button))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = bannerState.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (bannerState.canUndo) {
+                            ThemedButton(
+                                onClick = onUndoBanner,
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("routines_studio_undo_button"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.automation_undo_button),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        } else {
+                            ThemedButton(
+                                onClick = onDismissBanner,
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("routines_studio_dismiss_button"),
+                            ) {
+                                Text(stringResource(R.string.quick_routines_dismiss_button))
+                            }
                         }
                     }
                 }
@@ -1697,6 +1702,38 @@ private const val MAX_DEBOUNCE_SEC = (AutomationTriggerType.MAX_DEBOUNCE_MS / 1_
 private const val MIN_COOLDOWN_SEC = (AutomationTriggerType.MIN_COOLDOWN_MS / 1_000L).toInt()
 private const val MAX_COOLDOWN_SEC = (AutomationTriggerType.MAX_COOLDOWN_MS / 1_000L).toInt()
 
+private data class AutomationRuleEditorDefaults(
+    val name: String,
+    val triggerType: AutomationTriggerType,
+    val matchValue: String,
+    val selectedRoutineId: String,
+    val debounceMs: Long,
+    val cooldownMs: Long,
+    val enabled: Boolean,
+)
+
+private fun resolveAutomationRuleEditorDefaults(
+    initialRule: AutomationRule?,
+    allRoutines: List<QuickRoutine>,
+): AutomationRuleEditorDefaults {
+    val triggerType = initialRule?.triggerType ?: AutomationTriggerType.REGION_ENTER
+    return AutomationRuleEditorDefaults(
+        name = initialRule?.name.orEmpty(),
+        triggerType = triggerType,
+        matchValue = initialRule?.matchValue.orEmpty(),
+        selectedRoutineId = initialRule?.routineId ?: allRoutines.firstOrNull()?.id.orEmpty(),
+        debounceMs = (initialRule?.debounceMs ?: triggerType.defaultDebounceMs).coerceIn(
+            AutomationTriggerType.MIN_DEBOUNCE_MS,
+            AutomationTriggerType.MAX_DEBOUNCE_MS,
+        ),
+        cooldownMs = (initialRule?.cooldownMs ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS).coerceIn(
+            AutomationTriggerType.MIN_COOLDOWN_MS,
+            AutomationTriggerType.MAX_COOLDOWN_MS,
+        ),
+        enabled = initialRule?.enabled ?: true,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AutomationRuleEditorSheet(
@@ -1706,30 +1743,13 @@ private fun AutomationRuleEditorSheet(
     onSave: (AutomationRule) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    var name by remember(initialRule) { mutableStateOf(initialRule?.name.orEmpty()) }
-    var triggerType by remember(initialRule) {
-        mutableStateOf(initialRule?.triggerType ?: AutomationTriggerType.REGION_ENTER)
-    }
-    var matchValue by remember(initialRule) { mutableStateOf(initialRule?.matchValue.orEmpty()) }
-    var selectedRoutineId by remember(initialRule, allRoutines) {
-        mutableStateOf(initialRule?.routineId ?: allRoutines.firstOrNull()?.id.orEmpty())
-    }
-    var debounceMs by remember(initialRule) {
-        mutableLongStateOf(
-            (initialRule?.debounceMs ?: triggerType.defaultDebounceMs).coerceIn(
-                AutomationTriggerType.MIN_DEBOUNCE_MS,
-                AutomationTriggerType.MAX_DEBOUNCE_MS,
-            ),
-        )
-    }
-    var cooldownMs by remember(initialRule) {
-        mutableLongStateOf(
-            (initialRule?.cooldownMs ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS).coerceIn(
-                AutomationTriggerType.MIN_COOLDOWN_MS,
-                AutomationTriggerType.MAX_COOLDOWN_MS,
-            ),
-        )
-    }
+    val defaults = resolveAutomationRuleEditorDefaults(initialRule, allRoutines)
+    var name by remember(initialRule) { mutableStateOf(defaults.name) }
+    var triggerType by remember(initialRule) { mutableStateOf(defaults.triggerType) }
+    var matchValue by remember(initialRule) { mutableStateOf(defaults.matchValue) }
+    var selectedRoutineId by remember(initialRule, allRoutines) { mutableStateOf(defaults.selectedRoutineId) }
+    var debounceMs by remember(initialRule) { mutableLongStateOf(defaults.debounceMs) }
+    var cooldownMs by remember(initialRule) { mutableLongStateOf(defaults.cooldownMs) }
     var showCustomDebounceInput by remember(initialRule) { mutableStateOf(false) }
     var customDebounceText by remember(initialRule) {
         mutableStateOf((debounceMs / 1_000L).toString())
@@ -1738,7 +1758,7 @@ private fun AutomationRuleEditorSheet(
     var customCooldownText by remember(initialRule) {
         mutableStateOf((cooldownMs / 1_000L).toString())
     }
-    var enabled by remember(initialRule) { mutableStateOf(initialRule?.enabled ?: true) }
+    var enabled by remember(initialRule) { mutableStateOf(defaults.enabled) }
 
     val debounceSec = (debounceMs / 1_000L).toInt()
     val isCustomDebounce = debounceSec.toLong() !in DEBOUNCE_PRESET_SECONDS

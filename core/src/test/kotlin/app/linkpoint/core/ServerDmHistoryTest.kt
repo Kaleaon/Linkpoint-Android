@@ -12,11 +12,20 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.ServerDmHistoryClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -388,6 +398,358 @@ class ServerDmHistoryTest {
     }
 
     @Test
+    fun `ChatHistoryDeduplicator normalizeText matches legacy whitespace and newline collapsing`() {
+        val legacyRegex = Regex("\\s+")
+        fun legacyNormalize(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n').trim().replace(legacyRegex, " ")
+
+        val samples = listOf(
+            "",
+            "   ",
+            "\r\n\t  \r ",
+            "hello",
+            "hello world",
+            "  hello world  ",
+            "hello  world",
+            "hello   world   again",
+            "line1\r\nline2\rline3\nline4",
+            "  \tMeet\r\nat  \t the\nsandbox! \r\n",
+            "a\tb\nc\rd\r\ne",
+            "already normalized text 123",
+        )
+        for (sample in samples) {
+            assertEquals("Mismatch for sample: ${sample.replace("\r", "\\r").replace("\n", "\\n")}", legacyNormalize(sample), ChatHistoryDeduplicator.normalizeText(sample))
+        }
+    }
+
+    @Test
+    fun `ChatHistoryDeduplicator matches brute-force reference semantics across randomized inputs`() {
+        fun referenceMerge(
+            primary: List<ChatEntry>,
+            secondary: List<ChatEntry>,
+            windowMs: Long,
+        ): List<ChatEntry> {
+            if (primary.isEmpty()) return secondary.sortedBy { it.timestampMs }
+            if (secondary.isEmpty()) return primary.sortedBy { it.timestampMs }
+            val merged = ArrayList<ChatEntry>(primary.size + secondary.size)
+            val primaryIms = ArrayList<ChatEntry>()
+            for (entry in primary) {
+                merged.add(entry)
+                if (entry.kind == ChatKind.IM) primaryIms.add(entry)
+            }
+            val consumed = BooleanArray(primaryIms.size)
+            val matched = BooleanArray(secondary.size)
+            for (sIdx in secondary.indices) {
+                val sec = secondary[sIdx]
+                val secId = sec.serverMessageId?.takeIf { it.isNotBlank() } ?: continue
+                if (sec.kind != ChatKind.IM) continue
+                val matchIdx = primaryIms.indices.firstOrNull { pIdx ->
+                    !consumed[pIdx] && primaryIms[pIdx].serverMessageId == secId
+                }
+                if (matchIdx != null) {
+                    consumed[matchIdx] = true
+                    matched[sIdx] = true
+                }
+            }
+            for (sIdx in secondary.indices) {
+                if (matched[sIdx]) continue
+                val sec = secondary[sIdx]
+                if (sec.kind != ChatKind.IM) {
+                    merged.add(sec)
+                    continue
+                }
+                var bestIdx = -1
+                var bestDelta = Long.MAX_VALUE
+                for (pIdx in primaryIms.indices) {
+                    if (consumed[pIdx]) continue
+                    val pri = primaryIms[pIdx]
+                    if (ChatHistoryDeduplicator.isDuplicateIm(pri, sec, windowMs)) {
+                        val delta = kotlin.math.abs(pri.timestampMs - sec.timestampMs)
+                        if (delta < bestDelta) {
+                            bestDelta = delta
+                            bestIdx = pIdx
+                        }
+                    }
+                }
+                if (bestIdx >= 0) {
+                    consumed[bestIdx] = true
+                    matched[sIdx] = true
+                } else {
+                    merged.add(sec)
+                }
+            }
+            merged.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
+            return merged
+        }
+
+        val rng = java.util.Random(42L)
+        val sessions = listOf(
+            Messages.imSessionId(agentId, peerId),
+            Messages.imSessionId(agentId, secondPeerId),
+            null,
+        )
+        val texts = listOf("ok", "  ok ", "ok\r\n", "hello  world", "hello\tworld", "unique")
+        val msgIds = listOf(null, "", "   ", msgId1, msgId2, msgId3, "srv-shared-1", "srv-shared-2")
+        val kinds = listOf(ChatKind.IM, ChatKind.IM, ChatKind.IM, ChatKind.LOCAL, ChatKind.SYSTEM)
+        val baseTs = 1_700_000_000_000L
+
+        fun randomEntries(count: Int, idOffset: Long): List<ChatEntry> = List(count) { idx ->
+            ChatEntry(
+                id = idOffset - idx.toLong(),
+                kind = kinds[rng.nextInt(kinds.size)],
+                fromId = peerId,
+                fromName = "Peer",
+                text = texts[rng.nextInt(texts.size)],
+                sessionId = sessions[rng.nextInt(sessions.size)],
+                outgoing = rng.nextBoolean(),
+                timestampMs = baseTs + (rng.nextInt(25) - 12) * 10_000L,
+                isHistorical = true,
+                serverMessageId = msgIds[rng.nextInt(msgIds.size)],
+            )
+        }
+
+        for (windowMs in listOf(-1L, 0L, 10_000L, ChatHistoryDeduplicator.DEFAULT_TIMESTAMP_WINDOW_MS)) {
+            repeat(15) { trial ->
+                val primary = randomEntries(35, -1_000L * (trial + 1))
+                val secondary = randomEntries(30, -50_000L * (trial + 1))
+                val expected = referenceMerge(primary, secondary, windowMs)
+                val actual = ChatHistoryDeduplicator.mergeImSources(primary, secondary, windowMs)
+                assertEquals("mergeImSources mismatch on window=$windowMs trial=$trial", expected, actual)
+            }
+        }
+    }
+
+    @Test
+    fun `ChatHistoryDeduplicator preserves edge-case semantics for ties, distinct serverMessageIds, repeats, and non-IMs`() {
+        val imSession = Messages.imSessionId(agentId, peerId)
+        val baseTs = 1_700_000_000_000L
+
+        // Timestamp window boundary in isDuplicateIm
+        val baseIm = ChatEntry(
+            id = -1L,
+            kind = ChatKind.IM,
+            fromId = peerId,
+            fromName = "Aria Vance",
+            text = "Boundary check",
+            sessionId = imSession,
+            outgoing = false,
+            timestampMs = baseTs,
+            isHistorical = true,
+        )
+        assertTrue(
+            ChatHistoryDeduplicator.isDuplicateIm(
+                baseIm,
+                baseIm.copy(id = -2L, timestampMs = baseTs + ChatHistoryDeduplicator.DEFAULT_TIMESTAMP_WINDOW_MS),
+            ),
+        )
+        assertFalse(
+            ChatHistoryDeduplicator.isDuplicateIm(
+                baseIm,
+                baseIm.copy(id = -3L, timestampMs = baseTs + ChatHistoryDeduplicator.DEFAULT_TIMESTAMP_WINDOW_MS + 1L),
+            ),
+        )
+
+        // Distinct non-blank serverMessageIds never match heuristically even with identical text and timestamp.
+        val serverA = baseIm.copy(id = -10L, text = "ok", timestampMs = baseTs, serverMessageId = msgId1)
+        val serverB = baseIm.copy(id = -11L, text = "ok", timestampMs = baseTs, serverMessageId = msgId2)
+        assertFalse(ChatHistoryDeduplicator.isDuplicateIm(serverA, serverB))
+
+        val distinctIdMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(serverA),
+            secondary = listOf(serverB),
+        )
+        assertEquals(listOf(-11L, -10L), distinctIdMerged.map { it.id })
+
+        val distinctIdFiltered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+            historical = listOf(serverA),
+            live = listOf(serverB.copy(isHistorical = false)),
+        )
+        assertEquals(listOf(-10L), distinctIdFiltered.map { it.id })
+
+        // Exact serverMessageId match takes precedence over a closer-timestamp heuristic candidate.
+        val priExactId = baseIm.copy(
+            id = -20L,
+            text = "edited text",
+            timestampMs = baseTs + 500_000L, // outside heuristic window
+            serverMessageId = msgId3,
+        )
+        val priHeuristic = baseIm.copy(
+            id = -21L,
+            text = "hello",
+            timestampMs = baseTs,
+            serverMessageId = null,
+        )
+        val secExactId = baseIm.copy(
+            id = -22L,
+            text = "hello",
+            timestampMs = baseTs,
+            serverMessageId = msgId3,
+        )
+        val secHeuristic = baseIm.copy(
+            id = -23L,
+            text = "hello",
+            timestampMs = baseTs + 1_000L,
+            serverMessageId = null,
+        )
+        val precedenceMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(priExactId, priHeuristic),
+            secondary = listOf(secExactId, secHeuristic),
+        )
+        // secExactId consumes priExactId by serverMessageId, leaving priHeuristic to consume secHeuristic.
+        assertEquals(listOf(-21L, -20L), precedenceMerged.map { it.id })
+
+        // Clock-skew tie-breaking: equidistant primary entries break ties by lowest original primary index.
+        val tieEarlier = baseIm.copy(id = -30L, text = "tie", timestampMs = baseTs - 10_000L)
+        val tieLater = baseIm.copy(id = -31L, text = "tie", timestampMs = baseTs + 10_000L)
+        val secMiddle = baseIm.copy(id = -32L, text = "tie", timestampMs = baseTs)
+        val secCloserToEarlier = baseIm.copy(id = -33L, text = "tie", timestampMs = baseTs - 12_000L)
+        val tieMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(tieLater, tieEarlier), // tieLater is index 0, tieEarlier is index 1
+            secondary = listOf(secMiddle, secCloserToEarlier),
+        )
+        // secMiddle ties between tieLater (idx 0) and tieEarlier (idx 1) -> consumes tieLater (idx 0);
+        // secCloserToEarlier then consumes tieEarlier (idx 1).
+        assertEquals(listOf(-30L, -31L), tieMerged.map { it.id })
+
+        // Repeated identical text: 2 in primary, 3 in secondary -> 1-to-1 consumption leaves 3 total.
+        val repPri = listOf(
+            baseIm.copy(id = -40L, text = "ok", timestampMs = baseTs),
+            baseIm.copy(id = -41L, text = "ok", timestampMs = baseTs + 5_000L),
+        )
+        val repSec = listOf(
+            baseIm.copy(id = -42L, text = "  ok ", timestampMs = baseTs + 1_000L),
+            baseIm.copy(id = -43L, text = "ok\r\n", timestampMs = baseTs + 6_000L),
+            baseIm.copy(id = -44L, text = "ok", timestampMs = baseTs + 7_000L),
+        )
+        val repMerged = ChatHistoryDeduplicator.mergeImSources(primary = repPri, secondary = repSec)
+        assertEquals(listOf(-40L, -41L, -44L), repMerged.map { it.id })
+
+        // Non-IM entries pass through untouched in both mergeImSources and filterHistoricalDuplicatesAgainstLive.
+        val localChatPri = ChatEntry(
+            id = -50L,
+            kind = ChatKind.LOCAL,
+            fromId = peerId,
+            fromName = "Aria Vance",
+            text = "Local line",
+            timestampMs = baseTs,
+            isHistorical = true,
+        )
+        val localChatSec = localChatPri.copy(id = -51L)
+        val systemSec = ChatEntry(
+            id = -52L,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = "Notice",
+            timestampMs = baseTs + 1_000L,
+            isHistorical = true,
+        )
+        val nonImMerged = ChatHistoryDeduplicator.mergeImSources(
+            primary = listOf(localChatPri, baseIm),
+            secondary = listOf(localChatSec, systemSec),
+        )
+        assertEquals(listOf(-51L, -50L, -1L, -52L), nonImMerged.map { it.id })
+
+        val nonImFiltered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+            historical = listOf(localChatPri, baseIm, systemSec),
+            live = listOf(localChatPri.copy(isHistorical = false), baseIm.copy(id = 100L, isHistorical = false)),
+        )
+        assertEquals(listOf(-50L, -52L), nonImFiltered.map { it.id })
+    }
+
+    @Test
+    fun `ChatHistoryDeduplicator handles 2000-by-1000 merge and live filtering within tight latency budget`() {
+        val threadCount = 20
+        val sessions = List(threadCount) { idx ->
+            val peer = UUID(0L, (idx + 100).toLong())
+            peer to Messages.imSessionId(agentId, peer)
+        }
+        val baseTs = 1_700_000_000_000L
+
+        val primary = ArrayList<ChatEntry>(2_000)
+        for (i in 0 until 2_000) {
+            val (peer, sessionId) = sessions[i % threadCount]
+            // Mix unique messages with dense repeated "ok" messages to exercise bucket lookup & skip pointers.
+            val text = if (i % 10 == 0) "ok" else "Server message #$i\r\nwith  spacing"
+            primary.add(
+                ChatEntry(
+                    id = -(i + 1).toLong(),
+                    kind = ChatKind.IM,
+                    fromId = if (i % 2 == 0) peer else agentId,
+                    fromName = "Peer ${i % threadCount}",
+                    text = text,
+                    sessionId = sessionId,
+                    outgoing = i % 2 == 1,
+                    timestampMs = baseTs + i * 1_000L,
+                    isHistorical = true,
+                    serverMessageId = "srv-msg-$i",
+                ),
+            )
+        }
+
+        val secondary = ArrayList<ChatEntry>(1_000)
+        for (i in 0 until 1_000) {
+            val (peer, sessionId) = sessions[i % threadCount]
+            val isDuplicate = i < 700
+            val text = when {
+                !isDuplicate -> "Local-only message #$i"
+                i % 10 == 0 -> "  ok  "
+                else -> "Server message #$i with spacing"
+            }
+            secondary.add(
+                ChatEntry(
+                    id = -(10_000 + i).toLong(),
+                    kind = ChatKind.IM,
+                    fromId = if (i % 2 == 0) peer else agentId,
+                    fromName = "Peer ${i % threadCount}",
+                    text = text,
+                    sessionId = sessionId,
+                    outgoing = i % 2 == 1,
+                    timestampMs = baseTs + i * 1_000L + 2_500L, // 2.5s skew
+                    isHistorical = true,
+                    serverMessageId = if (isDuplicate && i % 3 == 0) "srv-msg-$i" else null,
+                ),
+            )
+        }
+
+        val live = ArrayList<ChatEntry>(500)
+        for (i in 1_500 until 2_000) {
+            val (peer, sessionId) = sessions[i % threadCount]
+            val text = if (i % 10 == 0) "ok" else "Server message #$i with spacing"
+            live.add(
+                ChatEntry(
+                    id = (i + 1).toLong(),
+                    kind = ChatKind.IM,
+                    fromId = if (i % 2 == 0) peer else agentId,
+                    fromName = "Peer ${i % threadCount}",
+                    text = text,
+                    sessionId = sessionId,
+                    outgoing = i % 2 == 1,
+                    timestampMs = baseTs + i * 1_000L + 1_000L,
+                    isHistorical = false,
+                ),
+            )
+        }
+
+        // Warm up JIT before timing.
+        val warmupMerged = ChatHistoryDeduplicator.mergeImSources(primary, secondary)
+        val warmupFiltered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(warmupMerged, live)
+        assertEquals(2_300, warmupMerged.size)
+        assertEquals(1_800, warmupFiltered.size)
+
+        val startNanos = System.nanoTime()
+        val merged = ChatHistoryDeduplicator.mergeImSources(primary, secondary)
+        val filtered = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(merged, live)
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        assertEquals(2_300, merged.size)
+        assertEquals(1_800, filtered.size)
+        assertTrue(
+            "Expected indexed 2,000x1,000 merge + live filter to complete within 500ms, took ${elapsedMs}ms",
+            elapsedMs < 500L,
+        )
+    }
+
+    @Test
     fun `ViewerSession hydrateChatHistory deduplicates against live IMs and clearHistoricalChat wipes server DMs`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -420,5 +782,321 @@ class ServerDmHistoryTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun testPeerId(index: Int): UUID = UUID.fromString("44444444-4444-4444-8444-%012x".format(index + 1))
+
+    private fun testTimeUuid(index: Int): String = "%08x-0000-11f1-8000-%012x".format(index + 1, index + 1)
+
+    private fun conversationsXml(me: UUID, peers: List<UUID>): ByteArray {
+        val payload = peers.mapIndexed { idx, peer ->
+            mapOf(
+                "conversation_type" to "direct",
+                "conversation_id" to ServerDmHistoryClient.directConversationId(me, peer),
+                "other_participant_id" to peer.toString(),
+                "last_msg_id" to testTimeUuid(idx),
+            )
+        }
+        return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun historyPageXml(me: UUID, peer: UUID, idx: Int): ByteArray {
+        val convId = ServerDmHistoryClient.directConversationId(me, peer)
+        val payload = mapOf(
+            "conversation_id" to convId,
+            "limit" to ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+            "messages" to listOf(
+                mapOf(
+                    "conversation_id" to convId,
+                    "msg_id" to testTimeUuid(idx),
+                    "from_id" to peer.toString(),
+                    "from_name" to "Peer $idx",
+                    "message" to "Hello from peer $idx",
+                    "dialog" to 0,
+                    "created_at" to "2026-11-24T18:%02d:00Z".format(idx % 60),
+                ),
+            ),
+        )
+        return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun extractRequestedConversationId(body: ByteArray): String {
+        val parsed = Llsd.parseXml(body) as Map<*, *>
+        return parsed["conversation_id"] as String
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fetchInitialServerDmHistory bounds concurrency, runs in parallel waves, and emits once`() = runTest {
+        val threadCount = ViewerSession.MAX_INITIAL_SERVER_DM_THREADS
+        val peers = (0 until threadCount).map { testPeerId(it) }
+        val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val convUrl = "https://sim.agni.lindenlab.com/cap/convs"
+        val histUrl = "https://sim.agni.lindenlab.com/cap/history"
+        val perRequestDelayMs = 100L
+
+        val inFlight = AtomicInteger(0)
+        val maxInFlight = AtomicInteger(0)
+        val postCalls = AtomicInteger(0)
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postCalls.incrementAndGet()
+                val active = inFlight.incrementAndGet()
+                val _ = maxInFlight.accumulateAndGet(active, ::maxOf)
+                try {
+                    delay(perRequestDelayMs)
+                    val convId = extractRequestedConversationId(body)
+                    val (idx, peer) = peerByConvId.getValue(convId)
+                    return HttpResponse(200, historyPageXml(agentId, peer, idx))
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+        }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(agentId = agentId)
+
+        val historyEmissions = AtomicInteger(0)
+        val hasMoreEmissions = AtomicInteger(0)
+        val chatEmissions = AtomicInteger(0)
+        val collectorDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val historyCollector = backgroundScope.launch(collectorDispatcher) {
+            session.serverDmHistory.drop(1).collect { val _ = historyEmissions.incrementAndGet() }
+        }
+        val hasMoreCollector = backgroundScope.launch(collectorDispatcher) {
+            session.serverDmHasMore.drop(1).collect { val _ = hasMoreEmissions.incrementAndGet() }
+        }
+        val chatCollector = backgroundScope.launch(collectorDispatcher) {
+            session.chat.drop(1).collect { val _ = chatEmissions.incrementAndGet() }
+        }
+
+        val startVirtualMs = currentTime
+        session.fetchInitialServerDmHistory(
+            conversationsUrl = convUrl,
+            historyUrl = histUrl,
+            me = agentId,
+        )
+        val elapsedVirtualMs = currentTime - startVirtualMs
+
+        historyCollector.cancel()
+        hasMoreCollector.cancel()
+        chatCollector.cancel()
+
+        assertEquals(threadCount, postCalls.get())
+        assertEquals(
+            "Peak concurrent fetchHistoryPage calls must equal SERVER_DM_FETCH_CONCURRENCY",
+            ViewerSession.SERVER_DM_FETCH_CONCURRENCY,
+            maxInFlight.get(),
+        )
+        val expectedWaves = (threadCount + ViewerSession.SERVER_DM_FETCH_CONCURRENCY - 1) / ViewerSession.SERVER_DM_FETCH_CONCURRENCY
+        assertEquals(
+            "20 threads must complete in ceil(20 / SERVER_DM_FETCH_CONCURRENCY) wave times",
+            expectedWaves * perRequestDelayMs,
+            elapsedVirtualMs,
+        )
+        assertEquals("_serverDmHistory must emit once for the entire initial batch", 1, historyEmissions.get())
+        assertEquals("_serverDmHasMore must emit once for the entire initial batch", 1, hasMoreEmissions.get())
+        assertEquals("_chat must emit once for the entire initial batch", 1, chatEmissions.get())
+        assertEquals(peers.toSet(), session.serverDmHistory.value.keys)
+        assertEquals(threadCount, session.chat.value.size)
+    }
+
+    @Test
+    fun `fetchInitialServerDmHistory filters muted residents upfront before launching HTTP requests`() = runTest {
+        val peers = (0 until 6).map { testPeerId(it) }
+        val mutedPeers = setOf(peers[1], peers[4])
+        val unmutedPeers = peers.filterNot { it in mutedPeers }
+        val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val requestedConvIds = Collections.synchronizedList(mutableListOf<String>())
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val convId = extractRequestedConversationId(body)
+                val _ = requestedConvIds.add(convId)
+                val (idx, peer) = peerByConvId.getValue(convId)
+                return HttpResponse(200, historyPageXml(agentId, peer, idx))
+            }
+        }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(agentId = agentId, mutedIds = mutedPeers)
+
+        session.fetchInitialServerDmHistory(
+            conversationsUrl = "https://sim.agni.lindenlab.com/cap/convs",
+            historyUrl = "https://sim.agni.lindenlab.com/cap/history",
+            me = agentId,
+        )
+
+        val mutedConvIds = mutedPeers.map { ServerDmHistoryClient.directConversationId(agentId, it) }.toSet()
+        assertTrue("Muted residents must never trigger fetchHistoryPage requests", requestedConvIds.none { it in mutedConvIds })
+        assertEquals(unmutedPeers.size, requestedConvIds.size)
+        assertEquals(unmutedPeers.toSet(), session.serverDmHistory.value.keys)
+        assertEquals(unmutedPeers.size, session.chat.value.size)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fetchInitialServerDmHistory isolates per-thread failures without aborting sibling fetches`() = runTest {
+        val peers = (0 until 10).map { testPeerId(it) }
+        val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val failingIndices = setOf(1, 3, 5, 7)
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val convId = extractRequestedConversationId(body)
+                val (idx, peer) = peerByConvId.getValue(convId)
+                return when (idx) {
+                    1 -> HttpResponse(500, ByteArray(0))
+                    3 -> throw IOException("Read timed out")
+                    5 -> HttpResponse(200, "<not-valid-llsd".toByteArray(Charsets.UTF_8))
+                    7 -> throw IllegalStateException("Unexpected error")
+                    else -> HttpResponse(200, historyPageXml(agentId, peer, idx))
+                }
+            }
+        }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(agentId = agentId)
+
+        val historyEmissions = AtomicInteger(0)
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            session.serverDmHistory.drop(1).collect { val _ = historyEmissions.incrementAndGet() }
+        }
+
+        session.fetchInitialServerDmHistory(
+            conversationsUrl = "https://sim.agni.lindenlab.com/cap/convs",
+            historyUrl = "https://sim.agni.lindenlab.com/cap/history",
+            me = agentId,
+        )
+        collector.cancel()
+
+        val expectedHealthyPeers = peers.filterIndexed { idx, _ -> idx !in failingIndices }.toSet()
+        assertEquals(1, historyEmissions.get())
+        assertEquals(expectedHealthyPeers, session.serverDmHistory.value.keys)
+        assertEquals(expectedHealthyPeers.size, session.chat.value.size)
+    }
+
+    @Test
+    fun `disabling sync or disconnecting mid-sync cancels in-flight fetches and leaves history empty`() = runBlocking {
+        suspend fun verifyMidSyncCancellation(triggerCancel: suspend (ViewerSession) -> Unit) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val peers = (0 until ViewerSession.MAX_INITIAL_SERVER_DM_THREADS).map { testPeerId(it) }
+                val inFlight = AtomicInteger(0)
+                val cancelled = AtomicInteger(0)
+                val firstWaveActive = CompletableDeferred<Unit>()
+                val holdGate = CompletableDeferred<Unit>()
+                val allExited = CompletableDeferred<Unit>()
+
+                val mockHttp = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(200, conversationsXml(agentId, peers))
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        val active = inFlight.incrementAndGet()
+                        if (active >= ViewerSession.SERVER_DM_FETCH_CONCURRENCY) {
+                            val _ = firstWaveActive.complete(Unit)
+                        }
+                        try {
+                            holdGate.await()
+                            return HttpResponse(200, ByteArray(0))
+                        } catch (e: CancellationException) {
+                            val _ = cancelled.incrementAndGet()
+                            throw e
+                        } finally {
+                            if (inFlight.decrementAndGet() == 0 && firstWaveActive.isCompleted) {
+                                val _ = allExited.complete(Unit)
+                            }
+                        }
+                    }
+                }
+
+                val session = createTestViewerSession(http = mockHttp, scope = scope)
+                session.configureConnectedForServerDmTest(agentId = agentId)
+                session.launchServerDmHistoryHydration(
+                    mapOf(
+                        Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS to "https://sim.agni.lindenlab.com/cap/convs",
+                        Caps.CAP_PERSISTENT_CHAT_HISTORY to "https://sim.agni.lindenlab.com/cap/history",
+                    ),
+                )
+
+                withTimeout(2_000L) { firstWaveActive.await() }
+                triggerCancel(session)
+                withTimeout(2_000L) { allExited.await() }
+
+                assertTrue(
+                    "All in-flight wave fetches must be cancelled, got ${cancelled.get()}",
+                    cancelled.get() >= ViewerSession.SERVER_DM_FETCH_CONCURRENCY,
+                )
+                assertTrue("serverDmHistory must remain empty after mid-sync cancel", session.serverDmHistory.value.isEmpty())
+                assertTrue("chat must remain empty after mid-sync cancel", session.chat.value.isEmpty())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        verifyMidSyncCancellation { session -> session.setServerDmSyncEnabled(false) }
+        verifyMidSyncCancellation { session -> session.logout() }
     }
 }
