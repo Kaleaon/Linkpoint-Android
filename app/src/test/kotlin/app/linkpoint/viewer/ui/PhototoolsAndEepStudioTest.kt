@@ -100,7 +100,7 @@ class PhototoolsAndEepStudioTest {
 
         assertTrue(
             "WorldScreen must instantiate HandheldGyroViewfinderController",
-            world.contains("HandheldGyroViewfinderController(ctx)"),
+            world.contains("HandheldGyroViewfinderController(\n            context = ctx,"),
         )
         assertTrue(
             "WorldScreen must expose Gyro Viewfinder snapshot HUD bar controls",
