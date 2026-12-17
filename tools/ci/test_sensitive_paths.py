@@ -150,10 +150,20 @@ class GlobAndClassificationTest(unittest.TestCase):
         self.assertEqual(missing["sensitive_categories"], ["policy_unavailable"])
         self.assertFalse(missing["automerge_eligible"])
 
+        missing_diff = sp.classify_sensitive_paths(None)
+        self.assertTrue(missing_diff["sensitive"])
+        self.assertEqual(missing_diff["sensitive_categories"], ["diff_unavailable"])
+        self.assertFalse(missing_diff["automerge_eligible"])
+
         empty = sp.classify_sensitive_paths([])
-        self.assertTrue(empty["sensitive"])
-        self.assertEqual(empty["sensitive_categories"], ["diff_unavailable"])
-        self.assertFalse(empty["automerge_eligible"])
+        self.assertFalse(empty["sensitive"])
+        self.assertEqual(empty["sensitive_categories"], [])
+        self.assertTrue(empty["automerge_eligible"])
+
+        empty_missing_policy = sp.classify_sensitive_paths([], policy_path="/nonexistent/sensitive-paths.json")
+        self.assertTrue(empty_missing_policy["sensitive"])
+        self.assertEqual(empty_missing_policy["sensitive_categories"], ["policy_unavailable"])
+        self.assertFalse(empty_missing_policy["automerge_eligible"])
 
     def test_actions_gradle_helper_scripts_and_revyl_are_classified_as_security(self) -> None:
         newly_protected_paths = (

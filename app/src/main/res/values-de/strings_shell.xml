@@ -321,6 +321,13 @@
     <string name="privacy_shield_screenshot_banner_body">Der Datenschutzschild ist aus. Aktiviere ihn, um Guthaben, Regionsnamen und Chat-Vorschauen zu verbergen.</string>
     <string name="privacy_shield_screenshot_banner_enable">Aktivieren</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot erkannt</string>
+    <string name="privacy_shield_topbar_pill_cd">Datenschutzschild</string>
+    <string name="privacy_shield_topbar_pill_label">Schild</string>
+    <string name="privacy_shield_topbar_recording_action">Status des Bildschirmaufnahme-Schutzes anzeigen</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Der Datenschutzschild bleibt während der Bildschirmaufnahme automatisch aktiv.</string>
+    <string name="privacy_shield_topbar_state_active">Aktiv</string>
+    <string name="privacy_shield_topbar_state_recording">Aktiv bei Bildschirmaufnahme</string>
+    <string name="privacy_shield_topbar_turn_off_action">Datenschutzschild ausschalten</string>
     <string name="qr_action_close">QR-Blatt schließen</string>
     <string name="qr_action_scan">QR scannen</string>
     <string name="qr_action_show">QR anzeigen</string>

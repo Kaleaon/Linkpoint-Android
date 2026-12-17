@@ -444,6 +444,63 @@
     <string name="world_beacon_width_label">Beacon Width</string>
     <string name="world_beacons_highlights_section">Beacons &amp; Highlights</string>
     <string name="world_beacons_highlights_subtitle">Highlight transparent surfaces and locate scripted, physical, sound, particle, or media objects in 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">Skipped %1$d locked or non-modifiable linkset</item>
+        <item quantity="other">Skipped all %1$d locked or non-modifiable linksets</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Selected linksets are already aligned</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Already aligned · Skipped %1$d locked</item>
+        <item quantity="other">Already aligned · Skipped %1$d locked</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Anchor to root (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Anchor to root</string>
+    <string name="world_build_align_axis_section">World Axis</string>
+    <string name="world_build_align_distribute_action">Distribute Evenly</string>
+    <string name="world_build_align_distribute_section">Spacing</string>
+    <string name="world_build_align_edge_center">Center</string>
+    <string name="world_build_align_edge_max">Max</string>
+    <string name="world_build_align_edge_min">Min</string>
+    <string name="world_build_align_edge_section">Align Edge</string>
+    <string name="world_build_align_edit_kind">Align</string>
+    <string name="world_build_align_mode_distribute">Distribute</string>
+    <string name="world_build_align_mode_flush">Flush</string>
+    <string name="world_build_align_mode_section">Alignment Mode</string>
+    <string name="world_build_align_mode_stack">Stack</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Redid alignment (%1$d linkset updated)</item>
+        <item quantity="other">Redid alignment (%1$d linksets updated)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">Distributed %1$d linkset along %2$s · Tap Undo to revert</item>
+        <item quantity="other">Distributed %1$d linksets along %2$s · Tap Undo to revert</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">Distributed %1$d linkset along %2$s · Skipped %3$d locked</item>
+        <item quantity="other">Distributed %1$d linksets along %2$s · Skipped %3$d locked</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">Aligned %1$d linkset to %2$s · Tap Undo to revert</item>
+        <item quantity="other">Aligned %1$d linksets to %2$s · Tap Undo to revert</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">Aligned %1$d linkset to %2$s · Skipped %3$d locked</item>
+        <item quantity="other">Aligned %1$d linksets to %2$s · Skipped %3$d locked</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">Stacked %1$d linkset along %2$s · Tap Undo to revert</item>
+        <item quantity="other">Stacked %1$d linksets along %2$s · Tap Undo to revert</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">Stacked %1$d linkset along %2$s · Skipped %3$d locked</item>
+        <item quantity="other">Stacked %1$d linksets along %2$s · Skipped %3$d locked</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Select 3 or more linksets to distribute evenly.</string>
+    <string name="world_build_align_select_two_hint">Select 2 or more prims to align or stack.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Undid alignment (%1$d linkset restored)</item>
+        <item quantity="other">Undid alignment (%1$d linksets restored)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
@@ -758,6 +815,7 @@
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
     <string name="world_build_studio_size_z">Size Z</string>
+    <string name="world_build_studio_tab_align">Align</string>
     <string name="world_build_studio_tab_contents">Contents</string>
     <string name="world_build_studio_tab_create">Create</string>
     <string name="world_build_studio_tab_features">Features</string>
@@ -1438,6 +1496,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Rotation sensor unavailable on this device</string>
     <string name="world_quick_prefs_hover_text">Hover Text</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Hidden while Privacy Shield is active (saved preference kept)</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
     <string name="world_quick_prefs_land_owners">Land Owners</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>
@@ -1472,17 +1531,41 @@
     <string name="world_shared_media_action_details">Details</string>
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>
+    <string name="world_shared_media_action_retry">Retry</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Media</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
+    <string name="world_shared_media_dismiss_banner_cd">Dismiss status notice</string>
+    <string name="world_shared_media_error_navigation_blocked">Navigation was blocked by this object’s media permissions or whitelist.</string>
+    <string name="world_shared_media_error_navigation_disabled">Navigation is disabled by this object’s media permissions.</string>
+    <string name="world_shared_media_error_no_browser">No browser app is available to open this link.</string>
+    <string name="world_shared_media_error_non_public_address">This media address was blocked because it points to a private or local network.</string>
+    <string name="world_shared_media_error_page_load_failed">Couldn’t load this page. Check your connection and try again.</string>
+    <string name="world_shared_media_error_playback_denied">Playback controls are restricted by this object’s permissions.</string>
+    <string name="world_shared_media_error_touch_rlva">Touch is blocked by RLVa beyond %1$.1f m.</string>
+    <string name="world_shared_media_error_unsupported_scheme">This link uses an unsupported address type and was blocked.</string>
+    <string name="world_shared_media_error_video_generic">Couldn’t play this media stream. Tap Retry to try again.</string>
+    <string name="world_shared_media_error_video_http_auth">This media stream requires permission or access was denied (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_not_found">This media stream could not be found (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_other">This media stream is currently unavailable (HTTP %1$d).</string>
+    <string name="world_shared_media_error_video_http_server">The media server is having trouble right now (HTTP %1$d). Tap Retry to try again.</string>
+    <string name="world_shared_media_error_video_network">Couldn’t connect to the media stream. Check your network and tap Retry.</string>
+    <string name="world_shared_media_error_video_timeout">The media stream timed out. Check your connection and tap Retry.</string>
+    <string name="world_shared_media_error_video_unsupported_format">This media format isn’t supported on your device. Try opening it externally.</string>
+    <string name="world_shared_media_error_whitelist_bounce">This link isn’t allowed by the object’s media whitelist. Returned to the allowed page.</string>
     <string name="world_shared_media_face_chip">Face %1$d</string>
     <string name="world_shared_media_forward_cd">Forward</string>
     <string name="world_shared_media_hud_subtitle">Owner: %1$s · HUD · Face %2$d</string>
     <string name="world_shared_media_live">LIVE</string>
     <string name="world_shared_media_no_url">No media URL configured on Face %1$d</string>
     <string name="world_shared_media_probing">Probing media…</string>
+    <string name="world_shared_media_recovery_video_title">Video playback interrupted</string>
+    <string name="world_shared_media_recovery_webview_body">The web renderer closed unexpectedly. Tap Retry to reload the page.</string>
+    <string name="world_shared_media_recovery_webview_title">Web view stopped responding</string>
+    <string name="world_shared_media_reload_cd">Reload media</string>
     <string name="world_shared_media_scrubber_cd">Media playback position</string>
     <string name="world_shared_media_scrubber_state">%1$s of %2$s</string>
+    <string name="world_shared_media_status_touched_face">Touched face %1$d.</string>
     <string name="world_shared_media_subtitle">Owner: %1$s · %2$.1f m · Face %3$d</string>
     <string name="world_shared_media_unsupported">Unsupported media type</string>
     <string name="world_shared_media_url_label">Media URL</string>

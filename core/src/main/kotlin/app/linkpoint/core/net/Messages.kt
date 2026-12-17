@@ -1460,6 +1460,80 @@ object Messages {
         return Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
     }
 
+    /** Safe maximum message body size for `MultipleObjectUpdate` batches so UDP packets stay under the 1200-byte SL MTU. */
+    const val MAX_MULTI_UPDATE_BODY_BYTES = 1100
+
+    /** Single object transform entry for [multipleObjectUpdateBatch]. */
+    data class ObjectTransformUpdate(
+        val localId: Long,
+        val position: Vec3? = null,
+        val rotationXyz: Vec3? = null,
+        val scale: Vec3? = null,
+    )
+
+    /**
+     * Encode multiple object transform updates into one or more MTU-safe `MultipleObjectUpdate`
+     * (Medium 2) packets, chunking `ObjectData` blocks under [maxBodyBytes] (default 1100 bytes)
+     * and the 255-block `u8` count ceiling.
+     */
+    fun multipleObjectUpdateBatch(
+        agentId: UUID,
+        sessionId: UUID,
+        updates: List<ObjectTransformUpdate>,
+        maxBodyBytes: Int = MAX_MULTI_UPDATE_BODY_BYTES,
+    ): List<Outgoing> {
+        val encodedEntries = ArrayList<Pair<Long, Pair<Int, ByteArray>>>(updates.size)
+        for (update in updates) {
+            var type = 0
+            val data = WireWriter()
+            if (update.position != null) {
+                type = type or 0x01
+                data.vec3(update.position.x, update.position.y, update.position.z)
+            }
+            if (update.rotationXyz != null) {
+                type = type or 0x02
+                data.quat(update.rotationXyz.x, update.rotationXyz.y, update.rotationXyz.z)
+            }
+            if (update.scale != null) {
+                type = type or 0x04
+                data.vec3(update.scale.x, update.scale.y, update.scale.z)
+            }
+            if (type == 0) continue
+            encodedEntries += update.localId to (type to data.toByteArray())
+        }
+        if (encodedEntries.isEmpty()) return emptyList()
+
+        val fixedHeaderBytes = 32 + 1 // AgentData (32) + ObjectData count u8 (1)
+        val packets = mutableListOf<Outgoing>()
+        val currentChunk = mutableListOf<Pair<Long, Pair<Int, ByteArray>>>()
+        var currentBytes = fixedHeaderBytes
+
+        fun flushChunk() {
+            if (currentChunk.isEmpty()) return
+            val w = agentData(agentId, sessionId).u8(currentChunk.size)
+            for ((localId, typeAndPayload) in currentChunk) {
+                w.u32(localId)
+                    .u8(typeAndPayload.first)
+                    .bin1(typeAndPayload.second)
+            }
+            packets += Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
+            currentChunk.clear()
+            currentBytes = fixedHeaderBytes
+        }
+
+        for (entry in encodedEntries) {
+            // ObjectLocalID (4) + Type (1) + Data length u8 (1) + payload bytes
+            val entryBytes = 6 + entry.second.second.size
+            if (currentChunk.isNotEmpty() && (currentChunk.size >= 255 || currentBytes + entryBytes > maxBodyBytes)) {
+                flushChunk()
+            }
+            currentChunk += entry
+            currentBytes += entryBytes
+        }
+        flushChunk()
+        return packets
+    }
+
     /** Bit flag OR'd into `AttachmentPt` / `AttachmentPoint` to stack instead of replacing existing attachments. */
     const val ATTACHMENT_ADD_FLAG = 0x80
 
