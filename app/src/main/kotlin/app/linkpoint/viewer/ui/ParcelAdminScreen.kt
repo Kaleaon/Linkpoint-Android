@@ -102,6 +102,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -2755,11 +2756,12 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // 256m x 256m interactive 2D parcel grid canvas
+        val lp = LocalLinkpoint.current
         val selfColor = cs.primary.copy(alpha = 0.28f)
         val groupColor = cs.tertiary.copy(alpha = 0.28f)
         val otherColor = cs.secondary.copy(alpha = 0.24f)
-        val forSaleColor = Color(0xFFFFC107).copy(alpha = 0.30f)
-        val auctionColor = Color(0xFF9C27B0).copy(alpha = 0.30f)
+        val forSaleColor = lp.warn.copy(alpha = 0.30f)
+        val auctionColor = lp.info.copy(alpha = 0.30f)
         val borderColor = cs.onSurface.copy(alpha = 0.85f)
         val gridLineColor = cs.outlineVariant.copy(alpha = 0.35f)
         val selectionFill = cs.primary.copy(alpha = 0.35f)

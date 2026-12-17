@@ -1009,6 +1009,8 @@
     <string name="world_hud_quick_chip">Rápido</string>
     <string name="world_hud_reattach_unavailable">Reanexar indisponível (não está no inventário)</string>
     <string name="world_hud_recenter_xr_chip">Centralizar XR</string>
+    <string name="world_hud_rlva_hidden_notice">Restrição RLVa ativa: HUDs vestidos estão ocultos (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Restrição RLVa ativa: a interação com HUDs está bloqueada (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Diminuir escala do HUD</string>
     <string name="world_hud_scale_increase_cd">Aumentar escala do HUD</string>
     <string name="world_hud_scale_reset_cd">Redefinir escala e posição do HUD</string>
