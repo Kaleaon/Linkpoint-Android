@@ -1276,21 +1276,27 @@ class ViewerSession(
         folderParentIndex.clear()
         for (folder in folders.values) {
             val parentId = folder.parentId ?: continue
+            if (parentId == folder.id) continue
             folderParentIndex[folder.id] = parentId
             folderChildrenIndex.getOrPut(parentId) { LinkedHashSet() }.add(folder.id)
         }
         folderIndexDirty = false
     }
 
-    private fun collectSubtreeFolderIdsLocked(rootId: UUID, out: MutableSet<UUID>) {
+    private fun collectSubtreeFolderIdsLocked(
+        rootId: UUID,
+        out: MutableSet<UUID>,
+        protectedIds: Set<UUID> = emptySet(),
+    ) {
+        if (rootId in protectedIds) return
         val queue = ArrayDeque<UUID>()
         queue.addLast(rootId)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            if (!out.add(current)) continue
+            if (current in protectedIds || !out.add(current)) continue
             val children = folderChildrenIndex[current] ?: continue
             for (childId in children) {
-                if (childId !in out) {
+                if (childId !in protectedIds && childId !in out) {
                     queue.addLast(childId)
                 }
             }
@@ -28753,14 +28759,46 @@ class ViewerSession(
                         version = effectiveVersion,
                         descendents = effectiveDescendents,
                     )
-                    fetched.parentId?.let { parentId ->
-                        returnedChildren.getOrPut(parentId) { HashSet() }.add(fetched.id)
-                    }
                     allFolderUpdateIds.add(fetched.id)
                 }
             }
 
-            // Resolve removed direct children and their subtrees using the session-owned
+            // Apply parent-child updates from the final post-merge mergedFolders map before
+            // pruning missing children so reparented folders are already detached from their
+            // old parents and each folder maps to one authoritative post-merge parent.
+            var skeletonChanged = false
+            for ((fid, updatedFolder) in mergedFolders) {
+                val prior = st.folders[fid]
+                val oldParent = folderParentIndex[fid]
+                val newParent = updatedFolder.parentId?.takeIf { it != fid }
+                if (newParent != null) {
+                    returnedChildren.getOrPut(newParent) { HashSet() }.add(fid)
+                }
+                if (oldParent != newParent) {
+                    if (oldParent != null) {
+                        folderChildrenIndex[oldParent]?.remove(fid)
+                    }
+                    if (newParent != null) {
+                        folderParentIndex[fid] = newParent
+                        folderChildrenIndex.getOrPut(newParent) { LinkedHashSet() }.add(fid)
+                    } else {
+                        folderParentIndex.remove(fid)
+                    }
+                }
+                if (prior == null) {
+                    addedFolders.add(updatedFolder)
+                    skeletonChanged = true
+                } else if (
+                    prior.parentId != updatedFolder.parentId ||
+                    prior.name != updatedFolder.name ||
+                    prior.typeDefault != updatedFolder.typeDefault
+                ) {
+                    skeletonChanged = true
+                    skeletonStructureChanged = true
+                }
+            }
+
+            // Resolve removed direct children and their subtrees using the updated session-owned
             // folderChildrenIndex instead of triggering InventoryState.childrenByParent rebuilds.
             for (batch in batches) {
                 if (batch.skippedRecords > 0) continue
@@ -28771,8 +28809,9 @@ class ViewerSession(
                     val existingChildren = folderChildrenIndex[parentId] ?: continue
                     val returnedSet = returnedChildren[parentId]
                     for (childId in existingChildren) {
+                        if (childId in allRefreshedParents) continue
                         if (returnedSet == null || childId !in returnedSet) {
-                            collectSubtreeFolderIdsLocked(childId, removedFolders)
+                            collectSubtreeFolderIdsLocked(childId, removedFolders, allRefreshedParents)
                         }
                     }
                 }
@@ -28801,36 +28840,9 @@ class ViewerSession(
                 }
             }
 
-            var skeletonChanged = removedFolders.isNotEmpty()
             if (removedFolders.isNotEmpty()) {
+                skeletonChanged = true
                 skeletonStructureChanged = true
-            }
-            for ((fid, updatedFolder) in mergedFolders) {
-                val prior = st.folders[fid]
-                val oldParent = folderParentIndex[fid]
-                val newParent = updatedFolder.parentId
-                if (oldParent != newParent) {
-                    if (oldParent != null) {
-                        folderChildrenIndex[oldParent]?.remove(fid)
-                    }
-                    if (newParent != null) {
-                        folderParentIndex[fid] = newParent
-                        folderChildrenIndex.getOrPut(newParent) { LinkedHashSet() }.add(fid)
-                    } else {
-                        folderParentIndex.remove(fid)
-                    }
-                }
-                if (prior == null) {
-                    addedFolders.add(updatedFolder)
-                    skeletonChanged = true
-                } else if (
-                    prior.parentId != updatedFolder.parentId ||
-                    prior.name != updatedFolder.name ||
-                    prior.typeDefault != updatedFolder.typeDefault
-                ) {
-                    skeletonChanged = true
-                    skeletonStructureChanged = true
-                }
             }
             if (skeletonChanged) {
                 folderSkeletonVersion++
