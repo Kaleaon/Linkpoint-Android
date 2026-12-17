@@ -824,4 +824,65 @@ class SettingsBackupAndResetTest {
         assertTrue(targetPrefs.autoResponseMutedEnabled)
         assertEquals("Custom muted reply", targetPrefs.autoResponseMutedMessage)
     }
+
+    @Test
+    fun gridsNavigationImportResetAndRollbackSynchronizeActiveGridCacheKey() {
+        val customGrid = Grid(
+            key = "custom:backup.grid.test",
+            label = "Backup Test Grid",
+            loginUrl = "https://login.backup.grid.test/",
+        )
+        val customScope = GridCacheKey.fromGrid(customGrid)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        val _ = sourcePrefs.addCustomGrid(customGrid)
+        sourcePrefs.gridKey = customGrid.key
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+            now = Instant.parse("2026-12-16T12:00:00Z"),
+        )
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        targetPrefs.gridKey = Grid.OSGRID.key
+        targetPrefs.activeGridCacheKey = osgridScope
+        assertEquals(osgridScope, targetPrefs.activeGridCacheKey)
+
+        // Importing GRIDS_NAVIGATION updates activeGridCacheKey to the restored custom grid scope.
+        val importResult = targetPrefs.importSettingsBackup(
+            document = exported,
+            selectedCategories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+        )
+        assertEquals(customGrid.key, targetPrefs.gridKey)
+        assertEquals(customScope, targetPrefs.activeGridCacheKey)
+
+        // Rolling back the import restores OSgrid and its activeGridCacheKey.
+        targetPrefs.restoreSettingsRollback(importResult.rollbackSnapshot)
+        assertEquals(Grid.OSGRID.key, targetPrefs.gridKey)
+        assertEquals(osgridScope, targetPrefs.activeGridCacheKey)
+
+        // Resetting GRIDS_NAVIGATION resets gridKey and activeGridCacheKey back to AGNI.
+        val resetRollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.GRIDS_NAVIGATION))
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertEquals(agniScope, targetPrefs.activeGridCacheKey)
+
+        // Rolling back the reset restores OSgrid and its activeGridCacheKey.
+        targetPrefs.restoreSettingsRollback(resetRollback)
+        assertEquals(Grid.OSGRID.key, targetPrefs.gridKey)
+        assertEquals(osgridScope, targetPrefs.activeGridCacheKey)
+
+        // Active-session guard: syncActiveGridCacheKey = false keeps activeGridCacheKey pinned.
+        val _ = targetPrefs.importSettingsBackup(
+            document = exported,
+            selectedCategories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+            syncActiveGridCacheKey = false,
+        )
+        assertEquals(customGrid.key, targetPrefs.gridKey)
+        assertEquals(osgridScope, targetPrefs.activeGridCacheKey)
+    }
 }

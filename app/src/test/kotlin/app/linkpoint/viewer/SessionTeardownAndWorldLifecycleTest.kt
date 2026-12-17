@@ -121,6 +121,14 @@ class SessionTeardownAndWorldLifecycleTest {
             switchBody.indexOf("clearSessionTransientState(userInitiated = true)") <
                 switchBody.indexOf("session.logout()"),
         )
+        assertTrue(
+            "switchToSavedAccount() must route grid switching through selectActiveGrid(profile.gridKey)",
+            "selectActiveGrid(profile.gridKey)" in switchBody,
+        )
+        assertTrue(
+            "switchToSavedAccount() must reset loginUi to LoginUi.Idle before switching grids",
+            "loginUi.value = LoginUi.Idle" in switchBody,
+        )
     }
 
     @Test

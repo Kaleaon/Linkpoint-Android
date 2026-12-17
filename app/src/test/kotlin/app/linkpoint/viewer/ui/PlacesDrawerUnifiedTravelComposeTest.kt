@@ -45,8 +45,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
     fun placesDrawerRendersQuickTeleportBarAndAllFourTabsAndHandlesBlankGridFallback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.prefs.gridKey = Grid.LOCAL.key
-        host.refreshActiveGrid()
+        host.selectActiveGrid(Grid.LOCAL.key)
         host.openPlacesDrawer(PlacesTab.FAVORITES)
 
         composeRule.setContent {
@@ -93,8 +92,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
     fun openPlacesDrawerWithInitialTabSelectsRequestedTabAndExpandWidensInline() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.prefs.gridKey = Grid.AGNI.key
-        host.refreshActiveGrid()
+        host.selectActiveGrid(Grid.AGNI.key)
         host.openPlacesDrawer(PlacesTab.DESTINATIONS)
 
         composeRule.setContent {
