@@ -2453,7 +2453,7 @@ class ViewerSession(
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
         mediaImpls.clear()
-        mediaFrameQueue.clear()
+        clearMediaFrameQueue()
         waterPrimTracker.clear()
         _waterPrims.value = emptyMap()
         _meanCollisions.value = emptyList()
