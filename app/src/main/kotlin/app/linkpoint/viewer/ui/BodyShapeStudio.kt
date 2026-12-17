@@ -491,7 +491,10 @@ internal fun BodyShapeStudioContent(
                             } else {
                                 null
                             },
-                            enabled = editorState.hydrated,
+                            enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                                hydrated = editorState.hydrated,
+                                isSyncInProgress = isSyncInProgress,
+                            ),
                             precisionStep = 0.01f,
                             defaultValue = spec.defaultNormalized,
                             allowDirectInput = true,
