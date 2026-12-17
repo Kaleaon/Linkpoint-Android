@@ -14548,7 +14548,7 @@ class ViewerSession(
                     return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
                 }
                 val resolved = resolveLinkedItem(item, inv)
-                if (inv.isItemInTrash(resolved)) {
+                if (inv.isItemOrTargetInTrash(item, resolved)) {
                     val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
                     _notices.tryEmit(ViewerNotice.Error(msg))
                     return OutfitActionResult.Failed(msg)
