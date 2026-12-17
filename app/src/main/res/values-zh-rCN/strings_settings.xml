@@ -560,6 +560,13 @@
     <string name="settings_mcp_hud_kill_switch">杀死开关</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">中继提供客户端名称未经验证——认真确认动作和论据.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s想要运行 %2$s(%3$s) .</string>
+    <string name="settings_mouselook_self_visibility_hide_all">全部隐藏</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">仅隐藏头部</string>
+    <string name="settings_mouselook_self_visibility_show_all">全部显示</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">在第一人称视角下隐藏您的化身身体及所有身体附着物。</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">在第一人称视角下隐藏头部、眼睛和头部区域附着物，同时保留身体与手持附着物可见。</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">在第一人称视角下完整渲染您的化身身体及所有身体附着物。</string>
+    <string name="settings_mouselook_self_visibility_title">第一人称自身可见性</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>
     <string name="settings_notifications_allow_button">允许通知</string>

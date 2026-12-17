@@ -588,6 +588,13 @@
     <string name="settings_mcp_hud_kill_switch">Arresto immediato</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">Il nome client fornito dal relay non è verificato — controlla attentamente azione e argomenti.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s vuole eseguire %2$s (%3$s)</string>
+    <string name="settings_mouselook_self_visibility_hide_all">Nascondi tutto</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">Nascondi solo la testa</string>
+    <string name="settings_mouselook_self_visibility_show_all">Mostra tutto</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">Nasconde il corpo dell’avatar e tutti gli allegati corporei in prima persona.</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">Nasconde testa, occhi e allegati della testa mantenendo visibili corpo e oggetti impugnati.</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">Mostra l’intero corpo dell’avatar e tutti gli allegati durante la visuale soggettiva.</string>
+    <string name="settings_mouselook_self_visibility_title">Visibilità personale in visuale soggettiva</string>
     <string name="settings_notification_channel_shortcut">Impostazioni canale Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Impostazioni notifiche</string>
     <string name="settings_notifications_allow_button">Consenti notifiche</string>

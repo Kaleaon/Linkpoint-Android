@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.CalendarContract
@@ -470,6 +471,135 @@ class EventCalendarAndReminderTest {
         assertTrue(router.route(slurl))
         assertEquals("Music Island", disconnectedDest?.region)
         assertEquals(140, disconnectedDest?.y)
+    }
+
+    @Test
+    fun manifestDisablesEventReminderBootReceiverByDefault() {
+        val bootComponent = ComponentName(app, EventReminderBootReceiver::class.java)
+        val receiverInfo = app.packageManager.getReceiverInfo(
+            bootComponent,
+            PackageManager.MATCH_DISABLED_COMPONENTS,
+        )
+        assertFalse(
+            "EventReminderBootReceiver must be disabled by default in AndroidManifest.xml",
+            receiverInfo.enabled,
+        )
+        assertTrue(receiverInfo.exported)
+    }
+
+    @Test
+    fun schedulerDynamicallyTogglesBootReceiverOnScheduleSnoozeCancelFireAndPrune() {
+        val bootComponent = ComponentName(app, EventReminderBootReceiver::class.java)
+        val pm = app.packageManager
+        val nowMs = System.currentTimeMillis()
+        val futureStartMs = nowMs + 2L * 60L * 60_000L
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Live Jazz",
+            startAt = Instant.ofEpochMilli(futureStartMs),
+            durationMinutes = 60L,
+            where = "secondlife://Jazz%20Plaza/128/128/25",
+            details = "Bring friends",
+            id = "event_toggle_1",
+        )
+        val reminder = ScheduledEventReminder.fromDraft(draft, ReminderLeadTime.MINUTES_15, nowMs = nowMs)
+
+        // Scheduling a future reminder enables EventReminderBootReceiver.
+        val _ = EventReminderScheduler.scheduleReminder(app, reminder, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Snoozing keeps EventReminderBootReceiver enabled.
+        val snoozed = EventReminderScheduler.snoozeReminder(app, reminder.id, snoozeMinutes = 10, nowMs = nowMs)
+        assertNotNull(snoozed)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Canceling the last future reminder disables EventReminderBootReceiver.
+        EventReminderScheduler.cancelReminder(app, reminder.id, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Firing the last reminder when no future triggers remain disables EventReminderBootReceiver.
+        val _ = EventReminderScheduler.scheduleReminder(app, reminder, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+        val dueReminder = reminder.copy(triggerAtUtcMs = nowMs - 1_000L)
+        val _ = EventReminderStore.upsert(app, dueReminder)
+        val fireIntent = Intent(app, EventReminderReceiver::class.java).apply {
+            action = EventReminderReceiver.ACTION_FIRE_REMINDER
+            putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, dueReminder.id)
+        }
+        EventReminderReceiver().onReceive(app, fireIntent)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        // Boot rescheduling with only expired reminders leaves EventReminderBootReceiver disabled.
+        val _ = EventReminderScheduler.scheduleReminder(app, reminder, nowMs = nowMs)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+        val expiredOnly = reminder.copy(
+            startTimeUtcMs = nowMs - 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs - 60L * 60_000L,
+            triggerAtUtcMs = nowMs - 2L * 60L * 60_000L - 15L * 60_000L,
+        )
+        val _ = EventReminderStore.upsert(app, expiredOnly)
+        val rescheduled = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs)
+        assertEquals(0, rescheduled)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+    }
+
+    @Test
+    fun storeLoadReconcilesBootReceiverOnceForPreExistingPersistedReminders() {
+        val bootComponent = ComponentName(app, EventReminderBootReceiver::class.java)
+        val pm = app.packageManager
+        pm.setComponentEnabledSetting(
+            bootComponent,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+
+        val nowMs = System.currentTimeMillis()
+        val persistedFuture = ScheduledEventReminder(
+            id = "upgrade_future_1",
+            title = "Post-Upgrade Gala",
+            regionName = "Upgrade Bay",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Upgrade%20Bay/128/128/25",
+            startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 60L * 60_000L,
+        )
+        // Simulate reminders already present on disk prior to app upgrade without calling scheduleReminder.
+        val _ = EventReminderStore.upsert(app, persistedFuture)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
+
+        val loaded = EventReminderStore.loadAll(app)
+        assertEquals(1, loaded.size)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            pm.getComponentEnabledSetting(bootComponent),
+        )
     }
 
     @Test

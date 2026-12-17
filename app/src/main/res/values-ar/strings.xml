@@ -637,6 +637,9 @@
     <string name="my_environments_subtitle">طبّق أصول EEP المحفوظة للسماء والماء ودورة اليوم من المخزون</string>
     <string name="my_environments_title">بيئاتي</string>
     <string name="my_environments_use_shared">استخدام البيئة المشتركة</string>
+    <string name="notecard_action_open">فتح</string>
+    <string name="notecard_action_preview">معاينة</string>
+    <string name="notecard_action_teleport">انتقال فوري</string>
     <string name="notecard_asset_type_animation">رسوم متحركة</string>
     <string name="notecard_asset_type_body_part">جزء جسم</string>
     <string name="notecard_asset_type_calling_card">بطاقة اتصال</string>
@@ -653,6 +656,12 @@
     <string name="notecard_asset_type_settings">إعدادات</string>
     <string name="notecard_asset_type_sound">صوت</string>
     <string name="notecard_asset_type_texture">نسيج</string>
+    <string name="notecard_attach_picker_attach">إرفاق</string>
+    <string name="notecard_attach_picker_back_cd">الانتقال إلى المجلد الأعلى</string>
+    <string name="notecard_attach_picker_empty">لا توجد عناصر في هذا المجلد.</string>
+    <string name="notecard_attach_picker_no_matches">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="notecard_attach_picker_search_label">البحث في المخزون</string>
+    <string name="notecard_attach_picker_title">إرفاق عنصر من المخزون</string>
     <string name="notecard_close_cd">إغلاق بطاقة الملاحظات</string>
     <string name="notecard_copied_item">تم النسخ</string>
     <string name="notecard_copy_all">نسخ الكل</string>
@@ -680,6 +689,7 @@
     <string name="notecard_copy_retry">إعادة المحاولة</string>
     <string name="notecard_copy_unknown_error">خطأ غير معروف</string>
     <string name="notecard_copying_item">جارٍ النسخ…</string>
+    <string name="notecard_editor_attach_item">إرفاق عنصر</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="zero">يحتوي على %1$d عنصر مضمن — يُحفظ عند الحفظ.</item>
         <item quantity="one">يحتوي على عنصر مضمن واحد (%1$d) — يُحفظ عند الحفظ.</item>
@@ -696,6 +706,8 @@
         <item quantity="many">يحتوي على %1$d عنصرًا مضمنًا — تُحفظ عند الحفظ: %2$s</item>
         <item quantity="other">يحتوي على %1$d عنصر مضمن — تُحفظ عند الحفظ: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">إزالة</string>
+    <string name="notecard_editor_remove_item_cd">إزالة %1$s</string>
     <string name="notecard_embedded_items_header">العناصر المضمنة (%1$d)</string>
     <string name="notecard_embedded_slurls_header">وجهات SLurl المضمنة</string>
     <string name="notecard_empty_body">بطاقة الملاحظات هذه فارغة.</string>
