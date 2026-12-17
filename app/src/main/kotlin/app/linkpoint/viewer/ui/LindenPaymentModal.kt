@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -618,17 +619,14 @@ fun LindenPaymentModal(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = handleDismiss,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
-                        Spacer(Modifier.width(8.dp))
                         ThemedButton(
                             onClick = { retryToken++ },
                             modifier = Modifier
@@ -778,10 +776,8 @@ fun LindenPaymentModal(
 
                     val canReview = LindenPaymentModalDefaults.canAdvanceToConfirmation(step, evaluation.validation)
                     val validAmt = (evaluation.validation as? PaymentValidationResult.Valid)?.amount
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = onDismiss,
@@ -792,7 +788,6 @@ fun LindenPaymentModal(
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_cancel))
                         }
-                        Spacer(Modifier.width(8.dp))
                         ThemedButton(
                             enabled = canReview,
                             onClick = {
@@ -1024,10 +1019,8 @@ fun LindenPaymentModal(
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (target is PaymentTarget.AssetUploadFee) {
                             ThemedButton(
@@ -1056,7 +1049,6 @@ fun LindenPaymentModal(
                                 Text(stringResource(R.string.commerce_linden_payment_modal_back))
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
                         ThemedButton(
                             enabled = canConfirmSend,
                             onClick = {

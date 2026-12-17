@@ -40,6 +40,7 @@ class VideoOverlayCacheResetComposeRobolectricTest {
                 SharedMediaExoPlayerCanvas(
                     host = host,
                     url = "https://media.example.invalid/stream.mp4",
+                    reloadNonce = 0,
                     autoLoop = false,
                     volume = 0.5f,
                     onPlayerReady = { val _ = readyPlayers.add(it) },

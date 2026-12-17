@@ -1241,7 +1241,10 @@ class GlesWorldRenderer(
         if (glContext.isEs3) {
             uniformBuffers.init()
         }
-        val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        val env =
+            GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3, deviceTier = deviceTier).also {
+                it.initGpuResources()
+            }
         texCache.collectActiveTextureIds = ::collectActiveTextureIds
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
@@ -5262,6 +5265,8 @@ class GlesWorldRenderer(
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
+        envPasses?.releaseParticleBuffers()
+        envPasses?.releaseWeatherBuffers()
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
             postBloomPass?.releaseTargets()
@@ -5273,6 +5278,9 @@ class GlesWorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        envPasses?.releaseParticleBuffers()
+        envPasses?.releaseWeatherBuffers()
+        envPasses?.updateDeviceTier(nextTier)
         textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         if (!currentBudget.predictivePreloadsAllowed) {
