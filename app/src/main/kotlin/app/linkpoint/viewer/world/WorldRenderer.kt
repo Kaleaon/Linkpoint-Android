@@ -5092,7 +5092,7 @@ class WorldRenderer(
      * works for them too).
      */
     private fun syncWaterPrims(nowMs: Long) {
-        val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
+        val sample = latestEnvSample
         val eye = Vec3(camPos[0], camPos[1], camPos[2])
         if (!renderDebugFilter.showWater || renderDebugFilter.isolatedLocalId != null) {
             waterPrimSyncCache.clear()
