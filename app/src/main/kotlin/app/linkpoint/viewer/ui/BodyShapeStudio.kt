@@ -956,8 +956,10 @@ fun BodyShapeStudioSheet(
         // the resident taps close, even if a recomposition is pending.
         when {
             host.session.appearanceSyncState.value.isActive -> Unit
+
             host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) ->
                 showDiscardConfirm = true
+
             else -> onClose()
         }
     }
