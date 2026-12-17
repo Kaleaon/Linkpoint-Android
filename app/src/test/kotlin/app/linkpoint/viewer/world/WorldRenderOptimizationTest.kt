@@ -1186,10 +1186,20 @@ class WorldRenderOptimizationTest {
                 parsed.variantFilter.any { it.equals("skinning", ignoreCase = true) },
             )
             assertTrue(
-                "$name must strip unused vsm and stereo variants via variantFilter",
-                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) } &&
-                    parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
+                "$name must strip unused stereo variants via variantFilter",
+                parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
             )
+            if (name in litCorePrimNames) {
+                assertFalse(
+                    "$name must retain vsm variants so PCSS soft shadows do not fail with missing variants",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+            } else {
+                assertTrue(
+                    "$name must strip unused vsm variants via variantFilter",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+            }
             assertEquals(name.removeSuffix(".mat"), parsed.name)
             assertTrue("$name requires uv0 & tangents", "uv0" in parsed.requires && "tangents" in parsed.requires)
             assertTrue("$name declares uGlow", parsed.parameters.any { it.name == "uGlow" })
@@ -1198,6 +1208,18 @@ class WorldRenderOptimizationTest {
                     assertTrue("$name missing $param", parsed.parameters.any { it.name == param })
                 }
             }
+        }
+        for (litWorldMat in listOf("terrain.mat", "prim_mirror.mat")) {
+            val parsed = app.linkpoint.core.scene.MatFileParser.parse(readExpanded(litWorldMat))
+            assertFalse(
+                "$litWorldMat must retain vsm variants for PCSS soft shadows",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
+            assertTrue(
+                "$litWorldMat must keep skinning and stereo in variantFilter",
+                parsed.variantFilter.any { it.equals("skinning", ignoreCase = true) } &&
+                    parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
+            )
         }
 
         val maskMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_lit_mask.mat"))

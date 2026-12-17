@@ -49,7 +49,7 @@ data class FilamentPowerLoadPolicy(
     val allowPlanarMirrors: Boolean
         get() = !isConstrained
 
-    /** View-level quality upgrades (MSAA, SSAO, SSR, DPCF/PCSS shadows) step down when constrained. */
+    /** View-level quality upgrades (MSAA, SSAO, SSR, PCSS shadows) step down when constrained. */
     val allowHighViewQuality: Boolean
         get() = !isConstrained
 }
@@ -97,9 +97,22 @@ enum class FilamentQualityLevel {
 /** Filament `View.ShadowType` policy mirror in pure Kotlin. */
 enum class FilamentShadowType {
     PCF,
-    DPCF,
     PCSS,
 }
+
+/**
+ * Resolved Filament 1.81 `View.SoftShadowOptions` tuning applied whenever `View.ShadowType.PCSS`
+ * is active.
+ *
+ * Caps [maxPenumbraRatio] and [maxSearchRadius] to prevent wide-penumbra ghosting artifacts on
+ * alpha-masked foliage and thin prim edges while preserving physically plausible contact hardening.
+ */
+data class FilamentSoftShadowPlan(
+    val penumbraScale: Float,
+    val penumbraRatioScale: Float,
+    val maxPenumbraRatio: Float,
+    val maxSearchRadius: Float,
+)
 
 /**
  * Resolved Filament 1.81 view-level quality configuration (AA, dithering, MSAA, SSAO, SSR,
@@ -126,6 +139,7 @@ data class FilamentViewQualityPlan(
     val ssrMaxDistance: Float,
     val ssrStride: Float,
     val shadowType: FilamentShadowType,
+    val softShadowOptions: FilamentSoftShadowPlan? = null,
 )
 
 /**
@@ -447,15 +461,64 @@ object FilamentRenderPolicy {
     }
 
     /**
+     * Explicit directional sun angular bulb radius (radians) for Filament PCSS soft shadows.
+     *
+     * Filament 1.81.1 defaults `DIRECTIONAL` `shadowBulbRadius` to `1.0f` radian (~57 deg), which
+     * over-blurs outdoor shadows. `0.02f` radians (~1.15 deg) yields physically plausible
+     * contact-hardening penumbras across terrain, prims, foliage, and avatars.
+     */
+    const val SUN_SHADOW_BULB_RADIUS_RADIANS: Float = 0.02f
+    const val MIN_SAFE_SUN_SHADOW_BULB_RADIUS_RADIANS: Float = 0.004f
+    const val MAX_SAFE_SUN_SHADOW_BULB_RADIUS_RADIANS: Float = 0.08f
+
+    /** Safe upper bound on Filament `View.SoftShadowOptions.maxPenumbraRatio` to prevent foliage ghosting. */
+    const val MAX_SAFE_PCSS_PENUMBRA_RATIO: Float = 0.5f
+
+    /** Safe upper bound on Filament `View.SoftShadowOptions.maxSearchRadius` for mobile PCSS taps. */
+    const val MAX_SAFE_PCSS_SEARCH_RADIUS: Float = 0.05f
+
+    /** Resolve the directional sun angular `shadowBulbRadius` (radians). */
+    fun resolveSunShadowBulbRadius(): Float = SUN_SHADOW_BULB_RADIUS_RADIANS
+
+    /**
+     * Resolve Filament `View.SoftShadowOptions` when `PCSS` is active, or `null` when `PCF` is
+     * selected. Values stay within non-default mobile-safe bounds and cap `maxPenumbraRatio` to
+     * avoid alpha-masked foliage ghosting.
+     */
+    fun resolveSoftShadowOptions(
+        presetLevel: Int,
+        shadowType: FilamentShadowType,
+    ): FilamentSoftShadowPlan? {
+        if (shadowType != FilamentShadowType.PCSS) return null
+        val tier = presetLevel.coerceIn(0, 6)
+        return if (tier >= 6) {
+            FilamentSoftShadowPlan(
+                penumbraScale = 0.85f,
+                penumbraRatioScale = 0.85f,
+                maxPenumbraRatio = 0.45f,
+                maxSearchRadius = 0.035f,
+            )
+        } else {
+            FilamentSoftShadowPlan(
+                penumbraScale = 0.70f,
+                penumbraRatioScale = 0.75f,
+                maxPenumbraRatio = 0.35f,
+                maxSearchRadius = 0.025f,
+            )
+        }
+    }
+
+    /**
      * Resolve Filament 1.81 view-level quality options from the 7-step graphics tier (`0` = Low
      * through `6` = Ultra) and active battery/thermal/GPU load throttles.
      *
      * - Always keeps FXAA anti-aliasing and temporal dithering active so lower tiers and throttled
      *   frames stay smooth without color banding.
-     * - Progressively enables MSAA, SSAO, SSR (when [dynamicSkyIbl] is active), and upgraded
-     *   shadow filtering (`PCF` -> `DPCF` -> `PCSS`) across higher tiers.
-     * - Automatically steps down MSAA, SSAO, SSR, and `DPCF`/`PCSS` shadows to lightweight `PCF`
-     *   whenever [batterySaver], [gpuOverloaded], or [thermalThrottling] is active.
+     * - Progressively enables MSAA, SSAO, SSR (when [dynamicSkyIbl] is active), and upgrades
+     *   shadow filtering from `PCF` to `PCSS` only on unthrottled [DeviceTier.HIGH_END] high tiers
+     *   that can absorb ELVSM shadow-map memory overhead.
+     * - Automatically steps down MSAA, SSAO, SSR, and `PCSS` shadows to lightweight `PCF`
+     *   whenever [batterySaver], [gpuOverloaded], [thermalThrottling], or `CONSERVE` is active.
      */
     fun resolveViewQuality(
         presetLevel: Int,
@@ -499,6 +562,7 @@ object FilamentRenderPolicy {
                 ssrMaxDistance = 3.0f,
                 ssrStride = 2.0f,
                 shadowType = FilamentShadowType.PCF,
+                softShadowOptions = null,
             )
         }
         val hdrColorBufferQuality = if (
@@ -548,11 +612,12 @@ object FilamentRenderPolicy {
             else -> 0.04f
         }
         val ssrEnabled = tier >= 4 && dynamicSkyIbl
-        val shadowType = when (tier) {
-            0, 1, 2 -> FilamentShadowType.PCF
-            3, 4, 5 -> FilamentShadowType.DPCF
-            else -> FilamentShadowType.PCSS
+        val shadowType = if (tier >= 5 && tierPolicy.maxShadowType == FilamentShadowType.PCSS) {
+            FilamentShadowType.PCSS
+        } else {
+            FilamentShadowType.PCF
         }
+        val softShadowOptions = resolveSoftShadowOptions(tier, shadowType)
         return FilamentViewQualityPlan(
             antiAliasing = FilamentAntiAliasing.FXAA,
             dithering = FilamentDithering.TEMPORAL,
@@ -574,6 +639,7 @@ object FilamentRenderPolicy {
             ssrMaxDistance = 3.0f,
             ssrStride = 2.0f,
             shadowType = shadowType,
+            softShadowOptions = softShadowOptions,
         )
     }
 

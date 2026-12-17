@@ -759,6 +759,7 @@ class WorldRenderer(
     private val lightEntities = HashMap<Long, Int>()
     private val appliedLightSpecs = HashMap<Long, FilamentLightSpec>()
     private val appliedLightShadow = HashMap<Long, Boolean>()
+    private val appliedLightShadowMapSize = HashMap<Long, Int>()
 
     /**
      * Light fade state (design §6, E-3 fade): the [NearbyLightFader] holds
@@ -5464,6 +5465,13 @@ class WorldRenderer(
         } else {
             shadowDetail
         }
+        val spotShadowMapSize = resolveSpotShadowMapSize(
+            deviceTier = deviceTier,
+            shadowDetail = effectiveSpotShadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
+            gpuOverloaded = gpuOverloaded,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
         val sceneVersion = session.scene.version
         val camX = camPos[0]
         val camY = camPos[1]
@@ -5484,6 +5492,7 @@ class WorldRenderer(
                 gpuOverloaded = gpuOverloaded,
                 hasActiveFades = lightFader.hasActiveFades,
                 allowPendingProjectorRetry = shouldSyncNow,
+                spotShadowMapSize = spotShadowMapSize,
             )
         ) {
             activeBoundProjector?.texture?.let { gpuTextures.touch(it) }
@@ -5605,18 +5614,20 @@ class WorldRenderer(
             val visibility = visibilityById.getValue(spec.localId)
             val castsShadow = spec.localId in shadowWinners
             val existing = lightEntities[spec.localId]
+            val targetSpotMapSize = if (spec.isSpot && castsShadow) spotShadowMapSize else 0
             if (existing == null) {
-                lightEntities[spec.localId] = createLightEntity(spec, visibility, castsShadow)
+                lightEntities[spec.localId] = createLightEntity(spec, visibility, castsShadow, spotShadowMapSize)
                 appliedLightSpecs[spec.localId] = spec
                 appliedLightVisibility[spec.localId] = visibility
                 appliedLightShadow[spec.localId] = castsShadow
+                appliedLightShadowMapSize[spec.localId] = targetSpotMapSize
             } else if (appliedLightSpecs[spec.localId] != spec || appliedLightShadow[spec.localId] != castsShadow) {
                 val applied = appliedLightSpecs[spec.localId]
                 if (applied == null || applied.isSpot != spec.isSpot || appliedLightShadow[spec.localId] != castsShadow) {
                     // No LightManager.setType / setCastShadows: a point↔spot
                     // flip or a shadow-slot flip rebuilds the entity.
                     destroyLightEntity(spec.localId)
-                    lightEntities[spec.localId] = createLightEntity(spec, visibility, castsShadow)
+                    lightEntities[spec.localId] = createLightEntity(spec, visibility, castsShadow, spotShadowMapSize)
                 } else {
                     val li = lm.getInstance(existing)
                     if (li != 0) {
@@ -5628,12 +5639,27 @@ class WorldRenderer(
                             val d = spec.direction!!
                             lm.setDirection(li, d.x, d.y, d.z)
                             lm.setSpotLightCone(li, spec.spotInner, spec.spotOuter)
+                            if (castsShadow && appliedLightShadowMapSize[spec.localId] != targetSpotMapSize) {
+                                lm.setShadowOptions(li, buildSpotShadowOptions(spotShadowMapSize))
+                            }
                         }
                     }
                 }
                 appliedLightSpecs[spec.localId] = spec
                 appliedLightVisibility[spec.localId] = visibility
                 appliedLightShadow[spec.localId] = castsShadow
+                appliedLightShadowMapSize[spec.localId] = targetSpotMapSize
+            } else if (spec.isSpot && castsShadow && appliedLightShadowMapSize[spec.localId] != targetSpotMapSize) {
+                // Shadow budget or scale changed: update spotlight ShadowOptions in place.
+                val li = lm.getInstance(existing)
+                if (li != 0) {
+                    lm.setShadowOptions(li, buildSpotShadowOptions(spotShadowMapSize))
+                    if (appliedLightVisibility[spec.localId] != visibility) {
+                        lm.setIntensityCandela(li, spec.intensityCandela * visibility)
+                        appliedLightVisibility[spec.localId] = visibility
+                    }
+                }
+                appliedLightShadowMapSize[spec.localId] = targetSpotMapSize
             } else if (appliedLightVisibility[spec.localId] != visibility) {
                 // Fade tick only: the spec is unchanged, only the visibility moved.
                 val li = lm.getInstance(existing)
@@ -5681,6 +5707,7 @@ class WorldRenderer(
             effectiveBatterySaver = effectiveBatterySaver,
             gpuOverloaded = gpuOverloaded,
             hasPendingProjectorTextures = pendingProjectorTextures,
+            spotShadowMapSize = spotShadowMapSize,
         )
         clearLightSyncScratch()
     }
@@ -5700,7 +5727,21 @@ class WorldRenderer(
         staleLightsScratch.clear()
     }
 
-    private fun createLightEntity(spec: FilamentLightSpec, visibility: Float, castsShadow: Boolean): Int {
+    private fun buildSpotShadowOptions(mapSize: Int): LightManager.ShadowOptions {
+        val shadowOptions = LightManager.ShadowOptions()
+        shadowOptions.mapSize = mapSize
+        shadowOptions.constantBias = 0.001f
+        shadowOptions.normalBias = 1.0f
+        shadowOptions.shadowBulbRadius = SPOT_SHADOW_BULB_RADIUS_METERS
+        return shadowOptions
+    }
+
+    private fun createLightEntity(
+        spec: FilamentLightSpec,
+        visibility: Float,
+        castsShadow: Boolean,
+        spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
+    ): Int {
         val entity = EntityManager.get().create()
         val b = if (spec.isSpot) {
             LightManager.Builder(LightManager.Type.SPOT)
@@ -5715,6 +5756,9 @@ class WorldRenderer(
         if (spec.isSpot) {
             val d = spec.direction!!
             b.direction(d.x, d.y, d.z).spotLightCone(spec.spotInner, spec.spotOuter)
+            if (castsShadow) {
+                b.shadowOptions(buildSpotShadowOptions(spotShadowMapSize))
+            }
         }
         b.build(engine, entity)
         scene.addEntity(entity)
@@ -5726,6 +5770,7 @@ class WorldRenderer(
         appliedLightSpecs.remove(localId)
         appliedLightVisibility.remove(localId)
         appliedLightShadow.remove(localId)
+        appliedLightShadowMapSize.remove(localId)
         scene.remove(entity)
         lm.destroy(entity)
         engine.destroyEntity(entity)
@@ -8131,6 +8176,7 @@ class WorldRenderer(
             shadowOptions.shadowFar = LIGHT_FAR_CLIP
             shadowOptions.constantBias = 0.001f
             shadowOptions.normalBias = 1.0f
+            shadowOptions.shadowBulbRadius = FilamentRenderPolicy.resolveSunShadowBulbRadius()
             shadowOptions.screenSpaceContactShadows = contactShadows
             lm.setShadowOptions(sunInst, shadowOptions)
             appliedSunShadowOptions = options
@@ -8386,9 +8432,10 @@ class WorldRenderer(
 
     /**
      * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA`),
-     * temporal dithering, shadow filtering (`PCF`/`DPCF`/`PCSS`), Screen-Space Ambient Occlusion
-     * (`AmbientOcclusionOptions`), and Screen-Space Reflections (`ScreenSpaceReflectionsOptions`),
-     * respecting Battery Saver, GPU load step-down, and thermal throttling.
+     * temporal dithering, shadow filtering (`PCF`/`PCSS` + `SoftShadowOptions`), Screen-Space
+     * Ambient Occlusion (`AmbientOcclusionOptions`), and Screen-Space Reflections
+     * (`ScreenSpaceReflectionsOptions`), respecting Battery Saver, GPU load step-down, and
+     * thermal throttling.
      */
     private fun syncQualityPostOptions() {
         syncAnisotropy()
@@ -8458,11 +8505,15 @@ class WorldRenderer(
         }
         view.shadowType = when (viewQuality.shadowType) {
             FilamentShadowType.PCF -> View.ShadowType.PCF
-
-            // View.ShadowType.DPCF is deprecated in Filament 1.81.1; use non-deprecated PCFd.
-            FilamentShadowType.DPCF -> View.ShadowType.PCFd
-
             FilamentShadowType.PCSS -> View.ShadowType.PCSS
+        }
+        viewQuality.softShadowOptions?.let { soft ->
+            val softOptions = View.SoftShadowOptions()
+            softOptions.penumbraScale = soft.penumbraScale
+            softOptions.penumbraRatioScale = soft.penumbraRatioScale
+            softOptions.maxPenumbraRatio = soft.maxPenumbraRatio
+            softOptions.maxSearchRadius = soft.maxSearchRadius
+            view.softShadowOptions = softOptions
         }
 
         val resolvedAa = resolveWorldViewAntiAliasing(
