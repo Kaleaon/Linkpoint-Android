@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -89,6 +90,12 @@ internal fun UpdateGate(
 
         is UpdateUiState.Downloading -> ThemedAlertDialog(
             onDismissRequest = { /* a download in flight is not dismissible */ },
+            canDismiss = false,
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false,
+            ),
             title = { Text(stringResource(R.string.shell_update_downloading_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
