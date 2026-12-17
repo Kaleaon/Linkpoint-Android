@@ -105,6 +105,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -150,6 +151,8 @@ fun SoundScreen(host: ViewerHost) {
     val notificationToneUris by host.notificationToneUris.collectAsState()
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
+
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
 
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
@@ -1942,6 +1945,7 @@ internal fun SoundExplorerSection(
     var sourceFilter by rememberSaveable { mutableStateOf(SoundExplorerFilter.ALL) }
     var deduplicateRepeated by rememberSaveable { mutableStateOf(false) }
     var expandedEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val performUiAudio = rememberUiAudioPerformer()
 
     val displayedEntries = remember(entries, sourceFilter, deduplicateRepeated) {
         filterSoundHistory(
@@ -2124,6 +2128,7 @@ internal fun SoundExplorerSection(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable {
+                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     expandedEntryId = if (isExpanded) null else entry.id
                                 }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -2217,6 +2222,7 @@ internal fun SoundExplorerSection(
                                                 "sound_explorer_play_local_${entry.id}"
                                             },
                                         ),
+                                    playInteractionSound = false,
                                 ) {
                                     Icon(
                                         imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
