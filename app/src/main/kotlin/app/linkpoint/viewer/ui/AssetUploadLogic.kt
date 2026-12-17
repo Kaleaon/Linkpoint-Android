@@ -82,10 +82,10 @@ enum class UploadAssetKind(
         defaultFolderLabel = "Materials",
     ),
     TEXT(
-        shortLabel = "Notecard / LSL",
-        title = "Notecard or LSL Script",
-        extensionsLabel = ".txt, .lsl",
-        hint = "Plain UTF-8 text uploaded as a Notecard (.txt) or Linden Scripting Language source (.lsl).",
+        shortLabel = "Notecard / Script",
+        title = "Notecard or Script (LSL / SLua)",
+        extensionsLabel = ".txt, .lsl, .luau, .slua",
+        hint = "Plain UTF-8 text uploaded as a Notecard (.txt), LSL script (.lsl), or SLua/Luau script (.slua, .luau).",
         defaultFolderType = 7,
         defaultFolderLabel = "Notecards / Scripts",
     ),
@@ -174,7 +174,10 @@ sealed class AssetInspection {
         val charCount: Int,
         val previewSnippet: String,
         val byteSize: Int,
-    ) : AssetInspection()
+        val isSluaScript: Boolean = false,
+    ) : AssetInspection() {
+        val isScript: Boolean get() = isLslScript || isSluaScript
+    }
 }
 
 /** Result of reading a stream with a strict upper byte limit. */
@@ -455,7 +458,9 @@ object AssetUploadLogic {
         }
         if (lower.endsWith(".anim") || lower.endsWith(".bvh")) return UploadAssetKind.ANIMATION
         if (lower.endsWith(".wav") || lower.endsWith(".ogg")) return UploadAssetKind.SOUND
-        if (lower.endsWith(".lsl") || lower.endsWith(".txt")) return UploadAssetKind.TEXT
+        if (lower.endsWith(".lsl") || lower.endsWith(".luau") || lower.endsWith(".slua") || lower.endsWith(".txt")) {
+            return UploadAssetKind.TEXT
+        }
 
         // Magic-byte fallback
         if (bytes.size >= 4) {
@@ -879,18 +884,26 @@ object AssetUploadLogic {
         return AssetInspection.Material(parsed = parsed, byteSize = bytes.size)
     }
 
-    /** Inspect plain text (.txt) or LSL script (.lsl). */
+    /** Inspect plain text (.txt), LSL script (.lsl), or SLua/Luau script (.slua, .luau). */
     fun inspectText(bytes: ByteArray, fileName: String): AssetInspection.Text {
         val text = bytes.toString(Charsets.UTF_8)
         val lines = text.lines()
-        val isLsl = fileName.lowercase(Locale.ROOT).endsWith(".lsl") ||
-            (text.contains("default") && text.contains("state_entry"))
+        val lower = fileName.lowercase(Locale.ROOT)
+        val hasSluaExtension = lower.endsWith(".luau") || lower.endsWith(".slua")
+        val hasLslExtension = lower.endsWith(".lsl")
+        val isSlua = hasSluaExtension ||
+            (!hasLslExtension && LslScriptEditorLogic.detectScriptLanguage(text, fileName) == ScriptLanguage.SLUA)
+        val isLsl = !isSlua && (
+            hasLslExtension ||
+                (text.contains("default") && text.contains("state_entry"))
+            )
         return AssetInspection.Text(
             isLslScript = isLsl,
             lineCount = lines.size,
             charCount = text.length,
             previewSnippet = lines.take(8).joinToString("\n").take(420),
             byteSize = bytes.size,
+            isSluaScript = isSlua,
         )
     }
 

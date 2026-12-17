@@ -1137,7 +1137,7 @@ fun AssetUploadScreen(
 
                         UploadAssetKind.TEXT -> {
                             val textInfo = currentInspection as? AssetInspection.Text
-                            if (textInfo?.isLslScript == true) {
+                            if (textInfo?.isScript == true) {
                                 host.session.requestScriptUploadQuote(
                                     name = cleanName,
                                     description = cleanDesc,
@@ -1233,7 +1233,7 @@ fun AssetUploadScreen(
                     val textInfo = currentInspection as? AssetInspection.Text
                     if (bytes == null) {
                         null
-                    } else if (textInfo?.isLslScript == true) {
+                    } else if (textInfo?.isScript == true) {
                         bytes
                     } else {
                         NotecardParser.ensureLindenNotecard(bytes)

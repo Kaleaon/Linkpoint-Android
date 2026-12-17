@@ -915,7 +915,11 @@
     <string name="world_lsl_script_editor_find_toggle">Find and Replace</string>
     <string name="world_lsl_script_editor_goto_action">Go</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Line #</string>
+    <string name="world_lsl_script_editor_indent">Indent</string>
+    <string name="world_lsl_script_editor_insert_symbol">Insert %1$s</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Jump to line %1$d, column %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl">LSL</string>
+    <string name="world_lsl_script_editor_lang_slua_preview">SLua (Preview)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>
@@ -928,6 +932,7 @@
     <string name="world_lsl_script_editor_read_only_badge">Read-only</string>
     <string name="world_lsl_script_editor_read_only_body">This script does not grant modify permission. Its source code cannot be edited or overwritten, but you can still inspect or toggle its running state.</string>
     <string name="world_lsl_script_editor_read_only_title">Script is read-only (no modify)</string>
+    <string name="world_lsl_script_editor_redo">Redo</string>
     <string name="world_lsl_script_editor_replace_action">Replace</string>
     <string name="world_lsl_script_editor_replace_all_action">All</string>
     <string name="world_lsl_script_editor_replace_placeholder">Replace with…</string>
@@ -937,6 +942,12 @@
     <string name="world_lsl_script_editor_running">Running</string>
     <string name="world_lsl_script_editor_save_compile">Save &amp; Compile</string>
     <string name="world_lsl_script_editor_saving">Saving…</string>
+    <string name="world_lsl_script_editor_slua_compile_hint">SLua syntax detected (preview). Save &amp; Compile currently targets Mono or LSL2, so the simulator compiler may reject Luau syntax.</string>
+    <string name="world_lsl_script_editor_snippet_cat_all">All</string>
+    <string name="world_lsl_script_editor_snippet_cat_events">Events</string>
+    <string name="world_lsl_script_editor_snippet_cat_functions">ll* Calls</string>
+    <string name="world_lsl_script_editor_snippet_cat_states">States</string>
+    <string name="world_lsl_script_editor_snippets_toggle">Insert LSL snippet</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Compile failed (%1$d error)</item>
         <item quantity="other">Compile failed (%1$d errors)</item>
@@ -951,6 +962,8 @@
     <string name="world_lsl_script_editor_status_save_failed">Save failed</string>
     <string name="world_lsl_script_editor_status_stopped">Stopped · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Stopped</string>
+    <string name="world_lsl_script_editor_undo">Undo</string>
+    <string name="world_lsl_script_editor_unindent">Unindent</string>
     <string name="world_lsl_script_editor_unsaved_changes">Unsaved changes</string>
     <string name="world_lsl_source_code_cd">LSL script source code</string>
     <string name="world_map_action_pan_east">Pan east</string>

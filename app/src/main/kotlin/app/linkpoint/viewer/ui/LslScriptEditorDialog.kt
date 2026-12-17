@@ -28,9 +28,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.FormatIndentDecrease
+import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FindReplace
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
@@ -106,6 +112,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -132,6 +139,65 @@ internal enum class LslScriptLoadMode {
     MISSING_ASSET_ERROR,
 }
 
+internal enum class ScriptLanguage {
+    LSL,
+    SLUA,
+}
+
+internal enum class LslSnippetCategory {
+    STATE,
+    EVENT,
+    FUNCTION,
+}
+
+internal data class LslSnippet(
+    val id: String,
+    val label: String,
+    val category: LslSnippetCategory,
+    val code: String,
+)
+
+internal data class LslEditorSnapshot(
+    val text: String,
+    val selectionStart: Int,
+    val selectionEnd: Int,
+)
+
+internal data class LslEditHistory(
+    val undoStack: List<LslEditorSnapshot> = emptyList(),
+    val redoStack: List<LslEditorSnapshot> = emptyList(),
+    val maxEntries: Int = 64,
+) {
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+    fun record(previous: LslEditorSnapshot, nextText: String): LslEditHistory {
+        if (previous.text == nextText) return this
+        val nextUndo = (undoStack + previous).let { list ->
+            if (list.size > maxEntries) list.drop(list.size - maxEntries) else list
+        }
+        return copy(undoStack = nextUndo, redoStack = emptyList())
+    }
+
+    fun undo(current: LslEditorSnapshot): Pair<LslEditHistory, LslEditorSnapshot?> {
+        if (undoStack.isEmpty()) return this to null
+        val target = undoStack.last()
+        val nextRedo = (redoStack + current).let { list ->
+            if (list.size > maxEntries) list.drop(list.size - maxEntries) else list
+        }
+        return copy(undoStack = undoStack.dropLast(1), redoStack = nextRedo) to target
+    }
+
+    fun redo(current: LslEditorSnapshot): Pair<LslEditHistory, LslEditorSnapshot?> {
+        if (redoStack.isEmpty()) return this to null
+        val target = redoStack.last()
+        val nextUndo = (undoStack + current).let { list ->
+            if (list.size > maxEntries) list.drop(list.size - maxEntries) else list
+        }
+        return copy(undoStack = nextUndo, redoStack = redoStack.dropLast(1)) to target
+    }
+}
+
 internal data class LslErrorLocation(
     val line: Int,
     val col: Int,
@@ -150,6 +216,246 @@ internal object LslScriptEditorLogic {
     private val PAREN_LINE_COL_REGEX = Regex("""\(\s*(\d+)\s*,\s*(\d+)\s*\)""")
     private val WORD_LINE_COL_REGEX = Regex("""\bline\s+(\d+)\s*[:,]\s*(?:col(?:umn)?\s*)?(\d+)\b""", RegexOption.IGNORE_CASE)
     private val WORD_LINE_ONLY_REGEX = Regex("""\bline\s+(\d+)\b""", RegexOption.IGNORE_CASE)
+
+    private val SLUA_LOCAL_REGEX = Regex("""\blocal\s+(?:function\b|[A-Za-z_][A-Za-z0-9_]*)""")
+    private val SLUA_LL_DOT_REGEX = Regex("""\bll\.[A-Za-z_][A-Za-z0-9_]*\b""")
+    private val SLUA_COMMENT_REGEX = Regex("""(?:^|\n)\s*--""")
+    private val SLUA_FUNCTION_REGEX = Regex("""\bfunction\b""")
+    private val SLUA_THEN_REGEX = Regex("""\bthen\b""")
+    private val SLUA_END_REGEX = Regex("""\bend\b""")
+    private val SLUA_RUNTIME_REGEX = Regex("""\b(LLEvents|LLTimers)\b""")
+
+    private val LSL_DEFAULT_STATE_REGEX = Regex("""\bdefault\s*\{""")
+    private val LSL_STATE_ENTRY_REGEX = Regex("""\bstate_entry\s*\(""")
+    private val LSL_BUILTIN_CALL_REGEX = Regex("""\b(?:ll|os)[A-Z][A-Za-z0-9_]*\s*\(""")
+
+    val ACCESSORY_SYMBOLS: List<String> = listOf(
+        "{",
+        "}",
+        "(",
+        ")",
+        "[",
+        "]",
+        ";",
+        "\"",
+        "=",
+        "==",
+        "!=",
+        "//",
+    )
+
+    val SNIPPETS: List<LslSnippet> = listOf(
+        LslSnippet(
+            id = "default_state",
+            label = "default { }",
+            category = LslSnippetCategory.STATE,
+            code = "default\n{\n    state_entry()\n    {\n        \n    }\n}\n",
+        ),
+        LslSnippet(
+            id = "custom_state",
+            label = "state active { }",
+            category = LslSnippetCategory.STATE,
+            code = "state active\n{\n    state_entry()\n    {\n        \n    }\n}\n",
+        ),
+        LslSnippet(
+            id = "state_entry",
+            label = "state_entry()",
+            category = LslSnippetCategory.EVENT,
+            code = "state_entry()\n{\n    \n}\n",
+        ),
+        LslSnippet(
+            id = "touch_start",
+            label = "touch_start()",
+            category = LslSnippetCategory.EVENT,
+            code = "touch_start(integer total_number)\n{\n    \n}\n",
+        ),
+        LslSnippet(
+            id = "listen_event",
+            label = "listen()",
+            category = LslSnippetCategory.EVENT,
+            code = "listen(integer channel, string name, key id, string message)\n{\n    \n}\n",
+        ),
+        LslSnippet(
+            id = "timer_event",
+            label = "timer()",
+            category = LslSnippetCategory.EVENT,
+            code = "timer()\n{\n    \n}\n",
+        ),
+        LslSnippet(
+            id = "changed_event",
+            label = "changed()",
+            category = LslSnippetCategory.EVENT,
+            code = "changed(integer change)\n{\n    \n}\n",
+        ),
+        LslSnippet(
+            id = "http_response",
+            label = "http_response()",
+            category = LslSnippetCategory.EVENT,
+            code = "http_response(key request_id, integer status, list metadata, string body)\n{\n    \n}\n",
+        ),
+        LslSnippet(
+            id = "ll_say",
+            label = "llSay()",
+            category = LslSnippetCategory.FUNCTION,
+            code = "llSay(0, \"\");",
+        ),
+        LslSnippet(
+            id = "ll_owner_say",
+            label = "llOwnerSay()",
+            category = LslSnippetCategory.FUNCTION,
+            code = "llOwnerSay(\"\");",
+        ),
+        LslSnippet(
+            id = "ll_listen",
+            label = "llListen()",
+            category = LslSnippetCategory.FUNCTION,
+            code = "llListen(0, \"\", NULL_KEY, \"\");",
+        ),
+        LslSnippet(
+            id = "ll_set_timer",
+            label = "llSetTimerEvent()",
+            category = LslSnippetCategory.FUNCTION,
+            code = "llSetTimerEvent(1.0);",
+        ),
+        LslSnippet(
+            id = "ll_request_perms",
+            label = "llRequestPermissions()",
+            category = LslSnippetCategory.FUNCTION,
+            code = "llRequestPermissions(llGetOwner(), PERMISSION_TRIGGER_ANIMATION);",
+        ),
+        LslSnippet(
+            id = "ll_set_text",
+            label = "llSetText()",
+            category = LslSnippetCategory.FUNCTION,
+            code = "llSetText(\"\", <1.0, 1.0, 1.0>, 1.0);",
+        ),
+    )
+
+    fun insertText(
+        value: TextFieldValue,
+        insertion: String,
+        cursorOffsetWithinInsertion: Int? = null,
+    ): TextFieldValue {
+        val text = value.text
+        val start = value.selection.min.coerceIn(0, text.length)
+        val end = value.selection.max.coerceIn(start, text.length)
+        val updated = buildString(text.length - (end - start) + insertion.length) {
+            append(text, 0, start)
+            append(insertion)
+            append(text, end, text.length)
+        }
+        val caret = (start + (cursorOffsetWithinInsertion ?: insertion.length)).coerceIn(0, updated.length)
+        return TextFieldValue(text = updated, selection = TextRange(caret))
+    }
+
+    fun indentSelection(value: TextFieldValue, indentUnit: String = "    "): TextFieldValue {
+        val text = value.text
+        val selStart = value.selection.min.coerceIn(0, text.length)
+        val selEnd = value.selection.max.coerceIn(selStart, text.length)
+        if (selStart == selEnd) {
+            return insertText(value, indentUnit)
+        }
+        val blockStart = text.lastIndexOf('\n', startIndex = (selStart - 1).coerceAtLeast(0))
+            .let { if (it < 0) 0 else it + 1 }
+        val effectiveEnd = if (selEnd > selStart && text[selEnd - 1] == '\n') selEnd - 1 else selEnd
+        val blockEnd = text.indexOf('\n', startIndex = effectiveEnd).let { if (it < 0) text.length else it }
+
+        val segment = text.substring(blockStart, blockEnd)
+        val lines = segment.split('\n')
+        val indented = lines.joinToString("\n") { indentUnit + it }
+        val updated = buildString(text.length + lines.size * indentUnit.length) {
+            append(text, 0, blockStart)
+            append(indented)
+            append(text, blockEnd, text.length)
+        }
+        val newStart = (selStart + indentUnit.length).coerceIn(0, updated.length)
+        val newEnd = (selEnd + lines.size * indentUnit.length).coerceIn(newStart, updated.length)
+        return TextFieldValue(text = updated, selection = TextRange(newStart, newEnd))
+    }
+
+    fun unindentSelection(value: TextFieldValue, indentUnit: String = "    "): TextFieldValue {
+        val text = value.text
+        if (text.isEmpty()) return value
+        val selStart = value.selection.min.coerceIn(0, text.length)
+        val selEnd = value.selection.max.coerceIn(selStart, text.length)
+        val blockStart = if (selStart == 0) {
+            0
+        } else {
+            text.lastIndexOf('\n', startIndex = selStart - 1).let { if (it < 0) 0 else it + 1 }
+        }
+        val effectiveEnd = if (selEnd > selStart && text[selEnd - 1] == '\n') selEnd - 1 else selEnd
+        val blockEnd = text.indexOf('\n', startIndex = effectiveEnd).let { if (it < 0) text.length else it }
+
+        val segment = text.substring(blockStart, blockEnd)
+        val lines = segment.split('\n')
+        var firstLineRemoved = 0
+        var totalRemoved = 0
+        val unindented = lines.mapIndexed { idx, line ->
+            val removeCount = when {
+                line.startsWith('\t') -> 1
+
+                else -> {
+                    var spaces = 0
+                    while (spaces < indentUnit.length && spaces < line.length && line[spaces] == ' ') {
+                        spaces++
+                    }
+                    spaces
+                }
+            }
+            if (idx == 0) firstLineRemoved = removeCount
+            totalRemoved += removeCount
+            line.substring(removeCount)
+        }.joinToString("\n")
+
+        if (totalRemoved == 0) return value
+
+        val updated = buildString(text.length - totalRemoved) {
+            append(text, 0, blockStart)
+            append(unindented)
+            append(text, blockEnd, text.length)
+        }
+        val offsetInFirstLine = (selStart - blockStart).coerceAtLeast(0)
+        val newStart = (selStart - minOf(offsetInFirstLine, firstLineRemoved)).coerceIn(0, updated.length)
+        val newEnd = if (selStart == selEnd) {
+            newStart
+        } else {
+            (selEnd - totalRemoved).coerceIn(newStart, updated.length)
+        }
+        return TextFieldValue(text = updated, selection = TextRange(newStart, newEnd))
+    }
+
+    /**
+     * Heuristically classifies script source or file name as LSL or SLua (Luau).
+     * Explicit `.luau` / `.slua` file suffixes always resolve to [ScriptLanguage.SLUA];
+     * explicit `.lsl` suffixes resolve to [ScriptLanguage.LSL] unless Luau markers dominate.
+     */
+    fun detectScriptLanguage(source: String, scriptName: String = ""): ScriptLanguage {
+        val lowerName = scriptName.trim().lowercase(Locale.ROOT)
+        if (lowerName.endsWith(".luau") || lowerName.endsWith(".slua")) {
+            return ScriptLanguage.SLUA
+        }
+        if (source.isBlank()) return ScriptLanguage.LSL
+
+        var sluaScore = 0
+        if (SLUA_LL_DOT_REGEX.containsMatchIn(source)) sluaScore += 3
+        if (SLUA_LOCAL_REGEX.containsMatchIn(source)) sluaScore += 2
+        if (SLUA_COMMENT_REGEX.containsMatchIn(source)) sluaScore += 2
+        if (SLUA_RUNTIME_REGEX.containsMatchIn(source)) sluaScore += 3
+        val hasEnd = SLUA_END_REGEX.containsMatchIn(source)
+        if (hasEnd && SLUA_FUNCTION_REGEX.containsMatchIn(source)) sluaScore += 2
+        if (hasEnd && SLUA_THEN_REGEX.containsMatchIn(source)) sluaScore += 2
+
+        var lslScore = 0
+        if (LSL_DEFAULT_STATE_REGEX.containsMatchIn(source)) lslScore += 3
+        if (LSL_STATE_ENTRY_REGEX.containsMatchIn(source)) lslScore += 2
+        if (LSL_BUILTIN_CALL_REGEX.containsMatchIn(source)) lslScore += 2
+
+        return if (sluaScore >= 2 && sluaScore > lslScore) {
+            ScriptLanguage.SLUA
+        } else {
+            ScriptLanguage.LSL
+        }
+    }
 
     fun canSave(
         saving: Boolean,
@@ -427,12 +733,15 @@ private fun LslScriptEditorDialogContent(
     var running by rememberSaveable(itemId) { mutableStateOf(runState?.running ?: true) }
 
     var editorValue by remember(itemId) { mutableStateOf(TextFieldValue(source)) }
+    var editHistory by remember(itemId) { mutableStateOf(LslEditHistory()) }
     val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
     var textLayoutResult by remember(itemId) { mutableStateOf<TextLayoutResult?>(null) }
 
     var showSearchToolbar by rememberSaveable(itemId) { mutableStateOf(false) }
     var showReplaceRow by rememberSaveable(itemId) { mutableStateOf(false) }
+    var showSnippetPicker by rememberSaveable(itemId) { mutableStateOf(false) }
+    var selectedSnippetCategory by rememberSaveable(itemId) { mutableStateOf<LslSnippetCategory?>(null) }
     var searchQuery by rememberSaveable(itemId) { mutableStateOf("") }
     var replaceQuery by rememberSaveable(itemId) { mutableStateOf("") }
     var matchCase by rememberSaveable(itemId) { mutableStateOf(false) }
@@ -457,11 +766,69 @@ private fun LslScriptEditorDialogContent(
     }
 
     val lineCount = remember(source) { LslScriptEditorLogic.lineCount(source) }
+    val detectedLanguage = remember(source, scriptName) {
+        LslScriptEditorLogic.detectScriptLanguage(source = source, scriptName = scriptName)
+    }
     val searchMatches = remember(source, searchQuery, matchCase) {
         LslScriptEditorLogic.findMatches(source, searchQuery, matchCase)
     }
     val resolvedMatchIndex = if (searchMatches.isEmpty()) -1 else activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
     val canShowEditorTools = hasLoadedSource && !isRestrictedTaskReadOnly && loadError == null && !loading
+
+    val applyEditorMutation: (TextFieldValue) -> Unit = { nextValue ->
+        if (!readOnly) {
+            if (nextValue.text != source) {
+                editHistory = editHistory.record(
+                    previous = LslEditorSnapshot(
+                        text = source,
+                        selectionStart = editorValue.selection.start,
+                        selectionEnd = editorValue.selection.end,
+                    ),
+                    nextText = nextValue.text,
+                )
+                source = nextValue.text
+            }
+            editorValue = nextValue
+        } else {
+            editorValue = nextValue.copy(text = source)
+        }
+    }
+
+    val performUndo: () -> Unit = {
+        if (!readOnly && editHistory.canUndo) {
+            val current = LslEditorSnapshot(
+                text = source,
+                selectionStart = editorValue.selection.start,
+                selectionEnd = editorValue.selection.end,
+            )
+            val (nextHistory, target) = editHistory.undo(current)
+            if (target != null) {
+                editHistory = nextHistory
+                source = target.text
+                val clampedStart = target.selectionStart.coerceIn(0, target.text.length)
+                val clampedEnd = target.selectionEnd.coerceIn(clampedStart, target.text.length)
+                editorValue = TextFieldValue(text = target.text, selection = TextRange(clampedStart, clampedEnd))
+            }
+        }
+    }
+
+    val performRedo: () -> Unit = {
+        if (!readOnly && editHistory.canRedo) {
+            val current = LslEditorSnapshot(
+                text = source,
+                selectionStart = editorValue.selection.start,
+                selectionEnd = editorValue.selection.end,
+            )
+            val (nextHistory, target) = editHistory.redo(current)
+            if (target != null) {
+                editHistory = nextHistory
+                source = target.text
+                val clampedStart = target.selectionStart.coerceIn(0, target.text.length)
+                val clampedEnd = target.selectionEnd.coerceIn(clampedStart, target.text.length)
+                editorValue = TextFieldValue(text = target.text, selection = TextRange(clampedStart, clampedEnd))
+            }
+        }
+    }
 
     val scrollToOffset: (Int, Int) -> Unit = { startOffset, endOffset ->
         val safeStart = startOffset.coerceIn(0, source.length)
@@ -551,6 +918,7 @@ private fun LslScriptEditorDialogContent(
             LslScriptLoadMode.NEW_SCRIPT_TEMPLATE -> {
                 source = LslScriptEditorLogic.DEFAULT_LSL_SOURCE
                 initialSource = LslScriptEditorLogic.DEFAULT_LSL_SOURCE
+                editHistory = LslEditHistory()
                 hasLoadedSource = true
                 loadError = null
                 statusText = null
@@ -586,6 +954,7 @@ private fun LslScriptEditorDialogContent(
                     }
                     source = text
                     initialSource = text
+                    editHistory = LslEditHistory()
                     hasLoadedSource = true
                     loadError = null
                     statusText = null
@@ -619,6 +988,7 @@ private fun LslScriptEditorDialogContent(
         cs.secondaryContainer,
         activeHighlightRanges,
         resolvedMatchIndex,
+        detectedLanguage,
     ) {
         LslSyntaxTransformation(
             keywordColor = cs.primary,
@@ -630,6 +1000,7 @@ private fun LslScriptEditorDialogContent(
             activeMatchIndex = resolvedMatchIndex,
             matchHighlightColor = cs.secondaryContainer.copy(alpha = 0.55f),
             activeMatchHighlightColor = cs.primary.copy(alpha = 0.35f),
+            language = detectedLanguage,
         )
     }
 
@@ -758,7 +1129,7 @@ private fun LslScriptEditorDialogContent(
                 )
             }
 
-            // Persistent label strip for the LSL source editor (WCAG 2.2 SC 3.3.2) + Find/Replace toggle
+            // Persistent label strip for the script source editor (WCAG 2.2 SC 3.3.2) + Snippet/Find toggles
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -768,36 +1139,84 @@ private fun LslScriptEditorDialogContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "LSL",
+                    text = if (detectedLanguage == ScriptLanguage.SLUA) {
+                        stringResource(R.string.world_lsl_script_editor_lang_slua_preview)
+                    } else {
+                        stringResource(R.string.world_lsl_script_editor_lang_lsl)
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = if (detectedLanguage == ScriptLanguage.SLUA) cs.tertiary else cs.onSurfaceVariant,
+                    fontWeight = if (detectedLanguage == ScriptLanguage.SLUA) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier
                         .padding(vertical = 4.dp)
                         .testTag("lsl_source_label"),
                 )
                 if (canShowEditorTools) {
-                    if (showSearchToolbar) {
-                        ThemedFilledTonalIconButton(
-                            onClick = { showSearchToolbar = false },
-                            modifier = Modifier.testTag("lsl_search_toggle_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.world_lsl_script_editor_find_toggle),
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (!readOnly) {
+                            if (showSnippetPicker) {
+                                ThemedFilledTonalIconButton(
+                                    onClick = { showSnippetPicker = false },
+                                    modifier = Modifier.testTag("lsl_snippet_toggle_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Code,
+                                        contentDescription = stringResource(R.string.world_lsl_script_editor_snippets_toggle),
+                                    )
+                                }
+                            } else {
+                                ThemedIconButton(
+                                    onClick = { showSnippetPicker = true },
+                                    modifier = Modifier.testTag("lsl_snippet_toggle_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Code,
+                                        contentDescription = stringResource(R.string.world_lsl_script_editor_snippets_toggle),
+                                    )
+                                }
+                            }
                         }
-                    } else {
-                        ThemedIconButton(
-                            onClick = { showSearchToolbar = true },
-                            modifier = Modifier.testTag("lsl_search_toggle_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.world_lsl_script_editor_find_toggle),
-                            )
+                        if (showSearchToolbar) {
+                            ThemedFilledTonalIconButton(
+                                onClick = { showSearchToolbar = false },
+                                modifier = Modifier.testTag("lsl_search_toggle_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Search,
+                                    contentDescription = stringResource(R.string.world_lsl_script_editor_find_toggle),
+                                )
+                            }
+                        } else {
+                            ThemedIconButton(
+                                onClick = { showSearchToolbar = true },
+                                modifier = Modifier.testTag("lsl_search_toggle_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Search,
+                                    contentDescription = stringResource(R.string.world_lsl_script_editor_find_toggle),
+                                )
+                            }
                         }
                     }
                 }
+            }
+
+            AnimatedVisibility(visible = detectedLanguage == ScriptLanguage.SLUA && canShowEditorTools) {
+                SluaPreviewHintBanner()
+            }
+
+            AnimatedVisibility(visible = showSnippetPicker && canShowEditorTools && !readOnly) {
+                LslSnippetPicker(
+                    selectedCategory = selectedSnippetCategory,
+                    onSelectCategory = { selectedSnippetCategory = it },
+                    onInsertSnippet = { snippet ->
+                        applyEditorMutation(LslScriptEditorLogic.insertText(editorValue, snippet.code))
+                        showSnippetPicker = false
+                    },
+                )
             }
 
             AnimatedVisibility(visible = showSearchToolbar && canShowEditorTools) {
@@ -986,13 +1405,14 @@ private fun LslScriptEditorDialogContent(
                                         replacement = replaceQuery,
                                     )
                                     if (result.replacedCount > 0) {
-                                        source = result.text
                                         val remaining = LslScriptEditorLogic.findMatches(result.text, searchQuery, matchCase)
                                         val nextIdx = if (remaining.isEmpty()) 0 else resolvedMatchIndex.coerceIn(0, remaining.lastIndex)
                                         activeMatchIndex = nextIdx
-                                        editorValue = TextFieldValue(
-                                            text = result.text,
-                                            selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
+                                        applyEditorMutation(
+                                            TextFieldValue(
+                                                text = result.text,
+                                                selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
+                                            ),
                                         )
                                     }
                                 },
@@ -1014,11 +1434,12 @@ private fun LslScriptEditorDialogContent(
                                         matchCase = matchCase,
                                     )
                                     if (result.replacedCount > 0) {
-                                        source = result.text
                                         activeMatchIndex = 0
-                                        editorValue = TextFieldValue(
-                                            text = result.text,
-                                            selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
+                                        applyEditorMutation(
+                                            TextFieldValue(
+                                                text = result.text,
+                                                selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
+                                            ),
                                         )
                                     }
                                 },
@@ -1228,16 +1649,7 @@ private fun LslScriptEditorDialogContent(
                             val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
                             BasicTextField(
                                 value = editorValue,
-                                onValueChange = { next ->
-                                    if (!readOnly) {
-                                        editorValue = next
-                                        if (next.text != source) {
-                                            source = next.text
-                                        }
-                                    } else {
-                                        editorValue = next.copy(text = source)
-                                    }
-                                },
+                                onValueChange = applyEditorMutation,
                                 readOnly = readOnly,
                                 onTextLayout = { textLayoutResult = it },
                                 textStyle = TextStyle(
@@ -1261,6 +1673,20 @@ private fun LslScriptEditorDialogContent(
                         }
                     }
                 }
+            }
+
+            if (canShowEditorTools && !readOnly) {
+                LslCodingAccessoryBar(
+                    canUndo = editHistory.canUndo,
+                    canRedo = editHistory.canRedo,
+                    onUndo = performUndo,
+                    onRedo = performRedo,
+                    onIndent = { applyEditorMutation(LslScriptEditorLogic.indentSelection(editorValue)) },
+                    onUnindent = { applyEditorMutation(LslScriptEditorLogic.unindentSelection(editorValue)) },
+                    onInsertSymbol = { symbol ->
+                        applyEditorMutation(LslScriptEditorLogic.insertText(editorValue, symbol))
+                    },
+                )
             }
 
             if (compileErrors.isNotEmpty() || !statusText.isNullOrBlank()) {
@@ -1495,6 +1921,233 @@ private fun LslScriptEditorDialogContent(
     }
 }
 
+@Composable
+private fun SluaPreviewHintBanner() {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cs.tertiaryContainer.copy(alpha = 0.35f))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("lsl_slua_preview_hint"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Info,
+            contentDescription = null,
+            tint = cs.tertiary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = stringResource(R.string.world_lsl_script_editor_slua_compile_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun LslSnippetPicker(
+    selectedCategory: LslSnippetCategory?,
+    onSelectCategory: (LslSnippetCategory?) -> Unit,
+    onInsertSnippet: (LslSnippet) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val visibleSnippets = remember(selectedCategory) {
+        if (selectedCategory == null) {
+            LslScriptEditorLogic.SNIPPETS
+        } else {
+            LslScriptEditorLogic.SNIPPETS.filter { it.category == selectedCategory }
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerLow)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("lsl_snippet_picker"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedChip(
+                selected = selectedCategory == null,
+                onClick = { onSelectCategory(null) },
+                label = { Text(stringResource(R.string.world_lsl_script_editor_snippet_cat_all)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lsl_snippet_cat_all"),
+            )
+            ThemedChip(
+                selected = selectedCategory == LslSnippetCategory.STATE,
+                onClick = { onSelectCategory(LslSnippetCategory.STATE) },
+                label = { Text(stringResource(R.string.world_lsl_script_editor_snippet_cat_states)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lsl_snippet_cat_states"),
+            )
+            ThemedChip(
+                selected = selectedCategory == LslSnippetCategory.EVENT,
+                onClick = { onSelectCategory(LslSnippetCategory.EVENT) },
+                label = { Text(stringResource(R.string.world_lsl_script_editor_snippet_cat_events)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lsl_snippet_cat_events"),
+            )
+            ThemedChip(
+                selected = selectedCategory == LslSnippetCategory.FUNCTION,
+                onClick = { onSelectCategory(LslSnippetCategory.FUNCTION) },
+                label = { Text(stringResource(R.string.world_lsl_script_editor_snippet_cat_functions)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lsl_snippet_cat_functions"),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            visibleSnippets.forEach { snippet ->
+                ThemedButton(
+                    onClick = { onInsertSnippet(snippet) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("lsl_snippet_${snippet.id}"),
+                ) {
+                    Text(
+                        text = snippet.label,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    }
+}
+
+@Composable
+private fun LslCodingAccessoryBar(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onIndent: () -> Unit,
+    onUnindent: () -> Unit,
+    onInsertSymbol: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    Surface(
+        color = cs.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("lsl_accessory_bar"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ThemedIconButton(
+                enabled = canUndo,
+                onClick = onUndo,
+                modifier = Modifier.testTag("lsl_undo_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = stringResource(R.string.world_lsl_script_editor_undo),
+                )
+            }
+            ThemedIconButton(
+                enabled = canRedo,
+                onClick = onRedo,
+                modifier = Modifier.testTag("lsl_redo_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                    contentDescription = stringResource(R.string.world_lsl_script_editor_redo),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .width(1.dp)
+                    .height(24.dp)
+                    .background(cs.outlineVariant.copy(alpha = 0.6f)),
+            )
+            ThemedIconButton(
+                onClick = onIndent,
+                modifier = Modifier.testTag("lsl_indent_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.FormatIndentIncrease,
+                    contentDescription = stringResource(R.string.world_lsl_script_editor_indent),
+                )
+            }
+            ThemedIconButton(
+                onClick = onUnindent,
+                modifier = Modifier.testTag("lsl_unindent_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.FormatIndentDecrease,
+                    contentDescription = stringResource(R.string.world_lsl_script_editor_unindent),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .width(1.dp)
+                    .height(24.dp)
+                    .background(cs.outlineVariant.copy(alpha = 0.6f)),
+            )
+            LslScriptEditorLogic.ACCESSORY_SYMBOLS.forEachIndexed { index, symbol ->
+                val insertCd = stringResource(R.string.world_lsl_script_editor_insert_symbol, symbol)
+                Surface(
+                    color = cs.surfaceContainerLowest,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 40.dp, minHeight = 48.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button, onClickLabel = insertCd) {
+                            onInsertSymbol(symbol)
+                        }
+                        .semantics { contentDescription = insertCd }
+                        .testTag("lsl_symbol_$index"),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = symbol,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = cs.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal class LslSyntaxTransformation(
     private val keywordColor: Color,
     private val eventColor: Color,
@@ -1505,30 +2158,58 @@ internal class LslSyntaxTransformation(
     private val activeMatchIndex: Int = -1,
     private val matchHighlightColor: Color = Color.Unspecified,
     private val activeMatchHighlightColor: Color = Color.Unspecified,
+    private val language: ScriptLanguage = ScriptLanguage.LSL,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         val styled = buildAnnotatedString {
             append(raw)
-            // Comments: // line and /* block */
-            for (m in COMMENT_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
-            }
-            // String literals
-            for (m in STRING_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = stringColor), m.range.first, m.range.last + 1)
-            }
-            // Keywords & types
-            for (m in KEYWORD_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
-            }
-            // Standard LSL events
-            for (m in EVENT_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
-            }
-            // Built-in ll* / os* calls
-            for (m in BUILTIN_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = builtinColor), m.range.first, m.range.last + 1)
+            when (language) {
+                ScriptLanguage.LSL -> {
+                    // Comments: // line and /* block */
+                    for (m in COMMENT_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
+                    }
+                    // String literals
+                    for (m in STRING_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = stringColor), m.range.first, m.range.last + 1)
+                    }
+                    // Keywords & types
+                    for (m in KEYWORD_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+                    }
+                    // Standard LSL events
+                    for (m in EVENT_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+                    }
+                    // Built-in ll* / os* calls
+                    for (m in BUILTIN_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = builtinColor), m.range.first, m.range.last + 1)
+                    }
+                }
+
+                ScriptLanguage.SLUA -> {
+                    // Luau keywords & literals
+                    for (m in SLUA_KEYWORD_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+                    }
+                    // SLua runtime event/timer/type globals
+                    for (m in SLUA_GLOBAL_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+                    }
+                    // Built-in ll.* dot-notation calls
+                    for (m in SLUA_BUILTIN_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = builtinColor), m.range.first, m.range.last + 1)
+                    }
+                    // Single- and double-quoted string literals
+                    for (m in SLUA_STRING_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = stringColor), m.range.first, m.range.last + 1)
+                    }
+                    // Comments: -- line and --[[ block ]]
+                    for (m in SLUA_COMMENT_REGEX.findAll(raw)) {
+                        addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
+                    }
+                }
             }
             // Search match background highlights (preserving OffsetMapping.Identity)
             if (matchRanges.isNotEmpty()) {
@@ -1559,5 +2240,11 @@ internal class LslSyntaxTransformation(
         private val KEYWORD_REGEX = Regex("\\b(default|state|integer|float|string|key|vector|rotation|list|if|else|for|do|while|jump|return|TRUE|FALSE|NULL_KEY)\\b")
         private val EVENT_REGEX = Regex("\\b(state_entry|state_exit|touch_start|touch|touch_end|collision_start|collision|collision_end|listen|timer|on_rez|changed|attach|dataserver|http_response|link_message|money|run_time_permissions|control|sensor|no_sensor|moving_start|moving_end|object_rez)\\b")
         private val BUILTIN_REGEX = Regex("\\b(ll|os)[A-Z][A-Za-z0-9_]*\\b")
+
+        private val SLUA_COMMENT_REGEX = Regex("--\\[\\[.*?\\]\\]|--[^\\n]*", setOf(RegexOption.DOT_MATCHES_ALL))
+        private val SLUA_STRING_REGEX = Regex("\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'")
+        private val SLUA_KEYWORD_REGEX = Regex("\\b(local|function|end|if|then|else|elseif|for|in|do|while|repeat|until|return|break|continue|and|or|not|true|false|nil|type|export)\\b")
+        private val SLUA_GLOBAL_REGEX = Regex("\\b(LLEvents|LLTimers|lljson|vector|quaternion|uuid)\\b")
+        private val SLUA_BUILTIN_REGEX = Regex("\\bll\\.[A-Za-z_][A-Za-z0-9_]*\\b")
     }
 }
