@@ -377,6 +377,7 @@ fun AreaSearchPanel(
         sessionState == ConnectionState.CONNECTED
     }
     val knownNames by session.knownNames.collectAsState()
+    val knownGroupNames by session.knownGroupNames.collectAsState()
     val objectPropertiesMap by session.objectProperties.collectAsState()
     val groups by session.groups.collectAsState()
     val isSeated by session.isSeated.collectAsState()
@@ -482,6 +483,7 @@ fun AreaSearchPanel(
             hydratingCreatorCount = 0
             return@LaunchedEffect
         }
+        val alreadyRequestedSnapshot = requestedCreatorLocalIds.toSet()
         val candidates = withContext(Dispatchers.Default) {
             collectCreatorHydrationCandidates(
                 scene = session.scene,
@@ -491,7 +493,7 @@ fun AreaSearchPanel(
                     resolvedActions.inspectLookupOverride?.invoke(localId, fullId)
                         ?: session.objectPropertiesFor(localId, fullId)
                 },
-                alreadyRequested = requestedCreatorLocalIds,
+                alreadyRequested = alreadyRequestedSnapshot,
                 maxCount = AREA_SEARCH_CREATOR_HYDRATION_MAX,
             )
         }
@@ -499,15 +501,13 @@ fun AreaSearchPanel(
             hydratingCreatorCount = 0
             return@LaunchedEffect
         }
-        for ((localId, _) in candidates) {
-            val _ = requestedCreatorLocalIds.add(localId)
-        }
         var remaining = candidates.size
         hydratingCreatorCount = remaining
         try {
             val batches = candidates.chunked(AREA_SEARCH_CREATOR_HYDRATION_BATCH_SIZE)
             for ((index, batch) in batches.withIndex()) {
                 for ((localId, fullId) in batch) {
+                    val _ = requestedCreatorLocalIds.add(localId)
                     resolvedActions.onRequestObjectProperties(localId, fullId, true)
                     remaining--
                 }
@@ -536,6 +536,7 @@ fun AreaSearchPanel(
 
     val debouncedQueryText by rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)
     val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedKnownGroupNames by rememberDebouncedValue(knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
     val debouncedObjectProperties by rememberDebouncedValue(objectPropertiesMap, AREA_SEARCH_DEBOUNCE_MS)
 
     val activeQuery = remember(
@@ -593,6 +594,7 @@ fun AreaSearchPanel(
             structuralRevision,
             sceneVersionTick,
             debouncedKnownNames,
+            debouncedKnownGroupNames,
             debouncedObjectProperties,
             groups,
         ),
@@ -621,12 +623,13 @@ fun AreaSearchPanel(
         frozen = isOrderFrozen,
         keySelector = { it.localId },
     )
+    val visibleResults = remember(displayedResults) { displayedResults.take(150) }
 
-    // Automatically prune selection when objects leave SceneStore or disappear from filtered results.
-    LaunchedEffect(displayedResults, structuralRevision, session.selfId) {
+    // Automatically prune selection when objects leave SceneStore or disappear from visible filtered results.
+    LaunchedEffect(visibleResults, structuralRevision, session.selfId) {
         val pruned = pruneSelectedAreaSearchIds(
             selectedLocalIds = selectedLocalIds,
-            displayedResults = displayedResults,
+            displayedResults = visibleResults,
             scene = session.scene,
             selfId = session.selfId,
         )
@@ -635,8 +638,8 @@ fun AreaSearchPanel(
         }
     }
 
-    val selectableDisplayedItems = remember(displayedResults, session.selfId) {
-        filterActionableAreaSearchTargets(displayedResults, session.selfId)
+    val selectableDisplayedItems = remember(visibleResults, session.selfId) {
+        filterActionableAreaSearchTargets(visibleResults, session.selfId)
     }
     val selectedItems = remember(selectableDisplayedItems, selectedLocalIds) {
         selectableDisplayedItems.filter { it.localId in selectedLocalIds }
@@ -1123,7 +1126,7 @@ fun AreaSearchPanel(
                         .testTag("area_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(displayedResults.take(150), key = { it.localId }) { item ->
+                    items(visibleResults, key = { it.localId }) { item ->
                         val isSelfAvatar = item.isAvatar && item.fullId == session.selfId
                         val isSelectableObject = !item.isAvatar && !isSelfAvatar
                         val isSelected = isSelectableObject && item.localId in selectedLocalIds
@@ -1343,42 +1346,95 @@ fun AreaSearchPanel(
             onConfirm = {
                 val targets = filterActionableAreaSearchTargets(pending.targets, session.selfId)
                 pendingBulkAction = null
-                if (!isConnected) {
+                if (!resolvedActions.isConnected()) {
                     bulkActionStatus = disconnectedMsg
                     return@AreaSearchBulkConfirmDialog
                 }
                 if (targets.isEmpty()) return@AreaSearchBulkConfirmDialog
+                fun executeConnectedPerTarget(
+                    action: (AreaSearchItem) -> Boolean,
+                ): Pair<Set<Long>, Boolean> {
+                    val completedIds = mutableSetOf<Long>()
+                    for (target in targets) {
+                        if (!resolvedActions.isConnected()) {
+                            return completedIds to true
+                        }
+                        try {
+                            if (action(target)) {
+                                val _ = completedIds.add(target.localId)
+                            }
+                        } catch (_: IllegalStateException) {
+                            return completedIds to true
+                        }
+                    }
+                    return completedIds to false
+                }
                 when (pending.action) {
                     AreaSearchBulkAction.RETURN -> {
-                        targets.forEach { resolvedActions.onReturnObject(it.localId) }
-                        selectedLocalIds = selectedLocalIds - targets.map { it.localId }.toSet()
-                        bulkActionStatus = "Returned ${targets.size} object${if (targets.size == 1) "" else "s"}"
+                        val (completedIds, disconnected) = executeConnectedPerTarget { target ->
+                            resolvedActions.onReturnObject(target.localId)
+                            true
+                        }
+                        if (completedIds.isNotEmpty()) {
+                            selectedLocalIds = selectedLocalIds - completedIds
+                        }
+                        bulkActionStatus = if (disconnected) {
+                            disconnectedMsg
+                        } else {
+                            "Returned ${completedIds.size} object${if (completedIds.size == 1) "" else "s"}"
+                        }
                     }
 
                     AreaSearchBulkAction.DELETE -> {
-                        targets.forEach { resolvedActions.onDeleteObject(it.localId) }
-                        selectedLocalIds = selectedLocalIds - targets.map { it.localId }.toSet()
-                        bulkActionStatus = "Deleted ${targets.size} object${if (targets.size == 1) "" else "s"}"
+                        val (completedIds, disconnected) = executeConnectedPerTarget { target ->
+                            resolvedActions.onDeleteObject(target.localId)
+                            true
+                        }
+                        if (completedIds.isNotEmpty()) {
+                            selectedLocalIds = selectedLocalIds - completedIds
+                        }
+                        bulkActionStatus = if (disconnected) {
+                            disconnectedMsg
+                        } else {
+                            "Deleted ${completedIds.size} object${if (completedIds.size == 1) "" else "s"}"
+                        }
                     }
 
                     AreaSearchBulkAction.TAKE -> {
-                        targets.forEach { resolvedActions.onTakeObject(it.localId) }
-                        selectedLocalIds = selectedLocalIds - targets.map { it.localId }.toSet()
-                        bulkActionStatus = "Took ${targets.size} object${if (targets.size == 1) "" else "s"}"
+                        val (completedIds, disconnected) = executeConnectedPerTarget { target ->
+                            resolvedActions.onTakeObject(target.localId)
+                            true
+                        }
+                        if (completedIds.isNotEmpty()) {
+                            selectedLocalIds = selectedLocalIds - completedIds
+                        }
+                        bulkActionStatus = if (disconnected) {
+                            disconnectedMsg
+                        } else {
+                            "Took ${completedIds.size} object${if (completedIds.size == 1) "" else "s"}"
+                        }
                     }
 
                     AreaSearchBulkAction.BUY -> {
                         val item = targets.first()
                         val _ = scope.launch {
-                            bulkActionStatus = when (val result = resolvedActions.onBuyObject(item)) {
-                                is BuyObjectResult.Sent -> "Purchased ${item.name} for L$${item.salePrice}"
+                            if (!resolvedActions.isConnected()) {
+                                bulkActionStatus = disconnectedMsg
+                                return@launch
+                            }
+                            bulkActionStatus = try {
+                                when (val result = resolvedActions.onBuyObject(item)) {
+                                    is BuyObjectResult.Sent -> "Purchased ${item.name} for L$${item.salePrice}"
 
-                                is BuyObjectResult.InsufficientBalance ->
-                                    "Insufficient L$ balance (need L$${result.price}, have L$${result.balance})"
+                                    is BuyObjectResult.InsufficientBalance ->
+                                        "Insufficient L$ balance (need L$${result.price}, have L$${result.balance})"
 
-                                is BuyObjectResult.InvalidSale -> result.reason
+                                    is BuyObjectResult.InvalidSale -> result.reason
 
-                                BuyObjectResult.Disconnected -> disconnectedMsg
+                                    BuyObjectResult.Disconnected -> disconnectedMsg
+                                }
+                            } catch (_: IllegalStateException) {
+                                disconnectedMsg
                             }
                         }
                     }
@@ -1396,14 +1452,19 @@ fun AreaSearchPanel(
                     }
 
                     AreaSearchBulkAction.MUTE -> {
-                        var count = 0
-                        for (target in targets) {
-                            val fid = target.fullId ?: continue
+                        val (completedIds, disconnected) = executeConnectedPerTarget { target ->
+                            val fid = target.fullId ?: return@executeConnectedPerTarget false
                             resolvedActions.onMuteObject(fid, target.name)
-                            count++
+                            true
                         }
-                        selectedLocalIds = selectedLocalIds - targets.map { it.localId }.toSet()
-                        bulkActionStatus = "Muted $count object${if (count == 1) "" else "s"}"
+                        if (completedIds.isNotEmpty()) {
+                            selectedLocalIds = selectedLocalIds - completedIds
+                        }
+                        bulkActionStatus = if (disconnected) {
+                            disconnectedMsg
+                        } else {
+                            "Muted ${completedIds.size} object${if (completedIds.size == 1) "" else "s"}"
+                        }
                     }
                 }
             },
@@ -1415,8 +1476,8 @@ fun AreaSearchPanel(
         val primaryObj = ids.firstOrNull()?.let { session.scene.get(it) }
         ThemedBottomSheet(
             onDismissRequest = { editStudioLocalIds = null },
-            title = "Build Studio",
-            subtitle = "${ids.size} object${if (ids.size == 1) "" else "s"} selected",
+            title = null,
+            paneTitleText = "Build Studio",
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
         ) {
             BuildStudioSheet(
@@ -1425,6 +1486,19 @@ fun AreaSearchPanel(
                 initialTab = BuildStudioTab.OBJECT,
                 multiSelectEnabled = ids.size > 1,
                 selectedLocalIds = ids,
+                onLinkSelected = {
+                    if (ids.size >= 2) {
+                        // Last selected prim is root; ObjectLink expects root prim first.
+                        val rootId = ids.last()
+                        val ordered = listOf(rootId) + ids.dropLast(1)
+                        if (runConnectedSessionAction(session, disconnectedMsg, { bulkActionStatus = it }) {
+                                session.linkObjects(ordered)
+                            }
+                        ) {
+                            editStudioLocalIds = listOf(rootId)
+                        }
+                    }
+                },
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
                 embeddedInSheet = true,
@@ -2216,6 +2290,7 @@ private fun AreaSearchResultRow(
                         label = buyLabel,
                         icon = Icons.Filled.ShoppingCart,
                         active = buyEnabled,
+                        enabled = buyEnabled,
                         accent = cs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, item.name),
                         onClick = { if (buyEnabled) onBuy() },

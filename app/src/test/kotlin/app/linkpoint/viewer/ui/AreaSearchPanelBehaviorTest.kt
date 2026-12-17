@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -573,18 +574,23 @@ class AreaSearchPanelBehaviorTest {
     }
 
     @Test
-    fun bulkActionsAreDisabledWhenDisconnectedAndCreatorFilterTriggersBoundedHydration() {
+    fun bulkActionsAreDisabledWhenDisconnected() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val session = app.host.session
         val objId = UUID(40L, 1L)
         session.scene.putForTest(
             SimObject(localId = 501L, fullId = objId, pcode = PCode.PRIM, position = Vec3(130f, 128f, 30f), text = "Statue"),
         )
+        val forSaleInfo = ObjectInspectInfo(
+            objectId = objId,
+            name = "Statue",
+            saleType = 2,
+            salePrice = 50,
+        )
 
-        val requestedProps = mutableListOf<Triple<Long, UUID?, Boolean>>()
         val hooks = AreaSearchActionCallbacks.forHost(app.host).copy(
             isConnected = { false },
-            onRequestObjectProperties = { lid, fid, force -> requestedProps += Triple(lid, fid, force) },
+            inspectLookupOverride = { _, fid -> if (fid == objId) forSaleInfo else null },
         )
 
         composeRule.setContent {
@@ -597,6 +603,9 @@ class AreaSearchPanelBehaviorTest {
             }.getOrDefault(false)
         }
 
+        // Disconnected: row Buy chip must be disabled
+        val _ = composeRule.onNodeWithTag("area_search_buy_501").assertIsNotEnabled()
+
         // Disconnected: bulk action buttons must be disabled
         val _ = composeRule.onNodeWithTag("area_search_select_toggle").performClick()
         composeRule.waitForIdle()
@@ -606,6 +615,7 @@ class AreaSearchPanelBehaviorTest {
             "area_search_bulk_return",
             "area_search_bulk_delete",
             "area_search_bulk_take",
+            "area_search_bulk_buy",
             "area_search_bulk_edit",
             "area_search_bulk_blacklist",
             "area_search_bulk_mute",
@@ -614,6 +624,87 @@ class AreaSearchPanelBehaviorTest {
                 .performScrollToNode(hasTestTag(tag))
             val _ = composeRule.onNodeWithTag(tag).assertIsNotEnabled()
         }
+    }
+
+    @Test
+    fun selectAllRespectsVisible150RowCap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        for (i in 1..155) {
+            session.scene.putForTest(
+                SimObject(
+                    localId = 1_000L + i,
+                    fullId = UUID(50L, i.toLong()),
+                    pcode = PCode.PRIM,
+                    position = Vec3(128f + i * 0.1f, 128f, 30f),
+                    text = "Prim $i",
+                ),
+            )
+        }
+
+        val hooks = AreaSearchActionCallbacks.forHost(app.host).copy(isConnected = { true })
+        composeRule.setContent {
+            AreaSearchPanel(host = app.host, actionCallbacks = hooks)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_row_1001").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_select_all").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("area_search_selected_count").assertTextEquals("150 selected")
+    }
+
+    @Test
+    fun bulkConfirmHandlesDisconnectAndIllegalStateExceptionGracefully() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val objId = UUID(51L, 1L)
+        session.scene.putForTest(
+            SimObject(localId = 701L, fullId = objId, pcode = PCode.PRIM, position = Vec3(130f, 128f, 30f), text = "Crate"),
+        )
+
+        var connected = true
+        val hooks = AreaSearchActionCallbacks.forHost(app.host).copy(
+            isConnected = { connected },
+            onReturnObject = { throw IllegalStateException("Not connected") },
+        )
+
+        composeRule.setContent {
+            AreaSearchPanel(host = app.host, actionCallbacks = hooks)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_row_701").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_select_all").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_bulk_return").performClick()
+        composeRule.waitForIdle()
+
+        // Confirm throws IllegalStateException from session: must not crash and must show status
+        val _ = composeRule.onNodeWithTag("area_search_confirm_action").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_bulk_status").assertExists()
+
+        // Re-open confirm dialog, then disconnect before clicking confirm
+        val _ = composeRule.onNodeWithTag("area_search_bulk_return").performClick()
+        composeRule.waitForIdle()
+        connected = false
+        val _ = composeRule.onNodeWithTag("area_search_confirm_action").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_bulk_status").assertExists()
     }
 
     @Test
