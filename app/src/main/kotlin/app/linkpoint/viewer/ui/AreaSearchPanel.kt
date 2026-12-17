@@ -1479,8 +1479,8 @@ fun AreaSearchPanel(
         val primaryObj = ids.firstOrNull()?.let { session.scene.get(it) }
         ThemedBottomSheet(
             onDismissRequest = { editStudioLocalIds = null },
-            title = null,
             paneTitleText = "Build Studio",
+            delegateHeaderFocus = true,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
         ) {
             BuildStudioSheet(
