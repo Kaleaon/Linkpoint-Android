@@ -90,6 +90,8 @@ class SessionTeardownAndWorldLifecycleTest {
             "notificationPresentation.reset()",
             "backgroundNotifications.cancelAllBackgroundNotifications()",
             "chatTranslationController.resetSessionState()",
+            "mcpPolicy.resetSessionState(",
+            "mcpApprovalNotifications.cancelForSessionReset()",
             "VoiceCallNotifications.dismissIncomingCall(app)",
             "subViews.reset()",
         )) {
@@ -130,10 +132,16 @@ class SessionTeardownAndWorldLifecycleTest {
         val disconnectedEnd = hostSrc.indexOf("wasConnected = false", disconnectedStart)
         val disconnectedBody = hostSrc.substring(disconnectedStart, disconnectedEnd)
 
-        assertTrue(
-            "ConnectionState.DISCONNECTED handler must invoke VoiceCallNotifications.dismissIncomingCall(app)",
-            disconnectedBody.contains("VoiceCallNotifications.dismissIncomingCall(app)"),
-        )
+        for (requiredStatement in listOf(
+            "VoiceCallNotifications.dismissIncomingCall(app)",
+            "mcpPolicy.resetSessionState(",
+            "mcpApprovalNotifications.cancelForSessionReset()",
+        )) {
+            assertTrue(
+                "ConnectionState.DISCONNECTED handler must invoke `$requiredStatement`",
+                disconnectedBody.contains(requiredStatement),
+            )
+        }
         assertFalse(
             "ConnectionState.DISCONNECTED handler must not clear lastDisconnectNotice directly",
             disconnectedBody.contains("lastDisconnectNotice.value = null"),
@@ -324,6 +332,8 @@ class SessionTeardownAndWorldLifecycleTest {
         for (requiredSync in listOf(
             "backgroundCache.resetPendingWrites()",
             "chatTranslationController.resetSessionState()",
+            "mcpPolicy.resetSessionState(reason = \"grid_switch\", clearAuditLog = true)",
+            "mcpApprovalNotifications.cancelForSessionReset()",
             "clearInMemoryAssetCaches(clearStagedSoundFiles = false)",
             "caches.switchGrid(targetKey)",
             "soundController.switchCacheDirectory(",

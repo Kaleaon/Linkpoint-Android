@@ -299,7 +299,9 @@ class LookTokenAndControlContractTest {
         assertFalse("SkinNativeControls must not call stock Checkbox(", Regex("""(?<![A-Za-z0-9_])Checkbox\s*\(""").containsMatchIn(src))
         assertFalse("SkinNativeControls must not call stock RadioButton(", Regex("""(?<![A-Za-z0-9_])RadioButton\s*\(""").containsMatchIn(src))
         assertFalse("SkinSlider must not guard custom chrome behind usesCustomChrome fallback", src.contains("usesCustomChrome"))
+        assertFalse("SkinNativeControls must have zero else -> fallback branches", Regex("""\belse\s*->""").containsMatchIn(src))
         assertTrue("SkinNativeControls must consume LocalLinkpointLook", src.contains("LocalLinkpointLook"))
+        assertTrue("SkinNativeControls must consume resolved.controlProfile", src.contains("resolved.controlProfile"))
     }
 
     @Test
@@ -563,10 +565,41 @@ class LookTokenAndControlContractTest {
         assertEquals(LoginHeaderStyle.CYBERPUNK_HUD, cyberpunk.loginHeaderStyle)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, cyberpunk.previewCardChrome)
 
+        // Verify all 21 NavChrome packs resolve explicit controlProfile and non-NONE loginHeaderStyle
+        for (layout in LayoutPacks.ALL) {
+            val resolved = resolvedByKey.getValue(layout.key)
+            assertEquals(
+                "${layout.key} controlProfile must match LookResolver.controlProfileFor",
+                LookResolver.controlProfileFor(layout),
+                resolved.controlProfile,
+            )
+            assertEquals(
+                "${layout.key} controlProfile.sliderTrackStyle must match resolved.sliderTrackStyle",
+                resolved.sliderTrackStyle,
+                resolved.controlProfile.sliderTrackStyle,
+            )
+            assertTrue(
+                "${layout.key} must resolve an explicit non-NONE LoginHeaderStyle",
+                resolved.loginHeaderStyle != LoginHeaderStyle.NONE,
+            )
+        }
+
+        // Verify distinctive packs resolve non-generic PreviewCardChrome
+        assertEquals(PreviewCardChrome.LCARS_CAP, resolvedByKey.getValue(LayoutPacks.LCARS.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.MAC_AQUA_PINSTRIPE, resolvedByKey.getValue(LayoutPacks.MAC_AQUA.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.TERMINAL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
+
         // Spot-check preserved existing packs & v3 surface treatments
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).sliderTrackStyle)
         assertEquals(SliderTrackStyle.SEGMENTED_PILLS, resolvedByKey.getValue(LayoutPacks.LCARS.key).sliderTrackStyle)
-        assertEquals(LoginHeaderStyle.NONE, resolvedByKey.getValue(LayoutPacks.POLISHED.key).loginHeaderStyle)
+        assertEquals(LoginHeaderStyle.DOCK_PILL, resolvedByKey.getValue(LayoutPacks.POLISHED.key).loginHeaderStyle)
+        assertEquals(LoginHeaderStyle.COMPACT_STRIP, resolvedByKey.getValue(LayoutPacks.COMPACT.key).loginHeaderStyle)
+        assertEquals(LoginHeaderStyle.ART_DECO_RULE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).loginHeaderStyle)
+        assertEquals(LoginHeaderStyle.METRO_PIVOT, resolvedByKey.getValue(LayoutPacks.METRO.key).loginHeaderStyle)
         assertEquals(PreviewCardChrome.STANDARD, resolvedByKey.getValue(LayoutPacks.POLISHED.key).previewCardChrome)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).previewCardChrome)
         assertEquals(SurfaceTreatment.BEVEL, resolvedByKey.getValue(LayoutPacks.SKEUOMORPH.key).surfaceTreatment)
@@ -635,11 +668,8 @@ class LookTokenAndControlContractTest {
         assertTrue("WorldScreen must use ThemedDockedSheetSurface on docked tool host", worldScreen.contains("ThemedDockedSheetSurface("))
 
         val skinControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
-        val checkboxBody = skinControls.substringAfter("fun SkinCheckboxIndicator(").substringBefore("fun SkinRadioIndicator(")
-        val radioBody = skinControls.substringAfter("fun SkinRadioIndicator(").substringBefore("fun SkinSlider(")
-        for (pack in listOf("NavChrome.SWISS_GRID", "NavChrome.BRUTALIST", "NavChrome.SKEUOMORPH", "NavChrome.CYBERPUNK")) {
-            assertTrue("SkinCheckboxIndicator must have explicit $pack branch", checkboxBody.contains("$pack ->"))
-            assertTrue("SkinRadioIndicator must have explicit $pack branch", radioBody.contains("$pack ->"))
+        for (prop in listOf("switchStyle", "checkboxStyle", "radioStyle", "sliderThumbStyle")) {
+            assertTrue("SkinNativeControls must dispatch exhaustively on profile.$prop", skinControls.contains("when (profile.$prop)"))
         }
 
         val themedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")

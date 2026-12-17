@@ -216,6 +216,7 @@ fun LinkpointApp(host: ViewerHost) {
             glassEffectsEnabled = uiEffects.glassEffectsEnabled,
             decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
             largeTypeEnabled = largeTypeEnabled,
+            uiEffectsState = uiEffects,
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
@@ -574,6 +575,10 @@ private fun Main(
                         returnDestination = NavDestination.WORLD
                         host.requestAppNavigation(moreScreen = moreScreen)
                         destination = NavDestination.MORE
+                    },
+                    onOpenWorldMap = {
+                        returnDestination = NavDestination.WORLD
+                        destination = NavDestination.MAP
                     },
                     isSplitCockpitDocked = isSplitCockpitDocked,
                     onOpenDockedPane = { pane ->

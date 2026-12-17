@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
@@ -1388,9 +1390,28 @@ fun ObjectDetailsDialog(
     onDismiss: () -> Unit,
 ) {
     val session = host.session
+    val sessionState by session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val canSitByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || session.rlva.canSit()
+        }
+    val canUnsitByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || session.rlva.canUnsit()
+        }
+    val maxSitDist =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
+        }
+    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
+    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
+    val unsitBlockedByRlva = !canUnsitByRlva
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
@@ -1405,12 +1426,24 @@ fun ObjectDetailsDialog(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
 
-    LaunchedEffect(obj.localId, targetId) {
-        session.requestObjectProperties(obj.localId, targetId)
+    LaunchedEffect(obj.localId, targetId, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        val _ = runConnectedSessionAction(session) {
+            session.requestObjectProperties(obj.localId, targetId)
+        }
     }
-    LaunchedEffect(ownerId, creatorId) {
-        if (ownerId != null) session.requestAgentName(ownerId)
-        if (creatorId != null) session.requestAgentName(creatorId)
+    LaunchedEffect(ownerId, creatorId, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        if (ownerId != null) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(ownerId)
+            }
+        }
+        if (creatorId != null) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(creatorId)
+            }
+        }
     }
 
     val displayName = resolveObjectDisplayName(obj, props, knownNames)
@@ -1463,24 +1496,59 @@ fun ObjectDetailsDialog(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
                 ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
 
+                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 if (isSeated) {
                     ThemedButton(
+                        enabled = !unsitBlockedByRlva,
                         onClick = {
-                            val ok = session.standUp()
-                            feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
+                            var ok = false
+                            if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                    ok = session.standUp()
+                                }
+                            ) {
+                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
+                            }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                if (unsitBlockedByRlva) {
+                                    stateDescription = rlvaLockedState
+                                }
+                            }
+                            .testTag("object_dialog_stand"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_stand)) }
                 }
                 if (targetId != null) {
                     ThemedButton(
+                        enabled = !sitBlockedByRlva,
                         onClick = {
-                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                            val ok = session.sitOn(targetId, sitOffset)
-                            feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                            if (sitBlockedByRlva) {
+                                feedback = if (sitTooFarByRlva) {
+                                    "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                } else {
+                                    "Sit blocked by RLVa"
+                                }
+                            } else {
+                                var ok = false
+                                if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                        val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                        ok = session.sitOn(targetId, sitOffset)
+                                    }
+                                ) {
+                                    feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                }
+                            }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                if (sitBlockedByRlva) {
+                                    stateDescription = rlvaLockedState
+                                }
+                            }
+                            .testTag("object_dialog_sit"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
                 }
