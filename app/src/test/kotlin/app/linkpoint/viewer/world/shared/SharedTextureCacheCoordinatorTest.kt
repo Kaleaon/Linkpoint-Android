@@ -2231,6 +2231,357 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `updateMediaFrame enforces shared VRAM budget across world and media textures while protecting active IDs`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            var nowMs = 1_000L
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            // 16x16 media texture = 1024 bytes; budget holds 2 media textures (2048 bytes).
+            val mediaBytes = 16L * 16L * 4L
+            coordinator.budgetBytes = mediaBytes * 2L
+
+            val media1 = UUID.randomUUID()
+            val media2 = UUID.randomUUID()
+            val media3 = UUID.randomUUID()
+            val activeIds = HashSet<UUID>()
+            coordinator.collectActiveTextureIds = { activeIds }
+
+            // Frame 1: upload media1 (1024 B)
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.updateMediaFrame(media1, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            // Frame 2: upload media2 (1024 B) -> total 2048 B == budget
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.updateMediaFrame(media2, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            // Frame 3 & 4: advance so media1 and media2 age out of usedThisFrame/usedLastFrame.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+
+            // Protect media1 via collectActiveTextureIds; inserting media3 must evict media2 instead.
+            val _ = activeIds.add(media1)
+            assertTrue(coordinator.updateMediaFrame(media3, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+
+            assertTrue(
+                "Combined world + media VRAM must stay within budgetBytes",
+                coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed <= coordinator.budgetBytes,
+            )
+            assertNotNull("Active-frame media1 must stay resident", coordinator.peekResident(media1))
+            assertNull("Inactive media2 must be evicted to fit media3", coordinator.peekResident(media2))
+            assertNotNull("Newly uploaded media3 must be resident", coordinator.peekResident(media3))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == media2 })
+
+            // Evicted synthetic media ID looked up via getResidentMedia must never trigger network fetches.
+            assertNull(coordinator.getResidentMedia(media2))
+            assertFalse(fetcher.hasAny(media2))
+
+            // applyBudgetBytes / enforceBudget must evict non-active media textures down to new budget.
+            activeIds.clear()
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.applyBudgetBytes(mediaBytes)
+            assertEquals(mediaBytes, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == media1 })
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `srgb-capable media backend caches distinct srgb and linear variants across updates, resize, pruning, and teardown`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            var nowMs = 1_000L
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val createdColorSpaces = ArrayList<TextureColorSpace>()
+            val backend =
+                object : FakeBackend() {
+                    override fun supportsSrgbMedia(): Boolean = true
+
+                    override fun createMediaTexture(
+                        width: Int,
+                        height: Int,
+                        backgroundColorArgb: Int,
+                        colorSpace: TextureColorSpace,
+                    ): FakeHandle {
+                        createdColorSpaces += colorSpace
+                        return super.createMediaTexture(width, height, backgroundColorArgb)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                )
+
+            val mediaId = UUID.randomUUID()
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            assertEquals(listOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR), createdColorSpaces)
+
+            val srgbHandle = coordinator.get(mediaId, colorSpace = TextureColorSpace.SRGB)
+            val linearHandle = coordinator.get(mediaId, colorSpace = TextureColorSpace.LINEAR)
+            assertNotNull(srgbHandle)
+            assertNotNull(linearHandle)
+            assertTrue("SRGB and LINEAR media variants must use distinct handles", srgbHandle !== linearHandle)
+            assertSame(srgbHandle, coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertSame(linearHandle, coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+            assertSame(srgbHandle, coordinator.peekAnyResident(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(mediaId, TextureColorSpace.LINEAR))
+            assertEquals(2L * 8L * 8L * 4L, coordinator.mediaTextureBytesUsed)
+            assertEquals(listOf(srgbHandle, linearHandle), backend.mediaSubRectUploads.map { it.first })
+
+            // Same size without clearFirst reuses both handles and uploads sub-rect to each variant.
+            nowMs += 5_000L
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            assertSame(srgbHandle, coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertSame(linearHandle, coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+            assertEquals(4, backend.mediaSubRectUploads.size)
+            assertTrue(backend.destroyEvents.isEmpty())
+
+            // Resizing replaces both variants and fires destroyReplacedMedia per variant.
+            nowMs += 5_000L
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF112233.toInt(), clearFirst = false))
+            val resizedSrgb = coordinator.peekResident(mediaId, TextureColorSpace.SRGB)
+            val resizedLinear = coordinator.peekResident(mediaId, TextureColorSpace.LINEAR)
+            assertNotNull(resizedSrgb)
+            assertNotNull(resizedLinear)
+            assertTrue(resizedSrgb !== srgbHandle)
+            assertTrue(resizedLinear !== linearHandle)
+            assertTrue(resizedSrgb !== resizedLinear)
+            assertEquals(2L * 16L * 16L * 4L, coordinator.mediaTextureBytesUsed)
+            assertEquals(2, backend.destroyEvents.size)
+            assertEquals("replaced_media", backend.destroyEvents[0].kind)
+            assertSame(srgbHandle, backend.destroyEvents[0].oldHandle)
+            assertSame(resizedSrgb, backend.destroyEvents[0].replacement)
+            assertEquals("replaced_media", backend.destroyEvents[1].kind)
+            assertSame(linearHandle, backend.destroyEvents[1].oldHandle)
+            assertSame(resizedLinear, backend.destroyEvents[1].replacement)
+
+            // flushCachedTextures preserves active media variants and residency.
+            coordinator.flushCachedTextures()
+            assertTrue(coordinator.isResidentFull(mediaId))
+            assertSame(resizedSrgb, coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertSame(resizedLinear, coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+
+            // Idle past MAX_INACTIVE_MS prunes both variants and fires destroyPrunedMedia per variant.
+            coordinator.pruneMediaTextures(nowMs + ObjectMediaPlayback.MAX_INACTIVE_MS + 1L)
+            assertNull(coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertNull(coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+            assertNull(coordinator.peekAnyResident(mediaId))
+            assertFalse(coordinator.isResidentFull(mediaId))
+            assertFalse(coordinator.isResidentFull(mediaId, TextureColorSpace.SRGB))
+            assertFalse(coordinator.isResidentFull(mediaId, TextureColorSpace.LINEAR))
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+            assertEquals(4, backend.destroyEvents.size)
+            assertEquals("pruned_media", backend.destroyEvents[2].kind)
+            assertSame(resizedSrgb, backend.destroyEvents[2].oldHandle)
+            assertEquals("pruned_media", backend.destroyEvents[3].kind)
+            assertSame(resizedLinear, backend.destroyEvents[3].oldHandle)
+
+            // Re-add media variants and verify destroy() tears down both via destroyOnTeardown.
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(4, 4), 0, clearFirst = false))
+            val finalSrgb = coordinator.peekResident(mediaId, TextureColorSpace.SRGB)
+            val finalLinear = coordinator.peekResident(mediaId, TextureColorSpace.LINEAR)
+            coordinator.destroy()
+            assertNull(coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertNull(coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+            val teardownEvents = backend.destroyEvents.filter { it.kind == "teardown" }
+            assertEquals(2, teardownEvents.size)
+            assertEquals(setOf(finalSrgb, finalLinear), teardownEvents.map { it.oldHandle }.toSet())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `trimMemory evicts non-active media textures to targetBytes across MODERATE NORMAL and foreground AGGRESSIVE`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val nowMs = 1_000L
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            // 4 fresh media textures (1024 B each = 4096 B total == budgetBytes).
+            val oneMediaBytes = 16L * 16L * 4L
+            coordinator.budgetBytes = oneMediaBytes * 4L
+            val mediaIds = List(4) { UUID.randomUUID() }
+            for (id in mediaIds) {
+                coordinator.beginFrameBudget()
+                assertTrue(coordinator.updateMediaFrame(id, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            }
+            // Advance 2 frames so none are protected by usedThisFrame/usedLastFrame, then protect mediaIds[3] explicitly.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.collectActiveTextureIds = { setOf(mediaIds[3]) }
+
+            // MODERATE (75% = 3072 B): evicts oldest fresh mediaIds[0] even though it is not 30s stale.
+            coordinator.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = true)
+            assertEquals(oneMediaBytes * 3L, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertNull(coordinator.peekResident(mediaIds[0]))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == mediaIds[0] })
+
+            // NORMAL (50% = 2048 B): evicts mediaIds[1].
+            coordinator.trimMemory(MemoryTrimTier.NORMAL, protectActiveFrame = true)
+            assertEquals(oneMediaBytes * 2L, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertNull(coordinator.peekResident(mediaIds[1]))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == mediaIds[1] })
+
+            // Foreground AGGRESSIVE (0 B target, protectActiveFrame = true): evicts mediaIds[2], preserves active mediaIds[3].
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertEquals(oneMediaBytes, coordinator.textureBytesUsed + coordinator.mediaTextureBytesUsed)
+            assertNull(coordinator.peekResident(mediaIds[2]))
+            assertNotNull(coordinator.peekResident(mediaIds[3]))
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == mediaIds[2] })
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `partial media variant creation failure destroys sibling handle without corrupting resident state`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            var failOnColorSpace: TextureColorSpace? = TextureColorSpace.LINEAR
+            val backend =
+                object : FakeBackend() {
+                    override fun supportsSrgbMedia(): Boolean = true
+
+                    override fun createMediaTexture(
+                        width: Int,
+                        height: Int,
+                        backgroundColorArgb: Int,
+                        colorSpace: TextureColorSpace,
+                    ): FakeHandle {
+                        if (colorSpace == failOnColorSpace) {
+                            return FakeHandle(0, isPreview = false, width = width, height = height)
+                        }
+                        return super.createMediaTexture(width, height, backgroundColorArgb)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                )
+
+            val mediaId = UUID.randomUUID()
+            // Initial creation: SRGB succeeds, LINEAR fails -> SRGB sibling must be torn down.
+            assertFalse(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF000000.toInt(), clearFirst = false))
+            assertNull(coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertNull(coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(mediaId))
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+            assertTrue(backend.mediaSubRectUploads.isEmpty())
+            assertEquals(1, backend.destroyEvents.size)
+            assertEquals("teardown", backend.destroyEvents[0].kind)
+
+            // Allow creation to succeed for 8x8.
+            failOnColorSpace = null
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF000000.toInt(), clearFirst = false))
+            val origSrgb = coordinator.peekResident(mediaId, TextureColorSpace.SRGB)
+            val origLinear = coordinator.peekResident(mediaId, TextureColorSpace.LINEAR)
+            assertNotNull(origSrgb)
+            assertNotNull(origLinear)
+            val expectedBytes = 2L * 8L * 8L * 4L
+            assertEquals(expectedBytes, coordinator.mediaTextureBytesUsed)
+
+            // Resize to 16x16 fails on LINEAR -> newly created 16x16 SRGB sibling is torn down,
+            // existing 8x8 handles and byte accounting stay intact.
+            failOnColorSpace = TextureColorSpace.LINEAR
+            assertFalse(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = false))
+            assertSame(origSrgb, coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertSame(origLinear, coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+            assertEquals(expectedBytes, coordinator.mediaTextureBytesUsed)
+            assertEquals(2, backend.destroyEvents.size)
+            assertEquals("teardown", backend.destroyEvents[1].kind)
+            assertEquals(16, backend.destroyEvents[1].oldHandle.width)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `forceLinearColorSpace allocates single linear media variant even when backend supports srgb media`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val createdColorSpaces = ArrayList<TextureColorSpace>()
+            val backend =
+                object : FakeBackend() {
+                    override fun supportsSrgbMedia(): Boolean = true
+
+                    override fun createMediaTexture(
+                        width: Int,
+                        height: Int,
+                        backgroundColorArgb: Int,
+                        colorSpace: TextureColorSpace,
+                    ): FakeHandle {
+                        createdColorSpaces += colorSpace
+                        return super.createMediaTexture(width, height, backgroundColorArgb)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    forceLinearColorSpace = true,
+                )
+
+            val mediaId = UUID.randomUUID()
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            assertEquals(listOf(TextureColorSpace.LINEAR), createdColorSpaces)
+            assertEquals(8L * 8L * 4L, coordinator.mediaTextureBytesUsed)
+            assertEquals(1, backend.mediaSubRectUploads.size)
+
+            val fromSrgb = coordinator.get(mediaId, colorSpace = TextureColorSpace.SRGB)
+            val fromLinear = coordinator.get(mediaId, colorSpace = TextureColorSpace.LINEAR)
+            assertNotNull(fromLinear)
+            assertSame(fromLinear, fromSrgb)
+            assertSame(fromLinear, coordinator.peekResident(mediaId, TextureColorSpace.SRGB))
+            assertSame(fromLinear, coordinator.peekResident(mediaId, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(mediaId, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(mediaId, TextureColorSpace.LINEAR))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `pruneMediaTextures preserves active paused media past MAX_INACTIVE_MS and honors forceAll`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {

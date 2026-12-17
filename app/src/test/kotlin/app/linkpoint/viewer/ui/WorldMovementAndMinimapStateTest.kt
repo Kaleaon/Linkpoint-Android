@@ -282,8 +282,8 @@ class WorldMovementAndMinimapStateTest {
         assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs()"))
 
         assertTrue(
-            "60 Hz movement loop must be keyed on (isWorldResumed, renderer)",
-            worldScreen.contains("LaunchedEffect(isWorldResumed, renderer)"),
+            "60 Hz movement loop must be keyed on (isWorldInputActive, renderer)",
+            worldScreen.contains("LaunchedEffect(isWorldInputActive, renderer)"),
         )
         assertFalse(
             "60 Hz movement loop must not be keyed only on (isActive, renderer)",
