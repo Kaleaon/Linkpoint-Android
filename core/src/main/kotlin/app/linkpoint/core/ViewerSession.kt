@@ -107,7 +107,9 @@ import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceInactivityTracker
+import app.linkpoint.core.tools.PresenceNoticeFormatter
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.PresenceTransitionReason
 import app.linkpoint.core.tools.ResolvedFavoriteLandmark
 import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -446,6 +448,7 @@ class ViewerSession(
     maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
+    private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
 ) {
     @Volatile
     var deviceTier: DeviceTier = deviceTier
@@ -819,7 +822,7 @@ class ViewerSession(
     private val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
 
     /** Reactive snapshot of learned group names (`UUIDGroupNameReply` / `GroupProfileReply` / `AgentGroupDataUpdate`). */
-    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames
+    val knownGroupNames: StateFlow<Map<UUID, String>> = _knownGroupNames.asStateFlow()
     private val _displayNameFormat = MutableStateFlow(initialDisplayNameFormat)
 
     /** Active resident name formatting preference reflected in [knownNames]. */
@@ -10703,6 +10706,15 @@ class ViewerSession(
         }
     }
 
+    private fun requireNotTrashFolder(folderId: UUID, message: String) {
+        val state = _inventory.value
+        val trashId = state.trashFolderId()
+        if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+    }
+
     private fun requireNotLibraryItem(item: InventoryItem, message: String) {
         if (_inventory.value.isLibraryItem(item)) {
             _notices.tryEmit(ViewerNotice.Error(message))
@@ -12533,6 +12545,137 @@ class ViewerSession(
             NotecardParser.fromInventoryItem(candidate, extCharIndex = index)
         }
         return NotecardParser.serializeEmbeddedItems(embedded)
+    }
+
+    /**
+     * Create a new LSL script in [folderId] via `CreateInventoryItem` (`assetType = 10`, `invType = 10`,
+     * `wearableType = 0`), awaiting the server push with a folder-refresh polling fallback.
+     */
+    suspend fun createScriptAsync(
+        folderId: UUID,
+        name: String = "New Script",
+        description: String = "",
+    ): InventoryItem {
+        requireConnected()
+        requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.")
+        requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.")
+        val cleanName = name.trim().ifBlank { "New Script" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
+        val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = txId,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
+        recordLocalInventoryTransaction(txId)
+        recordLocalInventoryIds(txId)
+        circuit!!.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                transactionId = txId,
+                callbackId = callbackId,
+                assetType = 10,
+                invType = 10,
+                wearableType = 0,
+                name = cleanName,
+                description = cleanDesc,
+            ),
+        )
+        var created: InventoryItem? = null
+        try {
+            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+            if (created == null) {
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    try {
+                        fetchInventoryFolder(folderId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Retry on the next polling attempt.
+                    }
+                    val candidates = _inventory.value.items[folderId].orEmpty()
+                        .filter { it.assetType == 10 && it.id !in beforeIds }
+                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (created != null) break
+                }
+            }
+        } finally {
+            pendingCreations.remove(pending)
+        }
+        val finalItem = created
+            ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
+            )
+        recordLocalInventoryIds(finalItem.id)
+        return finalItem
+    }
+
+    /**
+     * Create a new wearable item of [wearableType] in [folderId] (or the default Clothing / Body Parts folder
+     * when [folderId] is omitted) populated with a default v22 [LLWearable] asset. Does not auto-wear the item.
+     */
+    suspend fun createWearableAsync(
+        wearableType: WearableType,
+        folderId: UUID? = null,
+        name: String = "New ${wearableType.label}",
+        description: String = "",
+    ): InventoryItem {
+        requireConnected()
+        val targetFolder = resolveWearableTargetFolderId(
+            isBodyPart = wearableType.isBodyPart,
+            targetFolderId = folderId,
+        )
+        requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.")
+        requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.")
+        val cleanName = name.trim().ifBlank { "New ${wearableType.label}" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val wearable = LLWearable.createDefault(
+            wearableType = wearableType,
+            name = cleanName,
+            description = cleanDesc,
+            creatorId = agentId,
+            ownerId = agentId,
+        )
+        val (savedItem, _, _) = persistWearableCopyViaUdp(
+            wearableType = wearableType,
+            wearableTypeCode = wearableType.code,
+            isBodyPart = wearableType.isBodyPart,
+            wearable = wearable,
+            name = cleanName,
+            description = cleanDesc,
+            targetFolderId = targetFolder,
+        )
+        return savedItem
     }
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
@@ -20738,7 +20881,7 @@ class ViewerSession(
         if (bgAway != null) {
             applyPresenceStatusTransition(
                 status = bgAway,
-                reason = "Presence automatically set to Away while backgrounded",
+                reason = PresenceTransitionReason.AUTO_AWAY_BACKGROUND,
             )
         }
     }
@@ -20760,7 +20903,7 @@ class ViewerSession(
         if (restoredStatus != null) {
             applyPresenceStatusTransition(
                 status = restoredStatus,
-                reason = "Presence automatically restored to Online",
+                reason = PresenceTransitionReason.AUTO_RESTORE_ONLINE,
             )
             syncPresenceInactivityMonitor()
         }
@@ -20776,7 +20919,7 @@ class ViewerSession(
         } ?: return false
         applyPresenceStatusTransition(
             status = nextStatus,
-            reason = "Presence automatically set to Away due to inactivity",
+            reason = PresenceTransitionReason.AUTO_AWAY_INACTIVITY,
         )
         syncPresenceInactivityMonitor()
         return true
@@ -20784,7 +20927,7 @@ class ViewerSession(
 
     private fun applyPresenceStatusTransition(
         status: PresenceStatus,
-        reason: String? = null,
+        reason: PresenceTransitionReason = PresenceTransitionReason.MANUAL,
     ) {
         val prev = _presenceConfig.value.status
         if (prev == status) return
@@ -20802,7 +20945,7 @@ class ViewerSession(
             if (anims.isNotEmpty()) sendAnimations(anims)
             sendAgentUpdate()
         }
-        system(reason ?: "Presence set to ${status.label}")
+        system(presenceNoticeFormatter.formatStatusTransition(status, reason))
     }
 
     private fun syncPresenceInactivityMonitor(resetActivityClock: Boolean = false) {
@@ -20846,7 +20989,7 @@ class ViewerSession(
             if (nextStatus != null) {
                 applyPresenceStatusTransition(
                     status = nextStatus,
-                    reason = "Presence automatically set to Away due to inactivity",
+                    reason = PresenceTransitionReason.AUTO_AWAY_INACTIVITY,
                 )
                 return@launch
             }
@@ -20894,8 +21037,8 @@ class ViewerSession(
                     nextId(),
                     ChatKind.IM,
                     from,
-                    selfName ?: "You",
-                    "[Auto-Reply · ${decision.mode.label}] ${decision.message}",
+                    selfName ?: presenceNoticeFormatter.fallbackSelfSenderName(),
+                    presenceNoticeFormatter.formatAutoReplyEcho(decision),
                     1,
                     m.sessionId,
                     true,
@@ -31264,7 +31407,6 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
-        _knownGroupNames.value = emptyMap()
         clearLandStatState()
         resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
@@ -32375,7 +32517,7 @@ class ViewerSession(
             if (restoredStatus != null) {
                 applyPresenceStatusTransition(
                     status = restoredStatus,
-                    reason = "Presence automatically restored to Online",
+                    reason = PresenceTransitionReason.AUTO_RESTORE_ONLINE,
                 )
                 syncPresenceInactivityMonitor()
             }
@@ -32397,7 +32539,7 @@ class ViewerSession(
             if (bgAway != null) {
                 applyPresenceStatusTransition(
                     status = bgAway,
-                    reason = "Presence automatically set to Away while backgrounded",
+                    reason = PresenceTransitionReason.AUTO_AWAY_BACKGROUND,
                 )
             }
             if (_state.value == ConnectionState.CONNECTED) {

@@ -113,6 +113,8 @@ internal data class LitMaterialKey(
     val khrNormal: TextureTransform,
     val mrNative: Long,
     val khrMr: TextureTransform,
+    val occlusionNative: Long = 0L,
+    val khrOcclusion: TextureTransform = TextureTransform(),
     val emissiveNative: Long,
     val khrEmissive: TextureTransform,
     val doubleSided: Boolean,
@@ -153,6 +155,8 @@ internal data class LitMaterialKey(
             baseTextureRequiresShaderSrgbDecode: Boolean,
             emissiveTextureRequiresShaderSrgbDecode: Boolean,
             isolationKey: Long,
+            occlusionNative: Long,
+            khrOcclusion: TextureTransform,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
             return LitMaterialKey(
@@ -184,6 +188,8 @@ internal data class LitMaterialKey(
                 khrNormal = khrNormal,
                 mrNative = mrNative,
                 khrMr = khrMr,
+                occlusionNative = occlusionNative,
+                khrOcclusion = khrOcclusion,
                 emissiveNative = emissiveNative,
                 khrEmissive = khrEmissive,
                 doubleSided = resolved.doubleSided,
@@ -222,6 +228,8 @@ internal data class LitMaterialKey(
             baseTextureRequiresShaderSrgbDecode: Boolean = false,
             emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
             isolationKey: Long = 0L,
+            occlusionNative: Long = 0L,
+            khrOcclusion: TextureTransform = TextureTransform(),
         ): LitMaterialKey = create(
             masked = false,
             blended = false,
@@ -242,6 +250,8 @@ internal data class LitMaterialKey(
             baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
             emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
             isolationKey = isolationKey,
+            occlusionNative = occlusionNative,
+            khrOcclusion = khrOcclusion,
         )
 
         fun ofMasked(
@@ -262,6 +272,8 @@ internal data class LitMaterialKey(
             baseTextureRequiresShaderSrgbDecode: Boolean = false,
             emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
             isolationKey: Long = 0L,
+            occlusionNative: Long = 0L,
+            khrOcclusion: TextureTransform = TextureTransform(),
         ): LitMaterialKey = create(
             masked = true,
             blended = false,
@@ -282,6 +294,8 @@ internal data class LitMaterialKey(
             baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
             emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
             isolationKey = isolationKey,
+            occlusionNative = occlusionNative,
+            khrOcclusion = khrOcclusion,
         )
 
         fun ofBlend(
@@ -301,6 +315,8 @@ internal data class LitMaterialKey(
             baseTextureRequiresShaderSrgbDecode: Boolean = false,
             emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
             isolationKey: Long = 0L,
+            occlusionNative: Long = 0L,
+            khrOcclusion: TextureTransform = TextureTransform(),
         ): LitMaterialKey = create(
             masked = false,
             blended = true,
@@ -321,6 +337,8 @@ internal data class LitMaterialKey(
             baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
             emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
             isolationKey = isolationKey,
+            occlusionNative = occlusionNative,
+            khrOcclusion = khrOcclusion,
         )
     }
 }
