@@ -936,6 +936,10 @@ fun TransactionsScreen(
                 }
                 if (filtered.isEmpty()) {
                     item(key = "empty_notices") {
+                        // scrollable = false: this item lives in the
+                        // transactions LazyColumn, which already scrolls;
+                        // LinkpointStateBlock's default inner verticalScroll
+                        // would be measured with infinite height here.
                         LinkpointStateBlock(
                             kind = StateBlockKind.EMPTY,
                             title = stringResource(R.string.dest_transactions_title),
@@ -947,6 +951,7 @@ fun TransactionsScreen(
                                 },
                             ),
                             icon = Icons.Filled.AccountBalanceWallet,
+                            scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("transactions_empty_notices"),

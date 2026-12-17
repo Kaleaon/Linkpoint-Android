@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
@@ -320,10 +318,11 @@ internal fun SpendGuardrailsConfigDialog(
         icon = { Icon(Icons.Filled.Shield, contentDescription = null, tint = cs.primary) },
         title = { Text(stringResource(R.string.transactions_guardrails_title)) },
         text = {
+            // No inner verticalScroll: ThemedAlertDialog's body already
+            // scrolls (scrollableBody), and nesting a second vertical
+            // scrollable inside it measures with infinite height.
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ThemedTextField(
