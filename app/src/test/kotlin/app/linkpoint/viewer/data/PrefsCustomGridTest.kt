@@ -499,4 +499,208 @@ class PrefsCustomGridTest {
         assertEquals(rotatedBearer, separatePrefs.mcpBearerToken)
         assertEquals(rotatedRelay, separatePrefs.mcpRelayToken)
     }
+
+    @Test
+    fun addCustomGridDeduplicatesDefaultPortVariantsAndKeepsCrossSchemePortsDistinct() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val httpsPortless = Grid(
+            key = LoginClient.customGridKey("https://alpha.example.org/", "alpha"),
+            label = "Alpha HTTPS",
+            loginUrl = "https://alpha.example.org/",
+        )
+        val httpsPort443 = Grid(
+            key = "custom-alpha-legacy-443",
+            label = "Alpha HTTPS 443",
+            loginUrl = "https://alpha.example.org:443/",
+        )
+        val httpPort80 = Grid(
+            key = LoginClient.customGridKey("http://beta.example.org:80/", "beta"),
+            label = "Beta HTTP 80",
+            loginUrl = "http://beta.example.org:80/",
+        )
+        val httpPort443 = Grid(
+            key = LoginClient.customGridKey("http://beta.example.org:443/", "beta"),
+            label = "Beta HTTP 443",
+            loginUrl = "http://beta.example.org:443/",
+        )
+        val httpsPort80 = Grid(
+            key = LoginClient.customGridKey("https://alpha.example.org:80/", "alpha"),
+            label = "Alpha HTTPS 80",
+            loginUrl = "https://alpha.example.org:80/",
+        )
+
+        val afterFirst = prefs.addCustomGrid(httpsPortless)
+        assertEquals(1, afterFirst.size)
+
+        // Adding the :443 variant deduplicates against the portless HTTPS entry and stores the normalized URL.
+        val after443 = prefs.addCustomGrid(httpsPort443)
+        assertEquals(1, after443.size)
+        assertEquals("https://alpha.example.org/", after443[0].loginUrl)
+        assertEquals("Alpha HTTPS 443", after443[0].label)
+
+        // Adding http:80, http:443, and https:80 keeps all distinct grids while normalizing http:80.
+        val _ = prefs.addCustomGrid(httpPort80)
+        val _ = prefs.addCustomGrid(httpPort443)
+        val finalGrids = prefs.addCustomGrid(httpsPort80)
+        assertEquals(4, finalGrids.size)
+        assertEquals(
+            setOf(
+                "https://alpha.example.org/",
+                "http://beta.example.org/",
+                "http://beta.example.org:443/",
+                "https://alpha.example.org:80/",
+            ),
+            finalGrids.map { it.loginUrl }.toSet(),
+        )
+
+        // Legacy saved custom grid JSON with :443 preserves its stored key while normalizing loginUrl.
+        sp.edit().putString(
+            "custom_grids",
+            """[{"key":"custom-legacy-443","label":"Legacy 443","loginUrl":"https://legacy443.example.org:443/"}]""",
+        ).apply()
+        val legacyLoaded = prefs.loadCustomGrids()
+        assertEquals(1, legacyLoaded.size)
+        assertEquals("custom-legacy-443", legacyLoaded[0].key)
+        assertEquals("https://legacy443.example.org/", legacyLoaded[0].loginUrl)
+    }
+
+    @Test
+    fun removeCustomGridPreservesSharedScopePrefsAndAccountsWhenAliasedBySurvivingGrid() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val localScope = app.linkpoint.core.cache.GridCacheKey.fromGrid(Grid.LOCAL)
+        prefs.gridKey = Grid.LOCAL.key
+        prefs.activeGridCacheKey = localScope
+
+        // Seed shared Grid.LOCAL scope prefs plus legacy "mock"-keyed entries that alias Grid.LOCAL's scope.
+        val localContact = Contact(
+            id = "00000000-0000-0000-0000-000000000099",
+            name = "Local Friend",
+            note = "Keep me",
+            savedAt = 10L,
+            updatedAt = 20L,
+        )
+        prefs.saveContacts(listOf(localContact), localScope)
+        prefs.setTosAccepted(Grid.LOCAL.key, true)
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.LOCAL.key, Grid.LOCAL.label, "Alice Resident"))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.LEGACY_MOCK_KEY, "Legacy Mock", "Bob Resident"))
+
+        val legacyMockMfa = AccountKey.mfaCustomPrefix(Grid.LEGACY_MOCK_KEY) + "bob"
+        val legacyMockPwd = AccountKey.passwordCustomPrefix(Grid.LEGACY_MOCK_KEY) + "bob"
+        val localMfa = AccountKey.mfaStorageKey(Grid.LOCAL.key, "Alice Resident")
+        val localPwd = AccountKey.passwordStorageKey(Grid.LOCAL.key, "Alice Resident")
+        sp.edit()
+            .putString(legacyMockMfa, "enc-mock-mfa")
+            .putString(legacyMockPwd, "enc-mock-pwd")
+            .putString(localMfa, "enc-local-mfa")
+            .putString(localPwd, "enc-local-pwd")
+            .putBoolean("tos_accepted_${Grid.LEGACY_MOCK_KEY}", true)
+            .apply()
+
+        // Removing the legacy "mock" alias must NOT wipe Grid.LOCAL's shared scope, accounts, or activeGridCacheKey.
+        val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
+
+        assertEquals(localScope, prefs.activeGridCacheKey)
+        assertEquals(Grid.LOCAL.key, prefs.gridKey)
+        assertEquals(listOf(localContact), prefs.loadContacts(localScope))
+        assertTrue(prefs.tosAccepted(Grid.LOCAL.key))
+        assertTrue(sp.contains(localMfa))
+        assertTrue(sp.contains(localPwd))
+        assertEquals(listOf(Grid.LOCAL.key), prefs.loadSavedAccounts().map { it.gridKey })
+
+        // Keys scoped specifically to the removed "mock" key are still cleaned up.
+        assertFalse(sp.contains(legacyMockMfa))
+        assertFalse(sp.contains(legacyMockPwd))
+        assertFalse(sp.contains("tos_accepted_${Grid.LEGACY_MOCK_KEY}"))
+    }
+
+    @Test
+    fun removeCustomGridPurgesOnlyTargetGridSpendGuardrails() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val grid2 = Grid(
+            key = LoginClient.customGridKey("http://metro.example.org:8002/", "metro"),
+            label = "Metropolis",
+            loginUrl = "http://metro.example.org:8002/",
+        )
+        prefs.addCustomGrid(grid1)
+        prefs.addCustomGrid(grid2)
+
+        val grid1AliceScope = prefs.canonicalAccountScope(grid1.key, "Alice Resident")
+        val grid1BobScope = prefs.canonicalAccountScope(grid1.key, "Bob Resident")
+        val grid2AliceScope = prefs.canonicalAccountScope(grid2.key, "Alice Resident")
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+
+        val grid1Config = LindenSpendGuardrailConfig(dailyCapLinden = 250, mode = SpendGuardrailMode.HARD_BLOCK)
+        val grid2Config = LindenSpendGuardrailConfig(dailyCapLinden = 500, mode = SpendGuardrailMode.SOFT_WARNING)
+        val agniConfig = LindenSpendGuardrailConfig(dailyCapLinden = 1000, mode = SpendGuardrailMode.HARD_BLOCK)
+
+        prefs.saveLindenSpendGuardrails(grid1AliceScope, grid1Config)
+        prefs.saveLindenSpendGuardrails(grid1BobScope, grid1Config)
+        prefs.saveLindenSpendGuardrails(grid2AliceScope, grid2Config)
+        prefs.saveLindenSpendGuardrails(agniAliceScope, agniConfig)
+
+        prefs.removeCustomGrid(grid1.key)
+
+        assertFalse(sp.contains("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$grid1AliceScope"))
+        assertFalse(sp.contains("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$grid1BobScope"))
+        assertEquals(LindenSpendGuardrailConfig(), prefs.loadLindenSpendGuardrails(grid1AliceScope))
+        assertEquals(LindenSpendGuardrailConfig(), prefs.loadLindenSpendGuardrails(grid1BobScope))
+
+        assertTrue(sp.contains("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$grid2AliceScope"))
+        assertTrue(sp.contains("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$agniAliceScope"))
+        assertEquals(grid2Config, prefs.loadLindenSpendGuardrails(grid2AliceScope))
+        assertEquals(agniConfig, prefs.loadLindenSpendGuardrails(agniAliceScope))
+    }
+
+    @Test
+    fun removeSavedAccountPurgesOnlyTargetAccountSpendGuardrails() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val customGrid = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        prefs.addCustomGrid(customGrid)
+
+        prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident"))
+        prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Resident"))
+        prefs.upsertSavedAccount(SavedAccountProfile(customGrid.key, customGrid.label, "Alice Resident"))
+
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val agniBobScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+        val customAliceScope = prefs.canonicalAccountScope(customGrid.key, "Alice Resident")
+
+        val aliceAgniConfig = LindenSpendGuardrailConfig(dailyCapLinden = 300, mode = SpendGuardrailMode.HARD_BLOCK)
+        val bobAgniConfig = LindenSpendGuardrailConfig(dailyCapLinden = 600, mode = SpendGuardrailMode.SOFT_WARNING)
+        val aliceCustomConfig = LindenSpendGuardrailConfig(dailyCapLinden = 900, mode = SpendGuardrailMode.HARD_BLOCK)
+
+        prefs.saveLindenSpendGuardrails(agniAliceScope, aliceAgniConfig)
+        prefs.saveLindenSpendGuardrails(agniBobScope, bobAgniConfig)
+        prefs.saveLindenSpendGuardrails(customAliceScope, aliceCustomConfig)
+
+        prefs.removeSavedAccount(Grid.AGNI.key, "Alice Resident")
+
+        assertFalse(sp.contains("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$agniAliceScope"))
+        assertEquals(LindenSpendGuardrailConfig(), prefs.loadLindenSpendGuardrails(agniAliceScope))
+        assertEquals(bobAgniConfig, prefs.loadLindenSpendGuardrails(agniBobScope))
+        assertEquals(aliceCustomConfig, prefs.loadLindenSpendGuardrails(customAliceScope))
+
+        prefs.removeSavedAccount(customGrid.key, "Alice Resident")
+
+        assertFalse(sp.contains("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$customAliceScope"))
+        assertEquals(LindenSpendGuardrailConfig(), prefs.loadLindenSpendGuardrails(customAliceScope))
+        assertEquals(bobAgniConfig, prefs.loadLindenSpendGuardrails(agniBobScope))
+    }
 }

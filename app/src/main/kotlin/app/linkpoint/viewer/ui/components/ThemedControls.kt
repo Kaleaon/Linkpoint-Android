@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -107,12 +106,13 @@ fun ThemedButton(
     shape: Shape? = null,
     colors: ButtonColors? = null,
     border: BorderStroke? = null,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.buttonContentPadding
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -249,7 +249,7 @@ fun ThemedButton(
                     contentColor = look.primaryButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -264,7 +264,7 @@ fun ThemedButton(
                     contentColor = look.tonalButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -278,7 +278,7 @@ fun ThemedButton(
                     contentColor = look.outlinedButtonContent,
                 ),
                 border = border ?: if (isRetroBevel) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -292,7 +292,7 @@ fun ThemedButton(
                     contentColor = look.textButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -308,6 +308,14 @@ fun ThemedButton(
  * When [errorMessage] is non-blank, sets `isError`, attaches TalkBack `SemanticsProperties.Error`
  * via [Modifier.linkpointFieldError], and renders a polite live-region `supportingText` if the
  * caller did not provide custom [supportingText].
+ *
+ * When [accessibilityLabel] is non-blank, attaches `SemanticsProperties.ContentDescription` via
+ * [Modifier.linkpointFieldLabel] so TalkBack announces a persistent accessible name even when
+ * [label] is omitted (for example, compact single-row inputs paired with an adjacent button or an
+ * external header label). On `OutlinedTextField`, setting `contentDescription` can override merged
+ * [label] text in some TalkBack versions; prefer [label] for standard form inputs and supply
+ * [accessibilityLabel] only when [label] is `null` or when intentionally overriding the spoken
+ * name.
  */
 @Composable
 fun ThemedTextField(
@@ -331,6 +339,7 @@ fun ThemedTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     shape: Shape? = null,
+    accessibilityLabel: String? = null,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -350,7 +359,9 @@ fun ThemedTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.linkpointFieldError(errorMessage),
+        modifier = modifier
+            .linkpointFieldLabel(accessibilityLabel)
+            .linkpointFieldError(errorMessage),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -934,8 +945,9 @@ fun ThemedContentColumn(
  *
  * Material 3 [IconButton] manages its own ripple indication internally and ignores
  * `LocalIndication`. This wrapper wires a shared [MutableInteractionSource] into both the
- * underlying [IconButton] and [Modifier.linkpointFocusRingIndicator] with [CircleShape] while
- * enforcing a >= 48.dp touch target (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
+ * underlying [IconButton] and [Modifier.linkpointFocusRingIndicator] using
+ * [LocalLinkpointLook.current.buttonShape] while enforcing a >= 48.dp touch target
+ * (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
  */
 @Composable
 fun ThemedIconButton(
@@ -948,13 +960,14 @@ fun ThemedIconButton(
     content: @Composable () -> Unit,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    val buttonShape = LocalLinkpointLook.current.buttonShape
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
-        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = CircleShape)
+        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
 
-    CompositionLocalProvider(LocalFocusRingShape provides CircleShape) {
+    CompositionLocalProvider(LocalFocusRingShape provides buttonShape) {
         IconButton(
             onClick = {
                 if (playInteractionSound) {
@@ -975,15 +988,16 @@ fun ThemedIconButton(
  * Focus-ring-aware wrapper around Material 3 [FilledTonalIconButton].
  *
  * Wires a shared [MutableInteractionSource] into both [FilledTonalIconButton] and
- * [Modifier.linkpointFocusRingIndicator] with [shape] (defaulting to [CircleShape]) while
- * enforcing a >= 48.dp touch target (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
+ * [Modifier.linkpointFocusRingIndicator] with [shape] (defaulting to
+ * [LocalLinkpointLook.current.buttonShape]) while enforcing a >= 48.dp touch target
+ * (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
  */
 @Composable
 fun ThemedFilledTonalIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = CircleShape,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
     colors: IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(),
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
@@ -1030,15 +1044,16 @@ fun ThemedDropdownMenuItem(
     trailingIcon: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     colors: MenuItemColors = MenuDefaults.itemColors(),
-    contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
-        .defaultMinSize(minHeight = 48.dp)
+        .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
 
@@ -1056,7 +1071,7 @@ fun ThemedDropdownMenuItem(
             trailingIcon = trailingIcon,
             enabled = enabled,
             colors = colors,
-            contentPadding = contentPadding,
+            contentPadding = resolvedContentPadding,
             interactionSource = resolvedInteractionSource,
         )
     }
@@ -1080,6 +1095,7 @@ fun ThemedClickableSurface(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     border: BorderStroke? = null,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
@@ -1088,7 +1104,10 @@ fun ThemedClickableSurface(
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
-        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .defaultMinSize(
+            minWidth = look.densityTokens.minTouchTarget,
+            minHeight = look.densityTokens.minTouchTarget,
+        )
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
 
@@ -1111,7 +1130,13 @@ fun ThemedClickableSurface(
             interactionSource = resolvedInteractionSource,
             content = {
                 CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
-                    content()
+                    if (contentPadding != null) {
+                        Box(modifier = Modifier.padding(contentPadding)) {
+                            content()
+                        }
+                    } else {
+                        content()
+                    }
                 }
             },
         )
