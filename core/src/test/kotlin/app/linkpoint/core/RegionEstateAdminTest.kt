@@ -282,6 +282,9 @@ class RegionEstateAdminTest {
                     raw = emptyMap(),
                 ),
             )
+            // Wait for the background seed capability fetch to complete so it cannot overwrite
+            // setCapabilitiesForTest(emptyMap()) later in the fallback check.
+            val _ = session.capabilities.awaitState(what = "EstateChangeInfo cap") { "EstateChangeInfo" in it }
 
             // 1. Dispatch RegionHandshake with regionFlags and verify retention + manager permission
             val handshakeFlags = RegionFlags.BLOCK_TERRAFORM or RegionFlags.NO_FLY
@@ -301,8 +304,12 @@ class RegionEstateAdminTest {
             assertTrue(afterHandshake.blockFly)
             assertTrue(session.canManageEstate())
 
-            // Verify RequestRegionInfo was sent on RegionHandshake
+            // Verify RequestRegionInfo and EstateOwnerMessage("getinfo") were sent on RegionHandshake
             val _ = sim.awaitPacket(Msg.RequestRegionInfo)
+            val _ = sim.awaitPacketMatching(what = "EstateOwnerMessage getinfo") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "getinfo"
+            }
 
             // 2. Dispatch RegionInfo and verify metadata updates
             val infoFlags = RegionFlags.DISABLE_SCRIPTS or RegionFlags.RESTRICT_PUSHOBJECT
@@ -394,7 +401,10 @@ class RegionEstateAdminTest {
             // 4. Outgoing estateaccessdelta
             sim.packets.clear()
             session.updateEstateAccess(EstateAccessDeltaFlags.BANNED_AGENT_ADD, bannedId)
-            val deltaBody = sim.awaitPacket(Msg.EstateOwnerMessage)
+            val (_, deltaBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage estateaccessdelta") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estateaccessdelta"
+            }
             val deltaMsg = Messages.parse(Msg.EstateOwnerMessage, deltaBody) as Incoming.EstateOwnerMessage
             assertEquals("estateaccessdelta", deltaMsg.method)
             assertEquals(listOf(sim.agent.toString(), EstateAccessDeltaFlags.BANNED_AGENT_ADD.toString(), bannedId.toString()), deltaMsg.params)
@@ -414,7 +424,10 @@ class RegionEstateAdminTest {
             session.setCapabilitiesForTest(emptyMap())
             val fallbackFlags = RegionFlags.ALLOW_DIRECT_TELEPORT
             assertTrue(session.updateEstateInfo("OpenSim Estate", fallbackFlags, sunHour = 12f))
-            val fallbackBody = sim.awaitPacket(Msg.EstateOwnerMessage)
+            val (_, fallbackBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage estatechangeinfo") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estatechangeinfo"
+            }
             val fallbackMsg = Messages.parse(Msg.EstateOwnerMessage, fallbackBody) as Incoming.EstateOwnerMessage
             assertEquals("estatechangeinfo", fallbackMsg.method)
             assertEquals(listOf("OpenSim Estate", fallbackFlags.toString(), "12288"), fallbackMsg.params)

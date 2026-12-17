@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
@@ -64,6 +63,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -157,7 +157,7 @@ internal fun OutfitLookbookThumbnailBox(
         }
         if (isActive) {
             Surface(
-                shape = CircleShape,
+                shape = LocalLinkpointLook.current.badgeShape,
                 color = cs.primaryContainer,
                 modifier = Modifier
                     .align(Alignment.TopStart)

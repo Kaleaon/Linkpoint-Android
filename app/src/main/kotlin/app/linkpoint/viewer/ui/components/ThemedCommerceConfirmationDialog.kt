@@ -34,6 +34,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
+import java.util.Locale
 
 /**
  * Pure, JVM-testable contract helpers for [ThemedCommerceConfirmationDialog] matching the
@@ -81,11 +82,15 @@ object CommerceConfirmationDialogDefaults {
     /** Formats a signed L$ integer using [formatNumber], preserving `-L$ X` for negative balances. */
     fun formatSignedLinden(
         amount: Int,
-        formatNumber: (Int) -> String = { LocaleFormatters.formatInteger(it) },
-    ): String = if (amount < 0) {
-        "-L$ ${formatNumber(-amount)}"
-    } else {
-        "L$ ${formatNumber(amount)}"
+        locale: Locale = Locale.getDefault(),
+        formatNumber: (Int) -> String = { LocaleFormatters.formatInteger(it, locale) },
+    ): String {
+        val raw = if (amount < 0) {
+            "-L$ ${formatNumber(-amount)}"
+        } else {
+            "L$ ${formatNumber(amount)}"
+        }
+        return LocaleFormatters.isolateLtr(raw, locale)
     }
 }
 

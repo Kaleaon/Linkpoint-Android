@@ -10252,7 +10252,6 @@ class ViewerHost(
             worldSession.value = null
             activeWorldGrid = null
         }
-        refreshActiveGrid()
         clearSessionTransientState(userInitiated = true)
         if (session.state.value == ConnectionState.DISCONNECTED) {
             retainedGrid = null
@@ -10279,6 +10278,11 @@ class ViewerHost(
             }
             return
         }
+        // Reflect the target grid immediately, even while the old session is
+        // still logging out in the coroutine below; otherwise activeGrid
+        // keeps resolving to the previous prefs.gridKey until activateGrid.
+        prefs.gridKey = profile.gridKey
+        val _ = syncActiveGridStateInMemory()
         scope.launch {
             session.logout()
             stopSessionForegroundService()
