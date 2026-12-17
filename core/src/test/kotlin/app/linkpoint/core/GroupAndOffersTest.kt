@@ -1971,4 +1971,44 @@ class GroupAndOffersTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun groupNoticeSummaryAttachmentTypeLabelReflectsAttachmentAndAssetType() {
+        val groupId = UUID.fromString("00000000-0000-0000-0000-000000000100")
+        val noAttachment = app.linkpoint.core.model.GroupNoticeSummary(
+            groupId = groupId,
+            noticeId = UUID.fromString("00000000-0000-0000-0000-000000000101"),
+            timestamp = 1_700_000_000L,
+            fromName = "Alice",
+            subject = "Plain notice",
+            hasAttachment = false,
+            assetType = 7,
+        )
+        val notecardAttachment = noAttachment.copy(
+            noticeId = UUID.fromString("00000000-0000-0000-0000-000000000102"),
+            hasAttachment = true,
+            assetType = 7,
+        )
+        val landmarkAttachment = noAttachment.copy(
+            noticeId = UUID.fromString("00000000-0000-0000-0000-000000000103"),
+            hasAttachment = true,
+            assetType = 3,
+        )
+        val objectAttachment = noAttachment.copy(
+            noticeId = UUID.fromString("00000000-0000-0000-0000-000000000104"),
+            hasAttachment = true,
+            assetType = 6,
+        )
+        val unknownAttachment = noAttachment.copy(
+            noticeId = UUID.fromString("00000000-0000-0000-0000-000000000105"),
+            hasAttachment = true,
+            assetType = 255,
+        )
+
+        assertEquals(null, noAttachment.attachmentTypeLabel)
+        assertEquals("Notecard", notecardAttachment.attachmentTypeLabel)
+        assertEquals("Landmark", landmarkAttachment.attachmentTypeLabel)
+        assertEquals("Object", objectAttachment.attachmentTypeLabel)
+        assertEquals("Item", unknownAttachment.attachmentTypeLabel)
+    }
 }

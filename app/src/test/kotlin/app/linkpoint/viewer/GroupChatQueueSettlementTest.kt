@@ -56,6 +56,7 @@ class GroupChatQueueSettlementTest {
     private class LocalUdpSim(
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555"),
         private val activitySignal: TestSignal = TestSignal(),
+        private val autoSendRegionHandshake: Boolean = true,
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 100 }
         val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
@@ -97,20 +98,9 @@ class GroupChatQueueSettlementTest {
                                 true,
                             ),
                         )
-                        send(
-                            Outgoing(
-                                Msg.RegionHandshake,
-                                WireWriter()
-                                    .u32(0)
-                                    .u8(13)
-                                    .str1("Settlement Region")
-                                    .uuid(UUID.randomUUID())
-                                    .bool(false)
-                                    .f32(20f)
-                                    .toByteArray(),
-                                true,
-                            ),
-                        )
+                        if (autoSendRegionHandshake) {
+                            sendRegionHandshake("Settlement Region")
+                        }
                     }
 
                     Msg.ImprovedInstantMessage -> {
@@ -144,6 +134,23 @@ class GroupChatQueueSettlementTest {
         }.apply {
             isDaemon = true
             start()
+        }
+
+        fun sendRegionHandshake(regionName: String) {
+            send(
+                Outgoing(
+                    Msg.RegionHandshake,
+                    WireWriter()
+                        .u32(0)
+                        .u8(13)
+                        .str1(regionName)
+                        .uuid(UUID.randomUUID())
+                        .bool(false)
+                        .f32(20f)
+                        .toByteArray(),
+                    true,
+                ),
+            )
         }
 
         fun send(out: Outgoing) {
@@ -360,6 +367,170 @@ class GroupChatQueueSettlementTest {
                     }
             }
             assertTrue(http.chatSessionRequests.isEmpty())
+        } finally {
+            host.session.logout()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun viewerHostDefersLocalChatUntilRegionHandshakeAndFlushesInFifoOrderOnRegionMatch() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("local_chat_region_handshake_match", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+        val activitySignal = TestSignal()
+        val http = GatedCapsHttp(
+            seedUrl = "https://198.51.100.12/caps/seed",
+            chatSessionUrl = null,
+            activitySignal = activitySignal,
+        )
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            httpOverride = http,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val sim = LocalUdpSim(
+            activitySignal = activitySignal,
+            autoSendRegionHandshake = false,
+        )
+        try {
+            val peerId = UUID.randomUUID()
+            val gridKey = Grid.AGNI.key
+
+            val queuedLocal1 = host.outboundChatQueue.enqueue(
+                target = OutboundChatTarget.LocalChat(regionName = "Original Region"),
+                text = "Local first",
+                gridKey = gridKey,
+                accountId = sim.agent,
+            )
+            val queuedIm = host.outboundChatQueue.enqueue(
+                target = OutboundChatTarget.PrivateIm(peerId = peerId, peerName = "Alice"),
+                text = "IM immediate",
+                gridKey = gridKey,
+                accountId = sim.agent,
+            )
+            val queuedLocal2 = host.outboundChatQueue.enqueue(
+                target = OutboundChatTarget.LocalChat(regionName = "Original Region"),
+                text = "Local second",
+                gridKey = gridKey,
+                accountId = sim.agent,
+            )
+            assertNotNull(queuedLocal1)
+            assertNotNull(queuedIm)
+            assertNotNull(queuedLocal2)
+
+            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
+            assertEquals(null, host.session.region.value?.name)
+
+            // PrivateIm flushes immediately on CONNECTED while region-tagged LocalChat stays PENDING.
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "private IM flush before RegionHandshake") {
+                sim.imsReceived.any { it.dialog == ImDialog.MESSAGE_FROM_AGENT && it.message == "IM immediate" }
+            }
+            val pendingBeforeHandshake = host.outboundChatQueue.pendingMessages.awaitState(
+                timeoutMs = 5_000L,
+                what = "local chat held pending before RegionHandshake",
+            ) { it.size == 2 }
+            assertEquals(
+                listOf(queuedLocal1!!.clientId, queuedLocal2!!.clientId),
+                pendingBeforeHandshake.map { it.clientId },
+            )
+            assertTrue(pendingBeforeHandshake.all { it.status == QueuedChatStatus.PENDING })
+            assertTrue(
+                "Local chat must not dispatch before RegionHandshake populates region name",
+                sim.localChatsReceived.isEmpty(),
+            )
+
+            // Delivering a matching RegionHandshake flushes both deferred local chat entries in FIFO order.
+            sim.sendRegionHandshake("Original Region")
+            val _ = host.session.region.awaitState(timeoutMs = 5_000L, what = "region name populated") {
+                it?.name == "Original Region"
+            }
+            val _ = host.outboundChatQueue.pendingMessages.awaitState(
+                timeoutMs = 5_000L,
+                what = "local chat queue drained after matching RegionHandshake",
+            ) { it.isEmpty() }
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "deferred local chat FIFO delivery") {
+                sim.localChatsReceived.size == 2
+            }
+            assertEquals(listOf("Local first", "Local second"), sim.localChatsReceived.toList())
+        } finally {
+            host.session.logout()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun viewerHostDiscardsDeferredLocalChatWhenDelayedRegionHandshakeReportsDifferentRegion() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("local_chat_region_handshake_mismatch", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+        val activitySignal = TestSignal()
+        val http = GatedCapsHttp(
+            seedUrl = "https://198.51.100.13/caps/seed",
+            chatSessionUrl = null,
+            activitySignal = activitySignal,
+        )
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            httpOverride = http,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val sim = LocalUdpSim(
+            activitySignal = activitySignal,
+            autoSendRegionHandshake = false,
+        )
+        try {
+            val peerId = UUID.randomUUID()
+            val gridKey = Grid.AGNI.key
+
+            val queuedLocal = host.outboundChatQueue.enqueue(
+                target = OutboundChatTarget.LocalChat(regionName = "Original Region"),
+                text = "Do not leak to Safe Hub",
+                gridKey = gridKey,
+                accountId = sim.agent,
+            )
+            val queuedIm = host.outboundChatQueue.enqueue(
+                target = OutboundChatTarget.PrivateIm(peerId = peerId, peerName = "Alice"),
+                text = "IM still delivers on redirect",
+                gridKey = gridKey,
+                accountId = sim.agent,
+            )
+            assertNotNull(queuedLocal)
+            assertNotNull(queuedIm)
+
+            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
+            assertEquals(null, host.session.region.value?.name)
+
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "private IM flush before mismatched RegionHandshake") {
+                sim.imsReceived.any { it.dialog == ImDialog.MESSAGE_FROM_AGENT && it.message == "IM still delivers on redirect" }
+            }
+            val pendingBeforeHandshake = host.outboundChatQueue.pendingMessages.awaitState(
+                timeoutMs = 5_000L,
+                what = "local chat held pending before mismatched RegionHandshake",
+            ) { it.size == 1 }
+            assertEquals(listOf(queuedLocal!!.clientId), pendingBeforeHandshake.map { it.clientId })
+            assertEquals(QueuedChatStatus.PENDING, pendingBeforeHandshake.single().status)
+            assertTrue(sim.localChatsReceived.isEmpty())
+
+            // Reconnect lands in a different region: queued local chat must be discarded without sending.
+            sim.sendRegionHandshake("Safe Hub")
+            val _ = host.session.region.awaitState(timeoutMs = 5_000L, what = "mismatched region name populated") {
+                it?.name == "Safe Hub"
+            }
+            val _ = host.outboundChatQueue.pendingMessages.awaitState(
+                timeoutMs = 5_000L,
+                what = "mismatched local chat discarded from queue",
+            ) { it.isEmpty() }
+            assertTrue(
+                "Deferred local chat must be discarded on region mismatch without sending ChatFromViewer",
+                sim.localChatsReceived.isEmpty(),
+            )
         } finally {
             host.session.logout()
             sim.close()

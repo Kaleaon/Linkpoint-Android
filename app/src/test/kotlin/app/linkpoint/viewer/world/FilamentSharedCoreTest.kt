@@ -371,6 +371,58 @@ class FilamentSharedCoreTest {
     }
 
     @Test
+    fun localLightBudgeterSelectTopLightsIntoMatchesSelectTopLightsAcrossTiesAndReuse() {
+        data class TestLight(val id: Long, val pos: Vec3, val radius: Float, val intensity: Float)
+
+        val cam = Vec3(100f, 100f, 25f)
+        // 60 lights with deliberate score ties (pairs sharing identical distance/radius/intensity)
+        // plus filtered zero-radius, zero-intensity, and out-of-range lights to exercise mergesort
+        // and deterministic tie-breaking by idOf.
+        val lights = (1..60).map { i ->
+            val ring = (i - 1) / 3
+            TestLight(
+                id = (61 - i).toLong(), // reverse IDs so tie-breaker must sort ascending by id
+                pos = Vec3(100f + ring * 2.5f, 100f, 25f),
+                radius = 10f,
+                intensity = if (ring % 2 == 0) 1f else 0.75f,
+            )
+        } + listOf(
+            TestLight(id = 200L, pos = Vec3(101f, 100f, 25f), radius = 0.05f, intensity = 1f),
+            TestLight(id = 201L, pos = Vec3(101f, 100f, 25f), radius = 10f, intensity = 0.001f),
+            TestLight(id = 202L, pos = Vec3(400f, 100f, 25f), radius = 5f, intensity = 2f),
+        )
+
+        val scratch = LocalLightBudgeter.Scratch(initialCapacity = 8)
+        val out = ArrayList<TestLight>()
+
+        for (cap in listOf(24, 8, 60, 1, 0)) {
+            val expected = LocalLightBudgeter.selectTopLights(
+                candidates = lights,
+                cameraPos = cam,
+                maxLights = cap,
+                maxRangeMeters = 96f,
+                idOf = { it.id },
+                posOf = { it.pos },
+                radiusOf = { it.radius },
+                intensityOf = { it.intensity },
+            )
+            LocalLightBudgeter.selectTopLightsInto(
+                candidates = lights,
+                cameraPos = cam,
+                maxLights = cap,
+                maxRangeMeters = 96f,
+                out = out,
+                scratch = scratch,
+                idOf = { it.id },
+                posOf = { it.pos },
+                radiusOf = { it.radius },
+                intensityOf = { it.intensity },
+            )
+            assertEquals("selectTopLightsInto must match selectTopLights for cap=$cap", expected, out)
+        }
+    }
+
+    @Test
     fun sharedSceneCullerAppliesDrawDistanceFrustumWaterHiddenAndPriorityOrder() {
         val scene = SceneStore()
         val camPose = CameraPose(
@@ -626,7 +678,7 @@ class FilamentSharedCoreTest {
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
 
         assertTrue("WorldRenderer must use SharedSceneCuller", worldRenderer.contains("SharedSceneCuller.collectCandidates("))
-        assertTrue("WorldRenderer must use LocalLightBudgeter", worldRenderer.contains("LocalLightBudgeter.selectTopLights("))
+        assertTrue("WorldRenderer must use LocalLightBudgeter", worldRenderer.contains("LocalLightBudgeter.selectTopLightsInto("))
         assertTrue("WorldRenderer must use SharedSceneDiagnostics", worldRenderer.contains("SharedSceneDiagnostics.buildSnapshot("))
         assertTrue("WorldRenderer must allocate 1x1 headlessSwapChain for warmup", worldRenderer.contains("headlessSwapChain"))
         assertTrue("WorldRenderer must reclaim retired MaterialInstances", worldRenderer.contains("reclaimUnusedRetiredMaterials"))

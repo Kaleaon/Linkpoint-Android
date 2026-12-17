@@ -375,12 +375,25 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
-    def test_compiled_filamat_asset_triggers_matc_without_instrumentation(self) -> None:
+    def test_untracked_filamat_asset_path_no_longer_triggers_matc_flag(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/assets/materials/prim_lit.filamat"])
         self.assertTrue(flags["app"])
-        self.assertTrue(flags["filament_matc"])
+        self.assertFalse(flags["filament_matc"])
         self.assertTrue(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
+
+    def test_material_compiler_tooling_triggers_app_matc_and_build(self) -> None:
+        for path in (
+            "tools/compile_materials.sh",
+            "tools/ci/setup_filament_matc.sh",
+            "tools/ci/filament_matc.sha256",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["filament_matc"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertFalse(flags["app_instrumentation"], flags)
 
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
         instrumentation_paths = [
@@ -507,7 +520,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         matc_flags = detector.classify_changed_files([".github/actions/setup-filament-matc/action.yml"])
         self.assertTrue(matc_flags["app"])
         self.assertTrue(matc_flags["filament_matc"])
-        self.assertFalse(matc_flags["app_build"])
+        self.assertTrue(matc_flags["app_build"])
         self.assertFalse(matc_flags["app_instrumentation"])
         self.assertFalse(matc_flags["jvm_gradle"])
 
