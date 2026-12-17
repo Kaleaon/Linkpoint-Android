@@ -623,6 +623,14 @@
     <string name="settings_maturity_synced">Konto-Altersfreigabe auf %1$s synchronisiert.</string>
     <string name="settings_maturity_syncing">Konto-Altersfreigabe wird mit dem Grid synchronisiert…</string>
     <string name="settings_maturity_title">Konto-Altersfreigabe</string>
+    <string name="settings_mcp_appfunctions_disabled_summary">Deaktiviert · 0 von %1$d sicheren Tools für Android-17-Agenten freigegeben.</string>
+    <string name="settings_mcp_appfunctions_enabled_summary">%1$d von %2$d sicheren Tools mit Geräten-Agenten synchronisiert (kein Vordergrund-HTTP-Server erforderlich).</string>
+    <string name="settings_mcp_appfunctions_kill_switch_summary">Durch Notfall-Kill-Switch pausiert · 0 von %1$d Tools aktiviert.</string>
+    <string name="settings_mcp_appfunctions_master_switch_summary">Stellt nicht-destruktive MCP-Tools und Schnellroutinen für Gemini und Android-17-Systemagenten gemäß den folgenden Tool-Berechtigungen bereit.</string>
+    <string name="settings_mcp_appfunctions_master_switch_title">AppFunctions auf dem Gerät aktivieren</string>
+    <string name="settings_mcp_appfunctions_requires_api36">Android 16+ (API 36+) ist für die Erkennung durch Systemagenten erforderlich; Berechtigungen bleiben synchronisiert und bereit.</string>
+    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d Tools synchronisiert</string>
+    <string name="settings_mcp_appfunctions_title">KI-Agenten auf dem Gerät (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">App-Steuerung &amp; Navigation</string>
     <string name="settings_mcp_category_creative">Wetter &amp; Fotografie</string>
     <string name="settings_mcp_category_navigation">Navigation &amp; Kamera</string>
