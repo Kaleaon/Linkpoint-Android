@@ -3,10 +3,9 @@ package app.linkpoint.viewer.voice
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.Ringtone
 import android.media.RingtoneManager
-import androidx.core.net.toUri
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import app.linkpoint.viewer.audio.ManagedAndroidRingtonePlayer
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
@@ -290,98 +289,18 @@ class IncomingCallRingtoneController internal constructor(
     }
 
     private class AndroidRingtonePlayerBridge(
-        private val appContext: Context,
+        appContext: Context,
     ) : RingtonePlayerBridge {
-        private val bridgeLock = Any()
-        private val ringtones = LinkedHashMap<Long, Ringtone>()
-        private val canceledTokens = LinkedHashSet<Long>()
+        private val player = ManagedAndroidRingtonePlayer(appContext)
 
-        override fun play(token: Long, uriString: String?): Boolean {
-            val canceledBeforeCreate = synchronized(bridgeLock) {
-                canceledTokens.remove(token)
-            }
-            if (canceledBeforeCreate) return false
-            val existing = synchronized(bridgeLock) { ringtones[token] }
-            val ringtone = if (existing != null) {
-                existing
-            } else {
-                val created = createRingtone(uriString) ?: return false
-                val canceledDuringCreate = synchronized(bridgeLock) {
-                    if (canceledTokens.remove(token)) {
-                        true
-                    } else {
-                        val _ = ringtones.put(token, created)
-                        false
-                    }
-                }
-                if (canceledDuringCreate) {
-                    val _ = runCatching { created.stop() }
-                    return false
-                }
-                created
-            }
-            if (!ringtone.isPlaying) {
-                try {
-                    ringtone.play()
-                } catch (t: Throwable) {
-                    synchronized(bridgeLock) {
-                        if (ringtones[token] === ringtone) {
-                            val _ = ringtones.remove(token)
-                        }
-                    }
-                    throw t
-                }
-            }
-            val removedDuringPlay = synchronized(bridgeLock) { ringtones[token] !== ringtone }
-            if (removedDuringPlay) {
-                val _ = runCatching { ringtone.stop() }
-                return false
-            }
-            return true
-        }
+        override fun play(token: Long, uriString: String?): Boolean = player.play(
+            token = token,
+            uriString = uriString,
+            ringtoneType = RingtoneManager.TYPE_RINGTONE,
+            looping = true,
+            reuseExistingToken = true,
+        )
 
-        override fun stop(token: Long) {
-            val ringtone = synchronized(bridgeLock) {
-                val existing = ringtones.remove(token)
-                if (existing == null) {
-                    val _ = canceledTokens.add(token)
-                    while (canceledTokens.size > MAX_CANCELED_TOKENS) {
-                        val oldest = canceledTokens.iterator().next()
-                        val _ = canceledTokens.remove(oldest)
-                    }
-                }
-                existing
-            } ?: return
-            if (ringtone.isPlaying) {
-                ringtone.stop()
-            }
-        }
-
-        private fun createRingtone(uriString: String?): Ringtone? {
-            if (Prefs.isSilentNotificationTone(uriString)) return null
-            val requestedUri = Prefs.normalizeNotificationToneUri(uriString)?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
-            val defaultUri = runCatching {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            }.getOrNull() ?: runCatching {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            }.getOrNull()
-            val ringtone = runCatching {
-                requestedUri?.let { RingtoneManager.getRingtone(appContext, it) }
-            }.getOrNull() ?: runCatching {
-                defaultUri?.let { RingtoneManager.getRingtone(appContext, it) }
-            }.getOrNull() ?: return null
-            ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            ringtone.isLooping = true
-            return ringtone
-        }
-    }
-
-    private companion object {
-        const val MAX_CANCELED_TOKENS: Int = 32
+        override fun stop(token: Long) = player.stop(token)
     }
 }

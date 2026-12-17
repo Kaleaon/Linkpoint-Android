@@ -227,6 +227,31 @@
     <string name="world_always_run_state_locked">Locked by RLVa</string>
     <string name="world_always_run_state_off">Off</string>
     <string name="world_always_run_state_on">On</string>
+    <string name="world_animation_explorer_action_blacklist">Blacklist</string>
+    <string name="world_animation_explorer_action_blacklisted">Blacklisted</string>
+    <string name="world_animation_explorer_action_preview">Preview</string>
+    <string name="world_animation_explorer_action_preview_stop">Stop preview</string>
+    <string name="world_animation_explorer_action_stop">Stop</string>
+    <string name="world_animation_explorer_action_stop_revoke">Stop &amp; Revoke</string>
+    <string name="world_animation_explorer_close_cd">Close Animation Explorer</string>
+    <string name="world_animation_explorer_empty_active">No active animations</string>
+    <string name="world_animation_explorer_empty_recent">No recent animations recorded</string>
+    <string name="world_animation_explorer_hide_owned">Hide owned</string>
+    <string name="world_animation_explorer_offline_hint">Offline — connect to stop or revoke simulator animations</string>
+    <string name="world_animation_explorer_owned_badge">Owned</string>
+    <string name="world_animation_explorer_priority_unknown">Priority —</string>
+    <string name="world_animation_explorer_priority_value">Priority %1$d</string>
+    <string name="world_animation_explorer_state_playing">Playing</string>
+    <string name="world_animation_explorer_state_stopped">Stopped</string>
+    <string name="world_animation_explorer_status_blacklisted">Blacklisted %1$s</string>
+    <string name="world_animation_explorer_status_preview_stopped">Stopped local animation preview</string>
+    <string name="world_animation_explorer_status_previewing">Previewing %1$s</string>
+    <string name="world_animation_explorer_status_revoked">Stopped &amp; revoked %1$s</string>
+    <string name="world_animation_explorer_status_stopped">Stopped 1 animation from %1$s</string>
+    <string name="world_animation_explorer_tab_active">Active (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Recent (%1$d)</string>
+    <string name="world_animation_explorer_title">Animation Explorer</string>
+    <string name="world_animation_explorer_unknown_source">Unknown source</string>
     <string name="world_ao_add_animation_chip">Add Animation</string>
     <string name="world_ao_client_enabled_summary">Overrides Stand, Walk, Run, Fly, Hover, and Sit without scripted HUDs</string>
     <string name="world_ao_client_enabled_title">Client-Side AO Enabled</string>
@@ -371,6 +396,8 @@
         <item quantity="one">Animating object</item>
         <item quantity="other">Animating objects</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Inspect playing and recent animations, stop or blacklist sources</string>
+    <string name="world_avatar_health_animation_explorer_title">Animation Explorer</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="one">Captured control</item>
         <item quantity="other">Captured controls</item>
@@ -1267,7 +1294,12 @@
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Studio Light Color Temperature</string>
     <string name="world_phototools_studio_light_intensity">Studio Light Intensity</string>
+    <string name="world_phototools_studio_light_placement_fill">Fill</string>
+    <string name="world_phototools_studio_light_placement_front">Front</string>
+    <string name="world_phototools_studio_light_placement_key">Key</string>
+    <string name="world_phototools_studio_light_placement_overhead">Overhead</string>
     <string name="world_phototools_studio_light_summary">Client-only portrait light — never sent to the grid</string>
+    <string name="world_phototools_studio_light_thermal_cap">Thermal protection is limiting the studio light to %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Studio Light</string>
     <string name="world_phototools_studio_portrait_backdrop">Studio Portrait &amp; Backdrop</string>
     <string name="world_phototools_sun_azimuth">Sun Azimuth</string>
@@ -1395,6 +1427,8 @@
     <string name="world_quick_prefs_ban_lines_title">Ban Lines</string>
     <string name="world_quick_prefs_battery_saver_30fps">Battery Saver (30 FPS)</string>
     <string name="world_quick_prefs_camera_motion_section">Camera Motion</string>
+    <string name="world_quick_prefs_disable_camera_constraints_summary">Zoom up to 496m and bypass simulator barriers. RLVa locks still apply.</string>
+    <string name="world_quick_prefs_disable_camera_constraints_title">Disable Camera Constraints</string>
     <string name="world_quick_prefs_double_tap_land_section">Double-Tap on Land</string>
     <string name="world_quick_prefs_double_tap_land_summary">Double-tap open terrain or surfaces in the 3D viewport to walk or teleport locally</string>
     <string name="world_quick_prefs_graphics_perf">Graphics &amp; Performance</string>
@@ -1526,6 +1560,7 @@
     <string name="world_tool_dock_detent_peek">Peek header</string>
     <string name="world_tool_dock_drag_handle_cd">Resize docked tool panel</string>
     <string name="world_tool_dock_expand">Expand tool panel</string>
+    <string name="world_tools_animation_explorer">Animation Explorer</string>
     <string name="world_tools_ao" translatable="false">AO</string>
     <string name="world_tools_avatar_health">Avatar Health</string>
     <string name="world_tools_category_avatar_appearance">Avatar &amp; Appearance</string>

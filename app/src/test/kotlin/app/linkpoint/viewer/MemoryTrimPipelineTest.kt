@@ -385,7 +385,7 @@ class MemoryTrimPipelineTest {
     @Test
     fun normalAndAggressiveTrimsReleaseTerrainCachesPbrArraysAndOffscreenTargetsAcrossForegroundAndStoppedPaths() {
         val sliceCache = TerrainPbrSliceCache(dim = 256, maxEntries = 4, dispatcher = Dispatchers.Unconfined)
-        val pbrState = TerrainPbrLayerState(arrayOfNulls<String>(4))
+        val pbrState = TerrainPbrLayerState()
         val destroyed = mutableListOf<String>()
         val deferredQueue = DeferredTextureDestroyQueue<String>(
             frameDelay = 2,
@@ -393,8 +393,10 @@ class MemoryTrimPipelineTest {
             destroy = { destroyed += it },
         )
         var sliceUploadBufferAllocated = true
+        var detailArray: String? = "terrain_detail_array"
         var normalArray: String? = "terrain_normal_array"
         var mrArray: String? = "terrain_mr_array"
+        var emissiveArray: String? = "terrain_emissive_array"
         var refractionReleased = false
         var planarMirrorReleased = false
         var localProbeReleased = false
@@ -404,8 +406,10 @@ class MemoryTrimPipelineTest {
         try {
             assertNull(sliceCache.requestOrGet(sliceId) { sample })
             assertEquals(1, sliceCache.readyCount)
+            pbrState.detailApplied[0] = true
             pbrState.normalApplied[0] = true
             pbrState.mrApplied[0] = true
+            pbrState.emissiveApplied[0] = true
 
             val pendingTrim = PendingTrimSignal()
             var started = true
@@ -415,18 +419,28 @@ class MemoryTrimPipelineTest {
                 sliceCache.trim()
                 sliceUploadBufferAllocated = false
                 if (tier.isAggressive) {
+                    val oldDetail = detailArray
                     val oldNormal = normalArray
                     val oldMr = mrArray
+                    val oldEmissive = emissiveArray
+                    detailArray = null
                     normalArray = null
                     mrArray = null
+                    emissiveArray = null
                     releaseTerrainPbrArrays(
                         state = pbrState,
+                        detailArray = oldDetail,
                         normalArray = oldNormal,
                         mrArray = oldMr,
+                        emissiveArray = oldEmissive,
+                        rebindDetailDefault = {},
                         rebindNormalDefault = {},
                         rebindMrDefault = {},
+                        rebindEmissiveDefault = {},
+                        resetDetailUse = {},
                         resetNormalUse = {},
                         resetMrUse = {},
+                        resetEmissiveUse = {},
                         retireTexture = { val _ = deferredQueue.enqueue(it) },
                     )
                     runAggressiveOffscreenPassTeardown(
@@ -459,9 +473,13 @@ class MemoryTrimPipelineTest {
             drainTrim(fromStoppedHandler = false)
             assertEquals(0, sliceCache.readyCount)
             assertFalse(sliceUploadBufferAllocated)
+            assertNotNull(detailArray)
             assertNotNull(normalArray)
             assertNotNull(mrArray)
+            assertNotNull(emissiveArray)
+            assertTrue(pbrState.detailApplied[0])
             assertTrue(pbrState.normalApplied[0])
+            assertTrue(pbrState.emissiveApplied[0])
             assertFalse(refractionReleased)
             assertFalse(planarMirrorReleased)
             assertFalse(localProbeReleased)
@@ -484,18 +502,24 @@ class MemoryTrimPipelineTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
 
             assertEquals(0, sliceCache.readyCount)
+            assertNull(detailArray)
             assertNull(normalArray)
             assertNull(mrArray)
+            assertNull(emissiveArray)
+            assertFalse(pbrState.detailApplied[0])
             assertFalse(pbrState.normalApplied[0])
             assertFalse(pbrState.mrApplied[0])
+            assertFalse(pbrState.emissiveApplied[0])
             assertTrue(refractionReleased)
             assertTrue(planarMirrorReleased)
             assertTrue(localProbeReleased)
             assertEquals(0, deferredQueue.pendingCount)
             assertEquals(
                 listOf(
+                    "terrain_detail_array",
                     "terrain_normal_array",
                     "terrain_mr_array",
+                    "terrain_emissive_array",
                     "refraction_color",
                     "planar_mirror_color",
                     "local_probe_staging",

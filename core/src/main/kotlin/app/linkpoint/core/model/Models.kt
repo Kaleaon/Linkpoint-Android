@@ -1741,6 +1741,21 @@ data class InventoryState(
         return item.parentId in trashSubtreeIds
     }
 
+    /**
+     * True when [item] or its resolved `AT_LINK` target resides in Trash or inside a subfolder
+     * under Trash. Callers that have already resolved [item] may pass [resolved] to avoid a
+     * duplicate link lookup.
+     */
+    fun isItemOrTargetInTrash(
+        item: InventoryItem,
+        resolved: InventoryItem? = null,
+    ): Boolean {
+        if (trashFolderIdCached == null) return false
+        if (isItemInTrash(item)) return true
+        val target = resolved ?: resolveItem(item)
+        return target !== item && isItemInTrash(target)
+    }
+
     /** True when [folderId] is inside Trash (strictly below the Trash root itself). */
     fun isFolderInTrash(folderId: UUID): Boolean {
         val trash = trashFolderIdCached ?: return false
@@ -2193,7 +2208,7 @@ class PreparedInventoryQuery private constructor(
         val lsb = uuid.leastSignificantBits
         val len = trimmed.length
         while (mask != 0L) {
-            val start = java.lang.Long.numberOfTrailingZeros(mask)
+            val start = mask.countTrailingZeroBits()
             mask = mask and (mask - 1L)
             var matched = true
             for (i in 0 until len) {

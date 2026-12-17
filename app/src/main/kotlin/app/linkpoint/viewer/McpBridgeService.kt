@@ -84,6 +84,14 @@ object McpRuntime {
 
     @Volatile var sessionBridge: McpSessionBridge? = null
 
+    @Volatile var quickRoutineRunner: app.linkpoint.core.mcp.QuickRoutineRunner? = null
+
+    @Volatile var routinesProvider: () -> List<app.linkpoint.core.mcp.QuickRoutine> = {
+        app.linkpoint.core.mcp.BuiltInRoutines.ALL
+    }
+
+    @Volatile var appFunctionsEnabledProvider: () -> Boolean = { true }
+
     @Volatile var isSessionConnected: () -> Boolean = { false }
 
     internal fun updateStatus(next: McpRuntimeStatus) {

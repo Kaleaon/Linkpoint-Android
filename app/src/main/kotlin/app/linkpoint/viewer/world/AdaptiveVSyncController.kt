@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import kotlin.math.roundToInt
 
 /**
@@ -316,13 +317,19 @@ class AdaptiveVSyncController(
 
     /**
      * Resolves concrete Filament + Surface frame-pacing parameters for the active [mode],
-     * [displayRefreshHz], [power] snapshot, and optional [userFrameRateCap].
+     * [displayRefreshHz], [power] snapshot, optional [userFrameRateCap], and [deviceTier].
+     *
+     * On [DeviceTier.CONSTRAINED], [FrameRateCap.AUTO] enforces a 30 FPS ceiling to match planet
+     * viewports and avoid startup pacing jitter and excess thermal load on high-refresh displays,
+     * while still honoring explicit user overrides (such as [FrameRateCap.FPS_24],
+     * [FrameRateCap.FPS_45], or [FrameRateCap.FPS_60]).
      */
     fun resolve(
         mode: VSyncMode,
         displayRefreshHz: Float,
         power: DevicePowerState,
         userFrameRateCap: FrameRateCap = FrameRateCap.AUTO,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): VSyncDecision {
         val refreshHz = sanitizeRefreshHz(displayRefreshHz)
 
@@ -397,7 +404,14 @@ class AdaptiveVSyncController(
             }
         }
 
-        return applyUserFrameRateCap(baseDecision, power, userFrameRateCap)
+        val effectiveUserFrameRateCap =
+            if (deviceTier == DeviceTier.CONSTRAINED && userFrameRateCap == FrameRateCap.AUTO) {
+                FrameRateCap.FPS_30
+            } else {
+                userFrameRateCap
+            }
+
+        return applyUserFrameRateCap(baseDecision, power, effectiveUserFrameRateCap)
     }
 
     private fun applyUserFrameRateCap(

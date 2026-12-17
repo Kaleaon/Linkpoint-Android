@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
@@ -81,6 +82,7 @@ fun AvatarHealthSheet(
         onClose()
         host.requestAppNavigation(tab = "MORE", moreScreen = "EXPERIENCES")
     },
+    onOpenAnimationExplorer: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -206,8 +208,16 @@ fun AvatarHealthSheet(
             }
         }
 
-        // Five full-width recovery action rows
+        // Recovery action rows
         Column(modifier = Modifier.fillMaxWidth()) {
+            AvatarHealthActionRow(
+                icon = Icons.Filled.Animation,
+                title = stringResource(R.string.world_avatar_health_animation_explorer_title),
+                subtitle = stringResource(R.string.world_avatar_health_animation_explorer_subtitle),
+                onClick = onOpenAnimationExplorer,
+                modifier = Modifier.testTag("avatar_health_open_animation_explorer"),
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
             AvatarHealthActionRow(
                 icon = Icons.Filled.PauseCircle,
                 title = stringResource(R.string.world_avatar_health_stop_anims_title),

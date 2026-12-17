@@ -13,7 +13,10 @@ import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.HOVER_TEXT_COLOR_CACHE_MAX_ENTRIES
 import app.linkpoint.viewer.ui.HOVER_TEXT_PILL_ALPHA
+import app.linkpoint.viewer.ui.HoverTextColorCache
+import app.linkpoint.viewer.ui.PROJECTED_LABEL_TEXT_CACHE_SIZE
 import app.linkpoint.viewer.ui.resolveHoverTextColor
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
@@ -22,6 +25,7 @@ import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1327,5 +1331,194 @@ class ProjectedWorldLabelsTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    fun `HoverTextColorCache matches resolveHoverTextColor across all palettes and serves cache hits`() {
+        val testColors = listOf(
+            SimObject.DEFAULT_TEXT_COLOR,
+            0xFF000000.toInt(),
+            0xFFFF0000.toInt(),
+            0xFF00FF00.toInt(),
+            0xFF0000FF.toInt(),
+            0xFFFFFF00.toInt(),
+            0xFF00FFFF.toInt(),
+            0xFFFF00FF.toInt(),
+            0xFFFFC640.toInt(),
+            0x10FFFFFF,
+            0x10000000,
+            0x20FFC640,
+            0x01FFFFFF,
+        )
+
+        for (palette in Palettes.ALL) {
+            val pillFill = buildLinkpointColorScheme(palette).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+            var misses = 0
+            val cache = HoverTextColorCache(pillFill = pillFill) { argb, fill ->
+                misses++
+                resolveHoverTextColor(argb, fill)
+            }
+
+            // First pass populates the cache and must match resolveHoverTextColor exactly.
+            for (argb in testColors) {
+                assertEquals(
+                    "Palette '${palette.key}' first lookup mismatch for 0x${Integer.toHexString(argb)}",
+                    resolveHoverTextColor(argb, pillFill),
+                    cache.resolve(argb),
+                )
+            }
+            assertEquals(testColors.size, misses)
+            assertEquals(testColors.size, cache.size)
+
+            // Second pass must hit the cache with zero additional resolver invocations.
+            for (argb in testColors) {
+                assertEquals(
+                    "Palette '${palette.key}' cached lookup mismatch for 0x${Integer.toHexString(argb)}",
+                    resolveHoverTextColor(argb, pillFill),
+                    cache.resolve(argb),
+                )
+            }
+            assertEquals(testColors.size, misses)
+        }
+    }
+
+    @Test
+    fun `HoverTextColorCache preserves zero-alpha transparency without consuming cache entries`() {
+        val darkPill = buildLinkpointColorScheme(Palettes.byKey("ink")).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+        var misses = 0
+        val cache = HoverTextColorCache(pillFill = darkPill) { argb, fill ->
+            misses++
+            resolveHoverTextColor(argb, fill)
+        }
+
+        assertEquals(Color.Transparent, cache.resolve(0x00FFFFFF))
+        assertEquals(Color.Transparent, cache.resolve(0x00000000))
+        assertEquals(Color.Transparent, cache.resolve(0x00123456))
+        assertEquals(0, misses)
+        assertEquals(0, cache.size)
+    }
+
+    @Test
+    fun `HoverTextColorCache enforces bounded LRU eviction under animated colors`() {
+        val darkPill = buildLinkpointColorScheme(Palettes.byKey("ink")).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+        var misses = 0
+        val smallCache = HoverTextColorCache(pillFill = darkPill, maxEntries = 4) { argb, fill ->
+            misses++
+            resolveHoverTextColor(argb, fill)
+        }
+
+        val c1 = 0xFFFF0001.toInt()
+        val c2 = 0xFFFF0002.toInt()
+        val c3 = 0xFFFF0003.toInt()
+        val c4 = 0xFFFF0004.toInt()
+        val c5 = 0xFFFF0005.toInt()
+
+        val _ = smallCache.resolve(c1)
+        val _ = smallCache.resolve(c2)
+        val _ = smallCache.resolve(c3)
+        val _ = smallCache.resolve(c4)
+        assertEquals(4, smallCache.size)
+        assertEquals(4, misses)
+
+        // Touch c1 so c2 becomes the least-recently-used entry.
+        assertEquals(resolveHoverTextColor(c1, darkPill), smallCache.resolve(c1))
+        assertEquals(4, misses)
+
+        // Inserting c5 must evict c2 while keeping c1 resident.
+        val _ = smallCache.resolve(c5)
+        assertEquals(4, smallCache.size)
+        assertEquals(5, misses)
+
+        // c1 is still a cache hit.
+        assertEquals(resolveHoverTextColor(c1, darkPill), smallCache.resolve(c1))
+        assertEquals(5, misses)
+
+        // c2 was evicted and must re-invoke the resolver.
+        assertEquals(resolveHoverTextColor(c2, darkPill), smallCache.resolve(c2))
+        assertEquals(6, misses)
+        assertEquals(4, smallCache.size)
+
+        // Default cache capacity stays bounded under 500 distinct animated colors.
+        val defaultCache = HoverTextColorCache(pillFill = darkPill)
+        for (i in 0 until 500) {
+            val animatedArgb = (0xFF shl 24) or (i * 0x000103)
+            val _ = defaultCache.resolve(animatedArgb)
+        }
+        assertEquals(HOVER_TEXT_COLOR_CACHE_MAX_ENTRIES, defaultCache.size)
+    }
+
+    @Test
+    fun `HoverTextColorCache resolves distinct contrast colors for different theme pillFills`() {
+        val darkPill = buildLinkpointColorScheme(Palettes.byKey("ink")).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+        val lightPill = buildLinkpointColorScheme(Palettes.byKey("retro_os")).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+
+        val darkCache = HoverTextColorCache(pillFill = darkPill)
+        val lightCache = HoverTextColorCache(pillFill = lightPill)
+
+        val cyanArgb = 0xFF00FFFF.toInt()
+        val darkResolved = darkCache.resolve(cyanArgb)
+        val lightResolved = lightCache.resolve(cyanArgb)
+
+        assertEquals(resolveHoverTextColor(cyanArgb, darkPill), darkResolved)
+        assertEquals(resolveHoverTextColor(cyanArgb, lightPill), lightResolved)
+        assertNotEquals(
+            "Theme switch to a new pillFill must produce a distinct contrast-adjusted color",
+            darkResolved,
+            lightResolved,
+        )
+    }
+
+    @Test
+    fun `projected label text measurer cache size has headroom beyond 32 two-line avatar nameplates`() {
+        assertTrue(
+            "PROJECTED_LABEL_TEXT_CACHE_SIZE must be at least 128",
+            PROJECTED_LABEL_TEXT_CACHE_SIZE >= 128,
+        )
+        assertTrue(
+            "PROJECTED_LABEL_TEXT_CACHE_SIZE must exceed two layouts per MAX_VISIBLE_LABELS",
+            PROJECTED_LABEL_TEXT_CACHE_SIZE > WorldLabelProjector.MAX_VISIBLE_LABELS * 2,
+        )
+    }
+
+    @Test
+    fun `HoverTextColorCache avoids repeated contrast math across 32-label frames`() {
+        val lightPill = buildLinkpointColorScheme(Palettes.byKey("retro_os")).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+        val frameColors = IntArray(WorldLabelProjector.MAX_VISIBLE_LABELS) { i ->
+            val alpha = 0x18 + (i * 5)
+            val r = (i * 73) and 0xFF
+            val g = (i * 151) and 0xFF
+            val b = (i * 211) and 0xFF
+            (alpha shl 24) or (r shl 16) or (g shl 8) or b
+        }
+
+        val frames = 120
+        var uncachedCalls = 0
+        var uncachedChecksum = 0L
+        repeat(frames) {
+            for (argb in frameColors) {
+                uncachedCalls++
+                uncachedChecksum += resolveHoverTextColor(argb, lightPill).value.toLong()
+            }
+        }
+
+        var cachedResolverCalls = 0
+        val cache = HoverTextColorCache(pillFill = lightPill) { argb, fill ->
+            cachedResolverCalls++
+            resolveHoverTextColor(argb, fill)
+        }
+        var cachedChecksum = 0L
+        repeat(frames) {
+            for (argb in frameColors) {
+                cachedChecksum += cache.resolve(argb).value.toLong()
+            }
+        }
+
+        assertEquals("Cached frames must produce identical colors to uncached frames", uncachedChecksum, cachedChecksum)
+        assertEquals(frames * frameColors.size, uncachedCalls)
+        assertEquals(frameColors.size, cachedResolverCalls)
+        assertTrue(
+            "Expected cached resolver calls ($cachedResolverCalls) to be far fewer than uncached ($uncachedCalls)",
+            cachedResolverCalls < uncachedCalls,
+        )
     }
 }
