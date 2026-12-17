@@ -1416,6 +1416,14 @@ data class InventoryState(
      */
     fun resolveItem(item: InventoryItem): InventoryItem {
         if (item.assetType != 24) return item
+        // Landmark/link targets are already in the incremental landmark
+        // index: resolving a tracked chain (e.g. a Favorites AT_LINK to a
+        // loaded landmark, which automatic favorite resolution does on
+        // every crawl wave) must not build the full itemById map. Chains
+        // ending at an untracked or missing target fall through to the
+        // full lookup below, preserving the previous result exactly.
+        val tracked = landmarkIndex.resolveItem(item)
+        if (tracked.assetType != 24) return tracked
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -1428,6 +1436,8 @@ data class InventoryState(
     /** Return the target item UUID for an `AT_LINK` item, or `item.id` when direct/unresolved. */
     fun linkTargetId(item: InventoryItem): UUID {
         if (item.assetType != 24) return item.id
+        val tracked = landmarkIndex.resolveItem(item)
+        if (tracked.assetType != 24) return tracked.id
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -5467,12 +5477,55 @@ data class TaskInventoryItem(
         }
 }
 
-/** Runtime status of an LSL script inside an object (`ScriptRunningReply`). */
+/** High-level scripting language family supported by the mobile script studio. */
+enum class ScriptLanguage {
+    LSL,
+    SLUA,
+}
+
+/**
+ * Compiler/runtime target serialized in `UpdateScriptTask` and `UpdateScriptAgent` LLSD payloads.
+ *
+ * `SLUA` serializes as `"luau"` by default (or `"slua"` when explicitly advertised by the
+ * simulator's `SimulatorFeatures`), while `MONO` and `LSL2` preserve legacy `"mono"` and `"lsl2"`.
+ */
+enum class ScriptTarget(
+    val wireValue: String,
+    val language: ScriptLanguage,
+) {
+    MONO(wireValue = "mono", language = ScriptLanguage.LSL),
+    LSL2(wireValue = "lsl2", language = ScriptLanguage.LSL),
+    SLUA(wireValue = "luau", language = ScriptLanguage.SLUA),
+    ;
+
+    val isMono: Boolean get() = this == MONO
+    val isSlua: Boolean get() = this == SLUA
+
+    /** Resolve the exact `target` wire string for a region's advertised SLua target name. */
+    fun wireValueFor(sluaWireOverride: String? = null): String = when (this) {
+        MONO -> "mono"
+        LSL2 -> "lsl2"
+        SLUA -> sluaWireOverride?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: wireValue
+    }
+
+    companion object {
+        fun fromMonoFlag(isMono: Boolean): ScriptTarget = if (isMono) MONO else LSL2
+
+        fun fromWireValue(raw: String?): ScriptTarget = when (raw?.trim()?.lowercase()) {
+            "lsl2", "lso" -> LSL2
+            "luau", "slua" -> SLUA
+            else -> MONO
+        }
+    }
+}
+
+/** Runtime status of a script inside an object (`ScriptRunningReply` and `UpdateScriptTask`). */
 data class ScriptRunStatus(
     val objectId: UUID,
     val itemId: UUID,
     val running: Boolean,
     val mono: Boolean,
+    val target: ScriptTarget = ScriptTarget.fromMonoFlag(mono),
 )
 
 /** Outcome of compiling/saving an LSL script via `UpdateScriptTask` capability. */

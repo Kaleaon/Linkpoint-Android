@@ -1711,7 +1711,7 @@ class RlvaSharedFolderAndVisionTest {
     }
 
     @Test
-    fun `shared attach with multiple unknown-point attachments batches in add mode via RezMultipleAttachmentsFromInv`(): Unit = runBlocking {
+    fun `shared attach with multiple unknown-point attachments honors replaceExisting via RezMultipleAttachmentsFromInv`(): Unit = runBlocking {
         val cofId = UUID(0, 160)
         val rlvRootId = UUID(0, 161)
         val outfitsId = UUID(0, 162)
@@ -1765,13 +1765,29 @@ class RlvaSharedFolderAndVisionTest {
                 assertFalse("firstDetachAll must be false", firstDetachAll)
                 assertEquals(
                     listOf(
-                        prop1Id to Messages.ATTACHMENT_ADD_FLAG,
-                        prop2Id to Messages.ATTACHMENT_ADD_FLAG,
+                        prop1Id to 0,
+                        prop2Id to 0,
                     ),
                     items,
                 )
                 val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
                 assertEquals(setOf(prop1Id, prop2Id), cofTargets)
+
+                multiRezzed.clear()
+                grid.sendOwnerSay(relayId, "Relay", "@attachover:Outfits/Props=force,getinvworn:Outfits=125")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 125") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == 125 }?.second
+                }
+                assertEquals(1, multiRezzed.size)
+                val (addFirstDetachAll, addItems) = multiRezzed.single()
+                assertFalse("firstDetachAll must be false for attachover", addFirstDetachAll)
+                assertEquals(
+                    listOf(
+                        prop1Id to Messages.ATTACHMENT_ADD_FLAG,
+                        prop2Id to Messages.ATTACHMENT_ADD_FLAG,
+                    ),
+                    addItems,
+                )
 
                 session.logout()
             } finally {

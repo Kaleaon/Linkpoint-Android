@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -222,6 +223,7 @@ class GroupNoticeAttachmentPickerRobolectricTest {
                         sentSubject = subject
                         sentBody = body
                         sentAttachment = attachment
+                        Result.success(Unit)
                     },
                     onDismiss = { dialogDismissed++ },
                     attachmentPickerSheet = { onSelectItem, onDismissPicker ->
@@ -282,6 +284,103 @@ class GroupNoticeAttachmentPickerRobolectricTest {
         assertEquals("Beach Party", sentSubject)
         assertEquals("Join us at 7pm SLT!", sentBody)
         assertEquals(sunsetBeach, sentAttachment)
+        assertEquals(1, dialogDismissed)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun postGroupNoticeDialogShowsInlineErrorAndPreservesDraftOnSendFailure() {
+        val rootId = UUID.randomUUID()
+        val root = InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1)
+        val landmark = makeItem(
+            name = "Club Rooftop",
+            parentId = rootId,
+            assetType = InventoryActionLogic.ASSET_LANDMARK,
+            description = "Rooftop venue",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(rootId to root),
+            items = mapOf(rootId to listOf(landmark)),
+            loaded = setOf(rootId),
+        )
+
+        var nextResult: Result<Unit> = Result.failure(IllegalStateException("Not connected to Second Life"))
+        var dialogDismissed = 0
+        var sendAttempts = 0
+
+        composeRule.setContent {
+            MaterialTheme {
+                PostGroupNoticeDialogContent(
+                    inv = state,
+                    onSendNotice = { _, _, _ ->
+                        sendAttempts++
+                        nextResult
+                    },
+                    onDismiss = { dialogDismissed++ },
+                    attachmentPickerSheet = { onSelectItem, onDismissPicker ->
+                        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        ThemedBottomSheet(
+                            onDismissRequest = onDismissPicker,
+                            sheetState = sheetState,
+                            paneTitleText = "Attach Inventory Item",
+                            modifier = Modifier.testTag("group_notice_attachment_picker_sheet"),
+                        ) {
+                            GroupNoticeAttachmentPickerSheetContent(
+                                inv = state,
+                                isConnected = true,
+                                onFetchFolder = {},
+                                onSelectItem = onSelectItem,
+                                onDismiss = onDismissPicker,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        // Compose draft with subject, body, and attachment.
+        composeRule.onNodeWithTag("group_post_notice_subject").performTextInput("Weekly Meetup")
+        composeRule.onNodeWithTag("group_post_notice_body").performTextInput("See everyone at the rooftop!")
+        val _ = composeRule.onNodeWithTag("group_post_notice_pick_attachment").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_notice_attachment_picker_item_${landmark.id}")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // First send fails with explicit message -> dialog stays open, draft preserved, error shown inline.
+        val _ = composeRule.onNodeWithTag("group_post_notice_send").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, sendAttempts)
+        assertEquals(0, dialogDismissed)
+        val _ = composeRule.onNodeWithTag("group_post_notice_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Not connected to Second Life")
+        val _ = composeRule.onNodeWithTag("group_post_notice_subject").assertTextContains("Weekly Meetup")
+        val _ = composeRule.onNodeWithTag("group_post_notice_body").assertTextContains("See everyone at the rooftop!")
+        val _ = composeRule.onNodeWithTag("group_post_notice_attachment_name").assertTextContains("Club Rooftop")
+
+        // Second send fails with blank/null exception message -> localized fallback copy is shown.
+        nextResult = Result.failure(RuntimeException())
+        val _ = composeRule.onNodeWithTag("group_post_notice_send").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, sendAttempts)
+        assertEquals(0, dialogDismissed)
+        val _ = composeRule.onNodeWithTag("group_post_notice_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Failed to send group notice.")
+        val _ = composeRule.onNodeWithTag("group_post_notice_subject").assertTextContains("Weekly Meetup")
+        val _ = composeRule.onNodeWithTag("group_post_notice_body").assertTextContains("See everyone at the rooftop!")
+        val _ = composeRule.onNodeWithTag("group_post_notice_attachment_name").assertTextContains("Club Rooftop")
+
+        // Retry succeeds -> dialog dismisses cleanly.
+        nextResult = Result.success(Unit)
+        val _ = composeRule.onNodeWithTag("group_post_notice_send").performClick()
+        composeRule.waitForIdle()
+        assertEquals(3, sendAttempts)
         assertEquals(1, dialogDismissed)
     }
 }
