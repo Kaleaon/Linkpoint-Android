@@ -287,6 +287,7 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -876,10 +877,7 @@ fun WorldScreen(
         renderer.selectedLocalIds = ids
     }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
-    var stylusHoverState by remember { mutableStateOf<StylusHoverState?>(null) }
-    var stylusHoverPickJob by remember { mutableStateOf<Job?>(null) }
-    var activeWorldDropPreview by remember { mutableStateOf<WorldDropAction?>(null) }
-    var worldDropPickJob by remember { mutableStateOf<Job?>(null) }
+    val dragAndStylusState = remember { WorldDragAndStylusState() }
     val worldSnackbarHost = LocalSnackbarHostState.current
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     var previousActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
@@ -2153,10 +2151,7 @@ fun WorldScreen(
             renderer.onWorldSecondaryPick = null
             renderer.onHudMediaPick = null
             renderer.onHudClickAction = null
-            stylusHoverPickJob?.cancel()
-            stylusHoverPickJob = null
-            worldDropPickJob?.cancel()
-            worldDropPickJob = null
+            dragAndStylusState.clearAllJobs()
             renderer.destroy()
             if (engineHolder[0] === renderer) {
                 engineHolder[0] = null
@@ -2841,204 +2836,30 @@ fun WorldScreen(
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
-            stylusHoverPickJob?.cancel()
-            stylusHoverPickJob = null
-            stylusHoverState = null
+            dragAndStylusState.clearStylusHover()
         }
     }
 
-    fun resolveWorldPickTargetName(hit: PickHit): String {
-        val targetId = hit.fullId ?: hit.obj.fullId
-        if (hit.isAvatar) {
-            return targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-                ?: "Avatar"
-        }
-        val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-        return props?.name?.takeIf { it.isNotBlank() }
-            ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-            ?: "Object #${hit.obj.localId}"
-    }
-
-    fun evaluateWorldDrop(payload: InventoryDragPayload, hit: PickHit?): WorldDropAction {
-        val rlvaOn = host.rlvaEnabled.value
-        val rlvaEngine = host.session.rlva
-        val targetId = hit?.fullId ?: hit?.obj?.fullId
-        val inspectInfo = if (hit != null && !hit.isAvatar) {
-            host.session.objectPropertiesFor(hit.obj.localId, targetId)
-        } else {
-            null
-        }
-        return CockpitDropRouter.resolveWorldDropAction(
-            payload = payload,
-            inv = host.session.inventory.value,
-            isConnected = host.session.state.value == ConnectionState.CONNECTED,
-            hit = hit,
-            hitTargetName = hit?.let(::resolveWorldPickTargetName),
-            hitInspectInfo = inspectInfo,
-            selfId = host.session.selfId,
-            activeGroupId = host.session.activeGroupId.value,
-            rlvaEnabled = rlvaOn,
-            rlvaAllowsRez = !rlvaEngine.isRestricted("rez"),
-            rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
-            rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
-            rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
+    val worldDropTarget = remember(renderer, host, worldSnackbarHost) {
+        dragAndStylusState.createDropTarget(
+            renderer = renderer,
+            host = host,
+            scope = scope,
+            onFeedback = { message, isError ->
+                performHaptic(if (isError) HapticEffect.REJECT else HapticEffect.CONFIRM)
+                if (worldSnackbarHost != null) {
+                    scope.launch {
+                        val _ = worldSnackbarHost.showSnackbar(message)
+                    }
+                }
+            },
         )
-    }
-
-    fun showWorldDropFeedback(message: String, isError: Boolean) {
-        performHaptic(if (isError) HapticEffect.REJECT else HapticEffect.CONFIRM)
-        if (worldSnackbarHost != null) {
-            scope.launch {
-                val _ = worldSnackbarHost.showSnackbar(message)
-            }
-        }
-    }
-
-    var viewportOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-
-    val worldDropTarget = remember(renderer, host) {
-        object : DragAndDropTarget {
-            private fun updatePreview(event: DragAndDropEvent) {
-                val payload = InventoryDragPayload.fromDragEvent(event) ?: return
-                val androidEvent = event.toAndroidDragEvent()
-                val (localX, localY) = CockpitDropRouter.toViewportLocalCoordinates(
-                    rootX = androidEvent.x,
-                    rootY = androidEvent.y,
-                    viewportOriginX = viewportOriginInRoot.x,
-                    viewportOriginY = viewportOriginInRoot.y,
-                )
-                val inv = host.session.inventory.value
-                val item = inv.findItem(payload.itemId)
-                val effType = item?.let { inv.effectiveAssetType(it) } ?: payload.assetType
-                val needsRayPick = effType == InventoryActionLogic.ASSET_TEXTURE ||
-                    effType == InventoryActionLogic.ASSET_OBJECT ||
-                    effType == InventoryActionLogic.ASSET_MESH
-                if (!needsRayPick) {
-                    worldDropPickJob?.cancel()
-                    activeWorldDropPreview = evaluateWorldDrop(payload, hit = null)
-                    return
-                }
-                worldDropPickJob?.cancel()
-                worldDropPickJob = scope.launch {
-                    val hit = withContext(Dispatchers.Default) {
-                        renderer.pickAtScreen(localX, localY)
-                    }
-                    if (effType == InventoryActionLogic.ASSET_TEXTURE && hit != null && !hit.isAvatar) {
-                        val targetId = hit.fullId ?: hit.obj.fullId
-                        if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                            host.session.requestObjectProperties(hit.obj.localId, targetId)
-                        }
-                    }
-                    activeWorldDropPreview = evaluateWorldDrop(payload, hit)
-                }
-            }
-
-            override fun onEntered(event: DragAndDropEvent) {
-                updatePreview(event)
-            }
-
-            override fun onMoved(event: DragAndDropEvent) {
-                updatePreview(event)
-            }
-
-            override fun onExited(event: DragAndDropEvent) {
-                worldDropPickJob?.cancel()
-                worldDropPickJob = null
-                activeWorldDropPreview = null
-            }
-
-            override fun onEnded(event: DragAndDropEvent) {
-                worldDropPickJob?.cancel()
-                worldDropPickJob = null
-                activeWorldDropPreview = null
-            }
-
-            override fun onDrop(event: DragAndDropEvent): Boolean {
-                worldDropPickJob?.cancel()
-                worldDropPickJob = null
-                activeWorldDropPreview = null
-                val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
-                val androidEvent = event.toAndroidDragEvent()
-                val (dropX, dropY) = CockpitDropRouter.toViewportLocalCoordinates(
-                    rootX = androidEvent.x,
-                    rootY = androidEvent.y,
-                    viewportOriginX = viewportOriginInRoot.x,
-                    viewportOriginY = viewportOriginInRoot.y,
-                )
-                scope.launch {
-                    val hit = withContext(Dispatchers.Default) {
-                        renderer.pickAtScreen(dropX, dropY)
-                    }
-                    if (hit != null && !hit.isAvatar) {
-                        val targetId = hit.fullId ?: hit.obj.fullId
-                        if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                            host.session.requestObjectProperties(hit.obj.localId, targetId)
-                        }
-                    }
-                    when (val action = evaluateWorldDrop(payload, hit)) {
-                        is WorldDropAction.RezObject -> {
-                            val result = host.session.rezInventoryItemResult(action.item)
-                            val msg = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                                ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
-                            }
-                            showWorldDropFeedback(msg, isError = !result.isSuccess)
-                        }
-
-                        is WorldDropAction.WearItem -> {
-                            val result = host.session.wearItemResult(action.item, replace = false)
-                            val msg = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
-                                ok.detail?.takeIf { it.isNotBlank() } ?: "Wearing ${action.item.name}."
-                            }
-                            showWorldDropFeedback(msg, isError = !result.isSuccess)
-                        }
-
-                        is WorldDropAction.ApplyTexture -> {
-                            val liveObj = host.session.scene.get(action.targetLocalId)
-                            if (liveObj == null) {
-                                showWorldDropFeedback("Target object is no longer in range.", isError = true)
-                            } else {
-                                val te = liveObj.textures ?: TextureEntry(
-                                    FaceAppearance(
-                                        textureId = FaceAppearance.BLANK_ID,
-                                        color = floatArrayOf(1f, 1f, 1f, 1f),
-                                        repeatU = 1f,
-                                        repeatV = 1f,
-                                        glow = 0f,
-                                    ),
-                                    emptyMap(),
-                                )
-                                val baseFace = if (action.faceIndex >= 0) {
-                                    te.face(action.faceIndex)
-                                } else {
-                                    te.default
-                                }
-                                val updatedFace = baseFace.copy(textureId = action.textureAssetId)
-                                val updatedTe = if (action.faceIndex >= 0) {
-                                    te.withFace(action.faceIndex, updatedFace)
-                                } else {
-                                    te.copyWithDefault(updatedFace, clearExplicit = true)
-                                }
-                                host.session.updateObjectTextureEntry(liveObj.localId, updatedTe)
-                                showWorldDropFeedback(action.label, isError = false)
-                            }
-                        }
-
-                        is WorldDropAction.Rejected -> {
-                            showWorldDropFeedback(action.reason, isError = true)
-                        }
-                    }
-                }
-                return true
-            }
-        }
     }
 
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { viewportOriginInRoot = it.positionInRoot() }
+            .onGloballyPositioned { dragAndStylusState.viewportOriginInRoot = it.positionInRoot() }
             .dragAndDropTarget(
                 shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
                 target = worldDropTarget,
@@ -3064,53 +2885,15 @@ fun WorldScreen(
                                 requestViewportFocus(clearComposeFocus = true)
                             }
                             sv.onStylusHover = { action, x, y ->
-                                if (action == MotionEvent.ACTION_HOVER_EXIT ||
-                                    !latestIsActive ||
-                                    latestIsInPip ||
-                                    currentAnyOverlayOpen
-                                ) {
-                                    stylusHoverPickJob?.cancel()
-                                    stylusHoverPickJob = null
-                                    stylusHoverState = null
-                                } else {
-                                    val prev = stylusHoverState
-                                    stylusHoverState = StylusHoverState(
-                                        xPx = x,
-                                        yPx = y,
-                                        targetLabel = prev?.targetLabel,
-                                        isHudTarget = prev?.isHudTarget == true,
-                                    )
-                                    stylusHoverPickJob?.cancel()
-                                    stylusHoverPickJob = scope.launch {
-                                        val resolved = withContext(Dispatchers.Default) {
-                                            val hudLabel = renderer.pickHudLabelAtScreen(x, y)
-                                            if (hudLabel != null) {
-                                                hudLabel to true
-                                            } else {
-                                                val hit = renderer.pickAtScreen(x, y)
-                                                if (hit != null) {
-                                                    if (!hit.isAvatar) {
-                                                        val targetId = hit.fullId ?: hit.obj.fullId
-                                                        if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                                                            host.session.requestObjectProperties(hit.obj.localId, targetId)
-                                                        }
-                                                    }
-                                                    resolveWorldPickTargetName(hit) to false
-                                                } else {
-                                                    null
-                                                }
-                                            }
-                                        }
-                                        if (stylusHoverState != null) {
-                                            stylusHoverState = StylusHoverState(
-                                                xPx = x,
-                                                yPx = y,
-                                                targetLabel = resolved?.first,
-                                                isHudTarget = resolved?.second == true,
-                                            )
-                                        }
-                                    }
-                                }
+                                dragAndStylusState.onStylusHover(
+                                    action = action,
+                                    x = x,
+                                    y = y,
+                                    enabled = latestIsActive && !latestIsInPip && !currentAnyOverlayOpen,
+                                    renderer = renderer,
+                                    host = host,
+                                    scope = scope,
+                                )
                             }
                             sv.onStylusHoverPrimaryButton = { x, y ->
                                 if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
@@ -3212,11 +2995,11 @@ fun WorldScreen(
             )
 
             StylusHoverReticleOverlay(
-                hoverState = stylusHoverState,
+                hoverState = dragAndStylusState.stylusHoverState,
                 visible = !zenMode && !capturing360 && !anyOverlayOpen,
             )
 
-            activeWorldDropPreview?.let { preview ->
+            dragAndStylusState.activeWorldDropPreview?.let { preview ->
                 CockpitDropZoneOverlay(
                     accepted = preview !is WorldDropAction.Rejected,
                     label = preview.label,
@@ -7749,3 +7532,260 @@ private data class SharedMediaTarget(
     val faceIndex: Int,
     val isHud: Boolean = false,
 )
+
+private class WorldDragAndStylusState {
+    var stylusHoverState by mutableStateOf<StylusHoverState?>(null)
+    var activeWorldDropPreview by mutableStateOf<WorldDropAction?>(null)
+    var viewportOriginInRoot: Offset = Offset.Zero
+    private var stylusHoverPickJob: Job? = null
+    private var worldDropPickJob: Job? = null
+
+    fun clearStylusHover() {
+        stylusHoverPickJob?.cancel()
+        stylusHoverPickJob = null
+        stylusHoverState = null
+    }
+
+    fun clearAllJobs() {
+        stylusHoverPickJob?.cancel()
+        stylusHoverPickJob = null
+        worldDropPickJob?.cancel()
+        worldDropPickJob = null
+    }
+
+    fun onStylusHover(
+        action: Int,
+        x: Float,
+        y: Float,
+        enabled: Boolean,
+        renderer: WorldRenderEngine,
+        host: ViewerHost,
+        scope: CoroutineScope,
+    ) {
+        if (action == MotionEvent.ACTION_HOVER_EXIT || !enabled) {
+            clearStylusHover()
+            return
+        }
+        val prev = stylusHoverState
+        stylusHoverState = StylusHoverState(
+            xPx = x,
+            yPx = y,
+            targetLabel = prev?.targetLabel,
+            isHudTarget = prev?.isHudTarget == true,
+        )
+        stylusHoverPickJob?.cancel()
+        stylusHoverPickJob = scope.launch {
+            val resolved = withContext(Dispatchers.Default) {
+                val hudLabel = renderer.pickHudLabelAtScreen(x, y)
+                if (hudLabel != null) {
+                    hudLabel to true
+                } else {
+                    val hit = renderer.pickAtScreen(x, y)
+                    if (hit != null) {
+                        if (!hit.isAvatar) {
+                            val targetId = hit.fullId ?: hit.obj.fullId
+                            if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            }
+                        }
+                        resolveWorldPickTargetName(host, hit) to false
+                    } else {
+                        null
+                    }
+                }
+            }
+            if (stylusHoverState != null) {
+                stylusHoverState = StylusHoverState(
+                    xPx = x,
+                    yPx = y,
+                    targetLabel = resolved?.first,
+                    isHudTarget = resolved?.second == true,
+                )
+            }
+        }
+    }
+
+    fun createDropTarget(
+        renderer: WorldRenderEngine,
+        host: ViewerHost,
+        scope: CoroutineScope,
+        onFeedback: (message: String, isError: Boolean) -> Unit,
+    ): DragAndDropTarget = object : DragAndDropTarget {
+        private fun updatePreview(event: DragAndDropEvent) {
+            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
+            val androidEvent = event.toAndroidDragEvent()
+            val (localX, localY) = CockpitDropRouter.toViewportLocalCoordinates(
+                rootX = androidEvent.x,
+                rootY = androidEvent.y,
+                viewportOriginX = viewportOriginInRoot.x,
+                viewportOriginY = viewportOriginInRoot.y,
+            )
+            val inv = host.session.inventory.value
+            val item = inv.findItem(payload.itemId)
+            val effType = item?.let { inv.effectiveAssetType(it) } ?: payload.assetType
+            val needsRayPick = effType == InventoryActionLogic.ASSET_TEXTURE ||
+                effType == InventoryActionLogic.ASSET_OBJECT ||
+                effType == InventoryActionLogic.ASSET_MESH
+            if (!needsRayPick) {
+                worldDropPickJob?.cancel()
+                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit = null)
+                return
+            }
+            worldDropPickJob?.cancel()
+            worldDropPickJob = scope.launch {
+                val hit = withContext(Dispatchers.Default) {
+                    renderer.pickAtScreen(localX, localY)
+                }
+                if (effType == InventoryActionLogic.ASSET_TEXTURE && hit != null && !hit.isAvatar) {
+                    val targetId = hit.fullId ?: hit.obj.fullId
+                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                        host.session.requestObjectProperties(hit.obj.localId, targetId)
+                    }
+                }
+                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit)
+            }
+        }
+
+        override fun onEntered(event: DragAndDropEvent) {
+            updatePreview(event)
+        }
+
+        override fun onMoved(event: DragAndDropEvent) {
+            updatePreview(event)
+        }
+
+        override fun onExited(event: DragAndDropEvent) {
+            worldDropPickJob?.cancel()
+            worldDropPickJob = null
+            activeWorldDropPreview = null
+        }
+
+        override fun onEnded(event: DragAndDropEvent) {
+            worldDropPickJob?.cancel()
+            worldDropPickJob = null
+            activeWorldDropPreview = null
+        }
+
+        override fun onDrop(event: DragAndDropEvent): Boolean {
+            worldDropPickJob?.cancel()
+            worldDropPickJob = null
+            activeWorldDropPreview = null
+            val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
+            val androidEvent = event.toAndroidDragEvent()
+            val (dropX, dropY) = CockpitDropRouter.toViewportLocalCoordinates(
+                rootX = androidEvent.x,
+                rootY = androidEvent.y,
+                viewportOriginX = viewportOriginInRoot.x,
+                viewportOriginY = viewportOriginInRoot.y,
+            )
+            scope.launch {
+                val hit = withContext(Dispatchers.Default) {
+                    renderer.pickAtScreen(dropX, dropY)
+                }
+                if (hit != null && !hit.isAvatar) {
+                    val targetId = hit.fullId ?: hit.obj.fullId
+                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
+                        host.session.requestObjectProperties(hit.obj.localId, targetId)
+                    }
+                }
+                when (val action = evaluateWorldDrop(host, payload, hit)) {
+                    is WorldDropAction.RezObject -> {
+                        val result = host.session.rezInventoryItemResult(action.item)
+                        val msg = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
+                        }
+                        onFeedback(msg, !result.isSuccess)
+                    }
+
+                    is WorldDropAction.WearItem -> {
+                        val result = host.session.wearItemResult(action.item, replace = false)
+                        val msg = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() } ?: "Wearing ${action.item.name}."
+                        }
+                        onFeedback(msg, !result.isSuccess)
+                    }
+
+                    is WorldDropAction.ApplyTexture -> {
+                        val liveObj = host.session.scene.get(action.targetLocalId)
+                        if (liveObj == null) {
+                            onFeedback("Target object is no longer in range.", true)
+                        } else {
+                            val te = liveObj.textures ?: TextureEntry(
+                                FaceAppearance(
+                                    textureId = FaceAppearance.BLANK_ID,
+                                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                                    repeatU = 1f,
+                                    repeatV = 1f,
+                                    glow = 0f,
+                                ),
+                                emptyMap(),
+                            )
+                            val baseFace = if (action.faceIndex >= 0) {
+                                te.face(action.faceIndex)
+                            } else {
+                                te.default
+                            }
+                            val updatedFace = baseFace.copy(textureId = action.textureAssetId)
+                            val updatedTe = if (action.faceIndex >= 0) {
+                                te.withFace(action.faceIndex, updatedFace)
+                            } else {
+                                te.copyWithDefault(updatedFace, clearExplicit = true)
+                            }
+                            host.session.updateObjectTextureEntry(liveObj.localId, updatedTe)
+                            onFeedback(action.label, false)
+                        }
+                    }
+
+                    is WorldDropAction.Rejected -> {
+                        onFeedback(action.reason, true)
+                    }
+                }
+            }
+            return true
+        }
+    }
+}
+
+private fun resolveWorldPickTargetName(host: ViewerHost, hit: PickHit): String {
+    val targetId = hit.fullId ?: hit.obj.fullId
+    if (hit.isAvatar) {
+        return targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+            ?: "Avatar"
+    }
+    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+    return props?.name?.takeIf { it.isNotBlank() }
+        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+        ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        ?: "Object #${hit.obj.localId}"
+}
+
+private fun evaluateWorldDrop(
+    host: ViewerHost,
+    payload: InventoryDragPayload,
+    hit: PickHit?,
+): WorldDropAction {
+    val rlvaOn = host.rlvaEnabled.value
+    val rlvaEngine = host.session.rlva
+    val targetId = hit?.fullId ?: hit?.obj?.fullId
+    val inspectInfo = if (hit != null && !hit.isAvatar) {
+        host.session.objectPropertiesFor(hit.obj.localId, targetId)
+    } else {
+        null
+    }
+    return CockpitDropRouter.resolveWorldDropAction(
+        payload = payload,
+        inv = host.session.inventory.value,
+        isConnected = host.session.state.value == ConnectionState.CONNECTED,
+        hit = hit,
+        hitTargetName = hit?.let { resolveWorldPickTargetName(host, it) },
+        hitInspectInfo = inspectInfo,
+        selfId = host.session.selfId,
+        activeGroupId = host.session.activeGroupId.value,
+        rlvaEnabled = rlvaOn,
+        rlvaAllowsRez = !rlvaEngine.isRestricted("rez"),
+        rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
+        rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
+        rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
+    )
+}
