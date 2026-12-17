@@ -511,17 +511,27 @@
     <string name="social_presence_auto_reply_mode_auto_response">自动回复</string>
     <string name="social_presence_auto_reply_mode_muted">已屏蔽</string>
     <string name="social_presence_auto_reply_mode_non_friend">非好友</string>
+    <string name="social_presence_auto_response_active_state">自动回复已启用</string>
+    <string name="social_presence_auto_response_settings">自动回复设置</string>
+    <string name="social_presence_away_busy_rules_section">离开与忙碌规则</string>
     <string name="social_presence_busy_decline_inventory_summary">处于忙碌模式时自动拒绝实时物品赠送</string>
     <string name="social_presence_busy_decline_inventory_title">忙碌时自动拒绝物品赠送</string>
     <string name="social_presence_busy_decline_tp_summary">处于忙碌模式时自动拒绝收到的传送邀请</string>
     <string name="social_presence_busy_decline_tp_title">忙碌时自动拒绝传送邀请</string>
-    <string name="social_presence_current_status_section">当前状态</string>
+    <string name="social_presence_collapse_away_busy_messages">收起自定义离开和忙碌消息</string>
+    <string name="social_presence_custom_away_busy_replies_summary">点按自定义离开和忙碌状态的自动私信回复</string>
+    <string name="social_presence_custom_away_busy_replies_title">自定义离开与忙碌回复</string>
     <string name="social_presence_default_auto_response_message">我现在在线，但开启了自动回复，有空时会回复您。</string>
     <string name="social_presence_default_auto_response_muted_message">您已被屏蔽，您的消息不会被接收。</string>
     <string name="social_presence_default_auto_response_non_friends_message">我目前仅回复好友，有空时会回复您。</string>
     <string name="social_presence_default_away_message">我目前离开设备，回来后会回复您。</string>
     <string name="social_presence_default_busy_message">我现在处于忙碌模式，暂时无法回复消息。</string>
-    <string name="social_presence_granular_auto_response_section">精细私信自动回复</string>
+    <string name="social_presence_discard_changes_cancel">继续编辑</string>
+    <string name="social_presence_discard_changes_confirm">放弃</string>
+    <string name="social_presence_discard_changes_message">您有未保存的自动回复和自动离开更改。是否放弃？</string>
+    <string name="social_presence_discard_changes_title">放弃未保存的更改？</string>
+    <string name="social_presence_expand_away_busy_messages">展开自定义离开和忙碌消息</string>
+    <string name="social_presence_granular_auto_response_section">在线私信自动回复</string>
     <string name="social_presence_muted_auto_reply_label">已屏蔽居民自动回复</string>
     <string name="social_presence_muted_auto_response_summary">向已屏蔽居民的实时私信发送自动回复，同时保持其消息隐藏</string>
     <string name="social_presence_muted_auto_response_title">对已屏蔽居民自动回复</string>
@@ -537,6 +547,7 @@
     <string name="social_presence_standalone_auto_response_title">独立自动回复</string>
     <string name="social_presence_status_busy_dnd">忙碌（勿扰）</string>
     <string name="social_presence_status_chip_action">在线状态：%1$s。点按更改。</string>
+    <string name="social_presence_status_chip_action_auto_response">在线状态：%1$s，自动回复已启用。点按更改。</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life允许每7天更改一次显示名.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s之后的下一次更改可以使用.</string>
     <string name="social_profile_display_name_dialog_title">编辑显示名称</string>
@@ -638,11 +649,15 @@
     <string name="social_voice_action_join_spatial">加入空间之声</string>
     <string name="social_voice_action_leave">离开</string>
     <string name="social_voice_action_mute_mic">静音 Mic</string>
+    <string name="social_voice_action_resume_audio">恢复音频</string>
     <string name="social_voice_action_unmute_mic">解密密克语Name</string>
     <string name="social_voice_active_speakers_header">主动发言者(%1$d)</string>
     <string name="social_voice_aec_title">回声取消( AEC)</string>
     <string name="social_voice_agc_title">自动增益控制( AGC)</string>
     <string name="social_voice_audio_output_title">音频输出</string>
+    <string name="social_voice_audio_paused_body">另一个应用正在使用音频。轻点“恢复音频”即可重新收听其他发言者。</string>
+    <string name="social_voice_audio_paused_state">音频已被其他应用暂停</string>
+    <string name="social_voice_audio_paused_title">语音音频已暂停</string>
     <string name="social_voice_audio_processing_title">音频处理</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>
@@ -711,6 +726,7 @@
     <string name="social_voice_ns_max">马克斯</string>
     <string name="social_voice_ns_med">医疗</string>
     <string name="social_voice_ns_off">关闭</string>
+    <string name="social_voice_pill_audio_paused">音频已暂停</string>
     <string name="social_voice_pill_error">语音错误</string>
     <string name="social_voice_pill_idle">语音</string>
     <string name="social_voice_pill_joining">正在加入…</string>
@@ -731,6 +747,7 @@
     <string name="social_voice_ptt_tap_to_mute">将 ^ 磁带切入静音</string>
     <string name="social_voice_ptt_tap_to_talk">敲打到说话</string>
     <string name="social_voice_ptt_transmitting">传送…</string>
+    <string name="social_voice_resume_audio_cd">语音音频已被其他应用暂停。轻点以恢复语音音频。</string>
     <string name="social_voice_route_bluetooth">蓝牙耳机</string>
     <string name="social_voice_route_earpiece">听筒</string>
     <string name="social_voice_route_speaker">扬声器</string>
@@ -754,6 +771,7 @@
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空间语音连接 ^ %1$d 活动</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · 音频已暂停</string>
     <string name="social_voice_status_suffix_listen_only">· 仅听话</string>
     <string name="social_voice_status_suffix_mod_muted">* 主持人哑音</string>
     <string name="social_voice_status_unavailable">无法使用的声音: %1$s</string>

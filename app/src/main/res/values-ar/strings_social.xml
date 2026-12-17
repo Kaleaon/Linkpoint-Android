@@ -611,17 +611,27 @@
     <string name="social_presence_auto_reply_mode_auto_response">الرد التلقائي</string>
     <string name="social_presence_auto_reply_mode_muted">مكتوم</string>
     <string name="social_presence_auto_reply_mode_non_friend">غير صديق</string>
+    <string name="social_presence_auto_response_active_state">الرد التلقائي نشط</string>
+    <string name="social_presence_auto_response_settings">إعدادات الرد التلقائي</string>
+    <string name="social_presence_away_busy_rules_section">قواعد الغياب والانشغال</string>
     <string name="social_presence_busy_decline_inventory_summary">يرفض عروض المخزون المباشرة تلقائيًا أثناء وضع مشغول</string>
     <string name="social_presence_busy_decline_inventory_title">رفض عروض المخزون تلقائيًا عند الانشغال</string>
     <string name="social_presence_busy_decline_tp_summary">يرفض دعوات الانتقال الفوري الواردة تلقائيًا أثناء وضع مشغول</string>
     <string name="social_presence_busy_decline_tp_title">رفض الانتقال الفوري تلقائيًا عند الانشغال</string>
-    <string name="social_presence_current_status_section">الحالة الحالية</string>
+    <string name="social_presence_collapse_away_busy_messages">طي رسائل الغياب والانشغال المخصصة</string>
+    <string name="social_presence_custom_away_busy_replies_summary">انقر لتخصيص رسائل الرد التلقائي للغياب والانشغال</string>
+    <string name="social_presence_custom_away_busy_replies_title">ردود الغياب والانشغال المخصصة</string>
     <string name="social_presence_default_auto_response_message">أنا متصل حاليًا، لكني أستخدم الرد التلقائي وسأرد عندما أكون متاحًا.</string>
     <string name="social_presence_default_auto_response_muted_message">تم كتمك ولا يتم استلام رسائلك.</string>
     <string name="social_presence_default_auto_response_non_friends_message">أنا أرد حاليًا على الأصدقاء فقط وسأرد عندما أكون متاحًا.</string>
     <string name="social_presence_default_away_message">أنا بعيد عن جهازي حاليًا وسأرد عند عودتي.</string>
     <string name="social_presence_default_busy_message">أنا في وضع مشغول الآن ولا يمكنني الرد على الرسائل.</string>
-    <string name="social_presence_granular_auto_response_section">الرد التلقائي المفصّل للرسائل الفورية</string>
+    <string name="social_presence_discard_changes_cancel">متابعة التعديل</string>
+    <string name="social_presence_discard_changes_confirm">تجاهل</string>
+    <string name="social_presence_discard_changes_message">لديك تعديلات غير محفوظة على الرد التلقائي والغياب التلقائي. هل تريد تجاهلها؟</string>
+    <string name="social_presence_discard_changes_title">تجاهل التغييرات غير المحفوظة؟</string>
+    <string name="social_presence_expand_away_busy_messages">توسيع رسائل الغياب والانشغال المخصصة</string>
+    <string name="social_presence_granular_auto_response_section">الرد التلقائي للرسائل الفورية عند الاتصال</string>
     <string name="social_presence_muted_auto_reply_label">الرد التلقائي للمقيمين المكتومين</string>
     <string name="social_presence_muted_auto_response_summary">إرسال رد تلقائي على الرسائل الفورية المباشرة من المقيمين المكتومين مع إبقاء الرسائل مخفية</string>
     <string name="social_presence_muted_auto_response_title">الرد التلقائي على المقيمين المكتومين</string>
@@ -637,6 +647,7 @@
     <string name="social_presence_standalone_auto_response_title">رد تلقائي مستقل</string>
     <string name="social_presence_status_busy_dnd">مشغول (عدم الإزعاج)</string>
     <string name="social_presence_status_chip_action">حالة الحضور %1$s. اضغط للتغيير.</string>
+    <string name="social_presence_status_chip_action_auto_response">حالة الحضور %1$s، الرد التلقائي نشط. انقر للتغيير.</string>
     <string name="social_profile_display_name_cooldown_hint">الحياة الثانية تسمح بتغيير إسم عرضك مرة كل 7 أيام</string>
     <string name="social_profile_display_name_cooldown_until">التغيير التالي متاح بعد %1$s.</string>
     <string name="social_profile_display_name_dialog_title">\"إيديت\" \"اسمها\"</string>
@@ -748,11 +759,15 @@
     <string name="social_voice_action_join_spatial">الانضمام إلى الصوت المكاني</string>
     <string name="social_voice_action_leave">ارحل</string>
     <string name="social_voice_action_mute_mic">كتم الميكروفون</string>
+    <string name="social_voice_action_resume_audio">استئناف الصوت</string>
     <string name="social_voice_action_unmute_mic">ميكانيكي غير لطيف</string>
     <string name="social_voice_active_speakers_header">المتحدثون النشطون (%1$d)</string>
     <string name="social_voice_aec_title">إلغاء ايكو</string>
     <string name="social_voice_agc_title">التحكم التلقائي في الكسب (AGC)</string>
     <string name="social_voice_audio_output_title">مخرج الصوت</string>
+    <string name="social_voice_audio_paused_body">يستخدم تطبيق آخر الصوت حاليًا. اضغط على استئناف الصوت لسماع المتحدثين مجددًا.</string>
+    <string name="social_voice_audio_paused_state">تم إيقاف الصوت مؤقتًا بواسطة تطبيق آخر</string>
+    <string name="social_voice_audio_paused_title">تم إيقاف الصوت الصوتي مؤقتًا</string>
     <string name="social_voice_audio_processing_title">تجهيز المواد السمعية</string>
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
@@ -821,6 +836,7 @@
     <string name="social_voice_ns_max">ماكس</string>
     <string name="social_voice_ns_med">متوسط</string>
     <string name="social_voice_ns_off">قبالة</string>
+    <string name="social_voice_pill_audio_paused">الصوت متوقف</string>
     <string name="social_voice_pill_error">خطأ صوت</string>
     <string name="social_voice_pill_idle">الصوت</string>
     <string name="social_voice_pill_joining">الانضمام…</string>
@@ -841,6 +857,7 @@
     <string name="social_voice_ptt_tap_to_mute">التحول إلى المتحولين</string>
     <string name="social_voice_ptt_tap_to_talk">تابوت التحدث</string>
     <string name="social_voice_ptt_transmitting">جارٍ الإرسال…</string>
+    <string name="social_voice_resume_audio_cd">تم إيقاف الصوت مؤقتًا بواسطة تطبيق آخر. اضغط لاستئناف الصوت.</string>
     <string name="social_voice_route_bluetooth">سماعة بلوتوث</string>
     <string name="social_voice_route_earpiece">سماعة الأذن</string>
     <string name="social_voice_route_speaker">مكبر الصوت</string>
@@ -879,6 +896,7 @@
         <item quantity="many">الصوت المكاني متصل · %1$d نشطًا</item>
         <item quantity="other">الصوت المكاني متصل · %1$d نشط</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · الصوت متوقف</string>
     <string name="social_voice_status_suffix_listen_only">:: الاستماع فقط</string>
     <string name="social_voice_status_suffix_mod_muted">:: طفرة متحركة</string>
     <string name="social_voice_status_unavailable">الصوت غير متاح: %1$s</string>

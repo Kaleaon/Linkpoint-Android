@@ -531,17 +531,27 @@
     <string name="social_presence_auto_reply_mode_auto_response">Automatische Antwort</string>
     <string name="social_presence_auto_reply_mode_muted">Stummgeschaltet</string>
     <string name="social_presence_auto_reply_mode_non_friend">Kein Freund</string>
+    <string name="social_presence_auto_response_active_state">Auto-Antwort aktiv</string>
+    <string name="social_presence_auto_response_settings">Auto-Antwort-Einstellungen</string>
+    <string name="social_presence_away_busy_rules_section">Abwesend- &amp; Beschäftigt-Regeln</string>
     <string name="social_presence_busy_decline_inventory_summary">Lehnt eingehende Inventarangebote im Status Beschäftigt automatisch ab</string>
     <string name="social_presence_busy_decline_inventory_title">Inventarangebote bei Beschäftigt ablehnen</string>
     <string name="social_presence_busy_decline_tp_summary">Lehnt eingehende Teleport-Angebote im Status Beschäftigt automatisch ab</string>
     <string name="social_presence_busy_decline_tp_title">Teleports bei Beschäftigt ablehnen</string>
-    <string name="social_presence_current_status_section">Aktueller Status</string>
+    <string name="social_presence_collapse_away_busy_messages">Benutzerdefinierte Abwesend- und Beschäftigt-Nachrichten einklappen</string>
+    <string name="social_presence_custom_away_busy_replies_summary">Tippen, um automatische Abwesend- und Beschäftigt-IMs anzupassen</string>
+    <string name="social_presence_custom_away_busy_replies_title">Benutzerdefinierte Abwesend- &amp; Beschäftigt-Antworten</string>
     <string name="social_presence_default_auto_response_message">Ich bin derzeit online, nutze aber die automatische Antwort und melde mich, sobald ich verfügbar bin.</string>
     <string name="social_presence_default_auto_response_muted_message">Du wurdest stummgeschaltet und deine Nachrichten werden nicht empfangen.</string>
     <string name="social_presence_default_auto_response_non_friends_message">Ich antworte derzeit nur Freunden und melde mich, sobald ich verfügbar bin.</string>
     <string name="social_presence_default_away_message">Ich bin derzeit nicht an meinem Gerät und antworte, sobald ich zurück bin.</string>
     <string name="social_presence_default_busy_message">Ich bin gerade im Status Beschäftigt und kann nicht auf Nachrichten antworten.</string>
-    <string name="social_presence_granular_auto_response_section">Differenzierte IM-Autoantwort</string>
+    <string name="social_presence_discard_changes_cancel">Weiter bearbeiten</string>
+    <string name="social_presence_discard_changes_confirm">Verwerfen</string>
+    <string name="social_presence_discard_changes_message">Du hast ungespeicherte Änderungen an Auto-Antwort und Auto-Abwesend. Verwerfen?</string>
+    <string name="social_presence_discard_changes_title">Ungespeicherte Änderungen verwerfen?</string>
+    <string name="social_presence_expand_away_busy_messages">Benutzerdefinierte Abwesend- und Beschäftigt-Nachrichten ausklappen</string>
+    <string name="social_presence_granular_auto_response_section">Online-IM-Autoantwort</string>
     <string name="social_presence_muted_auto_reply_label">Auto-Antwort für Stummgeschaltete</string>
     <string name="social_presence_muted_auto_response_summary">Sendet eine automatische Antwort auf Live-IMs von stummgeschalteten Bewohnern, während Nachrichten verborgen bleiben</string>
     <string name="social_presence_muted_auto_response_title">Auto-Antwort an stummgeschaltete Bewohner</string>
@@ -557,6 +567,7 @@
     <string name="social_presence_standalone_auto_response_title">Eigenständige Auto-Antwort</string>
     <string name="social_presence_status_busy_dnd">Beschäftigt (Nicht stören)</string>
     <string name="social_presence_status_chip_action">Präsenzstatus %1$s. Zum Ändern tippen.</string>
+    <string name="social_presence_status_chip_action_auto_response">Präsenzstatus %1$s, Auto-Antwort aktiv. Zum Ändern tippen.</string>
     <string name="social_profile_display_name_cooldown_hint">Mit Second Life können Sie Ihren Anzeigenamen einmal alle 7 Tage ändern.</string>
     <string name="social_profile_display_name_cooldown_until">Nächste Änderung verfügbar nach %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Bearbeiten des Anzeigenamens</string>
@@ -660,11 +671,15 @@
     <string name="social_voice_action_join_spatial">Treten Sie Spatial Voice bei</string>
     <string name="social_voice_action_leave">Urlaub</string>
     <string name="social_voice_action_mute_mic">Mikro stummschalten</string>
+    <string name="social_voice_action_resume_audio">Audio fortsetzen</string>
     <string name="social_voice_action_unmute_mic">Mikro aktivieren</string>
     <string name="social_voice_active_speakers_header">Aktive Lautsprecher (%1$d)</string>
     <string name="social_voice_aec_title">Echounterdrückung (AEC)</string>
     <string name="social_voice_agc_title">Automatische Gain Control (AGC)</string>
     <string name="social_voice_audio_output_title">Audioausgabe</string>
+    <string name="social_voice_audio_paused_body">Eine andere App verwendet Audio. Tippe auf Audio fortsetzen, um andere Sprecher wieder zu hören.</string>
+    <string name="social_voice_audio_paused_state">Audio durch eine andere App pausiert</string>
+    <string name="social_voice_audio_paused_title">Sprachaudio pausiert</string>
     <string name="social_voice_audio_processing_title">Audioverarbeitung</string>
     <string name="social_voice_call_accept">Annehmen</string>
     <string name="social_voice_call_decline">Rückgang</string>
@@ -733,6 +748,7 @@
     <string name="social_voice_ns_max">Max.</string>
     <string name="social_voice_ns_med">Mittel</string>
     <string name="social_voice_ns_off">Ausgeschaltet</string>
+    <string name="social_voice_pill_audio_paused">Audio pausiert</string>
     <string name="social_voice_pill_error">Sprachfehler</string>
     <string name="social_voice_pill_idle">Stimme</string>
     <string name="social_voice_pill_joining">Beitritt…</string>
@@ -753,6 +769,7 @@
     <string name="social_voice_ptt_tap_to_mute">Übertragen · Tap to Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk Ubersetzungen</string>
     <string name="social_voice_ptt_transmitting">Übermittlung…</string>
+    <string name="social_voice_resume_audio_cd">Sprachaudio durch eine andere App pausiert. Tippen zum Fortsetzen.</string>
     <string name="social_voice_route_bluetooth">Bluetooth-Headset</string>
     <string name="social_voice_route_earpiece">Hörmuschel</string>
     <string name="social_voice_route_speaker">Lautsprecher</string>
@@ -779,6 +796,7 @@
         <item quantity="one">Spatial Voice Connected · %1$d aktiv</item>
         <item quantity="other">Spatial Voice Connected · %1$d aktiv</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio pausiert</string>
     <string name="social_voice_status_suffix_listen_only"> · Nur Zuhören</string>
     <string name="social_voice_status_suffix_mod_muted">· Moderator stumm</string>
     <string name="social_voice_status_unavailable">Voice nicht verfügbar: %1$s</string>

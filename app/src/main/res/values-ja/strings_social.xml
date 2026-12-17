@@ -511,17 +511,27 @@
     <string name="social_presence_auto_reply_mode_auto_response">自動応答</string>
     <string name="social_presence_auto_reply_mode_muted">ミュート</string>
     <string name="social_presence_auto_reply_mode_non_friend">フレンド以外</string>
+    <string name="social_presence_auto_response_active_state">自動返信が有効</string>
+    <string name="social_presence_auto_response_settings">自動返信設定</string>
+    <string name="social_presence_away_busy_rules_section">離席・取り込み中ルール</string>
     <string name="social_presence_busy_decline_inventory_summary">取り込み中は受信したインベントリ提供を自動で辞退します</string>
     <string name="social_presence_busy_decline_inventory_title">取り込み中にインベントリ提供を自動辞退</string>
     <string name="social_presence_busy_decline_tp_summary">取り込み中は受信したテレポート招待を自動で辞退します</string>
     <string name="social_presence_busy_decline_tp_title">取り込み中にテレポートを自動辞退</string>
-    <string name="social_presence_current_status_section">現在のステータス</string>
+    <string name="social_presence_collapse_away_busy_messages">カスタム離席・取り込み中メッセージを折りたたむ</string>
+    <string name="social_presence_custom_away_busy_replies_summary">タップして離席・取り込み中の自動IMメッセージを編集</string>
+    <string name="social_presence_custom_away_busy_replies_title">カスタム離席・取り込み中返信</string>
     <string name="social_presence_default_auto_response_message">現在オンラインですが自動応答を使用しています。手が空き次第返信します。</string>
     <string name="social_presence_default_auto_response_muted_message">ミュートされているため、メッセージは受信されていません。</string>
     <string name="social_presence_default_auto_response_non_friends_message">現在はフレンドのみに返信しています。手が空き次第返信します。</string>
     <string name="social_presence_default_away_message">現在デバイスから離れています。戻り次第返信します。</string>
     <string name="social_presence_default_busy_message">現在取り込み中モードのため、メッセージに返信できません。</string>
-    <string name="social_presence_granular_auto_response_section">詳細なIM自動応答</string>
+    <string name="social_presence_discard_changes_cancel">編集を続ける</string>
+    <string name="social_presence_discard_changes_confirm">破棄</string>
+    <string name="social_presence_discard_changes_message">自動返信と自動離席の未保存の変更があります。破棄しますか？</string>
+    <string name="social_presence_discard_changes_title">未保存の変更を破棄しますか？</string>
+    <string name="social_presence_expand_away_busy_messages">カスタム離席・取り込み中メッセージを展開</string>
+    <string name="social_presence_granular_auto_response_section">オンラインIM自動返信</string>
     <string name="social_presence_muted_auto_reply_label">ミュート相手の自動応答</string>
     <string name="social_presence_muted_auto_response_summary">ミュート中の住人からのIMに自動返信しつつメッセージは非表示のままにします</string>
     <string name="social_presence_muted_auto_response_title">ミュート中の住人への自動応答</string>
@@ -537,6 +547,7 @@
     <string name="social_presence_standalone_auto_response_title">単独の自動応答</string>
     <string name="social_presence_status_busy_dnd">取り込み中 (応答不可)</string>
     <string name="social_presence_status_chip_action">プレゼンス状態: %1$s。タップして変更。</string>
+    <string name="social_presence_status_chip_action_auto_response">プレゼンス状態 %1$s、自動返信が有効。タップして変更。</string>
     <string name="social_profile_display_name_cooldown_hint">Second Lifeは、7日ごとに表示名を変更できます。</string>
     <string name="social_profile_display_name_cooldown_until">%1$s 以降は、次の変更が可能です。</string>
     <string name="social_profile_display_name_dialog_title">表示名を編集する</string>
@@ -638,11 +649,15 @@
     <string name="social_voice_action_join_spatial">Spatial Voice に参加する</string>
     <string name="social_voice_action_leave">ふりがな</string>
     <string name="social_voice_action_mute_mic">ミュートマイク</string>
+    <string name="social_voice_action_resume_audio">音声を再開</string>
     <string name="social_voice_action_unmute_mic">ミュートマイク</string>
     <string name="social_voice_active_speakers_header">アクティブスピーカー(%1$d)</string>
     <string name="social_voice_aec_title">エコーキャンセル(AEC)</string>
     <string name="social_voice_agc_title">自動ゲイン制御(AGC)</string>
     <string name="social_voice_audio_output_title">オーディオ出力</string>
+    <string name="social_voice_audio_paused_body">別のアプリが音声を使用しています。音声を再開をタップすると相手の音声が再び聞こえます。</string>
+    <string name="social_voice_audio_paused_state">別のアプリにより音声が一時停止中</string>
+    <string name="social_voice_audio_paused_title">ボイス音声が一時停止中</string>
     <string name="social_voice_audio_processing_title">音声処理</string>
     <string name="social_voice_call_accept">承認</string>
     <string name="social_voice_call_decline">スケジュール</string>
@@ -711,6 +726,7 @@
     <string name="social_voice_ns_max">マックス</string>
     <string name="social_voice_ns_med">ミード</string>
     <string name="social_voice_ns_off">オフ</string>
+    <string name="social_voice_pill_audio_paused">音声一時停止</string>
     <string name="social_voice_pill_error">ボイスメール</string>
     <string name="social_voice_pill_idle">ボイス</string>
     <string name="social_voice_pill_joining">参加する…</string>
@@ -731,6 +747,7 @@
     <string name="social_voice_ptt_tap_to_mute">送信・タップをミュートへ</string>
     <string name="social_voice_ptt_tap_to_talk">タップしてトークへ</string>
     <string name="social_voice_ptt_transmitting">送信する…</string>
+    <string name="social_voice_resume_audio_cd">別のアプリによりボイス音声が一時停止中です。タップして音声を再開します。</string>
     <string name="social_voice_route_bluetooth">Bluetoothヘッドセット</string>
     <string name="social_voice_route_earpiece">受話口</string>
     <string name="social_voice_route_speaker">スピーカー</string>
@@ -754,6 +771,7 @@
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空間音声接続・%1$dアクティブ</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · 音声一時停止</string>
     <string name="social_voice_status_suffix_listen_only">· リスニングのみ</string>
     <string name="social_voice_status_suffix_mod_muted">・モデレータのミュート</string>
     <string name="social_voice_status_unavailable">音声が利用できなくなった: %1$s</string>

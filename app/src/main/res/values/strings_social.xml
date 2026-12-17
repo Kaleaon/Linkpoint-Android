@@ -531,17 +531,27 @@
     <string name="social_presence_auto_reply_mode_auto_response">Auto-Response</string>
     <string name="social_presence_auto_reply_mode_muted">Muted</string>
     <string name="social_presence_auto_reply_mode_non_friend">Non-Friend</string>
+    <string name="social_presence_auto_response_active_state">Auto-response active</string>
+    <string name="social_presence_auto_response_settings">Auto-Response Settings</string>
+    <string name="social_presence_away_busy_rules_section">Away &amp; Busy Rules</string>
     <string name="social_presence_busy_decline_inventory_summary">Automatically refuses live inventory offers while Busy</string>
     <string name="social_presence_busy_decline_inventory_title">Auto-decline inventory offers when Busy</string>
     <string name="social_presence_busy_decline_tp_summary">Automatically refuses incoming teleport offers while Busy</string>
     <string name="social_presence_busy_decline_tp_title">Auto-decline teleports when Busy</string>
-    <string name="social_presence_current_status_section">Current Status</string>
+    <string name="social_presence_collapse_away_busy_messages">Collapse custom Away and Busy messages</string>
+    <string name="social_presence_custom_away_busy_replies_summary">Tap to customize automatic Away and Busy IM messages</string>
+    <string name="social_presence_custom_away_busy_replies_title">Custom Away &amp; Busy Replies</string>
     <string name="social_presence_default_auto_response_message">I am currently online, but using auto-response and will reply when available.</string>
     <string name="social_presence_default_auto_response_muted_message">You have been muted and your messages are not being received.</string>
     <string name="social_presence_default_auto_response_non_friends_message">I am currently only responding to friends and will reply when available.</string>
     <string name="social_presence_default_away_message">I am currently away from my device and will reply when I return.</string>
     <string name="social_presence_default_busy_message">I am in Busy mode right now and cannot respond to messages.</string>
-    <string name="social_presence_granular_auto_response_section">Granular IM Auto-Response</string>
+    <string name="social_presence_discard_changes_cancel">Keep Editing</string>
+    <string name="social_presence_discard_changes_confirm">Discard</string>
+    <string name="social_presence_discard_changes_message">You have unsaved auto-response and auto-away edits. Discard them?</string>
+    <string name="social_presence_discard_changes_title">Discard unsaved changes?</string>
+    <string name="social_presence_expand_away_busy_messages">Expand custom Away and Busy messages</string>
+    <string name="social_presence_granular_auto_response_section">Online IM Auto-Response</string>
     <string name="social_presence_muted_auto_reply_label">Muted resident auto-reply</string>
     <string name="social_presence_muted_auto_response_summary">Send an auto-reply to live IMs from muted residents while keeping messages hidden</string>
     <string name="social_presence_muted_auto_response_title">Auto-Response to Muted Residents</string>
@@ -557,6 +567,7 @@
     <string name="social_presence_standalone_auto_response_title">Standalone Auto-Response</string>
     <string name="social_presence_status_busy_dnd">Busy (Do Not Disturb)</string>
     <string name="social_presence_status_chip_action">Presence status %1$s. Tap to change.</string>
+    <string name="social_presence_status_chip_action_auto_response">Presence status %1$s, auto-response active. Tap to change.</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life allows changing your display name once every 7 days.</string>
     <string name="social_profile_display_name_cooldown_until">Next change available after %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Edit Display Name</string>
@@ -660,11 +671,15 @@
     <string name="social_voice_action_join_spatial">Join Spatial Voice</string>
     <string name="social_voice_action_leave">Leave</string>
     <string name="social_voice_action_mute_mic">Mute Mic</string>
+    <string name="social_voice_action_resume_audio">Resume Audio</string>
     <string name="social_voice_action_unmute_mic">Unmute Mic</string>
     <string name="social_voice_active_speakers_header">Active Speakers (%1$d)</string>
     <string name="social_voice_aec_title">Echo Cancellation (AEC)</string>
     <string name="social_voice_agc_title">Automatic Gain Control (AGC)</string>
     <string name="social_voice_audio_output_title">Audio Output</string>
+    <string name="social_voice_audio_paused_body">Another app is using audio. Tap Resume Audio to hear remote speakers again.</string>
+    <string name="social_voice_audio_paused_state">Audio paused by another app</string>
+    <string name="social_voice_audio_paused_title">Voice audio paused</string>
     <string name="social_voice_audio_processing_title">Audio Processing</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
@@ -733,6 +748,7 @@
     <string name="social_voice_ns_max">Max</string>
     <string name="social_voice_ns_med">Med</string>
     <string name="social_voice_ns_off">Off</string>
+    <string name="social_voice_pill_audio_paused">Audio Paused</string>
     <string name="social_voice_pill_error">Voice Err</string>
     <string name="social_voice_pill_idle">Voice</string>
     <string name="social_voice_pill_joining">Joining…</string>
@@ -753,6 +769,7 @@
     <string name="social_voice_ptt_tap_to_mute">Transmitting · Tap to Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk</string>
     <string name="social_voice_ptt_transmitting">Transmitting…</string>
+    <string name="social_voice_resume_audio_cd">Voice audio paused by another app. Tap to resume voice audio.</string>
     <string name="social_voice_route_bluetooth">Bluetooth Headset</string>
     <string name="social_voice_route_earpiece">Earpiece</string>
     <string name="social_voice_route_speaker">Speaker</string>
@@ -779,6 +796,7 @@
         <item quantity="one">Spatial Voice Connected · %1$d active</item>
         <item quantity="other">Spatial Voice Connected · %1$d active</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio paused</string>
     <string name="social_voice_status_suffix_listen_only"> · Listen-only</string>
     <string name="social_voice_status_suffix_mod_muted"> · Moderator muted</string>
     <string name="social_voice_status_unavailable">Voice unavailable: %1$s</string>

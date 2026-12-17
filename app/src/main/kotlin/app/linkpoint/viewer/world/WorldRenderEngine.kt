@@ -273,6 +273,37 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     ): SceneDiagnosticsSnapshot
 
     fun attach(sv: WorldSurfaceView)
+
+    /** True when this renderer supports presenting onto a secondary Android `Presentation` display. */
+    val supportsExternalPresentationDisplay: Boolean
+        get() = false
+
+    /**
+     * When true and an external presentation surface is attached and ready, skip redundant primary
+     * 3D viewport rendering while the primary screen hosts the Touch Cockpit.
+     */
+    var externalDisplayOnlyMode: Boolean
+        get() = false
+        set(_) {}
+
+    /**
+     * Controls whether worn 3D Second Life HUD prims are composited on the external presentation
+     * display (false = clean HUD-free theater output, true = HUD-visible demo projection).
+     */
+    var showWornHudsOnExternalDisplay: Boolean
+        get() = false
+        set(_) {}
+
+    /** Attach a secondary `SurfaceView` hosted inside an `android.app.Presentation` window. */
+    fun attachExternalDisplay(
+        surfaceView: android.view.SurfaceView,
+        display: android.view.Display? = null,
+        onSurfaceReadyChanged: ((ready: Boolean, widthPx: Int, heightPx: Int) -> Unit)? = null,
+    ) = Unit
+
+    /** Detach the secondary external `Presentation` surface and tear down its SwapChain cleanly. */
+    fun detachExternalDisplay() = Unit
+
     fun start()
     fun stop()
     fun trimMemory(aggressive: Boolean)

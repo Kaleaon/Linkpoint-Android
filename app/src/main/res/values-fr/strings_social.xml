@@ -551,17 +551,27 @@
     <string name="social_presence_auto_reply_mode_auto_response">Réponse automatique</string>
     <string name="social_presence_auto_reply_mode_muted">Mis en sourdine</string>
     <string name="social_presence_auto_reply_mode_non_friend">Hors amis</string>
+    <string name="social_presence_auto_response_active_state">Réponse automatique active</string>
+    <string name="social_presence_auto_response_settings">Paramètres de réponse automatique</string>
+    <string name="social_presence_away_busy_rules_section">Règles Absent et Occupé</string>
     <string name="social_presence_busy_decline_inventory_summary">Refuse automatiquement les offres d\'inventaire en direct lorsque vous êtes Occupé</string>
     <string name="social_presence_busy_decline_inventory_title">Refuser les offres d\'inventaire en mode Occupé</string>
     <string name="social_presence_busy_decline_tp_summary">Refuse automatiquement les offres de téléportation entrantes lorsque vous êtes Occupé</string>
     <string name="social_presence_busy_decline_tp_title">Refuser les téléportations en mode Occupé</string>
-    <string name="social_presence_current_status_section">Statut actuel</string>
+    <string name="social_presence_collapse_away_busy_messages">Réduire les messages personnalisés Absent et Occupé</string>
+    <string name="social_presence_custom_away_busy_replies_summary">Appuyez pour personnaliser les réponses automatiques Absent et Occupé</string>
+    <string name="social_presence_custom_away_busy_replies_title">Réponses personnalisées Absent et Occupé</string>
     <string name="social_presence_default_auto_response_message">Je suis actuellement en ligne, mais j\'utilise la réponse automatique et je répondrai dès que possible.</string>
     <string name="social_presence_default_auto_response_muted_message">Vous avez été mis en sourdine et vos messages ne sont pas reçus.</string>
     <string name="social_presence_default_auto_response_non_friends_message">Je réponds actuellement uniquement à mes amis et je répondrai dès que possible.</string>
     <string name="social_presence_default_away_message">Je suis actuellement loin de mon appareil et je répondrai à mon retour.</string>
     <string name="social_presence_default_busy_message">Je suis actuellement en mode Occupé et je ne peux pas répondre aux messages.</string>
-    <string name="social_presence_granular_auto_response_section">Réponse automatique MI granulaire</string>
+    <string name="social_presence_discard_changes_cancel">Continuer l’édition</string>
+    <string name="social_presence_discard_changes_confirm">Ignorer</string>
+    <string name="social_presence_discard_changes_message">Vous avez des modifications non enregistrées pour la réponse automatique et l’absence automatique. Les ignorer ?</string>
+    <string name="social_presence_discard_changes_title">Ignorer les modifications non enregistrées ?</string>
+    <string name="social_presence_expand_away_busy_messages">Développer les messages personnalisés Absent et Occupé</string>
+    <string name="social_presence_granular_auto_response_section">Réponse automatique IM en ligne</string>
     <string name="social_presence_muted_auto_reply_label">Réponse auto aux résidents en sourdine</string>
     <string name="social_presence_muted_auto_response_summary">Envoie une réponse automatique aux MI en direct des résidents en sourdine tout en masquant leurs messages</string>
     <string name="social_presence_muted_auto_response_title">Réponse auto aux résidents mis en sourdine</string>
@@ -577,6 +587,7 @@
     <string name="social_presence_standalone_auto_response_title">Réponse automatique autonome</string>
     <string name="social_presence_status_busy_dnd">Occupé (Ne pas déranger)</string>
     <string name="social_presence_status_chip_action">Statut de présence %1$s. Appuyez pour modifier.</string>
+    <string name="social_presence_status_chip_action_auto_response">Statut de présence %1$s, réponse automatique active. Appuyez pour modifier.</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permet de changer votre nom d\'affichage une fois tous les 7 jours.</string>
     <string name="social_profile_display_name_cooldown_until">Changement suivant disponible après %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Modifier le nom de l\'affichage</string>
@@ -682,11 +693,15 @@
     <string name="social_voice_action_join_spatial">Joindre la Voix Spatiale</string>
     <string name="social_voice_action_leave">Congés</string>
     <string name="social_voice_action_mute_mic">Couper le micro</string>
+    <string name="social_voice_action_resume_audio">Reprendre l\'audio</string>
     <string name="social_voice_action_unmute_mic">Mic immuable</string>
     <string name="social_voice_active_speakers_header">Haut-parleurs actifs (%1$d)</string>
     <string name="social_voice_aec_title">Annulation d\'écho (AEC)</string>
     <string name="social_voice_agc_title">Contrôle automatique des gains (AGC)</string>
     <string name="social_voice_audio_output_title">Sortie audio</string>
+    <string name="social_voice_audio_paused_body">Une autre application utilise l\'audio. Touchez Reprendre l\'audio pour entendre à nouveau les intervenants.</string>
+    <string name="social_voice_audio_paused_state">Audio mis en pause par une autre application</string>
+    <string name="social_voice_audio_paused_title">Audio vocal en pause</string>
     <string name="social_voice_audio_processing_title">Traitement audio</string>
     <string name="social_voice_call_accept">Accepter</string>
     <string name="social_voice_call_decline">Refuser</string>
@@ -755,6 +770,7 @@
     <string name="social_voice_ns_max">Maximum</string>
     <string name="social_voice_ns_med">Médical</string>
     <string name="social_voice_ns_off">Désactive</string>
+    <string name="social_voice_pill_audio_paused">Audio en pause</string>
     <string name="social_voice_pill_error">La voix, c\'est tout.</string>
     <string name="social_voice_pill_idle">Voix</string>
     <string name="social_voice_pill_joining">Joignez-vous…</string>
@@ -775,6 +791,7 @@
     <string name="social_voice_ptt_tap_to_mute">Transmission · Taper sur Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Appuyez sur pour parler</string>
     <string name="social_voice_ptt_transmitting">Transmettre…</string>
+    <string name="social_voice_resume_audio_cd">Audio vocal mis en pause par une autre application. Touchez pour reprendre l\'audio vocal.</string>
     <string name="social_voice_route_bluetooth">Casque Bluetooth</string>
     <string name="social_voice_route_earpiece">Écouteur</string>
     <string name="social_voice_route_speaker">Haut-parleur</string>
@@ -804,6 +821,7 @@
         <item quantity="many">Voix spatiale connectée · %1$d active</item>
         <item quantity="other">Voix spatiale connectée · %1$d active</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio en pause</string>
     <string name="social_voice_status_suffix_listen_only">· Écouter seulement</string>
     <string name="social_voice_status_suffix_mod_muted">· Modérateur muté</string>
     <string name="social_voice_status_unavailable">Voix non disponible : %1$s</string>
