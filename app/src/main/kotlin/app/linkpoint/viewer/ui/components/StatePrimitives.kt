@@ -156,8 +156,8 @@ fun LinkpointStateBlock(
             useDefaultBorder = kind != StateBlockKind.ERROR,
             accentBarColor = accentBarColor,
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .testTag("linkpoint_state_block_${kind.name.lowercase()}"),
         ) {
             Column(

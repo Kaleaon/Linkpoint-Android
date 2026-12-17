@@ -282,8 +282,8 @@ fun TeleportModalSheetContent(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .semantics { paneTitle = if (isFailed) "Teleport failed" else "Teleport progress" }
                 .testTag("teleport_status_banner"),
             shape = MaterialTheme.shapes.medium,
