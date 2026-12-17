@@ -313,6 +313,13 @@
     <string name="privacy_shield_screenshot_banner_body">개인정보 보호 실드가 꺼져 있습니다. 켜면 잔액, 지역 이름, 채팅 미리보기가 가려집니다.</string>
     <string name="privacy_shield_screenshot_banner_enable">켜기</string>
     <string name="privacy_shield_screenshot_banner_title">스크린샷이 감지되었습니다</string>
+    <string name="privacy_shield_topbar_pill_cd">개인정보 보호막</string>
+    <string name="privacy_shield_topbar_pill_label">보호막</string>
+    <string name="privacy_shield_topbar_recording_action">화면 녹화 보호 상태 표시</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">화면 녹화가 진행되는 동안 개인정보 보호막이 자동으로 유지됩니다.</string>
+    <string name="privacy_shield_topbar_state_active">활성</string>
+    <string name="privacy_shield_topbar_state_recording">화면 녹화 중 활성</string>
+    <string name="privacy_shield_topbar_turn_off_action">개인정보 보호막 끄기</string>
     <string name="qr_action_close">QR 시트 닫기</string>
     <string name="qr_action_scan">QR 스캔</string>
     <string name="qr_action_show">QR 표시</string>

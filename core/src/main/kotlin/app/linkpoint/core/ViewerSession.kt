@@ -12917,6 +12917,29 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Edit multiple objects' transforms in MTU-safe `MultipleObjectUpdate` (Medium 2) batches and
+     * apply optimistic local updates in [scene].
+     */
+    fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) {
+        requireConnected()
+        val packets = Messages.multipleObjectUpdateBatch(agentId, sessionId, updates)
+        if (packets.isEmpty()) return
+        for (packet in packets) {
+            circuit!!.send(packet)
+        }
+        for (update in updates) {
+            if (update.position == null && update.rotationXyz == null && update.scale == null) continue
+            scene.updateObjectLocal(update.localId) { obj ->
+                obj.copy(
+                    position = update.position ?: obj.position,
+                    rotation = update.rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
+                    scale = update.scale ?: obj.scale,
+                )
+            }
+        }
+    }
+
     /** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
     fun inspectObject(localId: Long) {
         requireConnected()
@@ -23703,7 +23726,10 @@ class ViewerSession(
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) {
         requireConnected()
         requireCanModifyTaskObject(objectId = objectId)
-        circuit!!.send(Messages.setScriptRunning(agentId, sessionId, objectId, itemId, running))
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.setScriptRunning(reqAgentId, reqSessionId, objectId, itemId, running))
         _scriptRunningStates.update { map ->
             val cur = map[objectId to itemId]
             val next = cur?.copy(running = running) ?: ScriptRunStatus(objectId, itemId, running = running, mono = true)
@@ -23711,8 +23737,8 @@ class ViewerSession(
         }
         scope.launch {
             delay(150L)
-            if (_state.value == ConnectionState.CONNECTED) {
-                circuit?.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+            if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
+                expectedCircuit.send(Messages.getScriptRunning(reqAgentId, reqSessionId, objectId, itemId))
             }
         }
     }
