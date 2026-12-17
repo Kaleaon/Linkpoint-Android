@@ -205,6 +205,46 @@ class SharedViewportPickCoordinator(
     }
 
     /**
+     * Cast a picking ray at ([xPx], [yPx]) on the background pick executor and deliver the hit to
+     * [onHit] on the main thread without triggering HUD touches or quick-touch actions.
+     */
+    fun dispatchStylusContextPick(
+        hostView: View,
+        xPx: Float,
+        yPx: Float,
+        onHit: (PickHit) -> Unit,
+    ): Boolean = dispatchStylusContextPick(
+        xPx = xPx,
+        yPx = yPx,
+        viewWidth = hostView.width,
+        viewHeight = hostView.height,
+        postToMainThread = { action -> hostView.post(action) },
+        onHit = onHit,
+    )
+
+    fun dispatchStylusContextPick(
+        xPx: Float,
+        yPx: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        postToMainThread: (() -> Unit) -> Unit,
+        onHit: (PickHit) -> Unit,
+    ): Boolean {
+        if (viewWidth <= 0 || viewHeight <= 0) return false
+        val gen = pickGeneration.incrementAndGet()
+        pickExecutor.execute {
+            if (isDestroyed() || pickGeneration.get() != gen) return@execute
+            val hit = pickAtScreen(xPx, yPx, viewWidth, viewHeight) ?: return@execute
+            if (!isDestroyed() && pickGeneration.get() == gen) {
+                postToMainThread {
+                    if (!isDestroyed()) onHit(hit)
+                }
+            }
+        }
+        return true
+    }
+
+    /**
      * Resolve a 3D viewport double-tap against both non-avatar world objects and the region
      * [Heightmap], selecting the closest surface hit and delivering its world coordinates to
      * [onWorldDoubleTapProvider] on the main thread.

@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">Standardabweichung zurücksetzen</string>
     <string name="camera_snap_set_angle">Senkwinkel</string>
     <string name="capture_status_dismiss_cd">Aufnahmestatus schließen</string>
+    <string name="chat_group_switcher_more_cd">Weitere Gruppen (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">Weitere Unterhaltungen (%1$d)</string>
     <string name="chat_keyword_alert_badge">Stichwortalarm</string>
     <string name="chat_keyword_alert_state_a11y">Stichwortalarm ausgelöst</string>
     <string name="chat_link_clipboard_link_label">Link</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">Kopiermeldung</string>
     <string name="chat_link_copy_specific_link">Link kopieren: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Offene Kopieroptionen</string>
+    <string name="chat_logs_channels_more_cd">Weitere Protokollkanäle (%1$d)</string>
     <string name="diagnostics_copy_system_info">Systeminfos kopieren</string>
     <string name="diagnostics_copy_telemetry">Telemetrie-Snapshot kopieren</string>
     <string name="diagnostics_live_telemetry_title">Live-Simulatortelemetrie</string>
@@ -560,6 +563,8 @@
     <string name="login_disconnect_chat_empty_groups">Keine Gruppen-Chatnachrichten aus dieser Sitzung.</string>
     <string name="login_disconnect_chat_empty_im">Keine IM-Nachrichten aus dieser Sitzung.</string>
     <string name="login_disconnect_chat_empty_local">Keine lokalen Chatnachrichten aus dieser Sitzung.</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">Weitere Gruppen-Threads (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">Weitere IM-Threads (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">Sitzung getrennt · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">Letzten Sitzungs-Chat schließen</string>
     <string name="login_disconnect_chat_sheet_title">Letzter Sitzungs-Chat</string>

@@ -97,6 +97,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Notecard 제목</string>
     <string name="commerce_inventory_shopping_too_retry">다시 시도</string>
     <string name="commerce_inventory_shopping_too_saving">…을…</string>
+    <string name="commerce_ledger_amount">금액</string>
+    <string name="commerce_ledger_projected_balance">예상 잔액</string>
+    <string name="commerce_ledger_projected_balance_on_sale">판매 후 예상 잔액</string>
     <string name="commerce_linden_payment_biometric_cancelled">생체 인식 확인이 취소되었습니다. 결제가 전송되지 않았습니다.</string>
     <string name="commerce_linden_payment_biometric_failed">생체 인식 확인 실패: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">L$ %1$d을(를) 보내기 전에 생체 인식 또는 기기 인증 확인이 요청됩니다.</string>

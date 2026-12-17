@@ -97,6 +97,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Titel der Notizkarte</string>
     <string name="commerce_inventory_shopping_too_retry">Erneut versuchen</string>
     <string name="commerce_inventory_shopping_too_saving">Rettung…</string>
+    <string name="commerce_ledger_amount">Betrag</string>
+    <string name="commerce_ledger_projected_balance">Voraussichtliches Guthaben</string>
+    <string name="commerce_ledger_projected_balance_on_sale">Voraussichtliches Guthaben nach Verkauf</string>
     <string name="commerce_linden_payment_biometric_cancelled">Biometrische Bestätigung abgebrochen. Zahlung wurde nicht gesendet.</string>
     <string name="commerce_linden_payment_biometric_failed">Biometrische Bestätigung fehlgeschlagen: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Vor dem Senden von L$ %1$d wird eine biometrische oder Geräte-Bestätigung angefordert.</string>

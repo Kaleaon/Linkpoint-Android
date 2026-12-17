@@ -1303,7 +1303,12 @@ class RlvaSharedFolderAndVisionTest {
                     assertEquals(10, seatedErrors.size)
 
                     // Scripted RLVa ForceTeleport (@tpto:...=force) must still execute while seated under @unsit=n.
-                    grid.sendOwnerSay(collarId, "Collar", "@tpto:150/150/35=force")
+                    // @tpto takes GLOBAL meters (see RlvaConventionTest): derive them from the
+                    // current region handle so the target is local (150, 150, 35) in this region.
+                    // Bare local coords decode to region handle 0 and are dropped.
+                    val forceGlobalX = (regionHandle ushr 32) + 150L
+                    val forceGlobalY = (regionHandle and 0xFFFFFFFFL) + 150L
+                    grid.sendOwnerSay(collarId, "Collar", "@tpto:$forceGlobalX/$forceGlobalY/35=force")
                     grid.awaitCondition(timeoutMs = 3_000L, what = "ForceTeleport allowed while seated under @unsit=n") {
                         it.packetsReceived.count { p -> p == Msg.TeleportLocationRequest } > locBefore
                     }

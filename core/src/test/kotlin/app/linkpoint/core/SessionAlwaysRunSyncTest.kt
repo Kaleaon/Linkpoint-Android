@@ -239,16 +239,24 @@ class SessionAlwaysRunSyncTest {
 
                 session.setAlwaysRun(false)
                 assertFalse(session.alwaysRun.value)
-                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+                // No SetAlwaysRun(false) may flush while RECONNECTING. A stale
+                // SetAlwaysRun(true) retransmit is not a flush: the phase-1 packet is
+                // reliable, and if its ack had not been processed before this phase's
+                // rebinds, Circuit retransmits it from the rebound socket (a real
+                // simulator dedupes by sequence; FakeSim records every datagram).
+                assertTrue(
+                    "SetAlwaysRun(false) must not flush while RECONNECTING: ${alwaysRunFlags(sim)}",
+                    alwaysRunFlags(sim).all { it },
+                )
 
                 sim.silent = false
                 sim.inject(Messages.completePingCheck(0))
                 handoverOffJob.join()
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 val disabledFlags = sim.awaitState(what = "SetAlwaysRun(false) after recovery") {
-                    alwaysRunFlags(it).takeIf { f -> f == listOf(false) }
+                    alwaysRunFlags(it).takeIf { f -> f.lastOrNull() == false }
                 }
-                assertEquals(listOf(false), disabledFlags)
+                assertEquals(false, disabledFlags.last())
             } finally {
                 session.logout()
                 scope.cancel()

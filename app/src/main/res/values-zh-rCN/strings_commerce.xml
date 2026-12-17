@@ -97,6 +97,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">纸牌标题</string>
     <string name="commerce_inventory_shopping_too_retry">重试</string>
     <string name="commerce_inventory_shopping_too_saving">正在保存…</string>
+    <string name="commerce_ledger_amount">金额</string>
+    <string name="commerce_ledger_projected_balance">预计余额</string>
+    <string name="commerce_ledger_projected_balance_on_sale">出售后预计余额</string>
     <string name="commerce_linden_payment_biometric_cancelled">已取消生物识别确认。未发送支付。</string>
     <string name="commerce_linden_payment_biometric_failed">生物识别确认失败：%1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">发送 L$ %1$d 前将请求生物识别或设备凭据确认。</string>

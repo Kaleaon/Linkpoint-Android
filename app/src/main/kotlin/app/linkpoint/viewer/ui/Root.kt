@@ -2742,6 +2742,7 @@ private fun PolishedGlassShell(
                             interactionSource = interactionSource,
                             modifier = Modifier
                                 .shellTabFocusRing(interactionSource, navShape)
+                                .shellChatDropTarget(state, dest, navShape)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
@@ -2909,7 +2910,9 @@ private fun TerminalWireframeShell(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).padding(horizontal = 8.dp, vertical = 8.dp)
+                            )
+                            .shellChatDropTarget(state, dest, MaterialTheme.shapes.small)
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -3317,7 +3320,9 @@ private fun LcarsSplitFrameShell(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
-                                    ).padding(horizontal = 6.dp, vertical = 5.dp)
+                                    )
+                                    .shellChatDropTarget(state, dest, navShape)
+                                    .padding(horizontal = 6.dp, vertical = 5.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.SpaceBetween,
@@ -3586,7 +3591,9 @@ private fun MetroPivotShell(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).padding(vertical = 6.dp, horizontal = 4.dp)
+                            )
+                            .shellChatDropTarget(state, dest, RectangleShape)
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3801,7 +3808,9 @@ private fun RuleAndRailShell(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).testTag("nav_tab_${dest.testTagKey}"),
+                            )
+                            .shellChatDropTarget(state, dest, RectangleShape)
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -3988,7 +3997,9 @@ private fun PressEditorialShell(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).padding(vertical = 8.dp, horizontal = 4.dp)
+                            )
+                            .shellChatDropTarget(state, dest, RectangleShape)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -4158,7 +4169,8 @@ private fun OrbitalHudShell(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).padding(vertical = 8.dp, horizontal = 4.dp)
+                            ).shellChatDropTarget(state, dest, capsuleShape)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -4335,7 +4347,9 @@ private fun CompactDockShell(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).padding(vertical = 6.dp, horizontal = 2.dp)
+                            )
+                            .shellChatDropTarget(state, dest, MaterialTheme.shapes.small)
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,

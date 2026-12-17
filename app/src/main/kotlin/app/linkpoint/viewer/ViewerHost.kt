@@ -2873,6 +2873,9 @@ class ViewerHost(
     /** Active inventory share picker modal target (recipient resident), or null when closed. */
     val inventoryShareTarget = MutableStateFlow<InventoryShareTarget?>(null)
 
+    /** Pending inventory drag payload dropped onto the Chat tab selector to be handled by ChatScreen. */
+    val pendingChatDropPayload = MutableStateFlow<app.linkpoint.viewer.ui.InventoryDragPayload?>(null)
+
     /** Latest inventory share outcome reported to the originating social surface. */
     val inventoryShareFeedback = MutableStateFlow<InventoryShareFeedback?>(null)
     private var inventoryShareFeedbackSeq = 0L
@@ -3547,10 +3550,6 @@ class ViewerHost(
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
-                    parcelAudio.resetMeteredAudioOverride()
-                    if (seenNonDisconnectedState) {
-                        clearUntilRelogGroupSnoozes()
-                    }
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
                     serverDmHydrationJob?.cancel()
@@ -3608,6 +3607,7 @@ class ViewerHost(
                     parcelInspectorState.value = null
                     paymentTarget.value = null
                     inventoryShareTarget.value = null
+                    pendingChatDropPayload.value = null
                     inventoryShareFeedback.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
@@ -3626,6 +3626,8 @@ class ViewerHost(
                     }
                     if (!willAutoReconnect) {
                         if (seenNonDisconnectedState) {
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
                             chatTranslationController.resetSessionState()
                         }
                         if (wasUserInitiatedLogout) {
@@ -4066,6 +4068,8 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
                         }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
@@ -4597,6 +4601,8 @@ class ViewerHost(
             autoReconnectController.cancel()
             outboundChatQueue.clear()
             clearSessionNotifications()
+            parcelAudio.resetMeteredAudioOverride()
+            clearUntilRelogGroupSnoozes()
         }
         userWantsConnected = true
         lastDisconnectWasKick = false
@@ -4723,15 +4729,28 @@ class ViewerHost(
                 val nextSessionGridKey = OutboundChatQueue.normalizeGridKey(grid.key)
                 val priorSelfId = session.selfId
                 val nextSelfId = runCatching { UUID.fromString(result.agentId) }.getOrNull()
-                if ((priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
-                    (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
-                ) {
+                val sessionChanged =
+                    (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
+                        (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
+                if (sessionChanged) {
                     outboundChatQueue.clear()
                     clearSessionNotifications()
+                    parcelAudio.resetMeteredAudioOverride()
+                    clearUntilRelogGroupSnoozes()
+                }
+                val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
+                    isAutoReconnect = isAutoReconnect,
+                    sessionChanged = sessionChanged,
+                )
+                if (clearTransientForRelog) {
+                    parcelAudio.resetMeteredAudioOverride()
                 }
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
-                switchActiveGridCache(grid)
+                switchActiveGridCache(
+                    grid = grid,
+                    clearUntilRelogGroupSnoozes = clearTransientForRelog,
+                )
                 session.connect(result, grid)
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
@@ -4812,6 +4831,8 @@ class ViewerHost(
         clearSessionNotifications()
         session.clearReconnectSnapshot()
         chatTranslationController.resetSessionState()
+        parcelAudio.resetMeteredAudioOverride()
+        clearUntilRelogGroupSnoozes()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
@@ -4927,9 +4948,14 @@ class ViewerHost(
     internal suspend fun switchActiveGridCache(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+        clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
         gridCacheMutex.withLock {
-            switchActiveGridCacheLocked(grid, updateLindenSession = updateLindenSession)
+            switchActiveGridCacheLocked(
+                grid = grid,
+                updateLindenSession = updateLindenSession,
+                clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+            )
         }
     }
 
@@ -4949,11 +4975,15 @@ class ViewerHost(
         automationRulesState.value = reloadedRules
     }
 
-    private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
+    private fun reloadGridScopedPrefs(
+        targetKey: String,
+        gridKey: String,
+        clearUntilRelogGroupSnoozes: Boolean = true,
+    ) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
-        reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = true)
+        reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
         rlvaTrustedOwners.value = reloadedRlvaOwners
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
@@ -4980,10 +5010,16 @@ class ViewerHost(
     private suspend fun switchActiveGridCacheLocked(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+        clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
+        val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         prefs.activeGridCacheKey = targetKey
-        reloadGridScopedPrefs(targetKey, grid.key)
+        reloadGridScopedPrefs(
+            targetKey = targetKey,
+            gridKey = grid.key,
+            clearUntilRelogGroupSnoozes = effectiveClearUntilRelog,
+        )
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -5004,6 +5040,7 @@ class ViewerHost(
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
         withContext(Dispatchers.Main) {
+            parcelAudio.resetMeteredAudioOverride()
             parcelAudio.release()
             webViewStorage.onGridSwitched(targetKey)
         }
@@ -5470,6 +5507,8 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
                         },
                         onPermanentFailure = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
@@ -5479,6 +5518,8 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            parcelAudio.resetMeteredAudioOverride()
+                            clearUntilRelogGroupSnoozes()
                         },
                         onTimeoutCleanup = {
                             loginJob?.cancel()
@@ -5500,6 +5541,8 @@ class ViewerHost(
                 }
                 session.clearReconnectSnapshot()
                 chatTranslationController.resetSessionState()
+                parcelAudio.resetMeteredAudioOverride()
+                clearUntilRelogGroupSnoozes()
             },
         )
     }
@@ -5692,6 +5735,7 @@ class ViewerHost(
         profileTarget.value = null
         imTarget.value = null
         inventoryShareTarget.value = null
+        pendingChatDropPayload.value = null
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
         abuseReportTarget.value = null
@@ -5713,6 +5757,7 @@ class ViewerHost(
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
         clearAccountScopedState()
+        parcelAudio.resetMeteredAudioOverride()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
@@ -10680,6 +10725,11 @@ internal fun shouldClearSessionStateOnLogin(
     val nextName = targetResidentName?.trim().orEmpty()
     return prevName.isNotEmpty() && nextName.isNotEmpty() && !prevName.equals(nextName, ignoreCase = true)
 }
+
+internal fun shouldClearSessionAudioAndSnoozesOnLogin(
+    isAutoReconnect: Boolean,
+    sessionChanged: Boolean,
+): Boolean = !isAutoReconnect || sessionChanged
 
 /**
  * Resolves a human-readable display label for a per-grid cache directory key by matching built-in

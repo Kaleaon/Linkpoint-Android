@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">Reset Default</string>
     <string name="camera_snap_set_angle">Set Angle</string>
     <string name="capture_status_dismiss_cd">Dismiss capture status</string>
+    <string name="chat_group_switcher_more_cd">More groups (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">More conversations (%1$d)</string>
     <string name="chat_keyword_alert_badge">Keyword alert</string>
     <string name="chat_keyword_alert_state_a11y">Keyword alert matched</string>
     <string name="chat_link_clipboard_link_label">Link</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">Copy message</string>
     <string name="chat_link_copy_specific_link">Copy link: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Open copy options</string>
+    <string name="chat_logs_channels_more_cd">More log channels (%1$d)</string>
     <string name="diagnostics_copy_system_info">Copy System Info</string>
     <string name="diagnostics_copy_telemetry">Copy Telemetry Snapshot</string>
     <string name="diagnostics_live_telemetry_title">Live Simulator Telemetry</string>
@@ -560,6 +563,8 @@
     <string name="login_disconnect_chat_empty_groups">No group chat messages from this session.</string>
     <string name="login_disconnect_chat_empty_im">No IM messages from this session.</string>
     <string name="login_disconnect_chat_empty_local">No local chat messages from this session.</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">More group threads (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">More IM threads (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">Session disconnected · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">Close recent session chat</string>
     <string name="login_disconnect_chat_sheet_title">Recent Session Chat</string>
