@@ -12143,6 +12143,7 @@ class ViewerSession(
             var failed = 0
             val failedIds = LinkedHashSet<UUID>()
             val errors = ArrayList<String>()
+            val outfitFailures = ArrayList<OutfitActionResult>()
             var done = 0
 
             for (item in uniqueItems) {
@@ -12164,7 +12165,8 @@ class ViewerSession(
                 } else {
                     failed++
                     failedIds.add(item.id)
-                    errors.add(result.toString())
+                    outfitFailures.add(result)
+                    errors.add(result.toUserMessage())
                 }
                 done++
                 onProgress(done, total)
@@ -12178,6 +12180,7 @@ class ViewerSession(
                 failed = failed,
                 failedIds = failedIds,
                 errors = errors,
+                outfitFailures = outfitFailures,
             )
         }
     }
@@ -12200,6 +12203,7 @@ class ViewerSession(
             var failed = 0
             val failedIds = LinkedHashSet<UUID>()
             val errors = ArrayList<String>()
+            val outfitFailures = ArrayList<OutfitActionResult>()
             var done = 0
 
             for (item in uniqueItems) {
@@ -12215,7 +12219,8 @@ class ViewerSession(
                 } else {
                     failed++
                     failedIds.add(item.id)
-                    errors.add(result.toString())
+                    outfitFailures.add(result)
+                    errors.add(result.toUserMessage())
                 }
                 done++
                 onProgress(done, total)
@@ -12229,6 +12234,7 @@ class ViewerSession(
                 failed = failed,
                 failedIds = failedIds,
                 errors = errors,
+                outfitFailures = outfitFailures,
             )
         }
     }
