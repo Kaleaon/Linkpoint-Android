@@ -364,9 +364,7 @@ internal object LslScriptEditorLogic {
         if (start == end) {
             return insertAtCursor(current, pad)
         }
-        val lineStart = text.lastIndexOf('\n', startIndex = (start - 1).coerceAtLeast(0)).let {
-            if (it < 0) 0 else it + 1
-        }
+        val lineStart = if (start == 0) 0 else text.lastIndexOf('\n', startIndex = start - 1) + 1
         val selectedBlock = text.substring(lineStart, end)
         val lines = selectedBlock.split('\n')
         val indented = lines.joinToString("\n") { "$pad$it" }
@@ -386,9 +384,7 @@ internal object LslScriptEditorLogic {
         val text = current.text
         val start = minOf(current.selection.start, current.selection.end).coerceIn(0, text.length)
         val end = maxOf(current.selection.start, current.selection.end).coerceIn(start, text.length)
-        val lineStart = text.lastIndexOf('\n', startIndex = (start - 1).coerceAtLeast(0)).let {
-            if (it < 0) 0 else it + 1
-        }
+        val lineStart = if (start == 0) 0 else text.lastIndexOf('\n', startIndex = start - 1) + 1
         val blockEnd = if (start == end) {
             text.indexOf('\n', startIndex = start).let { if (it < 0) text.length else it }
         } else {
@@ -420,6 +416,30 @@ internal object LslScriptEditorLogic {
             (end - totalRemoved).coerceAtLeast(newStart)
         }
         return TextFieldValue(text = updated, selection = TextRange(newStart, newEnd))
+    }
+
+    /**
+     * Resolve the effective [ScriptTarget] when a UDP `ScriptRunningReply` updates [runStateTarget].
+     * Preserves manual target selections ([userSelectedTarget]) and prevents `ScriptRunningReply(mono = false)`
+     * (which maps to [ScriptTarget.LSL2]) from overwriting an already-detected [ScriptTarget.SLUA].
+     */
+    fun resolveTargetFromRunState(
+        currentTarget: ScriptTarget,
+        runStateTarget: ScriptTarget,
+        supportsSlua: Boolean,
+        userSelectedTarget: Boolean,
+    ): ScriptTarget {
+        if (userSelectedTarget) {
+            return if (!supportsSlua && currentTarget == ScriptTarget.SLUA) ScriptTarget.MONO else currentTarget
+        }
+        if (currentTarget == ScriptTarget.SLUA && supportsSlua && runStateTarget == ScriptTarget.LSL2) {
+            return ScriptTarget.SLUA
+        }
+        return if (runStateTarget == ScriptTarget.SLUA && !supportsSlua) {
+            ScriptTarget.MONO
+        } else {
+            runStateTarget
+        }
     }
 
     private val PAREN_LINE_COL_REGEX = Regex("""\(\s*(\d+)\s*,\s*(\d+)\s*\)""")
@@ -588,6 +608,14 @@ internal object LslScriptEditorLogic {
      * Clamps line and column to at least `1` so 0-indexed coordinates land safely on valid 1-based bounds.
      */
     fun parseCompileErrorLocation(errorLine: String): LslErrorLocation? {
+        LUAU_CHUNK_LINE_COL_REGEX.find(errorLine)?.let { match ->
+            val rawLine = match.groupValues[1].toIntOrNull() ?: return null
+            val rawCol = match.groupValues[2].toIntOrNull() ?: 1
+            return LslErrorLocation(
+                line = rawLine.coerceAtLeast(1),
+                col = rawCol.coerceAtLeast(1),
+            )
+        }
         PAREN_LINE_COL_REGEX.find(errorLine)?.let { match ->
             val rawLine = match.groupValues[1].toIntOrNull() ?: return null
             val rawCol = match.groupValues[2].toIntOrNull() ?: return null
@@ -609,14 +637,6 @@ internal object LslScriptEditorLogic {
             return LslErrorLocation(
                 line = rawLine.coerceAtLeast(1),
                 col = 1,
-            )
-        }
-        LUAU_CHUNK_LINE_COL_REGEX.find(errorLine)?.let { match ->
-            val rawLine = match.groupValues[1].toIntOrNull() ?: return null
-            val rawCol = match.groupValues[2].toIntOrNull() ?: 1
-            return LslErrorLocation(
-                line = rawLine.coerceAtLeast(1),
-                col = rawCol.coerceAtLeast(1),
             )
         }
         return null
@@ -718,6 +738,7 @@ private fun LslScriptEditorDialogContent(
             },
         )
     }
+    var userSelectedTarget by rememberSaveable(itemId) { mutableStateOf(false) }
     var running by rememberSaveable(itemId) { mutableStateOf(runState?.running ?: true) }
 
     var editorValue by remember(itemId) { mutableStateOf(TextFieldValue(source)) }
@@ -854,11 +875,12 @@ private fun LslScriptEditorDialogContent(
     LaunchedEffect(runState) {
         if (runState != null) {
             running = runState.running
-            scriptTarget = if (runState.target == ScriptTarget.SLUA && !supportsSlua) {
-                ScriptTarget.MONO
-            } else {
-                runState.target
-            }
+            scriptTarget = LslScriptEditorLogic.resolveTargetFromRunState(
+                currentTarget = scriptTarget,
+                runStateTarget = runState.target,
+                supportsSlua = supportsSlua,
+                userSelectedTarget = userSelectedTarget,
+            )
         }
     }
 
@@ -932,12 +954,14 @@ private fun LslScriptEditorDialogContent(
                     editorValue = TextFieldValue(text)
                     editHistory.clear()
                     historyVersion += 1
-                    scriptTarget = LslScriptEditorLogic.detectLikelyTarget(
-                        source = text,
-                        scriptName = scriptName,
-                        supportsSlua = supportsSlua,
-                        fallback = scriptTarget,
-                    )
+                    if (!userSelectedTarget) {
+                        scriptTarget = LslScriptEditorLogic.detectLikelyTarget(
+                            source = text,
+                            scriptName = scriptName,
+                            supportsSlua = supportsSlua,
+                            fallback = scriptTarget,
+                        )
+                    }
                     hasLoadedSource = true
                     loadError = null
                     statusText = null
@@ -1000,6 +1024,7 @@ private fun LslScriptEditorDialogContent(
     val selectScriptTarget: (ScriptTarget) -> Unit = { nextTarget ->
         if (nextTarget != ScriptTarget.SLUA || supportsSlua) {
             val previousLanguage = scriptTarget.language
+            userSelectedTarget = true
             scriptTarget = nextTarget
             if (previousLanguage != nextTarget.language &&
                 !isDirty &&

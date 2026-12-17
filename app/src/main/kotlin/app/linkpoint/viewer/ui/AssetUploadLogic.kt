@@ -927,6 +927,9 @@ object AssetUploadLogic {
         return AssetInspection.Material(parsed = parsed, byteSize = bytes.size)
     }
 
+    private val SLUA_LL_CALL_REGEX = Regex("""\bll\.[A-Za-z_]\w*""")
+    private val SLUA_KEYWORD_OR_API_REGEX = Regex("""\blocal\b|\bfunction\b|\bLLEvents\.[A-Za-z_]\w*|\bLLTimers\.[A-Za-z_]\w*""")
+
     /** Inspect plain text (.txt), LSL script (.lsl), or SLua/Luau script (.luau, .slua). */
     fun inspectText(bytes: ByteArray, fileName: String): AssetInspection.Text {
         val text = bytes.toString(Charsets.UTF_8)
@@ -935,13 +938,8 @@ object AssetUploadLogic {
         val hasSluaExtension = lowerName.endsWith(".luau") || lowerName.endsWith(".slua")
         val hasLslExtension = lowerName.endsWith(".lsl")
         val hasLslMarkers = text.contains("default") && text.contains("state_entry")
-        val hasSluaMarkers = text.contains("ll.") &&
-            (
-                text.contains("local ") ||
-                    text.contains("function") ||
-                    text.contains("LLEvents.") ||
-                    text.contains("LLTimers.")
-                )
+        val hasSluaMarkers = SLUA_LL_CALL_REGEX.containsMatchIn(text) &&
+            SLUA_KEYWORD_OR_API_REGEX.containsMatchIn(text)
         val isSlua = hasSluaExtension || (!hasLslExtension && !hasLslMarkers && hasSluaMarkers)
         val isLsl = !isSlua && (hasLslExtension || hasLslMarkers)
         return AssetInspection.Text(

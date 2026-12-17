@@ -48,4 +48,28 @@ class SluaAssetUploadTest {
 
         assertEquals(".txt, .lsl, .luau, .slua", UploadAssetKind.TEXT.extensionsLabel)
     }
+
+    @Test
+    fun inspectTextDoesNotMisclassifyEnglishNotecardsContainingLlDotWordsAsSlua() {
+        val englishNotecard = (
+            "Welcome to our local mall. Everything works well. " +
+                "The function room is open to all.\n" +
+                "Visit the mall.We host local events."
+            ).toByteArray(Charsets.UTF_8)
+        val notecardInspection = AssetUploadLogic.inspectText(englishNotecard, "welcome.txt")
+        assertFalse(notecardInspection.isSluaScript)
+        assertFalse(notecardInspection.isLslScript)
+        assertFalse(notecardInspection.isScript)
+
+        val nonWordBoundedKeyword = "Note: ll.Say mentioned in malfunction report.".toByteArray(Charsets.UTF_8)
+        val malfunctionInspection = AssetUploadLogic.inspectText(nonWordBoundedKeyword, "report.txt")
+        assertFalse(malfunctionInspection.isSluaScript)
+        assertFalse(malfunctionInspection.isScript)
+
+        val sluaInTxt = "local function greet()\n    ll.Say(0, 'Hello')\nend\n".toByteArray(Charsets.UTF_8)
+        val sluaTxtInspection = AssetUploadLogic.inspectText(sluaInTxt, "snippet.txt")
+        assertTrue(sluaTxtInspection.isSluaScript)
+        assertFalse(sluaTxtInspection.isLslScript)
+        assertTrue(sluaTxtInspection.isScript)
+    }
 }

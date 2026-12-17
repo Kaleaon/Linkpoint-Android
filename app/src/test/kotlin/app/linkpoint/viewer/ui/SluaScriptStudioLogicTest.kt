@@ -172,4 +172,104 @@ class SluaScriptStudioLogicTest {
         history.record(u2, TextFieldValue("branch", TextRange(6)))
         assertFalse(history.canRedo)
     }
+
+    @Test
+    fun outdentSelectionGuardsLeadingNewlineAtOffsetZero() {
+        val leadingNewline = TextFieldValue("\n    foo", TextRange(0))
+        val outdentedAtZero = LslScriptEditorLogic.outdentSelection(leadingNewline, spaces = 4)
+        assertEquals(leadingNewline, outdentedAtZero)
+
+        val selectionAcrossLeadingBlankLine = TextFieldValue("\n    foo", TextRange(0, 8))
+        val outdentedSelection = LslScriptEditorLogic.outdentSelection(selectionAcrossLeadingBlankLine, spaces = 4)
+        assertEquals("\nfoo", outdentedSelection.text)
+        assertEquals(TextRange(0, 4), outdentedSelection.selection)
+    }
+
+    @Test
+    fun indentSelectionGuardsLeadingBlankLineAtOffsetZero() {
+        val leadingBlankLineOnly = TextFieldValue("\nfoo", TextRange(0, 1))
+        val indentedBlankLine = LslScriptEditorLogic.indentSelection(leadingBlankLineOnly, spaces = 4)
+        assertEquals("    \n    foo", indentedBlankLine.text)
+        assertEquals(TextRange(4, 9), indentedBlankLine.selection)
+
+        val leadingBlankAndText = TextFieldValue("\nfoo", TextRange(0, 4))
+        val indentedBothLines = LslScriptEditorLogic.indentSelection(leadingBlankAndText, spaces = 4)
+        assertEquals("    \n    foo", indentedBothLines.text)
+        assertEquals(TextRange(4, 12), indentedBothLines.selection)
+    }
+
+    @Test
+    fun resolveTargetFromRunStatePreservesSluaAndManualTargetSelection() {
+        // UDP ScriptRunningReply(mono=false) maps to LSL2; must not overwrite already-detected SLua
+        assertEquals(
+            ScriptTarget.SLUA,
+            LslScriptEditorLogic.resolveTargetFromRunState(
+                currentTarget = ScriptTarget.SLUA,
+                runStateTarget = ScriptTarget.LSL2,
+                supportsSlua = true,
+                userSelectedTarget = false,
+            ),
+        )
+        // Manual target selection must not be reverted when toggling Running triggers a ScriptRunningReply
+        assertEquals(
+            ScriptTarget.LSL2,
+            LslScriptEditorLogic.resolveTargetFromRunState(
+                currentTarget = ScriptTarget.LSL2,
+                runStateTarget = ScriptTarget.MONO,
+                supportsSlua = true,
+                userSelectedTarget = true,
+            ),
+        )
+        assertEquals(
+            ScriptTarget.SLUA,
+            LslScriptEditorLogic.resolveTargetFromRunState(
+                currentTarget = ScriptTarget.SLUA,
+                runStateTarget = ScriptTarget.MONO,
+                supportsSlua = true,
+                userSelectedTarget = true,
+            ),
+        )
+        // Without manual override, LSL Mono/LSL2 still syncs from runState
+        assertEquals(
+            ScriptTarget.LSL2,
+            LslScriptEditorLogic.resolveTargetFromRunState(
+                currentTarget = ScriptTarget.MONO,
+                runStateTarget = ScriptTarget.LSL2,
+                supportsSlua = true,
+                userSelectedTarget = false,
+            ),
+        )
+        // Non-SLua region always downgrades SLUA to MONO
+        assertEquals(
+            ScriptTarget.MONO,
+            LslScriptEditorLogic.resolveTargetFromRunState(
+                currentTarget = ScriptTarget.SLUA,
+                runStateTarget = ScriptTarget.SLUA,
+                supportsSlua = false,
+                userSelectedTarget = true,
+            ),
+        )
+    }
+
+    @Test
+    fun parseCompileErrorLocationPrioritizesLuauChunkCoordinatesOverEmbeddedPhrases() {
+        assertEquals(
+            LslErrorLocation(line = 15, col = 1),
+            LslScriptEditorLogic.parseCompileErrorLocation(
+                "[string \"DoorScript\"]:15: Expected 'end' (to close 'function' at line 2), got <eof>",
+            ),
+        )
+        assertEquals(
+            LslErrorLocation(line = 15, col = 4),
+            LslScriptEditorLogic.parseCompileErrorLocation(
+                "door.luau:15:4: Expected ')' near (1, 2)",
+            ),
+        )
+        assertEquals(
+            LslErrorLocation(line = 20, col = 8),
+            LslScriptEditorLogic.parseCompileErrorLocation(
+                "[string \"DoorScript\"]:20:8: syntax error matching line 3:5",
+            ),
+        )
+    }
 }
