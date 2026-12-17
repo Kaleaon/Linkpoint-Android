@@ -243,6 +243,7 @@ object SharedSceneCuller {
                         isPrim = isPrimObj,
                         isMouselook = isMouselook,
                         isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
+                        attachmentPoint = attachRoot.attachmentPoint,
                     )
                 ) {
                     continue
@@ -466,6 +467,7 @@ object SharedSceneCuller {
                         isPrim = isPrimObj,
                         isMouselook = isMouselook,
                         isReflectionProbe = attObj.isReflectionProbe && attObj.reflectionProbe?.isMirror != true,
+                        attachmentPoint = attachRoot.attachmentPoint,
                     )
                 ) {
                     continue

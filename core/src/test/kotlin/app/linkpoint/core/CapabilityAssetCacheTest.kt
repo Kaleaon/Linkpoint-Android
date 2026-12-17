@@ -744,4 +744,142 @@ class CapabilityAssetCacheTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun updateLimitsLowersAndRaisesNormalAndPriorityPermitsWithoutCancellingActiveRequests() = runBlocking {
+        val activeNormal = AtomicInteger(0)
+        val peakNormal = AtomicInteger(0)
+        val activePriority = AtomicInteger(0)
+        val peakPriority = AtomicInteger(0)
+        val initialNormalIds = List(3) { UUID.randomUUID() }.toSet()
+        val initialPriorityIds = List(2) { UUID.randomUUID() }.toSet()
+        val initialNormalEntered = CountDownLatch(3)
+        val initialPriorityEntered = CountDownLatch(2)
+        val releaseInitial = CompletableDeferred<Unit>()
+        val postNormalEntered = CountDownLatch(1)
+        val releasePostNormal = CompletableDeferred<Unit>()
+        val postPriorityEntered = CountDownLatch(1)
+        val releasePostPriority = CompletableDeferred<Unit>()
+        val postNormalIds = List(3) { UUID.randomUUID() }
+        val postPriorityIds = List(2) { UUID.randomUUID() }
+        val recordedMaxBytes = CopyOnWriteArrayList<Int>()
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                recordedMaxBytes += maxResponseBytes
+                return when {
+                    initialNormalIds.any { it.toString() in url } -> {
+                        activeNormal.incrementAndGet()
+                        try {
+                            initialNormalEntered.countDown()
+                            releaseInitial.await()
+                            HttpResponse(200, byteArrayOf(1, 2, 3))
+                        } finally {
+                            activeNormal.decrementAndGet()
+                        }
+                    }
+
+                    initialPriorityIds.any { it.toString() in url } -> {
+                        activePriority.incrementAndGet()
+                        try {
+                            initialPriorityEntered.countDown()
+                            releaseInitial.await()
+                            HttpResponse(200, byteArrayOf(4, 5, 6))
+                        } finally {
+                            activePriority.decrementAndGet()
+                        }
+                    }
+
+                    postNormalIds.any { it.toString() in url } -> {
+                        val cur = activeNormal.incrementAndGet()
+                        peakNormal.accumulateAndGet(cur, ::maxOf)
+                        try {
+                            postNormalEntered.countDown()
+                            releasePostNormal.await()
+                            HttpResponse(200, byteArrayOf(7, 8))
+                        } finally {
+                            activeNormal.decrementAndGet()
+                        }
+                    }
+
+                    else -> {
+                        val cur = activePriority.incrementAndGet()
+                        peakPriority.accumulateAndGet(cur, ::maxOf)
+                        try {
+                            postPriorityEntered.countDown()
+                            releasePostPriority.await()
+                            HttpResponse(200, byteArrayOf(9, 10))
+                        } finally {
+                            activePriority.decrementAndGet()
+                        }
+                    }
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 4,
+                maxPriorityConcurrent = 2,
+                maxResponseBytes = 1024,
+            ) { it.size }
+
+            val initNormalJobs = initialNormalIds.map { cache.request(it, highPriority = false)!! }
+            val initPriorityJobs = initialPriorityIds.map { cache.request(it, highPriority = true)!! }
+            assertTrue(initialNormalEntered.await(5, TimeUnit.SECONDS))
+            assertTrue(initialPriorityEntered.await(5, TimeUnit.SECONDS))
+
+            // Lower normal and priority permit ceilings and response byte cap while 5 requests are active.
+            cache.updateLimits(maxConcurrent = 1, maxPriorityConcurrent = 1, maxResponseBytes = 64)
+            assertEquals(1, cache.maxConcurrent)
+            assertEquals(1, cache.maxPriorityConcurrent)
+            assertEquals(64, cache.maxResponseBytes)
+
+            // In-flight requests finish cleanly without cancellation or deadlock.
+            releaseInitial.complete(Unit)
+            for (job in initNormalJobs + initPriorityJobs) {
+                assertEquals(3, withTimeout(5_000) { job.await().getOrThrow() })
+            }
+
+            // Subsequent requests obey the lowered permit ceiling of 1 and response cap of 64.
+            recordedMaxBytes.clear()
+            val postNormalJobs = postNormalIds.map { cache.request(it, highPriority = false)!! }
+            val postPriorityJobs = postPriorityIds.map { cache.request(it, highPriority = true)!! }
+            assertTrue(postNormalEntered.await(5, TimeUnit.SECONDS))
+            assertTrue(postPriorityEntered.await(5, TimeUnit.SECONDS))
+            assertEquals(1, activeNormal.get())
+            assertEquals(1, activePriority.get())
+
+            releasePostNormal.complete(Unit)
+            releasePostPriority.complete(Unit)
+            for (job in postNormalJobs + postPriorityJobs) {
+                assertEquals(2, withTimeout(5_000) { job.await().getOrThrow() })
+            }
+            assertEquals(1, peakNormal.get())
+            assertEquals(1, peakPriority.get())
+            assertTrue("All post-downgrade gets must receive maxResponseBytes=64", recordedMaxBytes.all { it == 64 })
+        } finally {
+            scope.cancel()
+        }
+    }
 }
