@@ -418,17 +418,21 @@ fun BuyLandModal(
     val parcelTitle = parcel.name.ifBlank { "Parcel" }
     val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
     val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
-    val formattedBalance = balance?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
+    val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —")
     val projectedBalance = balance?.let { it - parcel.salePrice }
     val formattedProjectedBalance = projectedBalance?.let {
         CommerceConfirmationDialogDefaults.formatSignedLinden(it) { amount ->
             BuyLandModalDefaults.formatWholeNumber(amount)
         }
-    } ?: "L$ —"
+    } ?: LocaleFormatters.isolateLtr("L$ —")
 
     ThemedCommerceConfirmationDialog(
         title = stringResource(R.string.commerce_buy_land_title),
-        subtitle = stringResource(R.string.commerce_buy_land_subtitle, parcelTitle, formattedArea),
+        subtitle = stringResource(
+            R.string.commerce_buy_land_subtitle,
+            LocaleFormatters.isolateBidi(parcelTitle),
+            LocaleFormatters.isolateLtr(formattedArea),
+        ),
         onDismissRequest = onDismiss,
         modifier = modifier.testTag("buy_land_modal"),
     ) {
@@ -515,7 +519,7 @@ fun BuyLandModal(
             val isBalanceUnavailable = balance == null && parcel.salePrice > 0
             CommerceLedgerBreakdownCard(
                 amountLabel = stringResource(R.string.commerce_buy_land_sale_price),
-                amountValue = "L$ $formattedPrice",
+                amountValue = LocaleFormatters.formatLinden(parcel.salePrice),
                 amountTestTag = "buy_land_sale_price",
                 amountIsError = hasShortfall,
                 currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
@@ -555,7 +559,10 @@ fun BuyLandModal(
                             hasShortfall -> {
                                 val shortfall = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice - balance!!)
                                 Text(
-                                    text = stringResource(R.string.commerce_buy_land_shortfall, shortfall),
+                                    text = stringResource(
+                                        R.string.commerce_buy_land_shortfall,
+                                        LocaleFormatters.isolateLtr(shortfall),
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.error,
                                     modifier = Modifier
@@ -690,7 +697,7 @@ fun BuyLandModal(
                                 onStatus(
                                     context.getString(
                                         R.string.commerce_buy_land_sent,
-                                        BuyLandModalDefaults.formatWholeNumber(result.notice.amount),
+                                        LocaleFormatters.isolateLtr(BuyLandModalDefaults.formatWholeNumber(result.notice.amount)),
                                     ),
                                 )
                                 onDismiss()
@@ -721,7 +728,10 @@ fun BuyLandModal(
                         .testTag("buy_land_confirm_btn"),
                 ) {
                     Text(
-                        text = stringResource(R.string.commerce_buy_land_confirm_price, formattedPrice),
+                        text = stringResource(
+                            R.string.commerce_buy_land_confirm_price,
+                            LocaleFormatters.isolateLtr(formattedPrice),
+                        ),
                     )
                 }
             }

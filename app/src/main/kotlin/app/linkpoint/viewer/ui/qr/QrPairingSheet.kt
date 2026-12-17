@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.qr
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.nfc.NfcAdapter
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,6 +54,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
+import app.linkpoint.viewer.NfcAvailabilityChecker
+import app.linkpoint.viewer.NfcPairingHelper
+import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -64,8 +70,8 @@ import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /** ISO/IEC 18004 high-contrast QR quiet zone and dark module colors, invariant across Ktheme palettes. */
-private val QrQuietZoneBackground = Color(0xFFFFFFFF)
-private val QrModuleForeground = Color(0xFF000000)
+private val QrQuietZoneBackground = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR quiet zone requires pure white
+private val QrModuleForeground = Color(0xFF000000) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR modules require pure black
 
 /** A single monospace key-value row shown in [QrPairingSheet]'s summary card. */
 data class QrSummaryRow(
@@ -100,14 +106,82 @@ fun QrPairingSheet(
     includeSecretsChecked: Boolean = false,
     onIncludeSecretsChange: ((Boolean) -> Unit)? = null,
     onScanQrClick: (() -> Unit)? = null,
+    nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val panelShape = look.panelShape
+    val context = LocalContext.current
     var showSecretsWarningDialog by remember { mutableStateOf(false) }
     var copiedFeedback by remember { mutableStateOf(false) }
+    var waitingForNfcTag by remember { mutableStateOf(false) }
+    var nfcStatusMessage by remember { mutableStateOf<String?>(null) }
+    var nfcStatusIsError by remember { mutableStateOf(false) }
     val secretsSwitchFocusRequester = remember { FocusRequester() }
     val warningFocusRequester = remember { FocusRequester() }
+    val nfcAvailable = remember(context, nfcAvailabilityChecker) {
+        nfcAvailabilityChecker.isNfcAvailable(context)
+    }
+
+    DisposableEffect(waitingForNfcTag, qrPayload, context) {
+        val activity = context.findActivity()
+        val adapter = if (waitingForNfcTag) {
+            runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
+        } else {
+            null
+        }
+        val payloadToWrite = qrPayload
+        if (waitingForNfcTag && activity != null && adapter != null && payloadToWrite != null) {
+            val _ = runCatching {
+                adapter.enableReaderMode(
+                    activity,
+                    { tag ->
+                        val result = NfcPairingHelper.writeUriToTag(tag, payloadToWrite)
+                        activity.runOnUiThread {
+                            waitingForNfcTag = false
+                            when (result) {
+                                NfcWriteResult.Success -> {
+                                    nfcStatusIsError = false
+                                    nfcStatusMessage = context.getString(R.string.qr_nfc_write_success)
+                                }
+
+                                NfcWriteResult.InvalidPayload -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.getString(R.string.qr_nfc_error_invalid_payload)
+                                }
+
+                                NfcWriteResult.TagNotWritable -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.getString(R.string.qr_nfc_error_not_writable)
+                                }
+
+                                is NfcWriteResult.TagTooSmall -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.getString(
+                                        R.string.qr_nfc_error_too_small,
+                                        result.requiredBytes,
+                                        result.maxBytes,
+                                    )
+                                }
+
+                                is NfcWriteResult.IoError -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.getString(R.string.qr_nfc_error_failed, result.message)
+                                }
+                            }
+                        }
+                    },
+                    NfcPairingHelper.READER_MODE_FLAGS,
+                    null,
+                )
+            }
+        }
+        onDispose {
+            if (activity != null && adapter != null) {
+                val _ = runCatching { adapter.disableReaderMode(activity) }
+            }
+        }
+    }
 
     LaunchedEffect(showSecretsWarningDialog) {
         if (showSecretsWarningDialog) {
@@ -395,6 +469,114 @@ fun QrPairingSheet(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.qr_action_scan))
+                    }
+                }
+            }
+
+            // Optional NFC tag write controls (shown only when device exposes NfcAdapter)
+            if (nfcAvailable && qrPayload != null) {
+                if (waitingForNfcTag) {
+                    Surface(
+                        shape = panelShape,
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus(mergeDescendants = true)
+                            .testTag("qr_nfc_waiting_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Nfc,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.qr_nfc_waiting_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurface,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.qr_nfc_waiting_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                ThemedButton(
+                                    onClick = { waitingForNfcTag = false },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("qr_nfc_waiting_cancel"),
+                                ) {
+                                    Text(stringResource(R.string.shell_login_cancel))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ThemedButton(
+                        onClick = {
+                            val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
+                            if (adapter != null && !adapter.isEnabled) {
+                                nfcStatusIsError = true
+                                nfcStatusMessage = context.getString(R.string.qr_nfc_error_disabled)
+                            } else {
+                                nfcStatusIsError = false
+                                nfcStatusMessage = null
+                                waitingForNfcTag = true
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("qr_sheet_write_nfc_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Nfc,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.qr_action_write_nfc))
+                    }
+                }
+
+                nfcStatusMessage?.let { statusText ->
+                    Surface(
+                        shape = panelShape,
+                        color = if (nfcStatusIsError) cs.errorContainer.copy(alpha = 0.35f) else cs.surfaceContainer,
+                        border = BorderStroke(1.dp, if (nfcStatusIsError) cs.error else cs.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (nfcStatusIsError) {
+                                    Modifier.linkpointAssertiveAlert()
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
+                            )
+                            .testTag("qr_nfc_status_banner"),
+                    ) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (nfcStatusIsError) cs.error else cs.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
                     }
                 }
             }

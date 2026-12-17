@@ -390,10 +390,10 @@ fun AlertToastHost(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
             .safeTopBarPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
             .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("alert_toast_host"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

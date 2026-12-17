@@ -54,6 +54,9 @@ class RefractionPass(
     /** True once [resize] has recorded a valid positive viewport dimension. */
     val hasViewportSize: Boolean get() = target.hasViewportSize
 
+    /** Whether Filament guard bands are currently enabled on this pass's [View]. */
+    val isGuardBandEnabled: Boolean get() = appliedGuardBandEnabled
+
     init {
         view.scene = scene
         view.camera = camera
@@ -65,6 +68,7 @@ class RefractionPass(
         // layer changes.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
         // Post-processing OFF (linear scene-referred offscreen HDR contract):
         // this View renders linear scene-referred radiance directly into a
         // half-res R11F_G11F_B10F target (falling back to RGBA8 on unsupported
@@ -83,8 +87,8 @@ class RefractionPass(
     }
 
     /**
-     * Synchronize Filament guard-band framing with the main [View] so screen-space refraction
-     * coordinates stay aligned on High and Ultra presets across mono and stereoscopic views.
+     * Synchronize Filament [View.GuardBandOptions] with the main scene [View] so High/Ultra
+     * presets keep screen-space refraction framing aligned with `getNormalizedViewportCoord()`.
      */
     fun setGuardBandEnabled(enabled: Boolean) {
         if (appliedGuardBandEnabled == enabled) return
@@ -174,5 +178,22 @@ internal object WaterRefractionPassScope {
             bindMonoRefraction()
         }
         renderMainView()
+    }
+}
+
+/**
+ * Tracks the active main-view guard-band state so mono and lazily created stereoscopic
+ * [RefractionPass] instances stay synchronized with `view.guardBandOptions`, and notifies
+ * callers to invalidate cached offscreen targets whenever the setting toggles.
+ */
+internal class RefractionGuardBandSync {
+    var enabled: Boolean = false
+        private set
+
+    /** Updates [enabled] and returns `true` when the guard-band state changed. */
+    fun update(guardBandEnabled: Boolean): Boolean {
+        val changed = enabled != guardBandEnabled
+        enabled = guardBandEnabled
+        return changed
     }
 }

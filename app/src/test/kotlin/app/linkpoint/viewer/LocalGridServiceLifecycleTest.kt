@@ -62,7 +62,13 @@ class LocalGridServiceLifecycleTest {
         var lastNotificationText: String? = null
         val lanAddressThread = AtomicReference<String?>(null)
         val serverStartThread = AtomicReference<String?>(null)
-        val hostingLatch = CountDownLatch(1)
+        var hostingLatch = CountDownLatch(1)
+        val registeredNsdAds = mutableListOf<Triple<String, Int, String>>()
+        var unregisterNsdCount = 0
+
+        fun resetHostingLatch() {
+            hostingLatch = CountDownLatch(1)
+        }
 
         fun advanceTimeMs(deltaMs: Long) {
             currentTimeMs += deltaMs
@@ -102,6 +108,18 @@ class LocalGridServiceLifecycleTest {
         override fun updateNotification(text: String) {
             lastNotificationText = text
             hostingLatch.countDown()
+        }
+
+        override fun registerNsdAdvertisement(
+            serviceName: String,
+            port: Int,
+            regionName: String,
+        ) {
+            registeredNsdAds += Triple(serviceName, port, regionName)
+        }
+
+        override fun unregisterNsdAdvertisement() {
+            unregisterNsdCount++
         }
 
         override fun lanAddress(): String {
@@ -626,6 +644,66 @@ class LocalGridServiceLifecycleTest {
         unbindStarted()
         assertEquals(1, alreadyStartedCount)
         assertEquals(1, alreadyStartedStops)
+    }
+
+    @Test
+    fun `shareable hosting registers NSD advertisement and unregisters on toggle private and destroy`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = true, accessCode = "87654321"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+
+        try {
+            val startResult = service.onStartCommand(Intent(), 0, 101)
+            assertEquals(Service.START_NOT_STICKY, startResult)
+            assertTrue("Expected shareable host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            assertEquals(1, service.registeredNsdAds.size)
+            val (serviceName, port, regionName) = service.registeredNsdAds.single()
+            assertEquals(LocalGridServer.REGION_NAME, serviceName)
+            assertEquals(LocalGridServer.REGION_NAME, regionName)
+            assertTrue("Expected bound ephemeral HTTP port > 0", port > 0)
+
+            // Toggle to private (shareable = false): must unregister NSD and not re-register.
+            val unregistersBeforeToggle = service.unregisterNsdCount
+            service.resetHostingLatch()
+            service.nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "87654321")
+            val toggleResult = service.onStartCommand(Intent(), 0, 102)
+            assertEquals(Service.START_NOT_STICKY, toggleResult)
+            assertTrue("Expected private host to finish restarting", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            assertEquals("Private mode must not register NSD", 1, service.registeredNsdAds.size)
+            assertTrue(
+                "Toggling to private must unregister previous NSD advertisement",
+                service.unregisterNsdCount > unregistersBeforeToggle,
+            )
+        } finally {
+            val unregistersBeforeDestroy = service.unregisterNsdCount
+            service.onDestroy()
+            assertTrue(
+                "onDestroy must unregister NSD advertisement",
+                service.unregisterNsdCount > unregistersBeforeDestroy,
+            )
+        }
+    }
+
+    @Test
+    fun `private-only hosting never registers NSD advertisement`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+
+        try {
+            val result = service.onStartCommand(Intent(), 0, 103)
+            assertEquals(Service.START_NOT_STICKY, result)
+            assertTrue("Expected private host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            assertTrue("Private host must never register mDNS service", service.registeredNsdAds.isEmpty())
+        } finally {
+            service.onDestroy()
+        }
     }
 
     private fun resolveAppFile(relativePath: String): File {

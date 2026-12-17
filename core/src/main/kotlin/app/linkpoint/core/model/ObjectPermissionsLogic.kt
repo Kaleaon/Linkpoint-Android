@@ -215,4 +215,113 @@ object ObjectPermissionsLogic {
         }
         return false
     }
+
+    /**
+     * Determines whether the current resident can control (run, stop, reset) scripts inside
+     * the selected object. In Second Life, script execution control requires modify permission
+     * on the containing prim, even for owned no-modify scripts.
+     */
+    fun canControlTaskScripts(
+        inspectInfo: ObjectPropertiesInfo?,
+        agentId: UUID?,
+        activeGroupId: UUID?,
+    ): Boolean = canModifyObject(inspectInfo, agentId, activeGroupId)
+
+    /**
+     * Determines whether the current resident can modify a task inventory item's contents
+     * (such as editing and saving an LSL script). Requires both modify permission on the
+     * containing prim ([canModifyObject]) and matching resident, active group, or everyone
+     * [PERM_MODIFY] bits on [item].
+     */
+    fun canModifyTaskItem(
+        inspectInfo: ObjectPropertiesInfo?,
+        item: TaskInventoryItem,
+        agentId: UUID?,
+        activeGroupId: UUID?,
+    ): Boolean {
+        if (!canModifyObject(inspectInfo, agentId, activeGroupId)) {
+            return false
+        }
+        val effectiveOwnerId = item.ownerId?.takeIf { it != ZERO_UUID }
+            ?: inspectInfo?.ownerId?.takeIf { it != ZERO_UUID }
+        val effectiveGroupId = item.groupId?.takeIf { it != ZERO_UUID }
+            ?: inspectInfo?.groupId?.takeIf { it != ZERO_UUID }
+        if (agentId == null) {
+            return (item.ownerMask and PERM_MODIFY) != 0L ||
+                (item.everyoneMask and PERM_MODIFY) != 0L
+        }
+        if (effectiveOwnerId == agentId) {
+            return (item.ownerMask and PERM_MODIFY) != 0L
+        }
+        if (effectiveOwnerId == null && effectiveGroupId == null) {
+            return (item.ownerMask and PERM_MODIFY) != 0L
+        }
+        if ((item.everyoneMask and PERM_MODIFY) != 0L) {
+            return true
+        }
+        if (effectiveGroupId != null &&
+            effectiveGroupId == activeGroupId &&
+            (item.groupMask and PERM_MODIFY) != 0L
+        ) {
+            return true
+        }
+        return false
+    }
+
+    /** Eligibility outcome for copying a single item from an in-world object's task inventory. */
+    enum class TaskItemCopyEligibility {
+        ELIGIBLE,
+        NOT_OWNER,
+        NO_COPY_PERMISSION,
+    }
+
+    /**
+     * Evaluates whether the current resident may copy [item] out of an in-world object into their
+     * personal inventory via `MoveTaskInventory`.
+     *
+     * Matches [canModifyObject]'s fallback pattern: when [objectProperties] is absent or carries
+     * neither owner nor permission masks yet, object-level checks degrade gracefully and rely on
+     * item-level checks plus delivery verification as the final source of truth.
+     */
+    fun evaluateTaskItemCopyEligibility(
+        objectProperties: ObjectPropertiesInfo?,
+        objectOwnerId: UUID?,
+        item: TaskInventoryItem,
+        agentId: UUID?,
+        activeGroupId: UUID? = null,
+    ): TaskItemCopyEligibility {
+        if (agentId != null) {
+            if (objectProperties != null && isGroupOwned(objectProperties)) {
+                val hasAnyMask =
+                    objectProperties.ownerMask != 0L ||
+                        objectProperties.baseMask != 0L ||
+                        objectProperties.groupMask != 0L ||
+                        objectProperties.everyoneMask != 0L
+                val sameActiveGroup =
+                    objectProperties.groupId != null && objectProperties.groupId == activeGroupId
+                val groupCanModify = !hasAnyMask || (objectProperties.groupMask and PERM_MODIFY) != 0L
+                if (!sameActiveGroup || !groupCanModify) {
+                    return TaskItemCopyEligibility.NOT_OWNER
+                }
+            } else {
+                val resolvedObjectOwner =
+                    objectProperties?.ownerId?.takeIf { it != ZERO_UUID }
+                        ?: objectOwnerId?.takeIf { it != ZERO_UUID }
+                if (resolvedObjectOwner != null && resolvedObjectOwner != agentId) {
+                    return TaskItemCopyEligibility.NOT_OWNER
+                }
+            }
+
+            val resolvedItemOwner = item.ownerId?.takeIf { it != ZERO_UUID }
+            if (resolvedItemOwner != null && resolvedItemOwner != agentId) {
+                return TaskItemCopyEligibility.NOT_OWNER
+            }
+        }
+
+        if ((item.ownerMask and PERM_COPY) == 0L) {
+            return TaskItemCopyEligibility.NO_COPY_PERMISSION
+        }
+
+        return TaskItemCopyEligibility.ELIGIBLE
+    }
 }

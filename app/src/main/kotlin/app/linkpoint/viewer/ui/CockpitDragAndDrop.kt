@@ -39,8 +39,12 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -118,6 +122,8 @@ sealed interface WorldDropAction {
     data class RezObject(
         val item: InventoryItem,
         override val label: String,
+        val targetPosition: Vec3? = null,
+        val rayTargetId: UUID? = null,
     ) : WorldDropAction
 
     data class ApplyTexture(
@@ -171,6 +177,32 @@ sealed interface ChatDropAction {
  */
 internal object CockpitDropRouter {
 
+    /** Bounded wait for simulator `ObjectProperties` when dropping a texture onto an uninspected prim. */
+    const val OBJECT_PROPERTIES_DROP_WAIT_MS: Long = 2_500L
+
+    /** Feedback shown when simulator `ObjectProperties` do not arrive before [OBJECT_PROPERTIES_DROP_WAIT_MS]. */
+    const val OBJECT_PROPERTIES_TIMEOUT_REASON: String =
+        "Timed out checking prim permissions. Try dropping again."
+
+    /**
+     * Returns cached [ObjectPropertiesInfo] for [targetId] if already present in [objectProperties],
+     * otherwise invokes [requestProperties] and awaits [targetId] in [objectProperties] up to
+     * [timeoutMs]. Returns `null` if [timeoutMs] elapses before properties arrive.
+     */
+    suspend fun awaitObjectPropertiesForDrop(
+        targetId: UUID,
+        objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>>,
+        requestProperties: () -> Unit,
+        timeoutMs: Long = OBJECT_PROPERTIES_DROP_WAIT_MS,
+    ): ObjectPropertiesInfo? {
+        objectProperties.value[targetId]?.let { return it }
+        requestProperties()
+        objectProperties.value[targetId]?.let { return it }
+        return withTimeoutOrNull(timeoutMs) {
+            objectProperties.first { it.containsKey(targetId) }[targetId]
+        }
+    }
+
     fun resolveWorldDropAction(
         payload: InventoryDragPayload,
         inv: InventoryState,
@@ -185,6 +217,7 @@ internal object CockpitDropRouter {
         rlvaAllowsEdit: Boolean = true,
         rlvaAllowsAddOutfit: Boolean = true,
         rlvaAllowsAddAttach: Boolean = true,
+        terrainPoint: Vec3? = null,
     ): WorldDropAction {
         if (!isConnected) {
             return WorldDropAction.Rejected("Reconnect to interact with the 3D world.")
@@ -228,9 +261,17 @@ internal object CockpitDropRouter {
                 } else if (rlvaEnabled && !rlvaAllowsRez) {
                     WorldDropAction.Rejected("Rezzing objects is restricted by RLVa.")
                 } else {
+                    val targetPosition = hit?.worldPoint ?: terrainPoint
+                    val rayTargetId = if (hit != null && !hit.isAvatar) {
+                        (hit.fullId ?: hit.obj.fullId)?.takeUnless { it == UUID(0L, 0L) }
+                    } else {
+                        null
+                    }
                     WorldDropAction.RezObject(
                         item = item,
                         label = "Rez ${item.name}",
+                        targetPosition = targetPosition,
+                        rayTargetId = rayTargetId,
                     )
                 }
             }

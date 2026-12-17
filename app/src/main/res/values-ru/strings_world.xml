@@ -222,6 +222,7 @@
     <string name="world_action_section_render_override">Переопределение отрисовки аватара</string>
     <string name="world_action_sit_blocked_rlva">Посадка заблокирована RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Посадка заблокирована RLVa (макс. %1$.1f м)</string>
+    <string name="world_action_stand_blocked_rlva">Вставание заблокировано RLVa</string>
     <string name="world_action_take_chip">Взять</string>
     <string name="world_action_take_copy_chip">Взять копию</string>
     <string name="world_action_unpack_chip">Распаковать</string>
@@ -248,6 +249,7 @@
     <string name="world_ao_yield_hud_title">Уступать надетому HUD AO</string>
     <string name="world_area_search_action_beacon">Маяк</string>
     <string name="world_area_search_action_clear_beacon">Убрать маяк</string>
+    <string name="world_area_search_action_deselect">Снять выбор</string>
     <string name="world_area_search_action_focus">Фокус</string>
     <string name="world_area_search_action_inspect">Осмотреть объект</string>
     <string name="world_area_search_action_more">Ещё действия</string>
@@ -261,22 +263,142 @@
     <string name="world_area_search_avatars">Аватары</string>
     <string name="world_area_search_back_to_nearby">Назад к «Рядом»</string>
     <string name="world_area_search_browse_nearby">Обзор рядом</string>
+    <string name="world_area_search_build_studio_title">Студия строительства</string>
+    <string name="world_area_search_bulk_action_blacklist">В чёрный список</string>
+    <plurals name="world_area_search_bulk_status_blacklisted">
+        <item quantity="one">В чёрный список добавлен %1$d объект</item>
+        <item quantity="few">В чёрный список добавлено %1$d объекта</item>
+        <item quantity="many">В чёрный список добавлено %1$d объектов</item>
+        <item quantity="other">В чёрный список добавлено %1$d объекта</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_deleted">
+        <item quantity="one">Удалён %1$d объект</item>
+        <item quantity="few">Удалено %1$d объекта</item>
+        <item quantity="many">Удалено %1$d объектов</item>
+        <item quantity="other">Удалено %1$d объекта</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_muted">
+        <item quantity="one">Заглушён %1$d объект</item>
+        <item quantity="few">Заглушено %1$d объекта</item>
+        <item quantity="many">Заглушено %1$d объектов</item>
+        <item quantity="other">Заглушено %1$d объекта</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_returned">
+        <item quantity="one">Возвращён %1$d объект</item>
+        <item quantity="few">Возвращено %1$d объекта</item>
+        <item quantity="many">Возвращено %1$d объектов</item>
+        <item quantity="other">Возвращено %1$d объекта</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_took">
+        <item quantity="one">Взят %1$d объект</item>
+        <item quantity="few">Взято %1$d объекта</item>
+        <item quantity="many">Взято %1$d объектов</item>
+        <item quantity="other">Взято %1$d объекта</item>
+    </plurals>
     <string name="world_area_search_clear_active_beacon">Снять активный маяк (%1$s)</string>
+    <plurals name="world_area_search_confirm_blacklist_message">
+        <item quantity="one">Навсегда добавить %1$d выбранный объект в чёрный список и скрыть его?</item>
+        <item quantity="few">Навсегда добавить %1$d выбранных объекта в чёрный список и скрыть их?</item>
+        <item quantity="many">Навсегда добавить %1$d выбранных объектов в чёрный список и скрыть их?</item>
+        <item quantity="other">Навсегда добавить %1$d выбранного объекта в чёрный список и скрыть их?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_blacklist_title">
+        <item quantity="one">Добавить %1$d объект в чёрный список?</item>
+        <item quantity="few">Добавить %1$d объекта в чёрный список?</item>
+        <item quantity="many">Добавить %1$d объектов в чёрный список?</item>
+        <item quantity="other">Добавить %1$d объекта в чёрный список?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_message">
+        <item quantity="one">Навсегда удалить %1$d выбранный объект из региона?</item>
+        <item quantity="few">Навсегда удалить %1$d выбранных объекта из региона?</item>
+        <item quantity="many">Навсегда удалить %1$d выбранных объектов из региона?</item>
+        <item quantity="other">Навсегда удалить %1$d выбранного объекта из региона?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_title">
+        <item quantity="one">Удалить %1$d объект?</item>
+        <item quantity="few">Удалить %1$d объекта?</item>
+        <item quantity="many">Удалить %1$d объектов?</item>
+        <item quantity="other">Удалить %1$d объекта?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_message">
+        <item quantity="one">Заглушить %1$d выбранный объект?</item>
+        <item quantity="few">Заглушить %1$d выбранных объекта?</item>
+        <item quantity="many">Заглушить %1$d выбранных объектов?</item>
+        <item quantity="other">Заглушить %1$d выбранного объекта?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_title">
+        <item quantity="one">Заглушить %1$d объект?</item>
+        <item quantity="few">Заглушить %1$d объекта?</item>
+        <item quantity="many">Заглушить %1$d объектов?</item>
+        <item quantity="other">Заглушить %1$d объекта?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_message">
+        <item quantity="one">Вернуть %1$d выбранный объект владельцу?</item>
+        <item quantity="few">Вернуть %1$d выбранных объекта владельцу?</item>
+        <item quantity="many">Вернуть %1$d выбранных объектов владельцу?</item>
+        <item quantity="other">Вернуть %1$d выбранного объекта владельцу?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_title">
+        <item quantity="one">Вернуть %1$d объект?</item>
+        <item quantity="few">Вернуть %1$d объекта?</item>
+        <item quantity="many">Вернуть %1$d объектов?</item>
+        <item quantity="other">Вернуть %1$d объекта?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_message">
+        <item quantity="one">Взять %1$d выбранный объект в инвентарь?</item>
+        <item quantity="few">Взять %1$d выбранных объекта в инвентарь?</item>
+        <item quantity="many">Взять %1$d выбранных объектов в инвентарь?</item>
+        <item quantity="other">Взять %1$d выбранного объекта в инвентарь?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_title">
+        <item quantity="one">Взять %1$d объект?</item>
+        <item quantity="few">Взять %1$d объекта?</item>
+        <item quantity="many">Взять %1$d объектов?</item>
+        <item quantity="other">Взять %1$d объекта?</item>
+    </plurals>
     <string name="world_area_search_empty_selection">Объект ещё не выбран. Выберите объект в разделе «Рядом» или осмотрите ближайший.</string>
+    <string name="world_area_search_filter_creator_placeholder">Имя создателя или UUID…</string>
+    <string name="world_area_search_filter_description_placeholder">Содержит текст описания…</string>
+    <string name="world_area_search_filter_group_placeholder">Название группы или UUID…</string>
+    <string name="world_area_search_filter_my_objects">Мои объекты</string>
+    <string name="world_area_search_filter_owner_placeholder">Имя владельца или UUID…</string>
+    <string name="world_area_search_filter_permissions_header">Разрешения</string>
+    <string name="world_area_search_filter_reset">Сбросить фильтры</string>
+    <string name="world_area_search_filters_subtitle">Фильтрация по метаданным, разрешениям и цене продажи</string>
+    <string name="world_area_search_filters_title">Фильтры поиска по области</string>
     <string name="world_area_search_freeze_order">Зафиксировать порядок</string>
     <string name="world_area_search_hover_text">Парящий текст</string>
+    <plurals name="world_area_search_hydrating_creator">
+        <item quantity="one">Загрузка метаданных создателя (остался %1$d)…</item>
+        <item quantity="few">Загрузка метаданных создателя (осталось %1$d)…</item>
+        <item quantity="many">Загрузка метаданных создателя (осталось %1$d)…</item>
+        <item quantity="other">Загрузка метаданных создателя (осталось %1$d)…</item>
+    </plurals>
     <string name="world_area_search_inspect_nearest">Осмотреть ближайший</string>
+    <string name="world_area_search_inspector_subtitle_empty">Выберите объект из списка «Рядом» для осмотра</string>
     <string name="world_area_search_lights">Источники света</string>
     <string name="world_area_search_matches_in_region">%1$d совпадений в регионе</string>
     <string name="world_area_search_matches_within">%1$d совпадений в пределах %2$d м</string>
     <string name="world_area_search_no_matching_objects_or_residents">Поблизости нет подходящих объектов или жителей.</string>
+    <string name="world_area_search_object_inspector_title">Инспектор объектов</string>
     <string name="world_area_search_objects">Объекты</string>
+    <string name="world_area_search_order_frozen">Порядок закреплён</string>
     <string name="world_area_search_range_256m">256 м</string>
     <string name="world_area_search_range_512m">512 м</string>
     <string name="world_area_search_range_region">Регион</string>
     <string name="world_area_search_scripted">Со скриптами</string>
     <string name="world_area_search_search_name_hover_text_owner">Поиск имени, парящего текста, владельца, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Поиск объектов и аватаров рядом</string>
+    <plurals name="world_area_search_selected_count">
+        <item quantity="one">Выбран %1$d</item>
+        <item quantity="few">Выбрано %1$d</item>
+        <item quantity="many">Выбрано %1$d</item>
+        <item quantity="other">Выбрано %1$d</item>
+    </plurals>
+    <string name="world_area_search_sort_distance">Сортировка: по расстоянию</string>
+    <string name="world_area_search_sort_name">Сортировка: по имени (A–Z)</string>
+    <string name="world_area_search_subtitle_beacon">Маяк: %1$s</string>
+    <string name="world_area_search_tag_group">Группа: %1$s</string>
     <string name="world_area_search_teleport_blocked_rlva">Телепорт заблокирован RLVa</string>
     <string name="world_area_search_teleport_disconnected">Подключитесь к региону перед телепортом</string>
     <string name="world_area_search_teleport_failed">Не удалось телепортироваться в эту точку</string>
@@ -917,6 +1039,8 @@
     <string name="world_hud_quick_chip">Быстро</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
+    <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Уменьшить масштаб HUD</string>
     <string name="world_hud_scale_increase_cd">Увеличить масштаб HUD</string>
     <string name="world_hud_scale_reset_cd">Сбросить масштаб и положение HUD</string>
@@ -942,7 +1066,11 @@
     <string name="world_lsl_script_editor_find_toggle">Поиск и замена</string>
     <string name="world_lsl_script_editor_goto_action">Перейти</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Строка №</string>
+    <string name="world_lsl_script_editor_indent">Увеличить отступ</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Перейти к строке %1$d, столбцу %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
@@ -952,9 +1080,11 @@
     <string name="world_lsl_script_editor_match_case_short">Аа</string>
     <string name="world_lsl_script_editor_missing_asset_error">Идентификатор ресурса скрипта недоступен от симулятора</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">Уменьшить отступ</string>
     <string name="world_lsl_script_editor_read_only_badge">Только чтение</string>
     <string name="world_lsl_script_editor_read_only_body">Этот скрипт не даёт права на изменение. Его исходный код нельзя редактировать или перезаписывать, но вы по-прежнему можете просматривать его или переключать состояние выполнения.</string>
     <string name="world_lsl_script_editor_read_only_title">Скрипт только для чтения (без изменения)</string>
+    <string name="world_lsl_script_editor_redo">Повторить</string>
     <string name="world_lsl_script_editor_replace_action">Заменить</string>
     <string name="world_lsl_script_editor_replace_all_action">Все</string>
     <string name="world_lsl_script_editor_replace_placeholder">Заменить на…</string>
@@ -964,6 +1094,9 @@
     <string name="world_lsl_script_editor_running">Работает</string>
     <string name="world_lsl_script_editor_save_compile">Сохранить и скомпилировать</string>
     <string name="world_lsl_script_editor_saving">Сохранение…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua не поддерживается в этом регионе</string>
+    <string name="world_lsl_script_editor_snippets">Вставить фрагмент</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Ошибка компиляции (%1$d ошибка)</item>
         <item quantity="few">Ошибка компиляции (%1$d ошибки)</item>
@@ -980,6 +1113,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Ошибка сохранения</string>
     <string name="world_lsl_script_editor_status_stopped">Остановлен · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Остановлен</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Вставить %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Цель компилятора: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Отменить</string>
     <string name="world_lsl_script_editor_unsaved_changes">Несохранённые изменения</string>
     <string name="world_lsl_source_code_cd">Исходный код скрипта LSL</string>
     <string name="world_map_action_pan_east">Сдвинуть на восток</string>
@@ -1191,6 +1330,10 @@
     <string name="world_phototools_shadows">Тени</string>
     <string name="world_phototools_sky_aurora">Небесное сияние</string>
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Цветовая температура студийного света</string>
+    <string name="world_phototools_studio_light_intensity">Интенсивность студийного света</string>
+    <string name="world_phototools_studio_light_summary">Портретный свет только на клиенте — никогда не отправляется в грид</string>
+    <string name="world_phototools_studio_light_title">Студийный свет</string>
     <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>
     <string name="world_phototools_sun_elevation">Высота солнца</string>
@@ -1354,9 +1497,11 @@
     <string name="world_sound_explorer_blacklisted">В чёрном списке</string>
     <string name="world_sound_explorer_category_avatar">Аватар</string>
     <string name="world_sound_explorer_category_object">Объект</string>
+    <string name="world_sound_explorer_collapse_details">Свернуть подробности</string>
     <string name="world_sound_explorer_copy_uuid">Копировать UUID звука</string>
     <string name="world_sound_explorer_empty">В этом регионе недавно не записано звуков.</string>
     <string name="world_sound_explorer_empty_filtered">Нет звуков, соответствующих текущему фильтру.</string>
+    <string name="world_sound_explorer_expand_details">Развернуть подробности</string>
     <string name="world_sound_explorer_filter_all">Все</string>
     <string name="world_sound_explorer_filter_avatars">Аватары</string>
     <string name="world_sound_explorer_filter_objects">Объекты</string>

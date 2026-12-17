@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -88,7 +89,11 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.util.Locale
 import java.util.UUID
@@ -377,6 +382,22 @@ internal object GestureEditorLogic {
             }
             .sortedWith { a, b -> collator.compare(a.name, b.name) }
             .toList()
+    }
+
+    /** Runs [filterPickerItems] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun filterPickerItemsOffMainThread(
+        items: Collection<InventoryItem>,
+        assetType: Int,
+        query: String,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
+    ): List<InventoryItem> = withContext(dispatcher) {
+        filterPickerItems(
+            items = items,
+            assetType = assetType,
+            query = query,
+            locale = locale,
+        )
     }
 
     @StringRes
@@ -718,7 +739,49 @@ fun GestureEditorDialog(
 ) {
     val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
-    val allItems = remember(inv.items) { inv.items.values.flatten() }
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+
+    var projectedAnimations by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedAnimations by remember { mutableStateOf(false) }
+    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedAnimations,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        projectedAnimations = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+            items = inv.items,
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
+        )
+        hasLoadedAnimations = true
+    }
+
+    var projectedSounds by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedSounds by remember { mutableStateOf(false) }
+    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedSounds,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        projectedSounds = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+            items = inv.items,
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
+        )
+        hasLoadedSounds = true
+    }
 
     var animationPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
     var soundPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
@@ -785,7 +848,10 @@ fun GestureEditorDialog(
 
     GestureEditorDialogContent(
         mode = mode,
-        inventoryItems = allItems,
+        inventoryItems = emptyList(),
+        animationItems = projectedAnimations,
+        soundItems = projectedSounds,
+        isCrawling = crawlProgress.isCrawling,
         animationPickerLoadState = animationPickerLoadState,
         soundPickerLoadState = soundPickerLoadState,
         onReloadAnimations = { animationReloadNonce++ },
@@ -856,6 +922,9 @@ internal fun GestureEditorDialogContent(
     onPreview: suspend (GestureAsset, String) -> Unit,
     onSave: suspend (name: String, description: String, asset: GestureAsset, active: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    animationItems: List<InventoryItem>? = null,
+    soundItems: List<InventoryItem>? = null,
+    isCrawling: Boolean = false,
     animationPickerLoadState: AssetPickerLoadState = AssetPickerLoadState(),
     soundPickerLoadState: AssetPickerLoadState = AssetPickerLoadState(),
     onReloadAnimations: (() -> Unit)? = null,
@@ -1352,6 +1421,9 @@ internal fun GestureEditorDialogContent(
         GestureStepEditorDialog(
             request = req,
             inventoryItems = inventoryItems,
+            animationItems = animationItems,
+            soundItems = soundItems,
+            isCrawling = isCrawling,
             animationPickerLoadState = animationPickerLoadState,
             soundPickerLoadState = soundPickerLoadState,
             onReloadAnimations = onReloadAnimations,
@@ -1519,6 +1591,9 @@ private fun GestureStepRow(
 private fun GestureStepEditorDialog(
     request: GestureStepEditorRequest,
     inventoryItems: List<InventoryItem>,
+    animationItems: List<InventoryItem>?,
+    soundItems: List<InventoryItem>?,
+    isCrawling: Boolean,
     animationPickerLoadState: AssetPickerLoadState,
     soundPickerLoadState: AssetPickerLoadState,
     onReloadAnimations: (() -> Unit)?,
@@ -1528,6 +1603,8 @@ private fun GestureStepEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     val isEditing = request.editIndex != null
     val confirmStepLabel = if (isEditing) {
         stringResource(R.string.world_gesture_editor_step_action_update)
@@ -1542,12 +1619,29 @@ private fun GestureStepEditorDialog(
             var selectedAssetId by remember(request) { mutableStateOf(existing?.assetId) }
             var stopAnim by remember(request) { mutableStateOf(existing?.stop ?: false) }
             var searchQuery by remember(request) { mutableStateOf("") }
-            val candidates = remember(inventoryItems, searchQuery) {
-                GestureEditorLogic.filterPickerItems(
-                    items = inventoryItems,
+            val sourceItems = animationItems ?: inventoryItems
+            var candidates by remember(request) { mutableStateOf<List<InventoryItem>>(emptyList()) }
+            var hasFilteredCandidates by remember(request) { mutableStateOf(false) }
+            var lastAsyncQuery by remember(request) { mutableStateOf(searchQuery) }
+            LaunchedEffect(request, sourceItems, searchQuery, isCrawling, activeLocaleTags, defaultLocale) {
+                val queryChanged = searchQuery != lastAsyncQuery
+                lastAsyncQuery = searchQuery
+                val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+                    queryChanged = queryChanged,
+                    isCrawling = isCrawling,
+                    hasPreviousResult = hasFilteredCandidates,
+                )
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                candidates = GestureEditorLogic.filterPickerItemsOffMainThread(
+                    items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_ANIMATION,
                     query = searchQuery,
+                    dispatcher = Dispatchers.Default,
+                    locale = defaultLocale,
                 )
+                hasFilteredCandidates = true
             }
             ThemedDialog(
                 title = if (isEditing) {
@@ -1664,12 +1758,29 @@ private fun GestureStepEditorDialog(
             var selectedName by remember(request) { mutableStateOf(existing?.name.orEmpty()) }
             var selectedAssetId by remember(request) { mutableStateOf(existing?.assetId) }
             var searchQuery by remember(request) { mutableStateOf("") }
-            val candidates = remember(inventoryItems, searchQuery) {
-                GestureEditorLogic.filterPickerItems(
-                    items = inventoryItems,
+            val sourceItems = soundItems ?: inventoryItems
+            var candidates by remember(request) { mutableStateOf<List<InventoryItem>>(emptyList()) }
+            var hasFilteredCandidates by remember(request) { mutableStateOf(false) }
+            var lastAsyncQuery by remember(request) { mutableStateOf(searchQuery) }
+            LaunchedEffect(request, sourceItems, searchQuery, isCrawling, activeLocaleTags, defaultLocale) {
+                val queryChanged = searchQuery != lastAsyncQuery
+                lastAsyncQuery = searchQuery
+                val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+                    queryChanged = queryChanged,
+                    isCrawling = isCrawling,
+                    hasPreviousResult = hasFilteredCandidates,
+                )
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                candidates = GestureEditorLogic.filterPickerItemsOffMainThread(
+                    items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_SOUND,
                     query = searchQuery,
+                    dispatcher = Dispatchers.Default,
+                    locale = defaultLocale,
                 )
+                hasFilteredCandidates = true
             }
             ThemedDialog(
                 title = if (isEditing) {

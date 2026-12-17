@@ -392,6 +392,75 @@ class TerrainInfo(
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
 
+/**
+ * Pure-JVM typed reason for [ViewerNotice.Disconnected], mapped exhaustively to localized Android
+ * string resources in `:app` while [ViewerNotice.Disconnected.debugMessage] retains raw English.
+ */
+sealed interface DisconnectReason {
+    data object SimulatorUnresponsive : DisconnectReason
+    data object EventQueueExpired : DisconnectReason
+    data object CapabilitiesExpired : DisconnectReason
+    data class CapabilitiesUnreachable(val detail: String? = null) : DisconnectReason
+    data object EventQueueUnresponsive : DisconnectReason
+    data class KickedByGrid(val gridMessage: String) : DisconnectReason
+    data class Other(val detail: String) : DisconnectReason
+
+    companion object {
+        fun fromLegacyReason(reason: String, kicked: Boolean = false): DisconnectReason {
+            if (kicked) return KickedByGrid(reason)
+            val trimmed = reason.trim()
+            return when {
+                trimmed.isEmpty() || trimmed.equals("The simulator stopped responding", ignoreCase = true) ->
+                    SimulatorUnresponsive
+
+                trimmed.equals("The region's event queue expired (HTTP 404)", ignoreCase = true) ->
+                    EventQueueExpired
+
+                trimmed.equals("The region's capabilities expired and could not be restored", ignoreCase = true) ->
+                    CapabilitiesExpired
+
+                trimmed.startsWith("Could not reach the region's capabilities:", ignoreCase = true) ->
+                    CapabilitiesUnreachable(trimmed.substringAfter(':').trim().takeIf { it.isNotEmpty() })
+
+                trimmed.equals("The region's event queue stopped responding and could not be restored", ignoreCase = true) ->
+                    EventQueueUnresponsive
+
+                else -> Other(trimmed)
+            }
+        }
+    }
+}
+
+/**
+ * Pure-JVM typed reason for [ViewerNotice.Error], mapped exhaustively to localized Android
+ * string resources in `:app` while [ViewerNotice.Error.debugMessage] retains raw English.
+ */
+sealed interface SessionNoticeReason {
+    data object RlvaEnvironmentRestricted : SessionNoticeReason
+    data object RlvaPublicChatRestricted : SessionNoticeReason
+    data object RlvaTeleportLocationRestricted : SessionNoticeReason
+    data object RlvaTeleportHomeRestricted : SessionNoticeReason
+    data object RlvaTeleportSeatedRestricted : SessionNoticeReason
+    data object RlvaTeleportLureRestricted : SessionNoticeReason
+    data object RlvaFlyingRestricted : SessionNoticeReason
+    data class RlvaTouchDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
+    data object TeleportTimedOut : SessionNoticeReason
+    data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
+    data object CircuitRequestUnanswered : SessionNoticeReason
+    data object EventQueueGone : SessionNoticeReason
+    data class CapabilitiesUnreachable(val detail: String? = null) : SessionNoticeReason
+    data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
+    data object StandUpBeforeFlying : SessionNoticeReason
+    data object ResidentNotInRegion : SessionNoticeReason
+    data object ResidentNotNearbyToFollow : SessionNoticeReason
+    data object ParcelDetailsUnavailableForTeleport : SessionNoticeReason
+    data class DestinationCoordinatesUnavailable(val destinationName: String) : SessionNoticeReason
+    data object GroupEjectFailed : SessionNoticeReason
+    data object GroupJoinFailed : SessionNoticeReason
+    data object GroupLeaveFailed : SessionNoticeReason
+    data class Generic(val detail: String) : SessionNoticeReason
+}
+
 sealed class ViewerNotice {
     data class Teleport(
         val text: String,
@@ -400,14 +469,22 @@ sealed class ViewerNotice {
     data class Disconnected(
         val reason: String,
         val kicked: Boolean = false,
-    ) : ViewerNotice()
+        val typedReason: DisconnectReason = DisconnectReason.fromLegacyReason(reason, kicked),
+    ) : ViewerNotice() {
+        /** Raw English diagnostic reason preserved for telemetry logs and bug reports. */
+        val debugMessage: String get() = reason
+    }
 
     data class Error(
         val text: String,
         val expectedUserError: Boolean = false,
         val reasonCode: String? = null,
         val transientRecovery: Boolean = false,
-    ) : ViewerNotice()
+        val typedReason: SessionNoticeReason = SessionNoticeReason.Generic(text),
+    ) : ViewerNotice() {
+        /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
+        val debugMessage: String get() = text
+    }
 }
 
 data class InventoryFolder(
@@ -559,6 +636,9 @@ data class InventoryItem(
         saleType = saleType,
         creationDate = creationDate,
     )
+
+    /** Return a copy of this item with [crc32] refreshed from its current fields. */
+    fun withRecomputedCrc32(): InventoryItem = copy(crc32 = computeCrc32())
 
     companion object {
         /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
@@ -815,6 +895,26 @@ sealed interface OutfitActionResult {
     data class Failed(
         val reason: String,
     ) : OutfitActionResult
+
+    /** Formats this outcome into a readable user-facing message while keeping [toString] structured for logs. */
+    fun toUserMessage(): String = when (this) {
+        is Success -> detail?.takeIf { it.isNotBlank() } ?: "Outfit action succeeded."
+
+        NotConnected -> "Not connected to Second Life. Connect first to make outfit changes."
+
+        is BlockedByRlva -> reason?.takeIf { it.isNotBlank() } ?: "Action is restricted by RLVa."
+
+        is MandatoryBodyPart -> wearableType?.let {
+            "Cannot remove required ${it.label} without a replacement."
+        } ?: "Cannot remove required body part without a replacement."
+
+        is UnsupportedItem -> detail?.takeIf { it.isNotBlank() }
+            ?: "This item type cannot be worn, attached, or rezzed."
+
+        is NotWorn -> detail?.takeIf { it.isNotBlank() } ?: "Item is not currently worn."
+
+        is Failed -> reason.takeIf { it.isNotBlank() } ?: "Outfit action failed."
+    }
 }
 
 /** Typed outcome for saving the current outfit into a new outfit folder. */
@@ -1316,6 +1416,14 @@ data class InventoryState(
      */
     fun resolveItem(item: InventoryItem): InventoryItem {
         if (item.assetType != 24) return item
+        // Landmark/link targets are already in the incremental landmark
+        // index: resolving a tracked chain (e.g. a Favorites AT_LINK to a
+        // loaded landmark, which automatic favorite resolution does on
+        // every crawl wave) must not build the full itemById map. Chains
+        // ending at an untracked or missing target fall through to the
+        // full lookup below, preserving the previous result exactly.
+        val tracked = landmarkIndex.resolveItem(item)
+        if (tracked.assetType != 24) return tracked
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -1328,6 +1436,8 @@ data class InventoryState(
     /** Return the target item UUID for an `AT_LINK` item, or `item.id` when direct/unresolved. */
     fun linkTargetId(item: InventoryItem): UUID {
         if (item.assetType != 24) return item.id
+        val tracked = landmarkIndex.resolveItem(item)
+        if (tracked.assetType != 24) return tracked.id
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -1336,6 +1446,26 @@ data class InventoryState(
             cur = next
         }
         return cur.id
+    }
+
+    /**
+     * Return the validated target item UUID for [item], or `null` when an `AT_LINK` has a null or
+     * zero (`00000000-0000-0000-0000-000000000000`) target UUID, forms a cycle, or when a direct
+     * item has a zero UUID.
+     */
+    fun validatedLinkTargetId(item: InventoryItem): UUID? {
+        val zeroUuid = UUID(0L, 0L)
+        if (item.assetType != 24) return item.id.takeUnless { it == zeroUuid }
+        var cur = item
+        val visited = HashSet<UUID>()
+        while (cur.assetType == 24) {
+            if (!visited.add(cur.id)) return null
+            val targetId = cur.assetId ?: return null
+            if (targetId == zeroUuid || targetId in visited) return null
+            val next = findItem(targetId) ?: return targetId
+            cur = next
+        }
+        return cur.id.takeUnless { it == zeroUuid }
     }
 
     /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
@@ -2162,6 +2292,7 @@ data class BulkInventoryResult(
     val failed: Int,
     val failedIds: Set<UUID> = emptySet(),
     val errors: List<String> = emptyList(),
+    val outfitFailures: List<OutfitActionResult> = emptyList(),
 ) {
     val total: Int get() = succeeded + failed
     val allSucceeded: Boolean get() = failed == 0 && succeeded > 0
@@ -5342,6 +5473,10 @@ data class TaskInventoryItem(
     val ownerMask: Long = 0L,
     val nextOwnerMask: Long = 0L,
     val ownerId: UUID? = null,
+    val baseMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val groupId: UUID? = null,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
@@ -5366,12 +5501,55 @@ data class TaskInventoryItem(
         }
 }
 
-/** Runtime status of an LSL script inside an object (`ScriptRunningReply`). */
+/** High-level scripting language family supported by the mobile script studio. */
+enum class ScriptLanguage {
+    LSL,
+    SLUA,
+}
+
+/**
+ * Compiler/runtime target serialized in `UpdateScriptTask` and `UpdateScriptAgent` LLSD payloads.
+ *
+ * `SLUA` serializes as `"luau"` by default (or `"slua"` when explicitly advertised by the
+ * simulator's `SimulatorFeatures`), while `MONO` and `LSL2` preserve legacy `"mono"` and `"lsl2"`.
+ */
+enum class ScriptTarget(
+    val wireValue: String,
+    val language: ScriptLanguage,
+) {
+    MONO(wireValue = "mono", language = ScriptLanguage.LSL),
+    LSL2(wireValue = "lsl2", language = ScriptLanguage.LSL),
+    SLUA(wireValue = "luau", language = ScriptLanguage.SLUA),
+    ;
+
+    val isMono: Boolean get() = this == MONO
+    val isSlua: Boolean get() = this == SLUA
+
+    /** Resolve the exact `target` wire string for a region's advertised SLua target name. */
+    fun wireValueFor(sluaWireOverride: String? = null): String = when (this) {
+        MONO -> "mono"
+        LSL2 -> "lsl2"
+        SLUA -> sluaWireOverride?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: wireValue
+    }
+
+    companion object {
+        fun fromMonoFlag(isMono: Boolean): ScriptTarget = if (isMono) MONO else LSL2
+
+        fun fromWireValue(raw: String?): ScriptTarget = when (raw?.trim()?.lowercase()) {
+            "lsl2", "lso" -> LSL2
+            "luau", "slua" -> SLUA
+            else -> MONO
+        }
+    }
+}
+
+/** Runtime status of a script inside an object (`ScriptRunningReply` and `UpdateScriptTask`). */
 data class ScriptRunStatus(
     val objectId: UUID,
     val itemId: UUID,
     val running: Boolean,
     val mono: Boolean,
+    val target: ScriptTarget = ScriptTarget.fromMonoFlag(mono),
 )
 
 /** Outcome of compiling/saving an LSL script via `UpdateScriptTask` capability. */
@@ -5462,9 +5640,13 @@ object TaskInventoryParser {
         var assetType = -1
         var invType = -1
         var flags = 0L
+        var baseMask = 0L
         var ownerMask = 0L
+        var groupMask = 0L
+        var everyoneMask = 0L
         var nextMask = 0L
         var ownerId: UUID? = null
+        var groupId: UUID? = null
 
         fun flush() {
             val id = itemId ?: return
@@ -5480,6 +5662,10 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
                 ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                baseMask = baseMask,
+                groupMask = groupMask,
+                everyoneMask = everyoneMask,
+                groupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -5489,9 +5675,13 @@ object TaskInventoryParser {
             assetType = -1
             invType = -1
             flags = 0L
+            baseMask = 0L
             ownerMask = 0L
+            groupMask = 0L
+            everyoneMask = 0L
             nextMask = 0L
             ownerId = null
+            groupId = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -5535,9 +5725,13 @@ object TaskInventoryParser {
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
                         "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "base_mask" -> baseMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "group_mask" -> groupMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "everyone_mask" -> everyoneMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "group_id" -> groupId = runCatching { UUID.fromString(value) }.getOrNull()
                     }
                 }
             }

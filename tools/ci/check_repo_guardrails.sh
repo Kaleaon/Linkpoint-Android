@@ -16,7 +16,7 @@
 #      import-build and tests-only without pull_request or non_fast_forward rules,
 #      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
 #      single-writer non-force sync workflow uniqueness (.github/workflows/sync-branches.yml
-#      with cancel-in-progress: true),
+#      with a non-empty concurrency group and cancel-in-progress: false),
 #      .coderabbit.yaml request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
@@ -86,6 +86,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
+    "tools/ci/verify_gradle_memory_budget.py"
     "tools/opensim/install_libgdiplus.sh"
 )
 
@@ -760,8 +761,12 @@ sync_workflow_candidates.each do |wf_path|
 
   if wf_rel == ".github/workflows/sync-branches.yml"
     conc = wf_doc["concurrency"]
-    unless conc.is_a?(Hash) && conc["cancel-in-progress"] == true
-      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true"
+    conc_group = conc.is_a?(Hash) ? conc["group"] : nil
+    unless conc_group.is_a?(String) && !conc_group.strip.empty?
+      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set a non-empty concurrency.group"
+    end
+    unless conc.is_a?(Hash) && conc["cancel-in-progress"] == false
+      errors << "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: false"
     end
   end
 end
@@ -1100,6 +1105,28 @@ else
           errors << "reusable-verify.yml (job preflight, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
         end
       end
+    end
+    preflight_gate_steps = preflight_steps.select do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    unless preflight_gate_steps.empty?
+      errors << "reusable-verify.yml (job preflight): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
+    end
+  end
+
+  sensitive_gate_job = reusable_jobs["sensitive-path-gate"]
+  if !sensitive_gate_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a separate sensitive-path-gate job"
+  else
+    unless sensitive_gate_job["name"] == "Sensitive Path Gate"
+      errors << "reusable-verify.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
+    end
+    sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
+    has_check_gate = sensitive_gate_steps.any? do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    unless has_check_gate
+      errors << "reusable-verify.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
     end
   end
 
@@ -1466,7 +1493,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["refresh-verification"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-build", "app-instrumentation"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-release", "app-build", "app-instrumentation", "import-build-compile"],
   "publish.yml" => ["build"]
 }
 
@@ -1756,6 +1783,22 @@ else
       end
       unless dry_run_input["default"] == true
         errors << "ruleset-sync.yml: workflow_dispatch.inputs.dry_run.default must be true (got #{dry_run_input["default"].inspect})"
+      end
+    end
+
+    phase_input = wd_cfg.is_a?(Hash) && wd_cfg["inputs"].is_a?(Hash) ? wd_cfg["inputs"]["phase"] : nil
+    if !phase_input.is_a?(Hash)
+      errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase must be defined"
+    else
+      unless phase_input["type"].to_s == "choice"
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.type must be choice (got #{phase_input["type"].inspect})"
+      end
+      phase_options = phase_input["options"].is_a?(Array) ? phase_input["options"].map(&:to_s) : []
+      unless phase_options.sort == %w[phase1 phase2]
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.options must be [\"phase1\", \"phase2\"] (got #{phase_options.inspect})"
+      end
+      unless phase_input["default"].to_s == "phase2"
+        errors << "ruleset-sync.yml: workflow_dispatch.inputs.phase.default must be \"phase2\" (got #{phase_input["default"].inspect})"
       end
     end
 

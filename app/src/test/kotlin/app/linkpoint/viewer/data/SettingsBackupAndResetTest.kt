@@ -824,4 +824,116 @@ class SettingsBackupAndResetTest {
         assertTrue(targetPrefs.autoResponseMutedEnabled)
         assertEquals("Custom muted reply", targetPrefs.autoResponseMutedMessage)
     }
+
+    @Test
+    fun gridsNavigationImportResetAndRollbackSynchronizeActiveGridCacheKey() {
+        val customGrid = Grid(
+            key = "custom:nebula.example.test",
+            label = "Nebula Test Grid",
+            loginUrl = "https://login.nebula.example.test/",
+            destinationsUrl = "https://nebula.example.test/destinations",
+        )
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        val _ = sourcePrefs.addCustomGrid(customGrid)
+        sourcePrefs.gridKey = customGrid.key
+        val expectedCustomCacheKey = GridCacheKey.fromGrid(customGrid)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+            now = Instant.parse("2026-12-17T00:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        val parsed = SettingsBackupCodec.decode(json)
+        assertTrue("Expected valid backup parse, got $parsed", parsed is SettingsBackupParseResult.Success)
+        val decoded = (parsed as SettingsBackupParseResult.Success).document
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        assertEquals(GridCacheKey.fromGrid(Grid.AGNI), targetPrefs.activeGridCacheKey)
+
+        // Connected-session guard: syncActiveGridCacheKey = false keeps activeGridCacheKey unchanged.
+        val connectedImport = targetPrefs.importSettingsBackup(
+            document = decoded,
+            selectedCategories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+            syncActiveGridCacheKey = false,
+        )
+        assertEquals(customGrid.key, targetPrefs.gridKey)
+        assertEquals(
+            "Connected-session import must preserve existing activeGridCacheKey",
+            GridCacheKey.fromGrid(Grid.AGNI),
+            targetPrefs.activeGridCacheKey,
+        )
+
+        // Roll back to AGNI and re-import with syncActiveGridCacheKey = true (disconnected path).
+        targetPrefs.restoreSettingsRollback(connectedImport.rollbackSnapshot)
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertEquals(GridCacheKey.fromGrid(Grid.AGNI), targetPrefs.activeGridCacheKey)
+
+        val _ = targetPrefs.importSettingsBackup(
+            document = decoded,
+            selectedCategories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+        )
+        assertEquals(customGrid.key, targetPrefs.gridKey)
+        assertEquals(expectedCustomCacheKey, targetPrefs.activeGridCacheKey)
+
+        // Resetting GRIDS_NAVIGATION returns gridKey and activeGridCacheKey to AGNI.
+        val resetRollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.GRIDS_NAVIGATION))
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertEquals(GridCacheKey.fromGrid(Grid.AGNI), targetPrefs.activeGridCacheKey)
+
+        // Rolling back the reset restores the custom grid and its canonical activeGridCacheKey.
+        targetPrefs.restoreSettingsRollback(resetRollback)
+        assertEquals(customGrid.key, targetPrefs.gridKey)
+        assertEquals(expectedCustomCacheKey, targetPrefs.activeGridCacheKey)
+    }
+
+    @Test
+    fun gridsNavigationRestoreResetAndRollbackSwitchStoredGridAndPreservePerGridBuckets() {
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val customGrid = Grid(
+            key = "custom:grid.example.test",
+            label = "Example Custom Grid",
+            loginUrl = "https://login.grid.example.test/",
+            destinationsUrl = "",
+        )
+        val _ = sourcePrefs.addCustomGrid(customGrid)
+        sourcePrefs.gridKey = Grid.OSGRID.key
+        sourcePrefs.saveLastSyncedMaturityRating("A", osgridScope)
+        sourcePrefs.saveLastSyncedMaturityRating("G", agniScope)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.GRIDS_NAVIGATION),
+            now = Instant.parse("2026-12-17T12:00:00Z"),
+        )
+        val decoded = (SettingsBackupCodec.decode(SettingsBackupCodec.encode(exported)) as SettingsBackupParseResult.Success).document
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertEquals(agniScope, targetPrefs.activeGridCacheKey)
+
+        val importResult = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.GRIDS_NAVIGATION))
+        assertEquals(Grid.OSGRID.key, targetPrefs.gridKey)
+        assertEquals(listOf(customGrid), targetPrefs.loadCustomGrids())
+        assertEquals("A", targetPrefs.loadLastSyncedMaturityRating(osgridScope))
+        assertEquals("G", targetPrefs.loadLastSyncedMaturityRating(agniScope))
+
+        val resetRollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.GRIDS_NAVIGATION))
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertTrue(targetPrefs.loadCustomGrids().isEmpty())
+
+        targetPrefs.restoreSettingsRollback(resetRollback)
+        assertEquals(Grid.OSGRID.key, targetPrefs.gridKey)
+        assertEquals(listOf(customGrid), targetPrefs.loadCustomGrids())
+
+        targetPrefs.restoreSettingsRollback(importResult.rollbackSnapshot)
+        assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
+        assertTrue(targetPrefs.loadCustomGrids().isEmpty())
+    }
 }

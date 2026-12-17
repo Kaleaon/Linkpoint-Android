@@ -20,6 +20,9 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="custom_grid_nearby_heading">近くのグリッド</string>
+    <string name="custom_grid_nearby_item_cd">近くのグリッド %1$s（%2$s）を選択</string>
+    <string name="custom_grid_nearby_scanning">Wi-Fi ネットワークを検索中…</string>
     <string name="dest_grid_console_clear">リクルート</string>
     <string name="dest_grid_console_cleared_notice">クリアされたコンソールテレメトリーログ</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -304,6 +307,7 @@
     <string name="qr_action_close">QRシートを閉じる</string>
     <string name="qr_action_scan">QRをスキャン</string>
     <string name="qr_action_show">QRを表示</string>
+    <string name="qr_action_write_nfc">NFC タグに書き込む</string>
     <string name="qr_code_content_description">%1$sのQRコード</string>
     <string name="qr_copied_notice">コピーしました！</string>
     <string name="qr_copy_client_config">クライアント設定をコピー</string>
@@ -318,6 +322,14 @@
     <string name="qr_mcp_secrets_warning_body">このQRコードをスキャンした人は誰でもMCPベアラートークン（有効な場合はリレートークンも）を取得し、このセッションを制御できるようになります。シークレット表示中は画面キャプチャがブロックされます。</string>
     <string name="qr_mcp_secrets_warning_confirm">トークンを含める</string>
     <string name="qr_mcp_secrets_warning_title">QRコードにシークレットトークンを含めますか？</string>
+    <string name="qr_nfc_error_disabled">NFC がオフです。端末の設定で NFC を有効にしてください。</string>
+    <string name="qr_nfc_error_failed">NFC タグに書き込めませんでした: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">このペアリングデータは NFC タグに書き込めません。</string>
+    <string name="qr_nfc_error_not_writable">この NFC タグは読み取り専用か、NDEF 非対応です。</string>
+    <string name="qr_nfc_error_too_small">NFC タグの容量が不足しています（必要: %1$d バイト、利用可能: %2$d バイト）。</string>
+    <string name="qr_nfc_waiting_body">書き込み可能な NFC タグを端末の背面に近づけてください。</string>
+    <string name="qr_nfc_waiting_title">NFC タグの書き込み待機中</string>
+    <string name="qr_nfc_write_success">NFC タグに書き込みました。</string>
     <string name="qr_places_share_current_cd">現在地のQRコードを表示</string>
     <string name="qr_places_share_item_cd">%1$sのQRコードを表示</string>
     <string name="qr_scan_confirm_apply">詳細を入力</string>
@@ -541,13 +553,17 @@
     <string name="shell_login_aero_glass_grid_access">エアロガラス・グリッドアクセス</string>
     <string name="shell_login_agree_tos_checkbox">ログインするグリッドの利用規約に同意します</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 または secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">前の端末がまだセッションを終了している可能性があります。少し待つか前の端末でログアウトしてから再試行してください。</string>
+    <string name="shell_login_already_logged_in_retry">サインインを再試行</string>
     <string name="shell_login_avatar_name">アバター名</string>
     <string name="shell_login_back_cd">戻る</string>
     <string name="shell_login_before_logging_in_read_the">ログインする前に、%1$s が公開するサービスの利用規約をウェブサイトでお読みください。</string>
     <string name="shell_login_biometric_cancelled">生体認証によるロック解除がキャンセルされました。パスワードを手動で入力するか、もう一度お試しください。</string>
     <string name="shell_login_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
+    <string name="shell_login_biometric_not_found">このアカウントの保存済みパスワードが見つかりませんでした。パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_subtitle">%1$s の保存済みパスワードを入力するため本人確認を行ってください</string>
     <string name="shell_login_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="shell_login_biometric_unavailable">生体認証によるロック解除を利用できません。パスワードを手動で入力してください。</string>
     <string name="shell_login_blocker_accept_grid_tos">ログインするには %1$s の利用規約に同意してください。</string>
     <string name="shell_login_blocker_accept_tos">ログインするにはグリッドの利用規約に同意してください。</string>
     <string name="shell_login_blocker_enter_mfa_code">認証アプリのコードを入力して確認・ログインしてください。</string>
@@ -575,6 +591,9 @@
     <string name="shell_login_grid">グリッド</string>
     <string name="shell_login_grid_authentication_terminal">// グリッド・アッテネレーション・ターミナル</string>
     <string name="shell_login_grid_label_optional">グリッドラベル(オプション)</string>
+    <string name="shell_login_handoff_banner_local">ハンドオフ準備完了 — サインインすると、同じ Wi-Fi 上の別端末へ先に安全なログアウトを要求します。</string>
+    <string name="shell_login_handoff_banner_region">%1$s へのハンドオフを続行します（%2$s タブ）。</string>
+    <string name="shell_login_handoff_banner_tab">ハンドオフを続行します（%1$s タブ）。</string>
     <string name="shell_login_hide_password_cd">パスワードを非表示</string>
     <string name="shell_login_home">ホーム &gt;</string>
     <string name="shell_login_invalid_uri_error">有効な http:// または https:// のログインURIを入力してください</string>

@@ -112,6 +112,40 @@ class AndroidWebRtcVoiceEngine(
         audioLeaseManager.controller.refreshAvailableRoutes()
     }
 
+    /** Marks whether Android Telecom currently owns communication audio focus and device routing. */
+    fun setTelecomManaged(managed: Boolean) {
+        audioLeaseManager.controller.setTelecomManaged(managed)
+    }
+
+    /** Registers the Telecom endpoint-selection delegate used while Telecom owns call routing. */
+    fun setTelecomRouteSelector(selector: ((Int) -> Boolean)?) {
+        audioLeaseManager.controller.setTelecomRouteSelector(selector)
+    }
+
+    /** Registers the Telecom call-resume delegate used while Telecom owns call audio. */
+    fun setTelecomResumeRequester(requester: (() -> Boolean)?) {
+        audioLeaseManager.controller.setTelecomResumeRequester(requester)
+    }
+
+    /** Projects Telecom endpoint state into [audioRoutingState] while Telecom owns call routing. */
+    fun updateTelecomRoutingState(
+        availableRoutes: List<VoiceAudioRoute>,
+        activeRoute: VoiceAudioRoute?,
+    ) {
+        audioLeaseManager.controller.updateTelecomRoutingState(
+            availableRoutes = availableRoutes,
+            activeRoute = activeRoute,
+        )
+    }
+
+    /**
+     * Applies Telecom hold (`onSetInactive`) and resume (`onSetActive`) transitions so active
+     * peers cleanly detach/reattach microphone capture and mute/unmute speaker output.
+     */
+    fun onTelecomHoldChanged(held: Boolean) {
+        audioLeaseManager.controller.onTelecomHoldChanged(held)
+    }
+
     internal fun setSpeakerMute(muted: Boolean) {
         synchronized(admLock) {
             speakerMuted = muted

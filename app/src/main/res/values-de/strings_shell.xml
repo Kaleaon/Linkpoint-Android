@@ -22,6 +22,9 @@
         <item quantity="other">%1$d vorübergehend</item>
     </plurals>
     <string name="blacklist_type_all">Alle Typen</string>
+    <string name="custom_grid_nearby_heading">Grids in der Nähe</string>
+    <string name="custom_grid_nearby_item_cd">Nahes Grid %1$s unter %2$s auswählen</string>
+    <string name="custom_grid_nearby_scanning">WLAN wird durchsucht…</string>
     <string name="dest_grid_console_clear">KLÄRUNG</string>
     <string name="dest_grid_console_cleared_notice">Entfernte Konsolen-Telemetrieprotokolle</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -312,6 +315,7 @@
     <string name="qr_action_close">QR-Blatt schließen</string>
     <string name="qr_action_scan">QR scannen</string>
     <string name="qr_action_show">QR anzeigen</string>
+    <string name="qr_action_write_nfc">Auf NFC-Tag schreiben</string>
     <string name="qr_code_content_description">QR-Code für %1$s</string>
     <string name="qr_copied_notice">Kopiert!</string>
     <string name="qr_copy_client_config">Client-Konfiguration kopieren</string>
@@ -326,6 +330,14 @@
     <string name="qr_mcp_secrets_warning_body">Jeder, der diesen QR-Code scannt, erhält Ihren MCP-Bearer-Token (und ggf. den Relay-Token) und kann diese Sitzung steuern. Bildschirmaufnahmen werden blockiert, solange Geheimnisse angezeigt werden.</string>
     <string name="qr_mcp_secrets_warning_confirm">Token einbetten</string>
     <string name="qr_mcp_secrets_warning_title">Geheime Token in QR-Code einbetten?</string>
+    <string name="qr_nfc_error_disabled">NFC ist deaktiviert. Aktiviere NFC in den Geräteeinstellungen.</string>
+    <string name="qr_nfc_error_failed">NFC-Tag konnte nicht beschrieben werden: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">Diese Kopplungsdaten können nicht auf ein NFC-Tag geschrieben werden.</string>
+    <string name="qr_nfc_error_not_writable">Dieses NFC-Tag ist schreibgeschützt oder nicht NDEF-kompatibel.</string>
+    <string name="qr_nfc_error_too_small">NFC-Tag ist zu klein (%1$d Byte benötigt, %2$d Byte verfügbar).</string>
+    <string name="qr_nfc_waiting_body">Halte ein beschreibbares NFC-Tag an die Rückseite deines Geräts.</string>
+    <string name="qr_nfc_waiting_title">Bereit zum Beschreiben des NFC-Tags</string>
+    <string name="qr_nfc_write_success">Auf NFC-Tag geschrieben.</string>
     <string name="qr_places_share_current_cd">QR-Code für aktuellen Standort anzeigen</string>
     <string name="qr_places_share_item_cd">QR-Code für %1$s anzeigen</string>
     <string name="qr_scan_confirm_apply">Details ausfüllen</string>
@@ -552,13 +564,17 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aeroglas · Netzzugang</string>
     <string name="shell_login_agree_tos_checkbox">Ich stimme den Nutzungsbedingungen des Grids zu, bei dem ich mich anmelde</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 oder secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">Das vorherige Gerät beendet seine Sitzung möglicherweise noch. Warte kurz oder melde dich dort ab und versuche die Anmeldung erneut.</string>
+    <string name="shell_login_already_logged_in_retry">Anmeldung wiederholen</string>
     <string name="shell_login_avatar_name">Avatarname</string>
     <string name="shell_login_back_cd">Zurück</string>
     <string name="shell_login_before_logging_in_read_the">Bevor Sie sich anmelden, lesen Sie die von %1$s auf seiner Website veröffentlichten Nutzungsbedingungen.</string>
     <string name="shell_login_biometric_cancelled">Biometrische Entsperrung abgebrochen. Gib dein Passwort manuell ein oder versuche es erneut.</string>
     <string name="shell_login_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
+    <string name="shell_login_biometric_not_found">Für dieses Konto wurde kein gespeichertes Passwort gefunden. Gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_subtitle">Bestätige deine Identität, um das gespeicherte Passwort für %1$s einzufügen</string>
     <string name="shell_login_biometric_title">Gespeichertes Konto entsperren</string>
+    <string name="shell_login_biometric_unavailable">Biometrische Entsperrung ist nicht verfügbar. Gib dein Passwort manuell ein.</string>
     <string name="shell_login_blocker_accept_grid_tos">Akzeptiere die Nutzungsbedingungen von %1$s, um dich anzumelden.</string>
     <string name="shell_login_blocker_accept_tos">Akzeptiere die Nutzungsbedingungen des Grids, um dich anzumelden.</string>
     <string name="shell_login_blocker_enter_mfa_code">Gib den Code aus deiner Authentifizierungs-App ein, um dich zu bestätigen und anzumelden.</string>
@@ -586,6 +602,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Netz</string>
     <string name="shell_login_grid_authentication_terminal">// GRID-BEHÖRDE TERMINAL</string>
     <string name="shell_login_grid_label_optional">Gitterkennzeichen (fakultativ)</string>
+    <string name="shell_login_handoff_banner_local">Handoff bereit — bei der Anmeldung wird dein anderes Gerät in diesem WLAN zuerst um eine saubere Abmeldung gebeten.</string>
+    <string name="shell_login_handoff_banner_region">Handoff wird in %1$s fortgesetzt (Tab %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Handoff wird fortgesetzt (Tab %1$s).</string>
     <string name="shell_login_hide_password_cd">Passwort ausblenden</string>
     <string name="shell_login_home">Zuhause</string>
     <string name="shell_login_invalid_uri_error">Gib eine gültige http://- oder https://-Anmelde-URI ein</string>
