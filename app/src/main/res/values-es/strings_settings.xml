@@ -870,6 +870,21 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de devolución automática actualizado (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Introduce 0 o un número positivo de minutos.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de devolución automática (0 = desactivado)</string>
+    <string name="settings_parcel_admin_ban_duration_always">Siempre</string>
+    <string name="settings_parcel_admin_ban_duration_always_summary">Bloqueo permanente hasta eliminarlo manualmente</string>
+    <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
+    <string name="settings_parcel_admin_ban_duration_hours_invalid">Introduce un número entero de horas entre 1 y 8766.</string>
+    <string name="settings_parcel_admin_ban_duration_hours_label">Horas (1–8766)</string>
+    <string name="settings_parcel_admin_ban_duration_preset_1h">1 h</string>
+    <string name="settings_parcel_admin_ban_duration_preset_24h">24 h</string>
+    <string name="settings_parcel_admin_ban_duration_preset_7d">7 d</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours">Quedan %1$d h</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours_minutes">Quedan %1$d h %2$d min</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_minutes">Quedan %1$d min</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_seconds">Quedan %1$d s</string>
+    <string name="settings_parcel_admin_ban_duration_subtitle">Bloquear a %1$s de esta parcela</string>
+    <string name="settings_parcel_admin_ban_duration_temporary">Temporal</string>
+    <string name="settings_parcel_admin_ban_duration_title">Duración del bloqueo</string>
     <string name="settings_parcel_admin_ban_resident">Vetar residente</string>
     <string name="settings_parcel_admin_banned">Vetados (%1$s)</string>
     <string name="settings_parcel_admin_brush_size">Tamaño del cepillo: %1$s</string>
