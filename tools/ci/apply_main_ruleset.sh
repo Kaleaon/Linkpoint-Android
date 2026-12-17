@@ -10,8 +10,8 @@
 # Requires an authenticated GitHub CLI (`gh auth login`) with repository
 # administration permissions for apply and `--verify`.
 # `--verify-effective` is read-only and only requires `GITHUB_TOKEN` (or
-# `gh auth login`) to query `GET /repos/<owner>/<repo>/rules/branches/<branch>`
-# for `main`, `import-build`, and `tests-only`.
+# `gh auth login`) to query `GET /repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}`
+# against `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`.
 
 set -euo pipefail
 
@@ -283,17 +283,17 @@ sync_branches_for_file() {
 verify_effective_branch_rules() {
     local ruleset_file="$1"
     local branch="$2"
-    local rel_ruleset_path="${ruleset_file#"$REPO_ROOT/"}"
+    local ruleset_rel="${ruleset_file#"$REPO_ROOT"/}"
     local live_json
     if ! live_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rules/branches/${branch}")"; then
-        echo "apply_main_ruleset verify-effective error (${branch}): failed to query /repos/${REPO}/rules/branches/${branch}" >&2
+        echo "apply_main_ruleset verify-effective error (${branch}): failed to query GET /repos/${REPO}/rules/branches/${branch}." >&2
         return 1
     fi
     printf '%s' "$live_json" | ruby -rjson -e '
         expected = JSON.parse(File.read(ARGV[0]))
         repo = ARGV[1]
         branch = ARGV[2]
-        rel_ruleset_path = ARGV[3]
+        ruleset_rel = ARGV[3]
         errors = []
         begin
             live_rules = JSON.parse(STDIN.read)
@@ -429,15 +429,15 @@ verify_effective_branch_rules() {
         unless errors.empty?
             errors.each { |e| STDERR.puts "apply_main_ruleset verify-effective error (#{branch}): #{e}" }
             STDERR.puts ""
-            STDERR.puts "Remediation: Effective branch rules on #{repo} (#{branch}) have drifted from #{rel_ruleset_path}."
-            STDERR.puts "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify the rulesets with:"
+            STDERR.puts "Remediation: Effective branch rules on #{repo} (#{branch}) have drifted from #{ruleset_rel}."
+            STDERR.puts "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:"
             STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo}"
             STDERR.puts "  ./tools/ci/apply_main_ruleset.sh --repo #{repo} --verify"
             exit 1
         end
 
         puts "[apply_main_ruleset] Verified effective branch rules on #{repo} (#{branch})."
-    ' "$ruleset_file" "$REPO" "$branch" "$rel_ruleset_path"
+    ' "$ruleset_file" "$REPO" "$branch" "$ruleset_rel"
 }
 
 verify_effective_rules() {
@@ -447,18 +447,28 @@ verify_effective_rules() {
         verify_failed=1
     fi
 
-    local sync_branches_output
-    if ! sync_branches_output="$(sync_branches_for_file "$SYNC_RULESET_FILE")"; then
+    local sync_branches_raw
+    if ! sync_branches_raw="$(sync_branches_for_file "$SYNC_RULESET_FILE")"; then
         return 1
     fi
 
-    local sync_branch
-    while IFS= read -r sync_branch; do
-        [ -z "$sync_branch" ] && continue
-        if ! verify_effective_branch_rules "$SYNC_RULESET_FILE" "$sync_branch"; then
+    local sync_branches=()
+    local branch
+    while IFS= read -r branch; do
+        [ -z "$branch" ] && continue
+        sync_branches+=("$branch")
+    done <<< "$sync_branches_raw"
+
+    if [ "${#sync_branches[@]}" -eq 0 ]; then
+        echo "apply_main_ruleset error: no sync branches found in ${SYNC_RULESET_FILE}." >&2
+        return 1
+    fi
+
+    for branch in "${sync_branches[@]}"; do
+        if ! verify_effective_branch_rules "$SYNC_RULESET_FILE" "$branch"; then
             verify_failed=1
         fi
-    done <<< "$sync_branches_output"
+    done
 
     return "$verify_failed"
 }
@@ -480,11 +490,10 @@ if [ "$MODE" = "verify" ]; then
 fi
 
 if [ "$MODE" = "verify-effective" ]; then
-    verify_failed=0
     if ! verify_effective_rules; then
-        verify_failed=1
+        exit 1
     fi
-    exit "$verify_failed"
+    exit 0
 fi
 
 for ruleset_file in "${RULESET_FILES[@]}"; do

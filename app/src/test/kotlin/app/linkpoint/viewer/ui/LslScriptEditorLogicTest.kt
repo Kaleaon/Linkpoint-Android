@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -314,5 +318,169 @@ class LslScriptEditorLogicTest {
                 src.contains("if (hasErrorStatus) cs.error else cs.primary") &&
                 src.contains(".linkpointPoliteStatus()"),
         )
+    }
+
+    @Test
+    fun findMatchesSupportsCaseSensitivityAndNonOverlappingSearch() {
+        val sample = "integer count = 0;\nCOUNT = count + 1;\n// aaaa"
+
+        val insensitive = LslScriptEditorLogic.findMatches(sample, "count", matchCase = false)
+        assertEquals(listOf(8..12, 19..23, 27..31), insensitive)
+
+        val sensitive = LslScriptEditorLogic.findMatches(sample, "count", matchCase = true)
+        assertEquals(listOf(8..12, 27..31), sensitive)
+
+        val nonOverlapping = LslScriptEditorLogic.findMatches(sample, "aa", matchCase = true)
+        assertEquals(listOf(41..42, 43..44), nonOverlapping)
+
+        assertTrue(LslScriptEditorLogic.findMatches(sample, "", matchCase = false).isEmpty())
+        assertTrue(LslScriptEditorLogic.findMatches("", "count", matchCase = false).isEmpty())
+    }
+
+    @Test
+    fun stepMatchIndexWrapsAroundAndFormatsCounter() {
+        assertEquals(-1, LslScriptEditorLogic.stepMatchIndex(0, matchCount = 0, delta = 1))
+        assertEquals("0 / 0", LslScriptEditorLogic.formatMatchCounter(-1, 0))
+        assertEquals("0 / 0", LslScriptEditorLogic.formatMatchCounter(0, 0))
+
+        assertEquals(1, LslScriptEditorLogic.stepMatchIndex(0, matchCount = 3, delta = 1))
+        assertEquals(0, LslScriptEditorLogic.stepMatchIndex(2, matchCount = 3, delta = 1))
+        assertEquals(2, LslScriptEditorLogic.stepMatchIndex(0, matchCount = 3, delta = -1))
+        assertEquals(1, LslScriptEditorLogic.stepMatchIndex(2, matchCount = 3, delta = -1))
+
+        assertEquals("1 / 3", LslScriptEditorLogic.formatMatchCounter(0, 3))
+        assertEquals("3 / 3", LslScriptEditorLogic.formatMatchCounter(2, 3))
+    }
+
+    @Test
+    fun replaceMatchUpdatesOnlyActiveMatchAndMarksSourceDirty() {
+        val initial = "integer foo = 1;\nfoo = foo + 2;\n"
+        val matches = LslScriptEditorLogic.findMatches(initial, "foo", matchCase = true)
+        assertEquals(3, matches.size)
+
+        val replaced = LslScriptEditorLogic.replaceMatch(initial, matches, activeIndex = 1, replacement = "bar")
+        assertEquals(1, replaced.replacedCount)
+        assertEquals("integer foo = 1;\nbar = foo + 2;\n", replaced.text)
+        assertTrue(
+            LslScriptEditorLogic.isDirty(
+                hasLoadedSource = true,
+                loadError = null,
+                source = replaced.text,
+                initialSource = initial,
+            ),
+        )
+
+        val outOfBounds = LslScriptEditorLogic.replaceMatch(initial, matches, activeIndex = 99, replacement = "bar")
+        assertEquals(0, outOfBounds.replacedCount)
+        assertEquals(initial, outOfBounds.text)
+    }
+
+    @Test
+    fun replaceAllReplacesEveryMatchRespectingCaseToggle() {
+        val initial = "llSay(0, \"foo\");\n// FOO\nstring foo = \"bar\";"
+
+        val sensitive = LslScriptEditorLogic.replaceAll(initial, "foo", "baz", matchCase = true)
+        assertEquals(2, sensitive.replacedCount)
+        assertEquals("llSay(0, \"baz\");\n// FOO\nstring baz = \"bar\";", sensitive.text)
+
+        val insensitive = LslScriptEditorLogic.replaceAll(initial, "foo", "baz", matchCase = false)
+        assertEquals(3, insensitive.replacedCount)
+        assertEquals("llSay(0, \"baz\");\n// baz\nstring baz = \"bar\";", insensitive.text)
+
+        // Replacement containing query does not loop infinitely
+        val selfExpanding = LslScriptEditorLogic.replaceAll("x + x", "x", "xx", matchCase = true)
+        assertEquals(2, selfExpanding.replacedCount)
+        assertEquals("xx + xx", selfExpanding.text)
+
+        val noMatch = LslScriptEditorLogic.replaceAll(initial, "missing", "baz", matchCase = false)
+        assertEquals(0, noMatch.replacedCount)
+        assertEquals(initial, noMatch.text)
+    }
+
+    @Test
+    fun lineColToOffsetConvertsAndClampsSafelyAcrossLineEndings() {
+        val unix = "line1\nline2\nline3"
+        assertEquals(3, LslScriptEditorLogic.lineCount(unix))
+        assertEquals(0, LslScriptEditorLogic.lineColToOffset(unix, line = 1, col = 1))
+        assertEquals(0, LslScriptEditorLogic.lineColToOffset(unix, line = 0, col = 0))
+        assertEquals(6, LslScriptEditorLogic.lineColToOffset(unix, line = 2, col = 1))
+        assertEquals(8, LslScriptEditorLogic.lineColToOffset(unix, line = 2, col = 3))
+        assertEquals(11, LslScriptEditorLogic.lineColToOffset(unix, line = 2, col = 99))
+        assertEquals(12, LslScriptEditorLogic.lineColToOffset(unix, line = 999, col = 1))
+
+        val crlf = "ab\r\ncd\r\n"
+        assertEquals(3, LslScriptEditorLogic.lineCount(crlf))
+        assertEquals(2, LslScriptEditorLogic.lineColToOffset(crlf, line = 1, col = 99))
+        assertEquals(4, LslScriptEditorLogic.lineColToOffset(crlf, line = 2, col = 1))
+        assertEquals(8, LslScriptEditorLogic.lineColToOffset(crlf, line = 3, col = 1))
+
+        assertEquals(0, LslScriptEditorLogic.lineColToOffset("", line = 5, col = 3))
+    }
+
+    @Test
+    fun parseCompileErrorLocationHandlesSecondLifeAndOpenSimFormats() {
+        // 0-indexed Second Life LSL compiler coordinate clamps 0 -> 1 safely
+        assertEquals(
+            LslErrorLocation(line = 1, col = 15),
+            LslScriptEditorLogic.parseCompileErrorLocation("(0, 15) : ERROR : Syntax error"),
+        )
+        assertEquals(
+            LslErrorLocation(line = 1, col = 1),
+            LslScriptEditorLogic.parseCompileErrorLocation("(0, 0) : ERROR : Unexpected EOF"),
+        )
+        // Standard 1-indexed Second Life / OpenSim coordinate
+        assertEquals(
+            LslErrorLocation(line = 12, col = 4),
+            LslScriptEditorLogic.parseCompileErrorLocation("(12, 4) : Error CS1002: ; expected"),
+        )
+        assertEquals(
+            LslErrorLocation(line = 42, col = 9),
+            LslScriptEditorLogic.parseCompileErrorLocation("Line (42, 9): Name not defined within scope"),
+        )
+        // Word-based line/column diagnostics
+        assertEquals(
+            LslErrorLocation(line = 7, col = 3),
+            LslScriptEditorLogic.parseCompileErrorLocation("Line 7, Column 3: Type mismatch"),
+        )
+        assertEquals(
+            LslErrorLocation(line = 19, col = 1),
+            LslScriptEditorLogic.parseCompileErrorLocation("Syntax error on line 19"),
+        )
+        // Generic non-positional errors remain non-clickable
+        assertNull(LslScriptEditorLogic.parseCompileErrorLocation("Compilation failed"))
+        assertNull(LslScriptEditorLogic.parseCompileErrorLocation("Script upload denied"))
+    }
+
+    @Test
+    fun syntaxTransformationAppliesDistinctMatchHighlightsWithIdentityMapping() {
+        val code = "llSay(0, \"hi\");\nllSay(0, \"bye\");"
+        val matches = LslScriptEditorLogic.findMatches(code, "llSay", matchCase = true)
+        val passiveColor = Color(0x55224466)
+        val activeColor = Color(0x88FFAA00)
+
+        val transformation = LslSyntaxTransformation(
+            keywordColor = Color.Blue,
+            eventColor = Color.Cyan,
+            builtinColor = Color.Magenta,
+            stringColor = Color.Green,
+            commentColor = Color.Gray,
+            matchRanges = matches,
+            activeMatchIndex = 1,
+            matchHighlightColor = passiveColor,
+            activeMatchHighlightColor = activeColor,
+        )
+
+        val transformed = transformation.filter(AnnotatedString(code))
+        assertEquals(code, transformed.text.text)
+        assertEquals(OffsetMapping.Identity, transformed.offsetMapping)
+
+        val bgSpans = transformed.text.spanStyles.filter { it.item.background != Color.Unspecified }
+        assertEquals(2, bgSpans.size)
+        assertEquals(passiveColor, bgSpans[0].item.background)
+        assertEquals(matches[0].first, bgSpans[0].start)
+        assertEquals(matches[0].last + 1, bgSpans[0].end)
+        assertEquals(activeColor, bgSpans[1].item.background)
+        assertEquals(matches[1].first, bgSpans[1].start)
+        assertEquals(matches[1].last + 1, bgSpans[1].end)
     }
 }

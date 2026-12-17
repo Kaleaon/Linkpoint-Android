@@ -150,7 +150,7 @@
     <string name="settings_background_battery_opt_title">Android Battery Optimization</string>
     <string name="settings_background_battery_opt_unrestricted">Unrestricted — Android will not pause Linkpoint in the background. Tap to review system settings.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Off — lets Android sleep Wi-Fi when idle to save battery</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while logged in to reduce background drops</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
     <string name="settings_brand_header_title">Linkpoint Settings</string>
     <string name="settings_cache_cached_grids_active_badge">Active</string>

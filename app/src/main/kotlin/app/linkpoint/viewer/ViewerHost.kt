@@ -259,6 +259,8 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
+import app.linkpoint.viewer.world.ExternalPresentationPolicy
+import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -274,6 +276,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.VideoAudioPcmTapProvider
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
@@ -1305,6 +1308,11 @@ class ViewerHost(
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
     ).also { soundControllerRef = it }
 
+    /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
+    val worldAudioPcmTapProvider: VideoAudioPcmTapProvider = VideoAudioPcmTapProvider {
+        soundController.openWorldAudioPcmTap()
+    }
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -2048,6 +2056,93 @@ class ViewerHost(
         updateAppBatterySaver(prefs.batterySaverEnabled)
     }
 
+    private val _externalPresentationState = MutableStateFlow(
+        ExternalPresentationState(availableDisplays = displayPowerMonitor.externalDisplays.value),
+    )
+
+    /** Live dual-display Presentation Theater Mode state observed by MainActivity and WorldScreen. */
+    val externalPresentationState: StateFlow<ExternalPresentationState> = _externalPresentationState.asStateFlow()
+
+    private val _activeWorldRenderEngine = MutableStateFlow<WorldRenderEngine?>(null)
+
+    /** Active 3D [WorldRenderEngine] currently mounted by WorldScreen, or null when unmounted. */
+    val activeWorldRenderEngine: StateFlow<WorldRenderEngine?> = _activeWorldRenderEngine.asStateFlow()
+
+    internal fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
+        _activeWorldRenderEngine.value = engine
+        if (engine == null || !engine.supportsExternalPresentationDisplay) {
+            _externalPresentationState.update { current ->
+                if (current.theaterModeEnabled) {
+                    ExternalPresentationPolicy.setTheaterModeEnabled(current, enabled = false)
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    internal fun unregisterActiveWorldRenderEngine(engine: WorldRenderEngine) {
+        if (_activeWorldRenderEngine.value === engine) {
+            registerActiveWorldRenderEngine(null)
+        }
+    }
+
+    fun setTheaterModeEnabled(
+        enabled: Boolean,
+        displayId: Int? = null,
+    ) {
+        if (enabled) {
+            val fresh = displayPowerMonitor.refreshExternalDisplays()
+            _externalPresentationState.update { current ->
+                val synced = ExternalPresentationPolicy.onAvailableDisplaysChanged(current, fresh)
+                ExternalPresentationPolicy.setTheaterModeEnabled(synced, enabled = true, preferredDisplayId = displayId)
+            }
+        } else {
+            _externalPresentationState.update { current ->
+                ExternalPresentationPolicy.setTheaterModeEnabled(current, enabled = false)
+            }
+        }
+    }
+
+    fun toggleTheaterMode() {
+        val current = _externalPresentationState.value
+        setTheaterModeEnabled(enabled = !current.theaterModeEnabled)
+    }
+
+    fun setExternalDisplayShowWornHuds(show: Boolean) {
+        _externalPresentationState.update { current ->
+            if (current.showWornHudsOnExternalDisplay == show) {
+                current
+            } else {
+                current.copy(showWornHudsOnExternalDisplay = show)
+            }
+        }
+    }
+
+    fun toggleExternalDisplayShowWornHuds() {
+        setExternalDisplayShowWornHuds(!_externalPresentationState.value.showWornHudsOnExternalDisplay)
+    }
+
+    fun selectExternalPresentationDisplay(displayId: Int) {
+        setTheaterModeEnabled(enabled = true, displayId = displayId)
+    }
+
+    internal fun updateExternalPresentationSurfaceReady(
+        ready: Boolean,
+        widthPx: Int = 0,
+        heightPx: Int = 0,
+    ) {
+        _externalPresentationState.update { current ->
+            ExternalPresentationPolicy.onSurfaceReadyChanged(current, ready, widthPx, heightPx)
+        }
+    }
+
+    internal fun onExternalPresentationDismissed(displayId: Int? = null) {
+        _externalPresentationState.update { current ->
+            ExternalPresentationPolicy.onPresentationDismissed(current, displayId)
+        }
+    }
+
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
@@ -2127,6 +2222,14 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
+    internal fun isReconnectOrLoginActive(): Boolean {
+        val state = session.state.value
+        return state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginUi.value is LoginUi.Working ||
+            isAutoReconnectActive()
+    }
+
     private fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
@@ -2140,11 +2243,16 @@ class ViewerHost(
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
         )
+        val reconnectActive = state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING ||
+            loginInProgress ||
+            autoReconnectActive
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
             agentPaused = agentPaused,
             voiceContinuityActive = voiceContinuityActive,
+            reconnectActive = reconnectActive,
         )
     }
 
@@ -3135,6 +3243,13 @@ class ViewerHost(
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
+            }
+        }
+        scope.launch {
+            displayPowerMonitor.externalDisplays.collect { displays ->
+                _externalPresentationState.update { current ->
+                    ExternalPresentationPolicy.onAvailableDisplaysChanged(current, displays)
+                }
             }
         }
         scope.launch {
@@ -6488,6 +6603,13 @@ class ViewerHost(
 
     fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
 
+    fun onScreenRecordingStateChanged(
+        sourceToken: Any,
+        recordingVisible: Boolean,
+    ) {
+        privacyShieldController.onScreenRecordingStateChanged(sourceToken, recordingVisible)
+    }
+
     fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
         privacyShieldController.onScreenRecordingStateChanged(recordingVisible)
     }
@@ -9545,13 +9667,15 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
 
 /**
  * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
- * either the app is in the foreground (allowed on Android 12+) or [LocalGridService] is already
- * running (safe to update in place while the app is in the background).
+ * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
+ * either the app is in the foreground or [LocalGridService] is already running (safe to update in
+ * place while the app is in the background).
  */
 internal fun shouldStartLocalGridForegroundService(
     appInForeground: Boolean,
     serviceRunning: Boolean,
-): Boolean = appInForeground || serviceRunning
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean = sdkInt < Build.VERSION_CODES.S || appInForeground || serviceRunning
 
 /**
  * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
@@ -9567,10 +9691,12 @@ internal fun startLocalGridForegroundService(
     setLocalGridShareable: () -> Unit,
     updateStatus: (LocalGridStatus) -> Unit,
     startForegroundService: () -> Unit,
+    sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     if (!shouldStartLocalGridForegroundService(
             appInForeground = appInForeground,
             serviceRunning = serviceRunning,
+            sdkInt = sdkInt,
         )
     ) {
         updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
@@ -9584,7 +9710,10 @@ internal fun startLocalGridForegroundService(
     try {
         startForegroundService()
     } catch (e: Exception) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+        if (sdkInt >= Build.VERSION_CODES.S &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            e is ForegroundServiceStartNotAllowedException
+        ) {
             setLocalGridEnabled(currentLocalGridEnabled)
             updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
         } else {

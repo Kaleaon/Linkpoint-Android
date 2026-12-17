@@ -713,11 +713,15 @@
     <string name="social_voice_action_join_spatial">الانضمام إلى الصوت المكاني</string>
     <string name="social_voice_action_leave">ارحل</string>
     <string name="social_voice_action_mute_mic">كتم الميكروفون</string>
+    <string name="social_voice_action_resume_audio">استئناف الصوت</string>
     <string name="social_voice_action_unmute_mic">ميكانيكي غير لطيف</string>
     <string name="social_voice_active_speakers_header">المتحدثون النشطون (%1$d)</string>
     <string name="social_voice_aec_title">إلغاء ايكو</string>
     <string name="social_voice_agc_title">التحكم التلقائي في الكسب (AGC)</string>
     <string name="social_voice_audio_output_title">مخرج الصوت</string>
+    <string name="social_voice_audio_paused_body">يستخدم تطبيق آخر الصوت حاليًا. اضغط على استئناف الصوت لسماع المتحدثين مجددًا.</string>
+    <string name="social_voice_audio_paused_state">تم إيقاف الصوت مؤقتًا بواسطة تطبيق آخر</string>
+    <string name="social_voice_audio_paused_title">تم إيقاف الصوت الصوتي مؤقتًا</string>
     <string name="social_voice_audio_processing_title">تجهيز المواد السمعية</string>
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
@@ -786,6 +790,7 @@
     <string name="social_voice_ns_max">ماكس</string>
     <string name="social_voice_ns_med">متوسط</string>
     <string name="social_voice_ns_off">قبالة</string>
+    <string name="social_voice_pill_audio_paused">الصوت متوقف</string>
     <string name="social_voice_pill_error">خطأ صوت</string>
     <string name="social_voice_pill_idle">الصوت</string>
     <string name="social_voice_pill_joining">الانضمام…</string>
@@ -806,6 +811,7 @@
     <string name="social_voice_ptt_tap_to_mute">التحول إلى المتحولين</string>
     <string name="social_voice_ptt_tap_to_talk">تابوت التحدث</string>
     <string name="social_voice_ptt_transmitting">جارٍ الإرسال…</string>
+    <string name="social_voice_resume_audio_cd">تم إيقاف الصوت مؤقتًا بواسطة تطبيق آخر. اضغط لاستئناف الصوت.</string>
     <string name="social_voice_route_bluetooth">سماعة بلوتوث</string>
     <string name="social_voice_route_earpiece">سماعة الأذن</string>
     <string name="social_voice_route_speaker">مكبر الصوت</string>
@@ -844,6 +850,7 @@
         <item quantity="many">الصوت المكاني متصل · %1$d نشطًا</item>
         <item quantity="other">الصوت المكاني متصل · %1$d نشط</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · الصوت متوقف</string>
     <string name="social_voice_status_suffix_listen_only">:: الاستماع فقط</string>
     <string name="social_voice_status_suffix_mod_muted">:: طفرة متحركة</string>
     <string name="social_voice_status_unavailable">الصوت غير متاح: %1$s</string>
