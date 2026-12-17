@@ -1247,6 +1247,11 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("--handle-post-merge-push", pr_cleanup_wf)
         self.assertIn("cancel-in-progress: false", pr_cleanup_wf)
 
+        # post-merge-push-guard runs on `push` using the pushed commit's workflow YAML,
+        # so it must check out the pushed commit (not default_branch) to keep CLI flags in sync.
+        post_merge_section = pr_cleanup_wf.split("post-merge-push-guard:", 1)[1]
+        self.assertNotIn("default_branch", post_merge_section)
+
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
         self.assertGreaterEqual(hygiene_wf.count('--prefix ""'), 2)
 
