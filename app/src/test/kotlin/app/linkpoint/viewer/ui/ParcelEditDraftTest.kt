@@ -273,6 +273,36 @@ class ParcelEditDraftTest {
     }
 
     @Test
+    fun clearDirtyFieldsDelegatesToReconcileForCleanSyncAndRemainingDirtyConflicts() {
+        val initial = parcel(
+            name = "Old Harbor",
+            musicUrl = "https://old.example/music.mp3",
+            otherCleanTime = 15,
+        )
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withName("Saved Harbor")
+            .withAutoReturnText("60")
+
+        val confirmed = initial.copy(
+            name = "Saved Harbor",
+            musicUrl = "https://remote.example/new.mp3",
+            otherCleanTime = 30,
+        )
+        val afterGeneralSave = edited.clearDirtyForUpdateFlags(ParcelUpdateFlags.NAME, confirmed)
+
+        assertFalse(afterGeneralSave.isDirty(ParcelDraftField.NAME))
+        assertEquals("Saved Harbor", afterGeneralSave.name)
+        assertEquals("https://remote.example/new.mp3", afterGeneralSave.musicUrl)
+        assertTrue(afterGeneralSave.isDirty(ParcelDraftField.AUTO_RETURN))
+        assertEquals("60", afterGeneralSave.autoReturnText)
+        assertTrue(
+            "Server change to remaining dirty field must set serverChangedWhileDirty",
+            afterGeneralSave.serverChangedWhileDirty,
+        )
+        assertEquals(confirmed, afterGeneralSave.baseline)
+    }
+
+    @Test
     fun parcelRetryBoundsForPositionSnapsToFourMeterGridAndHandlesNullAndEdges() {
         assertEquals(
             ParcelSelectionBounds(124f, 124f, 128f, 128f),

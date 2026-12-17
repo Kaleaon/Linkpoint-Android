@@ -869,6 +869,17 @@
     <string name="settings_parcel_bounds_zoom_in">Приблизить</string>
     <string name="settings_parcel_bounds_zoom_level">%1$s×</string>
     <string name="settings_parcel_bounds_zoom_out">Отдалить</string>
+    <string name="settings_parcel_script_info_empty">На этом участке не найдено объектов со скриптами.</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s КБ · URL: %2$s</string>
+    <string name="settings_parcel_script_info_error">Не удалось загрузить сведения о скриптах участка (%1$s).</string>
+    <string name="settings_parcel_script_info_loading">Загрузка данных о скриптах участка…</string>
+    <string name="settings_parcel_script_info_refresh">Обновить</string>
+    <string name="settings_parcel_script_info_summary">Всего: %1$s КБ · URL: %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">Всего: %1$s / %2$s КБ · URL: %3$s</string>
+    <string name="settings_parcel_script_info_title">Сведения о скриптах участка</string>
+    <string name="settings_parcel_script_info_toggle_hide">Скрыть скрипты</string>
+    <string name="settings_parcel_script_info_toggle_show">Скрипты участка</string>
+    <string name="settings_parcel_script_info_unavailable">Сведения о скриптах участка недоступны в этой сети или без подключения.</string>
     <string name="settings_parcel_terraform_mode_tab">Кисть терраформирования</string>
     <string name="settings_reduce_motion">Уменьшить анимацию</string>
     <string name="settings_reduce_motion_disabled_summary">Следует системной настройке Android; включите, чтобы отключить лишнюю анимацию в Linkpoint</string>

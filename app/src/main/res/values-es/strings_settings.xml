@@ -852,6 +852,17 @@
     <string name="settings_parcel_bounds_zoom_in">Acercar</string>
     <string name="settings_parcel_bounds_zoom_level">%1$s×</string>
     <string name="settings_parcel_bounds_zoom_out">Alejar</string>
+    <string name="settings_parcel_script_info_empty">No se informaron objetos con scripts en esta parcela.</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s KB · Enlaces: %2$s</string>
+    <string name="settings_parcel_script_info_error">No se pudo cargar la información de scripts de la parcela (%1$s).</string>
+    <string name="settings_parcel_script_info_loading">Cargando uso de scripts de la parcela…</string>
+    <string name="settings_parcel_script_info_refresh">Actualizar</string>
+    <string name="settings_parcel_script_info_summary">Total: %1$s KB · Enlaces: %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">Total: %1$s / %2$s KB · Enlaces: %3$s</string>
+    <string name="settings_parcel_script_info_title">Información de scripts de la parcela</string>
+    <string name="settings_parcel_script_info_toggle_hide">Ocultar info de scripts</string>
+    <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
+    <string name="settings_parcel_script_info_unavailable">La información de scripts de la parcela no está disponible en esta red o sin conexión.</string>
     <string name="settings_parcel_terraform_mode_tab">Pincel de terraformación</string>
     <string name="settings_reduce_motion">Reducir el movimiento</string>
     <string name="settings_reduce_motion_disabled_summary">Sigue Android Eliminar Animaciones configuración; encender para deshabilitar movimiento no esencial en Linkpoint</string>

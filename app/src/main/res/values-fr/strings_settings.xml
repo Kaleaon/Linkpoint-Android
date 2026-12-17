@@ -852,6 +852,17 @@
     <string name="settings_parcel_bounds_zoom_in">Zoom avant</string>
     <string name="settings_parcel_bounds_zoom_level">%1$s×</string>
     <string name="settings_parcel_bounds_zoom_out">Zoom arrière</string>
+    <string name="settings_parcel_script_info_empty">Aucun objet scripté signalé sur cette parcelle.</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s Ko · URLs : %2$s</string>
+    <string name="settings_parcel_script_info_error">Impossible de charger les infos scripts de la parcelle (%1$s).</string>
+    <string name="settings_parcel_script_info_loading">Chargement de l\'utilisation des scripts de la parcelle…</string>
+    <string name="settings_parcel_script_info_refresh">Actualiser</string>
+    <string name="settings_parcel_script_info_summary">Total : %1$s Ko · URLs : %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">Total : %1$s / %2$s Ko · URLs : %3$s</string>
+    <string name="settings_parcel_script_info_title">Infos scripts de la parcelle</string>
+    <string name="settings_parcel_script_info_toggle_hide">Masquer infos scripts</string>
+    <string name="settings_parcel_script_info_toggle_show">Infos scripts</string>
+    <string name="settings_parcel_script_info_unavailable">Les infos scripts de la parcelle sont indisponibles sur cette grille ou hors ligne.</string>
     <string name="settings_parcel_terraform_mode_tab">Pinceau de terraformation</string>
     <string name="settings_reduce_motion">Réduire le mouvement</string>
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>

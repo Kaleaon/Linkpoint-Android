@@ -228,42 +228,40 @@ data class ParcelEditDraft(
         fieldsToClear: Set<ParcelDraftField>,
         confirmedParcel: ParcelInfo?,
     ): ParcelEditDraft {
-        val syncSource = confirmedParcel?.takeIf { it.localId == localId } ?: baseline
         val remainingDirty = dirtyFields - fieldsToClear
-        return copy(
-            baseline = syncSource,
-            name = if (ParcelDraftField.NAME in fieldsToClear) syncSource.name else name,
-            description = if (ParcelDraftField.DESCRIPTION in fieldsToClear) syncSource.description else description,
-            musicUrl = if (ParcelDraftField.MUSIC_URL in fieldsToClear) syncSource.musicUrl else musicUrl,
-            mediaUrl = if (ParcelDraftField.MEDIA_URL in fieldsToClear) syncSource.mediaUrl else mediaUrl,
-            flags = if (ParcelDraftField.FLAGS in fieldsToClear) syncSource.parcelFlags else flags,
+        val cleared = copy(
+            name = if (ParcelDraftField.NAME in fieldsToClear) baseline.name else name,
+            description = if (ParcelDraftField.DESCRIPTION in fieldsToClear) baseline.description else description,
+            musicUrl = if (ParcelDraftField.MUSIC_URL in fieldsToClear) baseline.musicUrl else musicUrl,
+            mediaUrl = if (ParcelDraftField.MEDIA_URL in fieldsToClear) baseline.mediaUrl else mediaUrl,
+            flags = if (ParcelDraftField.FLAGS in fieldsToClear) baseline.parcelFlags else flags,
             landingType = if (ParcelDraftField.LANDING_TYPE in fieldsToClear) {
-                ParcelLandingType.fromCode(syncSource.landingType)
+                ParcelLandingType.fromCode(baseline.landingType)
             } else {
                 landingType
             },
             landingLocation = if (ParcelDraftField.LANDING_LOCATION in fieldsToClear) {
-                syncSource.userLocation
+                baseline.userLocation
             } else {
                 landingLocation
             },
             landingLookAt = if (ParcelDraftField.LANDING_LOOK_AT in fieldsToClear) {
-                syncSource.userLookAt
+                baseline.userLookAt
             } else {
                 landingLookAt
             },
             autoReturnText = if (ParcelDraftField.AUTO_RETURN in fieldsToClear) {
-                syncSource.otherCleanTime.toString()
+                baseline.otherCleanTime.toString()
             } else {
                 autoReturnText
             },
             passPriceText = if (ParcelDraftField.PASS_PRICE in fieldsToClear) {
-                syncSource.passPrice.coerceAtLeast(0).toString()
+                baseline.passPrice.coerceAtLeast(0).toString()
             } else {
                 passPriceText
             },
             passHoursText = if (ParcelDraftField.PASS_HOURS in fieldsToClear) {
-                formatParcelPassHoursInput(syncSource.passHours)
+                formatParcelPassHoursInput(baseline.passHours)
             } else {
                 passHoursText
             },
@@ -272,6 +270,11 @@ data class ParcelEditDraft(
             pendingParcelSwitch = if (remainingDirty.isEmpty()) null else pendingParcelSwitch,
             dismissedSwitchLocalId = if (remainingDirty.isEmpty()) null else dismissedSwitchLocalId,
         )
+        return if (confirmedParcel != null && confirmedParcel.localId == localId && confirmedParcel != baseline) {
+            cleared.reconcile(confirmedParcel)
+        } else {
+            cleared
+        }
     }
 
     private inline fun updateField(

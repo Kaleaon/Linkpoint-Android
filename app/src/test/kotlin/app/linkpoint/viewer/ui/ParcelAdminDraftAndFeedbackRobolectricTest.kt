@@ -503,4 +503,90 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         val _ = composeRule.onNodeWithText(app.getString(R.string.action_retry)).assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.social_info_dismiss)).assertIsDisplayed()
     }
+
+    @Test
+    fun savingAfterKeepEditingOnSwitchedParcelIsBlockedForPropertiesAndAutoReturn() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcelA = sampleParcel(localId = 10, name = "Parcel Alpha", otherCleanTime = 15)
+        val parcelB = sampleParcel(localId = 20, name = "Parcel Beta", otherCleanTime = 15)
+        configureSession(app.host.session, ConnectionState.CONNECTED, parcel = parcelA)
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+
+        val nameInput = composeRule.onNodeWithTag("parcel_name_input")
+        nameInput.performScrollTo().performTextClearance()
+        nameInput.performTextInput("Unsaved Alpha")
+        composeRule.waitForIdle()
+
+        // Cross onto parcelB and choose Keep editing
+        emitParcel(app.host.session, parcelB)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_draft_keep_editing").performClick()
+        composeRule.waitForIdle()
+
+        // Saving general properties must be blocked so parcelB is never overwritten
+        val switchedNotice = app.getString(R.string.settings_parcel_admin_parcel_switched_notice, "Parcel Beta")
+        val _ = composeRule.onNodeWithTag("parcel_save_general").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_save_general_progress", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(switchedNotice, substring = true).assertIsDisplayed()
+
+        // Applying auto-return must also be blocked on the switched parcel
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "objects")
+        composeRule.waitForIdle()
+        val autoReturnInput = composeRule.onNodeWithTag("parcel_auto_return_input")
+        autoReturnInput.performScrollTo().performTextClearance()
+        autoReturnInput.performTextInput("45")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_auto_return_apply").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_auto_return_apply_progress", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+    }
+
+    @Test
+    fun savingAndRetryingWhileDisconnectedEmitsReconnectingErrorWithoutThrowing() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val initial = sampleParcel(localId = 14, name = "Harbor Lot", otherCleanTime = 15)
+        configureSession(app.host.session, ConnectionState.CONNECTED, parcel = initial)
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+
+        val nameInput = composeRule.onNodeWithTag("parcel_name_input")
+        nameInput.performScrollTo().performTextClearance()
+        nameInput.performTextInput("Offline Edit")
+        composeRule.waitForIdle()
+
+        // Drop connection while keeping the parcel loaded
+        configureSession(app.host.session, ConnectionState.RECONNECTING, parcel = initial)
+        composeRule.waitForIdle()
+
+        val disconnectedText = app.getString(R.string.shell_reconnecting_action_unavailable)
+
+        // Saving general properties while reconnecting emits Error instead of throwing
+        val _ = composeRule.onNodeWithTag("parcel_save_general").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_save_general_progress", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
+
+        // Clicking Retry while still reconnecting also emits Error without throwing
+        val _ = composeRule.onNodeWithText(app.getString(R.string.action_retry)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_save_general_progress", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
+
+        // Applying auto-return while reconnecting also emits Error without throwing
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "objects")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_auto_return_apply").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_auto_return_apply_progress", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
+    }
 }

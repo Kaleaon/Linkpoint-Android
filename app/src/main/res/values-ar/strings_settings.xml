@@ -903,6 +903,17 @@
     <string name="settings_parcel_bounds_zoom_in">تكبير</string>
     <string name="settings_parcel_bounds_zoom_level">%1$s×</string>
     <string name="settings_parcel_bounds_zoom_out">تصغير</string>
+    <string name="settings_parcel_script_info_empty">لم يتم الإبلاغ عن كائنات تحتوي على سكربتات في هذه القطعة.</string>
+    <string name="settings_parcel_script_info_entry_metrics">%1$s كيلوبايت · الروابط: %2$s</string>
+    <string name="settings_parcel_script_info_error">تعذر تحميل معلومات سكربتات القطعة (%1$s).</string>
+    <string name="settings_parcel_script_info_loading">جارٍ تحميل استخدام سكربتات القطعة…</string>
+    <string name="settings_parcel_script_info_refresh">تحديث</string>
+    <string name="settings_parcel_script_info_summary">الإجمالي: %1$s كيلوبايت · الروابط: %2$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">الإجمالي: %1$s / %2$s كيلوبايت · الروابط: %3$s</string>
+    <string name="settings_parcel_script_info_title">معلومات سكربتات القطعة</string>
+    <string name="settings_parcel_script_info_toggle_hide">إخفاء معلومات السكربتات</string>
+    <string name="settings_parcel_script_info_toggle_show">معلومات السكربتات</string>
+    <string name="settings_parcel_script_info_unavailable">معلومات سكربتات القطعة غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="settings_parcel_terraform_mode_tab">فرشاة تشكيل الأرض</string>
     <string name="settings_reduce_motion">خفض الطلب</string>
     <string name="settings_reduce_motion_disabled_summary">وضع أهداف إزالة الكويكبات؛ التحول إلى حركة غير أساسية لا يمكن الاستغناء عنها في Linkpoint</string>
