@@ -1280,6 +1280,69 @@ class AppAudioFocusCoordinatorTest {
     }
 
     @Test
+    fun telecomVoiceHoldPausesParcelMediaAndResumesToDuckedAndGained() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        // Start parcel media -> GAINED.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Telecom voice activates -> parcel media ducks without raw voice focus request.
+        coordinator.setTelecomVoiceActive(true)
+        assertTrue(coordinator.isTelecomVoiceActive)
+        assertFalse(coordinator.isTelecomVoiceHeld)
+        assertEquals(0, bridge.voiceRequestCount)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Telecom call placed on hold (e.g., interrupting cellular call) -> parcel media pauses.
+        coordinator.setTelecomVoiceHeld(true)
+        assertTrue(coordinator.isTelecomVoiceHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Re-applying media wanted or recovery while held stays PAUSED and never requests raw media focus.
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.PAUSED, coordinator.requestMediaFocusRecovery())
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Telecom call resumes -> parcel media returns to DUCKED (still under active Telecom voice).
+        coordinator.setTelecomVoiceHeld(false)
+        assertFalse(coordinator.isTelecomVoiceHeld)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Telecom voice ends while held -> clears hold flag and restores parcel media to GAINED.
+        coordinator.setTelecomVoiceHeld(true)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        coordinator.setTelecomVoiceActive(false)
+        assertFalse(coordinator.isTelecomVoiceActive)
+        assertFalse(coordinator.isTelecomVoiceHeld)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertEquals(2, bridge.mediaRequestCount)
+    }
+
+    @Test
+    fun telecomVoiceHoldIgnoredWhenInactiveAndClearedOnRelease() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        coordinator.setTelecomVoiceHeld(true)
+        assertFalse(coordinator.isTelecomVoiceHeld)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+
+        coordinator.setTelecomVoiceActive(true)
+        coordinator.setTelecomVoiceHeld(true)
+        assertTrue(coordinator.isTelecomVoiceHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        coordinator.release()
+        assertFalse(coordinator.isTelecomVoiceActive)
+        assertFalse(coordinator.isTelecomVoiceHeld)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
     fun releaseClearsTelecomVoiceActiveSoSubsequentMediaAndRingtoneRequestsSucceed() {
         val bridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(bridge)
