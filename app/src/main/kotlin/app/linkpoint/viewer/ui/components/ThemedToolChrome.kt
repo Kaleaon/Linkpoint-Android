@@ -261,7 +261,7 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
 
-        look.card == CardStyle.BOX && pack.uppercaseHeaders ->
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
@@ -298,7 +298,7 @@ internal fun panelChromeStyle(
     val closeIconSize: Dp? = when {
         isBeveled -> 13.dp
 
-        look.card in setOf(CardStyle.CAP, CardStyle.BOX, CardStyle.RULE, CardStyle.CHAMFER) ||
+        look.card in setOf(CardStyle.CAP, CardStyle.BOX, CardStyle.CRT, CardStyle.RULE, CardStyle.CHAMFER) ||
             pack.navChrome == NavChrome.MAC_AQUA -> 18.dp
 
         else -> null
@@ -306,26 +306,38 @@ internal fun panelChromeStyle(
     val divider = when {
         look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
+        look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
         look.card == CardStyle.FLAT -> PanelDividerStyle.NONE
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
         look.card == CardStyle.CAP -> PanelSubtitlePlacement.BELOW_HEADER
-        look.card == CardStyle.BOX && pack.uppercaseHeaders -> PanelSubtitlePlacement.BELOW_HEADER
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders -> PanelSubtitlePlacement.BELOW_HEADER
         else -> PanelSubtitlePlacement.IN_HEADER
     }
     val headerBackground = when {
-        look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> accentColor
+        (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
+            look.head == HeadStyle.TITLEBAR -> accentColor
+
         look.card == CardStyle.CHAMFER -> accentColor.copy(alpha = 0.14f)
-        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> accentColor.copy(alpha = 0.14f)
+
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> accentColor.copy(alpha = 0.14f)
+
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
+
         pack.navChrome == NavChrome.ORBITAL_HUD -> accentColor.copy(alpha = 0.10f)
+
         else -> Color.Transparent
     }
     val titleStyle = when (look.head) {
         HeadStyle.SWEEP -> typography.labelLarge.copy(
             letterSpacing = if (look.card == CardStyle.CAP) 1.6.sp else pack.headerLetterSpacing.sp,
             fontWeight = FontWeight.Bold,
+        )
+
+        HeadStyle.TITLEBAR -> typography.labelLarge.copy(
+            fontWeight = FontWeight.Bold,
+            letterSpacing = pack.headerLetterSpacing.sp,
         )
 
         HeadStyle.PIVOT -> if (look.card == CardStyle.FLAT) {
@@ -340,22 +352,28 @@ internal fun panelChromeStyle(
 
         HeadStyle.STACK -> when {
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-            look.card == CardStyle.BOX && pack.uppercaseHeaders -> typography.labelLarge.copy(letterSpacing = 1.1.sp)
+
+            (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
+                typography.labelLarge.copy(letterSpacing = 1.1.sp)
+
             look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+
             pack.navChrome == NavChrome.ORBITAL_HUD -> typography.titleSmall.copy(letterSpacing = 1.1.sp)
+
             pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+
             else -> typography.titleMedium
         }
     }
     val formatTitle: (String) -> String = when {
         look.card == CardStyle.FLAT -> { s -> s.lowercase() }
         pack.navChrome == NavChrome.LEFT_RAIL -> { s -> "◆ ${s.uppercase()}" }
-        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> { s -> "[ ${s.uppercase()} ]" }
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> { s -> "[ ${s.uppercase()} ]" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
     }
     val formatSubtitle: (String) -> String = when {
-        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
     }
@@ -363,6 +381,8 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.secondary
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT)
+
+        look.head == HeadStyle.TITLEBAR -> headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> {
             val orbitalHeaderBg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
@@ -374,7 +394,8 @@ internal fun panelChromeStyle(
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
 
-        look.head == HeadStyle.SWEEP || (look.card == CardStyle.BOX && pack.uppercaseHeaders) ||
+        look.head == HeadStyle.SWEEP || look.head == HeadStyle.TITLEBAR ||
+            ((look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders) ||
             look.card == CardStyle.FLAT || look.head == HeadStyle.EDITORIAL -> headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> subtitleColor

@@ -794,7 +794,12 @@ internal object DesignTokenCodegen {
             val cornerProfile = layout["cornerProfile"] as String
             val densityProfile = layout["densityProfile"] as String
             val motionProfile = layout["motionProfile"] as String
-            val shadowPolicy = layout["shadowPolicy"] as String
+            val shadowPolicy = requireNotNull(layout["shadowPolicy"] as? String) {
+                "Missing required 'shadowPolicy' on layout '$constName' in canonical-tokens.json"
+            }
+            require(shadowPolicy in setOf("NONE", "BEVEL", "ELEVATED")) {
+                "Invalid 'shadowPolicy' '$shadowPolicy' on layout '$constName' in canonical-tokens.json; expected NONE, BEVEL, or ELEVATED"
+            }
             val look = layout["look"] as Map<String, Any?>
             val lookHead = look["head"] as String
             val lookCard = look["card"] as String
