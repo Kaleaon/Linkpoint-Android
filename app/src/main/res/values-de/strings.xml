@@ -229,6 +229,8 @@
         <item quantity="other">Pausiert %1$d Min.</item>
     </plurals>
     <string name="group_mute_status_until_relog">Bis zum Relog</string>
+    <string name="group_notice_attachment_picker_close_cd">Anhangsauswahl schließen</string>
+    <string name="group_notice_attachment_picker_title">Inventarobjekt anhängen</string>
     <string name="group_post_notice_attachment_label">Bestandsanlage (fakultativ)</string>
     <string name="group_post_notice_attachment_none">Keine</string>
     <string name="group_post_notice_body">Nachricht</string>
@@ -486,6 +488,19 @@
     <string name="inventory_settings_use_shared">Geteilte Umgebung verwenden</string>
     <string name="inventory_settings_use_shared_desc">Lokale Überschreibung aufheben und Regions-/Parzellenbeleuchtung wiederherstellen</string>
     <string name="inventory_share_action_short">Teilen</string>
+    <string name="inventory_share_blocked_current_outfit_folder">Ordner im aktuellen Outfit können nicht geteilt werden.</string>
+    <string name="inventory_share_blocked_current_outfit_item">Objekte im aktuellen Outfit können nicht direkt geteilt werden.</string>
+    <string name="inventory_share_blocked_folder_contains_links">Ordner mit Inventar-Links können nicht direkt geteilt werden.</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">Ordner mit nicht übertragbaren Objekten können nicht geteilt werden.</string>
+    <string name="inventory_share_blocked_folder_generic">Dieser Ordner kann nicht geteilt werden.</string>
+    <string name="inventory_share_blocked_item_generic">Dieses Objekt kann nicht geteilt werden.</string>
+    <string name="inventory_share_blocked_library_folder">Bibliotheksordner können nicht direkt geteilt werden.</string>
+    <string name="inventory_share_blocked_library_item">Bibliotheksobjekte können nicht direkt geteilt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
+    <string name="inventory_share_blocked_link_item">Inventar-Links können nicht direkt geteilt werden.</string>
+    <string name="inventory_share_blocked_non_transferable_item">Dieses Objekt ist nicht übertragbar.</string>
+    <string name="inventory_share_blocked_system_folder">Systemordner können nicht geteilt werden.</string>
+    <string name="inventory_share_blocked_trash_folder">Verschiebe diesen Ordner aus dem Papierkorb, bevor du ihn teilst.</string>
+    <string name="inventory_share_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es teilst.</string>
     <string name="inventory_share_clear_search_cd">Suche löschen</string>
     <string name="inventory_share_dialog_title">Teilen Sie \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
@@ -502,6 +517,7 @@
     <string name="inventory_share_picker_folder_confirm_action">Ordner teilen</string>
     <string name="inventory_share_picker_folder_confirm_body">Ordner \"%1$s\" und dessen Inhalt an %2$s senden?</string>
     <string name="inventory_share_picker_folder_confirm_title">Ordner teilen?</string>
+    <string name="inventory_share_picker_folder_fallback">Ordner</string>
     <string name="inventory_share_picker_folder_load_failed">Ordnerinhalt konnte nicht geladen werden. Bitte erneut versuchen.</string>
     <string name="inventory_share_picker_folder_share_cd">Ordner %1$s teilen</string>
     <string name="inventory_share_picker_invalid_recipient">Wählen Sie einen anderen Bewohner für Inventarangebote.</string>
@@ -650,6 +666,13 @@
     <string name="offline_grid_oar_working">OAR-Archiv wird verarbeitet…</string>
     <string name="offline_grid_password">Passwort</string>
     <string name="offline_grid_reset_password_btn">Passwort zurücksetzen</string>
+    <string name="outfits_action_blocked_by_rlva">Aktion ist durch RLVa eingeschränkt.</string>
+    <string name="outfits_action_failed">Outfit-Aktion fehlgeschlagen.</string>
+    <string name="outfits_action_mandatory_body_part">Erforderliches %1$s kann nicht ohne Ersatz entfernt werden.</string>
+    <string name="outfits_action_mandatory_body_part_generic">Erforderliches Körperteil kann nicht ohne Ersatz entfernt werden.</string>
+    <string name="outfits_action_not_connected">Nicht mit Second Life verbunden. Verbinde dich zuerst, um Outfit-Änderungen vorzunehmen.</string>
+    <string name="outfits_action_not_worn">Objekt wird derzeit nicht getragen.</string>
+    <string name="outfits_action_unsupported_item">Dieser Objekttyp kann nicht getragen, angehängt oder gerezzt werden.</string>
     <string name="outfits_active_badge">Aktiv</string>
     <string name="outfits_collapse_contents_cd">Outfit-Inhalt ausblenden</string>
     <string name="outfits_detach_all">Alle Anhänge abnehmen</string>
@@ -658,9 +681,13 @@
     <string name="outfits_detach_all_fallback_success">Anhänge abgenommen</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_item_added">%1$s hinzugefügt</string>
+    <string name="outfits_item_detached">%1$s abgenommen</string>
     <string name="outfits_item_remove_from_outfit">Aus Outfit entfernen</string>
     <string name="outfits_item_remove_from_outfit_failed">%1$s konnte nicht aus dem Outfit entfernt werden</string>
     <string name="outfits_item_removed_from_outfit">%1$s aus Outfit entfernt</string>
+    <string name="outfits_item_took_off">%1$s ausgezogen</string>
+    <string name="outfits_item_wearing">%1$s angezogen</string>
     <string name="outfits_load_contents_failed">Outfit-Inhalt konnte nicht geladen werden.</string>
     <string name="outfits_loading_contents">Outfit-Inhalt wird geladen…</string>
     <string name="outfits_no_matching_saved">Keine gespeicherten Outfits entsprechen deiner Suche.</string>

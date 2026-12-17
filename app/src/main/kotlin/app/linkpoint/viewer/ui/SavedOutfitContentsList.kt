@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,14 +55,18 @@ import java.util.UUID
  * [InventoryActionLogic.formatOutfitActionResult] for the shared [OutfitStatusMessage] banner.
  */
 internal fun executeOutfitItemWearAction(
+    context: Context,
     itemName: String,
     replace: Boolean,
     action: () -> OutfitActionResult,
 ): OutfitStatusMessage {
     val res = action()
-    val fallbackSuccess = if (replace) "Wearing $itemName" else "Added $itemName"
+    val fallbackSuccess = context.getString(
+        if (replace) R.string.outfits_item_wearing else R.string.outfits_item_added,
+        itemName,
+    )
     return OutfitStatusMessage(
-        text = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+        text = InventoryActionLogic.formatOutfitActionResult(context, res) { ok ->
             ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
         },
         isError = !res.isSuccess,
@@ -73,14 +78,18 @@ internal fun executeOutfitItemWearAction(
  * [InventoryActionLogic.formatOutfitActionResult] for the shared [OutfitStatusMessage] banner.
  */
 internal fun executeOutfitItemTakeOffOrDetachAction(
+    context: Context,
     itemName: String,
     isAttachment: Boolean,
     action: () -> OutfitActionResult,
 ): OutfitStatusMessage {
     val res = action()
-    val fallbackSuccess = if (isAttachment) "Detached $itemName" else "Took off $itemName"
+    val fallbackSuccess = context.getString(
+        if (isAttachment) R.string.outfits_item_detached else R.string.outfits_item_took_off,
+        itemName,
+    )
     return OutfitStatusMessage(
-        text = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+        text = InventoryActionLogic.formatOutfitActionResult(context, res) { ok ->
             ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
         },
         isError = !res.isSuccess,
@@ -93,6 +102,7 @@ internal fun executeOutfitItemTakeOffOrDetachAction(
  * [InventoryActionLogic.formatOutfitActionResult].
  */
 internal suspend fun executeOutfitItemRemoveFromOutfitAction(
+    context: Context,
     linkItem: InventoryItem,
     isConnected: Boolean,
     successMessage: String,
@@ -101,13 +111,19 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
 ): OutfitStatusMessage {
     if (linkItem.assetType != InventoryActionLogic.ASSET_LINK) {
         return OutfitStatusMessage(
-            text = InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Failed(failureMessage)) { "" },
+            text = InventoryActionLogic.formatOutfitActionResult(
+                context,
+                OutfitActionResult.Failed(failureMessage),
+            ) { "" },
             isError = true,
         )
     }
     if (!isConnected) {
         return OutfitStatusMessage(
-            text = InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.NotConnected) { "" },
+            text = InventoryActionLogic.formatOutfitActionResult(
+                context,
+                OutfitActionResult.NotConnected,
+            ) { "" },
             isError = true,
         )
     }
@@ -115,7 +131,7 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
         removeItem(linkItem.id)
         val result = OutfitActionResult.Success(itemCount = 1, detail = successMessage)
         OutfitStatusMessage(
-            text = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+            text = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                 ok.detail?.takeIf { it.isNotBlank() } ?: successMessage
             },
             isError = false,
@@ -125,7 +141,10 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
     } catch (e: Exception) {
         val reason = e.message?.takeIf { it.isNotBlank() } ?: failureMessage
         OutfitStatusMessage(
-            text = InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Failed(reason)) { "" },
+            text = InventoryActionLogic.formatOutfitActionResult(
+                context,
+                OutfitActionResult.Failed(reason),
+            ) { "" },
             isError = true,
         )
     }
@@ -162,7 +181,8 @@ internal fun SavedOutfitContentsList(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-        if (isLoadingContents) {
+        val isFolderLoaded = folderId in inv.loaded
+        if (isLoadingContents || !isFolderLoaded) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
