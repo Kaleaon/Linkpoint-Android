@@ -1,16 +1,22 @@
 package app.linkpoint.viewer
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.LocaleList
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
@@ -170,6 +176,173 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
         }
 
         assertNull("Opportunistic callers must not initialize ViewerHost", app.hostOrNull)
+        assertEquals(0, app.j2kInstallCalls.get())
+    }
+
+    @Test
+    fun coldStartLocaleRefreshUpdatesLocalizedLabelsOnRotatedChannelsPreservesTonesAndAvoidsV1() {
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val prefs = Prefs(app)
+        val defaultNotificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val customAlarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val customRingtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+
+        // Seed rotated _v2+ revisions and a mix of custom, silent, and default tones across all 9 categories.
+        val expectedRevisions = LinkedHashMap<BackgroundNotificationChannel, Int>()
+        val expectedToneUris = LinkedHashMap<BackgroundNotificationChannel, String?>()
+        val expectedSounds = LinkedHashMap<BackgroundNotificationChannel, Uri?>()
+
+        BackgroundNotificationChannel.entries.forEachIndexed { index, channel ->
+            val revision = index + 2
+            val (persistedTone, expectedSound) = when (index % 3) {
+                0 -> customAlarmUri.toString() to customAlarmUri
+
+                1 -> Prefs.NOTIFICATION_TONE_SILENT to null
+
+                else -> if (index == 2) {
+                    customRingtoneUri.toString() to customRingtoneUri
+                } else {
+                    null to defaultNotificationUri
+                }
+            }
+            expectedRevisions[channel] = revision
+            expectedToneUris[channel] = persistedTone
+            expectedSounds[channel] = expectedSound
+            prefs.setNotificationChannelRevision(channel.channelId, revision)
+            prefs.setNotificationToneUri(channel.channelId, persistedTone)
+            nm.deleteNotificationChannel(channel.versionedChannelId(1))
+        }
+        // Keep radar importance migration uncompleted to ensure cold-start locale refresh does not rotate it.
+        prefs.notifyRadarImportanceMigrated = false
+
+        // Pre-register the active _v2+ channels with English labels (and legacy IMPORTANCE_LOW for RADAR_ALERTS).
+        val enConfig = Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList.forLanguageTags("en"))
+        }
+        val enContext = app.createConfigurationContext(enConfig)
+        for (channel in BackgroundNotificationChannel.entries) {
+            val revision = expectedRevisions.getValue(channel)
+            val importance = if (channel == BackgroundNotificationChannel.RADAR_ALERTS) {
+                NotificationManager.IMPORTANCE_LOW
+            } else {
+                channel.importance
+            }
+            val initialChannel = NotificationChannel(
+                channel.versionedChannelId(revision),
+                enContext.getString(channel.displayNameRes),
+                importance,
+            ).apply {
+                description = enContext.getString(channel.descriptionRes)
+                val sound = expectedSounds[channel]
+                if (sound == null) {
+                    setSound(null, null)
+                } else {
+                    setSound(sound, audioAttributes)
+                }
+            }
+            nm.createNotificationChannel(initialChannel)
+            assertNull(nm.getNotificationChannel(channel.versionedChannelId(1)))
+        }
+
+        // Trigger a cold-start locale refresh using a configuration-updated French context.
+        assertNull("Precondition: ViewerHost must be uninitialized", app.hostOrNull)
+        val frConfig = Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList.forLanguageTags("fr"))
+        }
+        val frContext = app.createConfigurationContext(frConfig)
+        LocaleRefreshCoordinator.refresh(frContext)
+
+        for (channel in BackgroundNotificationChannel.entries) {
+            val revision = expectedRevisions.getValue(channel)
+            val activeId = channel.versionedChannelId(revision)
+            val v1Id = channel.versionedChannelId(1)
+            assertNull(
+                "Cold-start locale refresh must not create orphaned $v1Id when persisted revision is $revision",
+                nm.getNotificationChannel(v1Id),
+            )
+            val activeChannel = nm.getNotificationChannel(activeId)
+            assertNotNull("Active channel $activeId must exist after cold-start locale refresh", activeChannel)
+            assertEquals(
+                "Active channel $activeId must receive localized name",
+                frContext.getString(channel.displayNameRes),
+                activeChannel!!.name.toString(),
+            )
+            assertEquals(
+                "Active channel $activeId must receive localized description",
+                frContext.getString(channel.descriptionRes),
+                activeChannel.description,
+            )
+            assertEquals(
+                "Active channel $activeId must preserve persisted tone (${expectedToneUris[channel]})",
+                expectedSounds[channel],
+                activeChannel.sound,
+            )
+            assertEquals(
+                "Cold-start locale refresh must not rotate persisted revision for ${channel.channelId}",
+                revision,
+                prefs.notificationChannelRevision(channel.channelId),
+            )
+        }
+
+        assertEquals(
+            "Cold-start locale refresh must not mark radar importance migrated outside ViewerHost",
+            false,
+            prefs.notifyRadarImportanceMigrated,
+        )
+        assertNull("Cold-start locale refresh must not initialize ViewerHost", app.hostOrNull)
+        assertEquals(0, app.j2kInstallCalls.get())
+    }
+
+    @Test
+    fun coldStartOnConfigurationChangedRefreshesRotatedChannelsWithoutInitializingViewerHost() {
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val prefs = Prefs(app)
+        val customToneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+
+        prefs.setNotificationChannelRevision(BackgroundNotificationChannel.PRIVATE_IM.channelId, 3)
+        prefs.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId, customToneUri.toString())
+        prefs.setNotificationChannelRevision(BackgroundNotificationChannel.GROUP_CHAT.channelId, 4)
+        prefs.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+        nm.deleteNotificationChannel(BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
+        nm.deleteNotificationChannel(BackgroundNotificationChannel.GROUP_CHAT.versionedChannelId(1))
+
+        val enConfig = Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList.forLanguageTags("en"))
+        }
+        val enContext = app.createConfigurationContext(enConfig)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(3),
+                enContext.getString(BackgroundNotificationChannel.PRIVATE_IM.displayNameRes),
+                BackgroundNotificationChannel.PRIVATE_IM.importance,
+            ).apply {
+                description = enContext.getString(BackgroundNotificationChannel.PRIVATE_IM.descriptionRes)
+                setSound(customToneUri, audioAttributes)
+            },
+        )
+
+        val frConfig = Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList.forLanguageTags("fr"))
+        }
+        val frContext = app.createConfigurationContext(frConfig)
+
+        assertNull(app.hostOrNull)
+        app.onConfigurationChanged(frConfig)
+
+        assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1)))
+        assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.GROUP_CHAT.versionedChannelId(1)))
+
+        val privateImV3 = nm.getNotificationChannel(BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(3))
+        assertNotNull(privateImV3)
+        assertEquals(frContext.getString(BackgroundNotificationChannel.PRIVATE_IM.displayNameRes), privateImV3!!.name.toString())
+        assertEquals(customToneUri, privateImV3.sound)
+
+        val groupChatV4 = nm.getNotificationChannel(BackgroundNotificationChannel.GROUP_CHAT.versionedChannelId(4))
+        assertNotNull(groupChatV4)
+        assertEquals(frContext.getString(BackgroundNotificationChannel.GROUP_CHAT.displayNameRes), groupChatV4!!.name.toString())
+        assertNull(groupChatV4.sound)
+
+        assertNull("Cold-start onConfigurationChanged must not initialize ViewerHost", app.hostOrNull)
         assertEquals(0, app.j2kInstallCalls.get())
     }
 

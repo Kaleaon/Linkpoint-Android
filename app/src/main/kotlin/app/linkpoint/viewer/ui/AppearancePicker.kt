@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -198,7 +199,6 @@ fun AppearanceBottomSheet(
         if (latestIsDirty) {
             showUnsavedChangesDialog = true
         } else {
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
             onDismiss()
         }
     }
@@ -338,7 +338,10 @@ fun AppearanceBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        canDismiss = !isDirty,
+        onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -378,6 +381,9 @@ fun AppearanceBottomSheet(
                     }
                     ThemedIconButton(
                         onClick = {
+                            if (!latestIsDirty) {
+                                emitModalCloseAudio?.invoke()
+                            }
                             requestDismiss()
                         },
                         modifier = Modifier
@@ -694,6 +700,7 @@ fun AppearanceBottomSheet(
                         onDismiss()
                     },
                     variant = ThemedButtonVariant.OUTLINED,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("theme_studio_unsaved_discard"),
@@ -717,6 +724,7 @@ fun AppearanceBottomSheet(
                         onDismiss()
                     },
                     variant = ThemedButtonVariant.PRIMARY,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("theme_studio_unsaved_save"),
