@@ -5,10 +5,12 @@
     <string name="blacklist_filter_all">All</string>
     <string name="blacklist_filter_permanent">Permanent</string>
     <string name="blacklist_filter_temporary">Temporary</string>
+    <string name="blacklist_play_sound">Play Sound</string>
     <string name="blacklist_restore">Restore</string>
     <string name="blacklist_scope_permanent">Permanent</string>
     <string name="blacklist_scope_temporary">Temporary</string>
     <string name="blacklist_search_label">Search by name, UUID, or region</string>
+    <string name="blacklist_stop_sound">Stop</string>
     <string name="blacklist_summary_counts">%1$s · %2$s</string>
     <plurals name="blacklist_summary_permanent_count">
         <item quantity="one">%1$d permanent</item>
@@ -93,6 +95,8 @@
     <string name="event_reminder_countdown_in_progress">In progress</string>
     <string name="event_reminder_countdown_minutes">In %1$dm</string>
     <string name="event_reminder_countdown_starting_soon">Starting soon</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Exact alarms are disabled in Android settings. Reminders may arrive late when the device is idle.</string>
+    <string name="event_reminder_exact_alarm_settings_action">Allow Exact Alarms</string>
     <string name="event_reminder_existing_lead_time">Current reminder: %1$d min before start</string>
     <string name="event_reminder_lead_15_min">15 min before</string>
     <string name="event_reminder_lead_1_hour">1 hour before</string>
@@ -100,6 +104,7 @@
     <string name="event_reminder_notification_body">Starts at %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Notifications are disabled in Android settings. Reminder saved, but alerts will not appear until notifications are allowed.</string>
     <string name="event_reminder_picker_title">Schedule Teleport Reminder</string>
+    <string name="event_reminder_scheduled_approximate_feedback">Teleport reminder saved with approximate timing. Allow Alarms &amp; reminders in Android settings for exact alerts.</string>
     <string name="event_reminder_scheduled_feedback">Teleport reminder scheduled.</string>
     <string name="event_reminder_starts_at">Starts: %1$s</string>
     <string name="event_reminder_unknown_region">Second Life</string>

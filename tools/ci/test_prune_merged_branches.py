@@ -570,6 +570,84 @@ class PruneMergedBranchesTest(unittest.TestCase):
             {"stitch/from-api", "fix/from-list"},
         )
 
+    def test_import_build_and_tests_only_survive_merged_and_stale_pruning_with_empty_prefix(self) -> None:
+        self.assertIn("import-build", prune_merged_branches.BASE_PROTECTED_BRANCHES)
+        self.assertIn("tests-only", prune_merged_branches.BASE_PROTECTED_BRANCHES)
+
+        # Merged pruning with --prefix ""
+        _, merged_work = self._setup_repo_with_remote()
+        for branch in ("import-build", "tests-only", "misc/merged-unprotected"):
+            self._git(merged_work, "checkout", "main")
+            self._git(merged_work, "checkout", "-b", branch)
+            self._git(merged_work, "push", "-u", "origin", branch)
+        self._git(merged_work, "checkout", "main")
+        self._git(merged_work, "fetch", "--prune", "origin")
+
+        empty_merged_open_prs = merged_work / "empty_open_prs.json"
+        empty_merged_open_prs.write_text("[]", encoding="utf-8")
+
+        merged_res = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--prefix",
+                "",
+                "--open-pr-branches-file",
+                str(empty_merged_open_prs),
+            ],
+            cwd=merged_work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(merged_res.returncode, 0, msg=merged_res.stderr)
+        self._git(merged_work, "fetch", "--prune", "origin")
+        remaining_merged = self._git(merged_work, "branch", "-r")
+        self.assertIn("origin/import-build", remaining_merged)
+        self.assertIn("origin/tests-only", remaining_merged)
+        self.assertNotIn("origin/misc/merged-unprotected", remaining_merged)
+
+        # Stale unmerged pruning with --prefix "" and no open PRs
+        stale_work, _ = self._setup_stale_unmerged_repo()
+        initial_sha = self._git(stale_work, "rev-list", "--max-parents=0", "origin/main")
+        for branch, fname in (
+            ("import-build", "import_build.txt"),
+            ("tests-only", "tests_only.txt"),
+            ("misc/stale-unprotected", "stale_unprotected.txt"),
+        ):
+            self._git(stale_work, "checkout", "-b", branch, initial_sha)
+            self._commit_file(stale_work, fname, f"{branch}\n", f"commit on {branch}")
+            self._git(stale_work, "push", "-u", "origin", branch)
+        self._git(stale_work, "checkout", "main")
+        self._git(stale_work, "fetch", "--prune", "origin")
+
+        empty_open_prs = stale_work / "empty_open_prs.json"
+        empty_open_prs.write_text("[]", encoding="utf-8")
+
+        stale_res = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--prune-stale-without-pr",
+                "--min-commits-behind",
+                "4",
+                "--prefix",
+                "",
+                "--open-pr-branches-file",
+                str(empty_open_prs),
+            ],
+            cwd=stale_work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(stale_res.returncode, 0, msg=stale_res.stderr)
+        self._git(stale_work, "fetch", "--prune", "origin")
+        remaining_stale = self._git(stale_work, "branch", "-r")
+        self.assertIn("origin/import-build", remaining_stale)
+        self.assertIn("origin/tests-only", remaining_stale)
+        self.assertNotIn("origin/misc/stale-unprotected", remaining_stale)
+
     def test_import_build_and_tests_only_branches_are_always_protected(self) -> None:
         self.assertIn("import-build", prune_merged_branches.BASE_PROTECTED_BRANCHES)
         self.assertIn("tests-only", prune_merged_branches.BASE_PROTECTED_BRANCHES)

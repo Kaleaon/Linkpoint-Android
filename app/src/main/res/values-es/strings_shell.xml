@@ -98,6 +98,8 @@
     <string name="event_reminder_countdown_in_progress">En curso</string>
     <string name="event_reminder_countdown_minutes">En %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Comienza pronto</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Las alarmas exactas están desactivadas en los ajustes de Android. Los recordatorios pueden llegar tarde cuando el dispositivo esté inactivo.</string>
+    <string name="event_reminder_exact_alarm_settings_action">Permitir alarmas exactas</string>
     <string name="event_reminder_existing_lead_time">Recordatorio actual: %1$d min antes</string>
     <string name="event_reminder_lead_15_min">15 min antes</string>
     <string name="event_reminder_lead_1_hour">1 hora antes</string>
@@ -105,6 +107,7 @@
     <string name="event_reminder_notification_body">Comienza a las %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Las notificaciones están desactivadas en Android. El recordatorio se guardó, pero las alertas no aparecerán hasta activarlas.</string>
     <string name="event_reminder_picker_title">Programar recordatorio de teletransporte</string>
+    <string name="event_reminder_scheduled_approximate_feedback">Recordatorio de teletransporte guardado con horario aproximado. Permite Alarmas y recordatorios en los ajustes de Android para avisos exactos.</string>
     <string name="event_reminder_scheduled_feedback">Recordatorio de teletransporte programado.</string>
     <string name="event_reminder_starts_at">Inicio: %1$s</string>
     <string name="event_reminder_unknown_region">Mundo virtual</string>

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.mcp.McpAccessScope
@@ -52,7 +53,17 @@ internal class ViewerHostSettingsBackupController(
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
-        host.miniMapState.value = host.miniMapState.value.copy(visible = prefs.miniMapVisible)
+        host.miniMapState.value = host.miniMapState.value.copy(
+            visible = prefs.miniMapVisible,
+            autoCenter = prefs.miniMapAutoCenter,
+            showChatRings = prefs.miniMapShowChatRings,
+            showWhisperRing = prefs.miniMapShowWhisperRing,
+            showChatRing = prefs.miniMapShowChatRing,
+            showShoutRing = prefs.miniMapShowShoutRing,
+            showObjects = prefs.miniMapShowObjects,
+            showPropertyLines = prefs.miniMapShowPropertyLines,
+            showParcelsForSale = prefs.miniMapShowParcelsForSale,
+        )
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
         host.appLanguageTag.value = restoredLanguageTag
@@ -130,6 +141,7 @@ internal class ViewerHostSettingsBackupController(
         host.movementControlStyle.value = prefs.movementControlStyle
         host.joystickHorizontalMode.value = prefs.joystickHorizontalMode
         host.thumbstickPlacement.value = prefs.thumbstickPlacement
+        host.doubleTapLandAction.value = prefs.doubleTapLandAction
         host.hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
@@ -142,7 +154,13 @@ internal class ViewerHostSettingsBackupController(
             host.worldHaptics.cancelAll()
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
-        host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
+        host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
+        val reloadedMouselookVis = prefs.mouselookSelfVisibility
+        host.mouselookSelfVisibility.value = reloadedMouselookVis
+        host.hideSelfInMouselook.value = reloadedMouselookVis != MouselookSelfVisibility.SHOW_ALL
+        host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
+            mouselookSelfVisibility = reloadedMouselookVis,
+        )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host.audioSettings.value = AudioSettings.load(prefs)
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
@@ -160,6 +178,8 @@ internal class ViewerHostSettingsBackupController(
         // Social & AO
         host.contacts.value = prefs.loadContacts(activeGridScope)
         host.chatLogsEnabled.value = prefs.chatLogsEnabled
+        host.serverDmHistorySyncEnabled.value = prefs.serverDmHistorySyncEnabled
+        host.session.setServerDmSyncEnabled(prefs.serverDmHistorySyncEnabled)
         host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
         host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
         host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)

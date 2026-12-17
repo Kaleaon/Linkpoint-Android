@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -285,13 +285,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
     }
     var autoReturnError by remember { mutableStateOf<String?>(null) }
     var passPriceText by remember(p?.localId, p?.passPrice) {
-        mutableStateOf((p?.passPrice ?: 0).toString())
+        mutableStateOf((p?.passPrice ?: 0).coerceAtLeast(0).toString())
     }
     var passHoursText by remember(p?.localId, p?.passHours) {
         mutableStateOf(formatParcelPassHoursInput(p?.passHours ?: 0f))
     }
-    var passPriceErrorRes by remember(p?.localId) { mutableStateOf<Int?>(null) }
-    var passHoursErrorRes by remember(p?.localId) { mutableStateOf<Int?>(null) }
+    var passPriceErrorRes by remember(p?.localId, p?.passPrice) { mutableStateOf<Int?>(null) }
+    var passHoursErrorRes by remember(p?.localId, p?.passHours) { mutableStateOf<Int?>(null) }
     var selectedOwnerIds by remember(p?.localId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
@@ -846,13 +846,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_landing_title))
-                                Row(
-                                    modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .selectableGroup(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ThemedFlowActionRow(
+                                    modifier = Modifier.selectableGroup(),
+                                    horizontalSpacing = 6.dp,
                                 ) {
                                     ThemedChip(
                                         selected = landingType == ParcelLandingType.NONE,
@@ -969,12 +965,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         val flagDefs =
                             listOf(
                                 ParcelFlags.ALLOW_FLY to "Allow Flying",
+                                ParcelFlags.ALLOW_TERRAFORM to "Allow Edit Terrain",
                                 ParcelFlags.CREATE_OBJECTS to "Allow Anyone to Build",
                                 ParcelFlags.CREATE_GROUP_OBJECTS to "Allow Group to Build",
                                 ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to "Allow Object Entry",
+                                ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to "Allow Group Object Entry",
                                 ParcelFlags.ALLOW_OTHER_SCRIPTS to "Allow Scripts (Everyone)",
                                 ParcelFlags.ALLOW_GROUP_SCRIPTS to "Allow Group Scripts",
                                 ParcelFlags.ALLOW_LANDMARK to "Allow Creating Landmarks",
+                                ParcelFlags.SHOW_DIRECTORY to "Show Place in Search",
                                 ParcelFlags.ALLOW_VOICE_CHAT to "Enable Parcel Voice",
                                 ParcelFlags.RESTRICT_PUSHOBJECT to "Restrict Push",
                                 ParcelFlags.ALLOW_DAMAGE to "Allow Damage (Combat)",
@@ -1060,6 +1059,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
                     ParcelAdminTab.ACCESS -> {
                         val cs = MaterialTheme.colorScheme
+                        val hasAssignedGroup = p.groupId != null && p.groupId != Messages.NULL_UUID
+                        val groupAccessEnabled = (flags and ParcelFlags.USE_ACCESS_GROUP) != 0L
                         val sellPasses = (flags and ParcelFlags.USE_PASS_LIST) != 0L
                         val passPriceErrorText = passPriceErrorRes?.let { stringResource(it) }
                         val passHoursErrorText = passHoursErrorRes?.let { stringResource(it) }
@@ -1079,7 +1080,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_pass_title))
+                                ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_pass_title))
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.settings_parcel_admin_pass_sell_switch),
                                     summary = stringResource(R.string.settings_parcel_admin_pass_sell_summary),
@@ -1153,8 +1154,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         passHoursErrorRes = validation.hoursErrorRes
                                         if (validation.isValid) {
                                             saveParcelProperties(
-                                                updateFlags = ParcelUpdateFlags.PASS,
-                                                confirmedMessageRes = R.string.settings_parcel_admin_pass_confirmed,
+                                                updateFlags = ParcelUpdateFlags.ACCESS,
+                                                confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
                                                 overridePassPrice = validation.passPrice,
                                                 overridePassHours = validation.passHours,
                                             )
@@ -1167,7 +1168,66 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("parcel_pass_apply"),
                                 ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_pass_apply))
+                                    Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
+                                }
+                            }
+                        }
+
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_access_group_card"),
+                        ) {
+                            Column(
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.settings_parcel_admin_allow_group_access),
+                                    summary =
+                                    stringResource(
+                                        if (hasAssignedGroup) {
+                                            R.string.settings_parcel_admin_allow_group_access_summary
+                                        } else {
+                                            R.string.settings_parcel_admin_allow_group_access_no_group
+                                        },
+                                    ),
+                                    checked = groupAccessEnabled,
+                                    onCheckedChange = { on ->
+                                        if (canManage && (hasAssignedGroup || !on)) {
+                                            flags =
+                                                if (on) {
+                                                    flags or ParcelFlags.USE_ACCESS_GROUP
+                                                } else {
+                                                    flags and ParcelFlags.USE_ACCESS_GROUP.inv()
+                                                }
+                                        }
+                                    },
+                                    enabled = canManage && (hasAssignedGroup || groupAccessEnabled),
+                                    modifier = Modifier.testTag("parcel_access_group_switch"),
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        saveParcelProperties(
+                                            updateFlags = ParcelUpdateFlags.ACCESS,
+                                            confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
+                                        )
+                                    },
+                                    enabled = canManage && !saving && (hasAssignedGroup || groupAccessEnabled),
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("parcel_access_group_apply"),
+                                ) {
+                                    Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
                                 }
                             }
                         }
@@ -1502,13 +1562,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Row(
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = 6.dp,
                             ) {
                                 for (act in TerraformAction.entries) {
                                     ThemedChip(
