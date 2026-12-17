@@ -21587,25 +21587,37 @@ class ViewerSession(
             experienceFetchInFlight.removeAll(uncached)
         }
 
-        if (missingOwnerIds.isNotEmpty()) {
-            requestNames(missingOwnerIds.toList())
-        }
         if (fetchedById.isNotEmpty()) {
             val snapshot = experienceSummaryCache.toMap()
             _agentExperiences.update { it.copy(summaries = snapshot) }
             applyCachedSummariesToPrompts(fetchedById)
+        }
+        if (missingOwnerIds.isNotEmpty()) {
+            requestNames(missingOwnerIds.toList())
         }
     }
 
     private fun applyCachedSummariesToPrompts(summaries: Map<UUID, ExperienceSummary>) {
         if (summaries.isEmpty()) return
         val updatedPrompts = ArrayList<ExperiencePermissionPrompt>()
+        var cacheUpdated = false
         _experiencePermissions.update { queue ->
             updatedPrompts.clear()
             var changed = false
             val next = queue.map { existing ->
-                val enrichedSummary = summaries[existing.experienceId]
-                if (enrichedSummary != null) {
+                val rawSummary = summaries[existing.experienceId]
+                if (rawSummary != null) {
+                    val resolvedOwnerName = rawSummary.ownerName.ifBlank {
+                        (rawSummary.ownerId ?: existing.ownerId)?.let { names[it] }.orEmpty()
+                    }
+                    val enrichedSummary = if (resolvedOwnerName != rawSummary.ownerName) {
+                        rawSummary.copy(ownerName = resolvedOwnerName).also {
+                            experienceSummaryCache[rawSummary.experienceId] = it
+                            cacheUpdated = true
+                        }
+                    } else {
+                        rawSummary
+                    }
                     val updated = existing.copy(
                         summary = enrichedSummary,
                         experienceName = enrichedSummary.name.ifBlank { existing.experienceName },
@@ -21625,6 +21637,10 @@ class ViewerSession(
                 }
             }
             if (changed) next else queue
+        }
+        if (cacheUpdated) {
+            val snapshot = experienceSummaryCache.toMap()
+            _agentExperiences.update { it.copy(summaries = snapshot) }
         }
         for (updatedPrompt in updatedPrompts) {
             updateExperiencePermissionNotification(updatedPrompt)
