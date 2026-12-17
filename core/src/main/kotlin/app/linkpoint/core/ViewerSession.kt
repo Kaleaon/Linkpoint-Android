@@ -14133,16 +14133,30 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val rawObj = scene.get(localId)
+        val rootObj = rawObj?.let { scene.linksetRoot(it) }
+        val targetLocalId = rootObj?.localId ?: localId
+        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
+            rootObj.fullId ?: objectId
+        } else {
+            objectId ?: rawObj?.fullId
+        }
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
         val baseFolder = receivedItemsOrObjectsFolderId()
-        val destFolderId = if (saleType == 3 && baseFolder != UUID(0, 0)) {
-            runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
-        } else {
-            _inventory.value.personalSystemFolderId(6) ?: baseFolder
+        val destFolderId = when (saleType) {
+            3 -> if (baseFolder != UUID(0, 0)) {
+                runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
+            } else {
+                baseFolder
+            }
+
+            2 -> baseFolder
+
+            else -> _inventory.value.personalSystemFolderId(6) ?: baseFolder
         }
+        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -14166,7 +14180,17 @@ class ViewerSession(
         } else {
             null
         }
-        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = destFolderId))
+        circuit!!.send(
+            Messages.objectBuy(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = targetLocalId,
+                saleType = saleType,
+                salePrice = salePrice,
+                categoryId = destFolderId,
+                groupId = activeGroup,
+            ),
+        )
         markInventoryFolderStale(destFolderId)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
@@ -14187,19 +14211,31 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
+        val rawObj = scene.get(localId)
+        val rootObj = rawObj?.let { scene.linksetRoot(it) }
+        val targetLocalId = rootObj?.localId ?: localId
+        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
+            rootObj.fullId ?: objectId
+        } else {
+            objectId ?: rawObj?.fullId
+        }
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
             markInventoryFolderStale(baseFolder)
             scope.launch {
-                val _ = runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
+                val _ = runCatching { buyObjectAsync(targetLocalId, saleType, salePrice, objectName, resolvedObjectId) }
             }
             return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
         }
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
-        val objFolder = _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
+        val objFolder = if (saleType == 2) {
+            receivedItemsOrObjectsFolderId()
+        } else {
+            _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
+        }
+        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -14222,7 +14258,17 @@ class ViewerSession(
         } else {
             null
         }
-        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = objFolder))
+        circuit!!.send(
+            Messages.objectBuy(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = targetLocalId,
+                saleType = saleType,
+                salePrice = salePrice,
+                categoryId = objFolder,
+                groupId = activeGroup,
+            ),
+        )
         markInventoryFolderStale(objFolder)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
