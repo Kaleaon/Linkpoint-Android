@@ -484,4 +484,46 @@ class DeviceTierTest {
         assertEquals(50, standard.groupRosterInitialNameLookupCap)
         assertEquals(50, highEnd.groupRosterInitialNameLookupCap)
     }
+
+    @Test
+    fun `DeviceTierDefaults defines tier-aware server DM prefetch and retention caps`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SERVER_DM_INITIAL_PREFETCH_THREADS,
+            constrained.serverDmInitialPrefetchThreads,
+        )
+        assertEquals(DeviceTierDefaults.CONSTRAINED_SERVER_DM_PAGE_LIMIT, constrained.serverDmPageLimit)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SERVER_DM_MAX_RETAINED_PEERS,
+            constrained.serverDmMaxRetainedPeers,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SERVER_DM_MAX_MESSAGES_PER_PEER,
+            constrained.serverDmMaxMessagesPerPeer,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SERVER_DM_MAX_TOTAL_MESSAGES,
+            constrained.serverDmMaxTotalMessages,
+        )
+
+        assertTrue(constrained.serverDmInitialPrefetchThreads < standard.serverDmInitialPrefetchThreads)
+        assertTrue(constrained.serverDmPageLimit < standard.serverDmPageLimit)
+        assertTrue(constrained.serverDmMaxRetainedPeers < standard.serverDmMaxRetainedPeers)
+        assertTrue(constrained.serverDmMaxMessagesPerPeer < standard.serverDmMaxMessagesPerPeer)
+        assertTrue(constrained.serverDmMaxTotalMessages < standard.serverDmMaxTotalMessages)
+
+        assertTrue(standard.serverDmInitialPrefetchThreads <= highEnd.serverDmInitialPrefetchThreads)
+        assertTrue(standard.serverDmPageLimit <= highEnd.serverDmPageLimit)
+        assertTrue(standard.serverDmMaxRetainedPeers < highEnd.serverDmMaxRetainedPeers)
+        assertTrue(standard.serverDmMaxMessagesPerPeer < highEnd.serverDmMaxMessagesPerPeer)
+        assertTrue(standard.serverDmMaxTotalMessages < highEnd.serverDmMaxTotalMessages)
+
+        for (defaults in listOf(constrained, standard, highEnd)) {
+            assertTrue(defaults.serverDmInitialPrefetchThreads <= defaults.serverDmMaxRetainedPeers)
+            assertTrue(defaults.serverDmPageLimit <= defaults.serverDmMaxMessagesPerPeer)
+        }
+    }
 }
