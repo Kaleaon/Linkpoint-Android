@@ -2,10 +2,12 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskInventoryParser
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -16,20 +18,25 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.GestureAsset
+import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -2504,6 +2511,422 @@ class BuildAndTaskInventoryTest {
                     "Missing notecard error should mention not found: ${missingErr.message}",
                     missingErr.message.orEmpty().contains("not found", ignoreCase = true),
                 )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    private fun parseUpdateTaskInventoryCrc(body: ByteArray): Long {
+        val r = WireReader(body)
+        val _ = r.uuid() // AgentID
+        val _ = r.uuid() // SessionID
+        val _ = r.u32() // LocalID
+        val _ = r.u8() // Key
+        val _ = r.uuid() // ItemID
+        val _ = r.uuid() // FolderID
+        val _ = r.uuid() // CreatorID
+        val _ = r.uuid() // OwnerID
+        val _ = r.uuid() // GroupID
+        val _ = r.u32() // BaseMask
+        val _ = r.u32() // OwnerMask
+        val _ = r.u32() // GroupMask
+        val _ = r.u32() // EveryoneMask
+        val _ = r.u32() // NextOwnerMask
+        val _ = r.bool() // GroupOwned
+        val _ = r.uuid() // TransactionID
+        val _ = r.u8() // Type
+        val _ = r.u8() // InvType
+        val _ = r.u32() // Flags
+        val _ = r.u8() // SaleType
+        val _ = r.s32() // SalePrice
+        val _ = r.str1() // Name
+        val _ = r.str1() // Description
+        val _ = r.s32() // CreationDate
+        val crc = r.u32()
+        assertEquals(0, r.remaining)
+        return crc
+    }
+
+    @Test
+    fun updateTaskInventoryRecomputesCrc32ForMovedCopiedAndAssetUpdatedItemsWithNonNullUuids() {
+        val agentId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val sessionId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaaa")
+        val creatorId = UUID.fromString("22222222-3333-4444-8555-666666666666")
+        val originalFolder = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val movedFolder = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val originalAsset = UUID.fromString("cccccccc-3333-4333-8333-333333333333")
+        val updatedAsset = UUID.fromString("dddddddd-4444-4444-8444-444444444444")
+
+        val baseItem = InventoryItem(
+            id = UUID.fromString("eeeeeeee-5555-4555-8555-555555555555"),
+            parentId = originalFolder,
+            name = "Config Note",
+            assetType = 7,
+            invType = 7,
+            description = "Settings",
+            assetId = originalAsset,
+            creatorId = creatorId,
+            ownerId = agentId,
+            creationDate = 1712345678,
+        ).withRecomputedCrc32()
+        val staleCrc = baseItem.crc32
+        assertNotEquals(0L, staleCrc)
+
+        // Simulate stale crc32 after move, copy, and asset save with non-null creatorId/ownerId.
+        val movedStale = baseItem.copy(parentId = movedFolder)
+        val copiedStale = baseItem.copy(id = UUID.fromString("ffffffff-6666-4666-8666-666666666666"), parentId = movedFolder)
+        val assetSavedStale = baseItem.copy(assetId = updatedAsset)
+
+        for (candidate in listOf(movedStale, copiedStale, assetSavedStale)) {
+            assertEquals(staleCrc, candidate.crc32)
+            assertNotEquals(staleCrc, candidate.computeCrc32())
+            val out = Messages.updateTaskInventory(agentId, sessionId, localId = 777L, item = candidate)
+            assertEquals(candidate.computeCrc32(), parseUpdateTaskInventoryCrc(out.body))
+        }
+    }
+
+    @Test
+    fun gestureNotecardScriptAndWearableSavesRefreshCachedCrc32() = runBlocking {
+        FakeSim().use { sim ->
+            val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+            val gesturesId = UUID.fromString("00000000-0000-4000-8000-000000000015")
+            val notecardsId = UUID.fromString("00000000-0000-4000-8000-000000000007")
+            val scriptsId = UUID.fromString("00000000-0000-4000-8000-000000000010")
+            val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000005")
+            val secureId = UUID.fromString("99999999-8888-4777-8666-555555555555")
+
+            val gestureItemId = UUID.fromString("11111111-aaaa-4aaa-8aaa-111111111111")
+            val gestureOldAsset = UUID.fromString("11111111-bbbb-4bbb-8bbb-111111111111")
+            val gestureNewAsset = UUID.fromString("11111111-cccc-4ccc-8ccc-111111111111")
+
+            val notecardItemId = UUID.fromString("22222222-aaaa-4aaa-8aaa-222222222222")
+            val notecardOldAsset = UUID.fromString("22222222-bbbb-4bbb-8bbb-222222222222")
+            val notecardNewAsset = UUID.fromString("22222222-cccc-4ccc-8ccc-222222222222")
+
+            val scriptItemId = UUID.fromString("33333333-aaaa-4aaa-8aaa-333333333333")
+            val scriptOldAsset = UUID.fromString("33333333-bbbb-4bbb-8bbb-333333333333")
+            val scriptNewAsset = UUID.fromString("33333333-cccc-4ccc-8ccc-333333333333")
+
+            val wearableItemId = UUID.fromString("44444444-aaaa-4aaa-8aaa-444444444444")
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                    url.contains("notecard_id=$notecardOldAsset") -> HttpResponse(
+                        200,
+                        "Linden text version 2\n{\nLLEmbeddedItems version 1\n{\ncount 0\n}\nText length 3\nOld\n}\n".toByteArray(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "UpdateGestureAgentInventory" to "http://sim.test/gesture-cap",
+                                "UpdateNotecardAgentInventory" to "http://sim.test/notecard-cap",
+                                "UpdateScriptAgent" to "http://sim.test/script-cap",
+                                "ViewerAsset" to "http://sim.test/asset",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/fetch" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to gesturesId,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to listOf(
+                                            mapOf(
+                                                "item_id" to gestureItemId,
+                                                "parent_id" to gesturesId,
+                                                "name" to "Wave",
+                                                "desc" to "",
+                                                "type" to 21,
+                                                "inv_type" to 20,
+                                                "asset_id" to gestureOldAsset,
+                                                "flags" to 0,
+                                                "created_at" to 1712345601,
+                                                "permissions" to mapOf(
+                                                    "creator_id" to sim.agent,
+                                                    "owner_id" to sim.agent,
+                                                    "group_id" to Messages.NULL_UUID,
+                                                    "is_owner_group" to false,
+                                                    "base_mask" to 0x7FFFFFFF,
+                                                    "owner_mask" to 0x7FFFFFFF,
+                                                    "group_mask" to 0,
+                                                    "everyone_mask" to 0,
+                                                    "next_owner_mask" to 0x7FFFFFFF,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                    mapOf(
+                                        "folder_id" to notecardsId,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to listOf(
+                                            mapOf(
+                                                "item_id" to notecardItemId,
+                                                "parent_id" to notecardsId,
+                                                "name" to "Notes",
+                                                "desc" to "",
+                                                "type" to 7,
+                                                "inv_type" to 7,
+                                                "asset_id" to notecardOldAsset,
+                                                "flags" to 0,
+                                                "created_at" to 1712345602,
+                                                "permissions" to mapOf(
+                                                    "creator_id" to sim.agent,
+                                                    "owner_id" to sim.agent,
+                                                    "group_id" to Messages.NULL_UUID,
+                                                    "is_owner_group" to false,
+                                                    "base_mask" to 0x7FFFFFFF,
+                                                    "owner_mask" to 0x7FFFFFFF,
+                                                    "group_mask" to 0,
+                                                    "everyone_mask" to 0,
+                                                    "next_owner_mask" to 0x7FFFFFFF,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                    mapOf(
+                                        "folder_id" to scriptsId,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to listOf(
+                                            mapOf(
+                                                "item_id" to scriptItemId,
+                                                "parent_id" to scriptsId,
+                                                "name" to "HelloScript",
+                                                "desc" to "",
+                                                "type" to 10,
+                                                "inv_type" to 10,
+                                                "asset_id" to scriptOldAsset,
+                                                "flags" to 0,
+                                                "created_at" to 1712345603,
+                                                "permissions" to mapOf(
+                                                    "creator_id" to sim.agent,
+                                                    "owner_id" to sim.agent,
+                                                    "group_id" to Messages.NULL_UUID,
+                                                    "is_owner_group" to false,
+                                                    "base_mask" to 0x7FFFFFFF,
+                                                    "owner_mask" to 0x7FFFFFFF,
+                                                    "group_mask" to 0,
+                                                    "everyone_mask" to 0,
+                                                    "next_owner_mask" to 0x7FFFFFFF,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/gesture-cap" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("uploader" to "http://sim.test/gesture-upload")).toByteArray(),
+                    )
+
+                    "http://sim.test/gesture-upload" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "complete", "new_asset" to gestureNewAsset)).toByteArray(),
+                    )
+
+                    "http://sim.test/notecard-cap" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("uploader" to "http://sim.test/notecard-upload")).toByteArray(),
+                    )
+
+                    "http://sim.test/notecard-upload" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "complete", "new_asset" to notecardNewAsset)).toByteArray(),
+                    )
+
+                    "http://sim.test/script-cap" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("uploader" to "http://sim.test/script-upload")).toByteArray(),
+                    )
+
+                    "http://sim.test/script-upload" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "compiled" to true,
+                                "new_asset" to scriptNewAsset,
+                                "errors" to emptyList<Any>(),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = secureId.toString(),
+                circuitCode = 91,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://sim.test/seed",
+                firstName = "Crc",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    InventoryFolder(gesturesId, rootId, "Gestures", 21, 1),
+                    InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+                    InventoryFolder(scriptsId, rootId, "Scripts", 10, 1),
+                    InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                ),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http = http, scope = sc)
+            try {
+                session.connect(login)
+                val _ = session.capabilities.awaitState(what = "save caps") {
+                    "FetchInventoryDescendents2" in it &&
+                        "UpdateGestureAgentInventory" in it &&
+                        "UpdateNotecardAgentInventory" in it &&
+                        "UpdateScriptAgent" in it
+                }
+                session.fetchInventoryFolder(gesturesId)
+                session.fetchInventoryFolder(notecardsId)
+                session.fetchInventoryFolder(scriptsId)
+
+                // 1. Gesture save refreshes cached crc32.
+                val beforeGesture = session.inventory.value.findItem(gestureItemId)!!
+                val savedGestureAsset = session.saveGestureAsset(
+                    beforeGesture,
+                    GestureAsset(trigger = "/hi", steps = listOf(GestureStep.Chat("Hi!"))),
+                )
+                assertEquals(gestureNewAsset, savedGestureAsset)
+                val afterGesture = session.inventory.value.findItem(gestureItemId)!!
+                assertEquals(gestureNewAsset, afterGesture.assetId)
+                assertEquals(afterGesture.computeCrc32(), afterGesture.crc32)
+                assertNotEquals(beforeGesture.crc32, afterGesture.crc32)
+
+                // 2. Notecard save refreshes cached crc32.
+                val beforeNote = session.inventory.value.findItem(notecardItemId)!!
+                val savedNoteAsset = session.saveNotecardText(beforeNote, "Updated note text")
+                assertEquals(notecardNewAsset, savedNoteAsset)
+                val afterNote = session.inventory.value.findItem(notecardItemId)!!
+                assertEquals(notecardNewAsset, afterNote.assetId)
+                assertEquals(afterNote.computeCrc32(), afterNote.crc32)
+                assertNotEquals(beforeNote.crc32, afterNote.crc32)
+
+                // 3. Inventory script save refreshes cached crc32.
+                val beforeScript = session.inventory.value.findItem(scriptItemId)!!
+                val compileRes = session.saveAgentScript(scriptItemId, "default { state_entry() {} }")
+                assertTrue(compileRes.compiled)
+                assertEquals(scriptNewAsset, compileRes.newAssetId)
+                val afterScript = session.inventory.value.findItem(scriptItemId)!!
+                assertEquals(scriptNewAsset, afterScript.assetId)
+                assertEquals(afterScript.computeCrc32(), afterScript.crc32)
+                assertNotEquals(beforeScript.crc32, afterScript.crc32)
+
+                // 4. Wearable save (createWearableAsync -> persistWearableCopyViaUdp -> uploadWearableAsset) refreshes cached crc32.
+                sim.packets.clear()
+                val wearableResponder = sc.launch {
+                    val createPkt = sim.awaitState(what = "CreateInventoryItem for wearable") { f ->
+                        f.packets.firstOrNull { it.first == Msg.CreateInventoryItem }
+                    }
+                    val req = parseCreateInventoryItem(createPkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = req.transactionId,
+                            callbackId = req.callbackId,
+                            item = InventoryItem(
+                                id = wearableItemId,
+                                parentId = req.folderId,
+                                name = req.name,
+                                assetType = req.assetType,
+                                invType = req.invType,
+                                description = req.description,
+                                assetId = null,
+                                flags = req.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                    val uploadPkt = sim.awaitState(what = "AssetUploadRequest for wearable") { f ->
+                        f.packets.firstOrNull { it.first == Msg.AssetUploadRequest }
+                    }
+                    val rr = WireReader(uploadPkt.second)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derivedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    sim.inject(
+                        Outgoing(
+                            Msg.AssetUploadComplete,
+                            WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray(),
+                            true,
+                        ),
+                    )
+                    val updatePkt = sim.awaitState(what = "UpdateInventoryItem for wearable") { f ->
+                        f.packets.firstOrNull { it.first == Msg.UpdateInventoryItem }
+                    }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derivedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                }
+                val createdWearable = session.createWearableAsync(
+                    folderId = clothingId,
+                    wearableType = WearableType.SHIRT,
+                    name = "CRC Shirt",
+                )
+                wearableResponder.join()
+                assertEquals(wearableItemId, createdWearable.id)
+                assertNotNull(createdWearable.assetId)
+                assertEquals(createdWearable.computeCrc32(), createdWearable.crc32)
+                val storedWearable = session.inventory.value.findItem(wearableItemId)!!
+                assertEquals(storedWearable.computeCrc32(), storedWearable.crc32)
             } finally {
                 session.logout()
                 sc.cancel()

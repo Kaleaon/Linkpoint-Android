@@ -155,7 +155,64 @@ class LslScriptEditorComposeRobolectricTest {
         composeRule.onNodeWithTag("lsl_replace_row").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_replace_button").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_replace_all_button").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL")
+        composeRule.onNodeWithTag("lsl_symbol_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_undo_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_redo_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_snippet_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL", substring = true)
+    }
+
+    @Test
+    fun targetSelectorSymbolBarSnippetsAndUndoRedoOperateInEditor() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default target is LSL Mono; SLua is disabled when region does not advertise SLuaEnabled
+        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL · Mono")
+        val _ = composeRule.onNodeWithTag("lsl_target_selector").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_target_slua").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("lsl_target_slua_unavailable", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_target_lsl2").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_source_label").assertTextContains("LSL · LSL2")
+
+        // Undo and Redo start disabled on unmodified template
+        val _ = composeRule.onNodeWithTag("lsl_undo_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("lsl_redo_button").assertIsNotEnabled()
+
+        // Tapping symbol accessory bar key inserts text and enables Undo
+        val _ = composeRule.onNodeWithTag("lsl_symbol_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_symbol_key_{").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_undo_button").assertIsEnabled()
+
+        // Opening snippet picker and inserting a snippet updates the script
+        val _ = composeRule.onNodeWithTag("lsl_snippet_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_snippet_lsl_say").performClick()
+        composeRule.waitForIdle()
+
+        // Undo steps back and enables Redo; Redo restores the edit
+        val _ = composeRule.onNodeWithTag("lsl_undo_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_redo_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("lsl_redo_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_redo_button").assertIsNotEnabled()
     }
 
     private class MinimalConnectedSim : Closeable {
