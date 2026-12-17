@@ -12,6 +12,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.TerrainComposition
@@ -714,6 +715,28 @@ class TerrainDetailLifecycleTest {
     }
 
     @Test
+    fun renderTierPolicyDefinesPbrTerrainLimitsForAllTiers() {
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val highEnd = RenderTierPolicy.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(256, constrained.terrainPbrArrayDimension)
+        assertEquals(4, constrained.maxTerrainPbrSliceCacheEntries)
+
+        assertEquals(512, standard.terrainPbrArrayDimension)
+        assertEquals(8, standard.maxTerrainPbrSliceCacheEntries)
+
+        assertEquals(512, highEnd.terrainPbrArrayDimension)
+        assertEquals(8, highEnd.maxTerrainPbrSliceCacheEntries)
+
+        // Verify 256px textures on CONSTRAINED take the zero-copy fast path without 4x upscaling.
+        val src256 = ByteArray(256 * 256 * 4) { (it and 0xFF).toByte() }
+        val fastPath = resampleRgba8Slice(src256, 256, 256, dstDim = constrained.terrainPbrArrayDimension)
+        assertSame("256px texture on CONSTRAINED must not copy or upscale 4x", src256, fastPath)
+        assertEquals(256 * 256 * 4, fastPath.size)
+    }
+
+    @Test
     fun terrainPbrArrayDimensionAndSliceCacheCapRespectDeviceTierAndTextureCap() {
         assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 512))
         assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 1024))
@@ -1129,6 +1152,24 @@ class TerrainDetailLifecycleTest {
             cache.clear()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun terrainRendererExposesDeviceTierAndMemoryTrimHooks() {
+        val trimMethod = TerrainRenderer::class.java.getDeclaredMethod("trimMemory", Boolean::class.javaPrimitiveType)
+        assertNotNull("TerrainRenderer must expose trimMemory(Boolean)", trimMethod)
+
+        val tierMethod = TerrainRenderer::class.java.getDeclaredMethod("updateDeviceTier", DeviceTier::class.java)
+        assertNotNull("TerrainRenderer must expose updateDeviceTier(DeviceTier)", tierMethod)
+
+        val hasTierAndDestroyerCtor = TerrainRenderer::class.java.constructors.any { ctor ->
+            val types = ctor.parameterTypes.toList()
+            DeviceTier::class.java in types && FilamentTextureDestroyer::class.java in types
+        }
+        assertTrue(
+            "TerrainRenderer constructor must accept DeviceTier and FilamentTextureDestroyer",
+            hasTierAndDestroyerCtor,
+        )
     }
 
     @Test
