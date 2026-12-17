@@ -171,8 +171,10 @@
     <string name="group_action_unban">Unban</string>
     <string name="group_active_role_label">Active Role</string>
     <string name="group_assign_roles_empty">Loading group roles…</string>
+    <string name="group_assign_roles_failed">Failed to update member roles.</string>
     <string name="group_assign_roles_locked_everyone">Default role for all members</string>
     <string name="group_assign_roles_locked_owner">Owners role cannot be removed here</string>
+    <string name="group_assign_roles_rejected">Role changes could not be applied.</string>
     <string name="group_assign_roles_save">Save Roles</string>
     <string name="group_assign_roles_subtitle">Toggle the roles assigned to this member.</string>
     <string name="group_assign_roles_title">Assign Roles · %1$s</string>
@@ -218,6 +220,7 @@
     <string name="group_create_submit">Review &amp; Create</string>
     <string name="group_create_title">Create Group</string>
     <string name="group_edit_info_save">Save Info</string>
+    <string name="group_edit_info_save_failed">Failed to save group info.</string>
     <string name="group_edit_info_title">Edit %1$s</string>
     <string name="group_eject_confirm_action">Eject Member</string>
     <string name="group_eject_confirm_body">This will remove %1$s from %2$s immediately.</string>
@@ -230,6 +233,7 @@
     <string name="group_filter_roles_cd">Filter members by role</string>
     <string name="group_filter_roles_state_active">Filtered by %1$s</string>
     <string name="group_invite_candidates_empty">Select a friend, nearby avatar, or search by name.</string>
+    <string name="group_invite_failed">Failed to send group invite.</string>
     <string name="group_invite_role_everyone">Everyone</string>
     <string name="group_invite_role_label">Assign Role</string>
     <string name="group_invite_search_action">Search</string>
@@ -292,7 +296,6 @@
     <string name="group_members_loading">Loading member roster…</string>
     <string name="group_membership_default_title">Group Membership</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Mute or snooze group chat</string>
     <string name="group_mute_chip_label">Mute</string>
     <string name="group_mute_option_15m">Snooze 15 min</string>
     <string name="group_mute_option_1h">Snooze 1 hour</string>
@@ -307,6 +310,8 @@
     <string name="group_mute_status_until_relog">Until relog</string>
     <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
     <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
+    <string name="group_notice_load_failed">Could not load notice body.</string>
+    <string name="group_notice_load_timeout">Timed out loading notice.</string>
     <string name="group_post_notice_attachment_label">Inventory Attachment (Optional)</string>
     <string name="group_post_notice_attachment_none">None</string>
     <string name="group_post_notice_body">Message</string>
@@ -331,6 +336,7 @@
     <string name="group_pref_receive_notices_desc">Deliver incoming notices and attachments from this group</string>
     <string name="group_pref_show_in_profile">Show in profile</string>
     <string name="group_pref_show_in_profile_desc">List this group publicly on your resident profile</string>
+    <string name="group_preference_update_failed">Failed to update group preference.</string>
     <string name="group_preferences_subtitle">Control notifications and profile listing for this group</string>
     <string name="group_preferences_title">Preferences</string>
     <string name="group_role_abilities_heading">Abilities</string>
@@ -343,6 +349,8 @@
     <string name="group_role_delete_confirm_action">Delete Role</string>
     <string name="group_role_delete_confirm_body">This will permanently remove the %1$s role from %2$s.</string>
     <string name="group_role_delete_confirm_title">Delete %1$s?</string>
+    <string name="group_role_delete_failed">Failed to delete group role.</string>
+    <string name="group_role_delete_rejected">This role cannot be deleted.</string>
     <string name="group_role_description_label">Description</string>
     <string name="group_role_editor_create_title">New Role</string>
     <string name="group_role_editor_edit_title">Edit Role</string>
@@ -354,12 +362,17 @@
     <string name="group_role_name_required">Enter a role name before saving.</string>
     <string name="group_role_owners_locked_hint">Owners role abilities are managed by Second Life and cannot be removed.</string>
     <string name="group_role_save">Save Role</string>
+    <string name="group_role_save_failed">Failed to save group role.</string>
     <string name="group_role_title_label">Role Title</string>
+    <string name="group_role_title_load_failed">Could not load role titles.</string>
+    <string name="group_role_title_load_timeout">Timed out loading role titles.</string>
     <string name="group_role_title_loading">Loading available role titles…</string>
     <string name="group_role_title_prefix">Title: %1$s</string>
     <string name="group_role_title_section">Active Role Title</string>
     <string name="group_roles_empty">No roles loaded for this group yet.</string>
     <string name="group_roles_empty_hint">Join a group to inspect active group roles and titles.</string>
+    <string name="group_roles_load_failed">Could not load group roles.</string>
+    <string name="group_roles_load_timeout">Timed out loading group roles.</string>
     <string name="group_roles_loading_hint">No roles loaded yet for %1$s.</string>
     <string name="group_roles_panel_subtitle">Manage role titles, descriptions, and member abilities</string>
     <string name="group_roles_panel_title">Group Roles</string>
@@ -382,6 +395,7 @@
     <string name="group_tab_notices">Notices</string>
     <string name="group_tab_overview">Overview</string>
     <string name="group_tab_roles">Roles</string>
+    <string name="group_title_update_failed">Failed to update group title.</string>
     <string name="group_unban_failed">Could not remove resident from group ban list.</string>
     <string name="hover_height_decrease_cd">Lower hover height by 0.01 meters</string>
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
@@ -779,6 +793,7 @@
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
     <string name="outfits_item_added">Added %1$s</string>
+    <string name="outfits_item_badge_in_trash">In Trash</string>
     <string name="outfits_item_detached">Detached %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remove from outfit</string>
     <string name="outfits_item_remove_from_outfit_failed">Could not remove %1$s from outfit</string>

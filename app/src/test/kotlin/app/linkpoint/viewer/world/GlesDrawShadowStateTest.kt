@@ -54,6 +54,10 @@ class GlesDrawShadowStateTest {
                 "uFullbright",
                 "uOrthoProj",
                 "uTex",
+                "uSilhouetteColor",
+                "uFillColor",
+                "uSilhouetteParams",
+                "uRevealParams",
             )
         val attribNames = listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
 

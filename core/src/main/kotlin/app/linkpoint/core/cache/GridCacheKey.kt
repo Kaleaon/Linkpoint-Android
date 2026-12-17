@@ -42,6 +42,7 @@ object GridCacheKey {
      * - Blank [gridKey] and blank [loginUrl] -> [DEFAULT].
      * - Built-in preset key (`agni`, `aditi`, `osgrid`, `kitely`, `local`, or legacy `mock` -> `local`)
      *   with empty or matching canonical [loginUrl] -> the preset key itself.
+     * - Any key paired with a canonical [loginUrl] matching a built-in preset login URI -> that preset key.
      * - Any custom grid or non-standard URI -> `<slug>-<16-char sha256>` where the digest is computed
      *   over the canonical login URI (or canonicalized grid key if no URI is supplied).
      */
@@ -61,9 +62,7 @@ object GridCacheKey {
         // Also match by canonical login URL alone if caller passed a preset's login URL with an empty/custom key.
         if (canonicalUrl.isNotEmpty()) {
             PRESET_CANONICAL_URLS.entries.firstOrNull { it.value == canonicalUrl }?.let { (presetKey, _) ->
-                if (rawKey.isEmpty() || normalizedPresetKey == presetKey) {
-                    return presetKey
-                }
+                return presetKey
             }
         }
 
@@ -141,7 +140,7 @@ object GridCacheKey {
         for (b in digest) {
             val i = b.toInt() and 0xFF
             if (i < 16) sb.append('0')
-            sb.append(Integer.toHexString(i))
+            sb.append(i.toString(16))
         }
         return sb.toString()
     }

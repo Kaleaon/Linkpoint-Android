@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -860,32 +861,42 @@ internal fun BuildStudioFeaturesTab(
                         onValueChangeFinished = { commitFlexible(true) },
                         modifier = Modifier.testTag("features_flexible_tension"),
                     )
-                    FeaturesNumericTripleRow(
-                        firstValue = flexForceX,
-                        onFirstChange = {
-                            flexForceX = it
-                            flexForceError = false
-                        },
-                        firstLabel = stringResource(R.string.world_build_studio_features_flexible_force_x),
-                        secondValue = flexForceY,
-                        onSecondChange = {
-                            flexForceY = it
-                            flexForceError = false
-                        },
-                        secondLabel = stringResource(R.string.world_build_studio_features_flexible_force_y),
-                        thirdValue = flexForceZ,
-                        onThirdChange = {
-                            flexForceZ = it
-                            flexForceError = false
-                        },
-                        thirdLabel = stringResource(R.string.world_build_studio_features_flexible_force_z),
+                    FeaturesNumericFieldsRow(
+                        fields = listOf(
+                            FeaturesNumericFieldSpec(
+                                value = flexForceX,
+                                onValueChange = {
+                                    flexForceX = it
+                                    flexForceError = false
+                                },
+                                label = stringResource(R.string.world_build_studio_features_flexible_force_x),
+                                testTag = "features_flexible_force_x",
+                            ),
+                            FeaturesNumericFieldSpec(
+                                value = flexForceY,
+                                onValueChange = {
+                                    flexForceY = it
+                                    flexForceError = false
+                                },
+                                label = stringResource(R.string.world_build_studio_features_flexible_force_y),
+                                testTag = "features_flexible_force_y",
+                            ),
+                            FeaturesNumericFieldSpec(
+                                value = flexForceZ,
+                                onValueChange = {
+                                    flexForceZ = it
+                                    flexForceError = false
+                                },
+                                label = stringResource(R.string.world_build_studio_features_flexible_force_z),
+                                testTag = "features_flexible_force_z",
+                            ),
+                        ),
+                        wideBreakpoint = 360.dp,
+                        wideSpacing = 6.dp,
                         enabled = canEdit,
                         isError = flexForceError,
                         errorMessage = if (flexForceError) invalidNumberMsg else null,
                         host = host,
-                        firstTag = "features_flexible_force_x",
-                        secondTag = "features_flexible_force_y",
-                        thirdTag = "features_flexible_force_z",
                     )
                     ThemedButton(
                         enabled = canEdit,
@@ -967,45 +978,61 @@ internal fun BuildStudioFeaturesTab(
                     }
                 }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                FeaturesNumericPairRow(
-                    firstValue = densityText,
-                    onFirstChange = {
-                        densityText = it
-                        physicsNumberError = false
-                    },
-                    firstLabel = stringResource(R.string.world_build_studio_features_physics_density),
-                    secondValue = frictionText,
-                    onSecondChange = {
-                        frictionText = it
-                        physicsNumberError = false
-                    },
-                    secondLabel = stringResource(R.string.world_build_studio_features_physics_friction),
+                FeaturesNumericFieldsRow(
+                    fields = listOf(
+                        FeaturesNumericFieldSpec(
+                            value = densityText,
+                            onValueChange = {
+                                densityText = it
+                                physicsNumberError = false
+                            },
+                            label = stringResource(R.string.world_build_studio_features_physics_density),
+                            testTag = "features_physics_density",
+                        ),
+                        FeaturesNumericFieldSpec(
+                            value = frictionText,
+                            onValueChange = {
+                                frictionText = it
+                                physicsNumberError = false
+                            },
+                            label = stringResource(R.string.world_build_studio_features_physics_friction),
+                            testTag = "features_physics_friction",
+                        ),
+                    ),
+                    wideBreakpoint = 320.dp,
+                    wideSpacing = 8.dp,
                     enabled = canEdit,
                     isError = physicsNumberError,
                     errorMessage = if (physicsNumberError) invalidNumberMsg else null,
                     host = host,
-                    firstTag = "features_physics_density",
-                    secondTag = "features_physics_friction",
                 )
-                FeaturesNumericPairRow(
-                    firstValue = restitutionText,
-                    onFirstChange = {
-                        restitutionText = it
-                        physicsNumberError = false
-                    },
-                    firstLabel = stringResource(R.string.world_build_studio_features_physics_restitution),
-                    secondValue = gravityMultText,
-                    onSecondChange = {
-                        gravityMultText = it
-                        physicsNumberError = false
-                    },
-                    secondLabel = stringResource(R.string.world_build_studio_features_physics_gravity),
+                FeaturesNumericFieldsRow(
+                    fields = listOf(
+                        FeaturesNumericFieldSpec(
+                            value = restitutionText,
+                            onValueChange = {
+                                restitutionText = it
+                                physicsNumberError = false
+                            },
+                            label = stringResource(R.string.world_build_studio_features_physics_restitution),
+                            testTag = "features_physics_restitution",
+                        ),
+                        FeaturesNumericFieldSpec(
+                            value = gravityMultText,
+                            onValueChange = {
+                                gravityMultText = it
+                                physicsNumberError = false
+                            },
+                            label = stringResource(R.string.world_build_studio_features_physics_gravity),
+                            testTag = "features_physics_gravity",
+                        ),
+                    ),
+                    wideBreakpoint = 320.dp,
+                    wideSpacing = 8.dp,
                     enabled = canEdit,
                     isError = physicsNumberError,
                     errorMessage = if (physicsNumberError) invalidNumberMsg else null,
                     host = host,
-                    firstTag = "features_physics_restitution",
-                    secondTag = "features_physics_gravity",
                 )
                 ThemedButton(
                     enabled = canEdit,
@@ -1022,206 +1049,81 @@ internal fun BuildStudioFeaturesTab(
     }
 }
 
+private data class FeaturesNumericFieldSpec(
+    val value: String,
+    val onValueChange: (String) -> Unit,
+    val label: String,
+    val testTag: String,
+)
+
 @Composable
-private fun FeaturesNumericTripleRow(
-    firstValue: String,
-    onFirstChange: (String) -> Unit,
-    firstLabel: String,
-    secondValue: String,
-    onSecondChange: (String) -> Unit,
-    secondLabel: String,
-    thirdValue: String,
-    onThirdChange: (String) -> Unit,
-    thirdLabel: String,
+private fun FeaturesNumericFieldsRow(
+    fields: List<FeaturesNumericFieldSpec>,
+    wideBreakpoint: Dp,
+    wideSpacing: Dp,
     enabled: Boolean,
     isError: Boolean,
     errorMessage: String?,
     host: ViewerHost,
-    firstTag: String,
-    secondTag: String,
-    thirdTag: String,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= 360.dp) {
+        if (maxWidth >= wideBreakpoint) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(wideSpacing),
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedTextField(
-                    value = firstValue,
-                    onValueChange = onFirstChange,
-                    label = { Text(firstLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(firstTag),
-                )
-                ThemedTextField(
-                    value = secondValue,
-                    onValueChange = onSecondChange,
-                    label = { Text(secondLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(secondTag),
-                )
-                ThemedTextField(
-                    value = thirdValue,
-                    onValueChange = onThirdChange,
-                    label = { Text(thirdLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(thirdTag),
-                )
+                for (field in fields) {
+                    FeaturesNumericField(
+                        field = field,
+                        enabled = enabled,
+                        isError = isError,
+                        errorMessage = errorMessage,
+                        host = host,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                ThemedTextField(
-                    value = firstValue,
-                    onValueChange = onFirstChange,
-                    label = { Text(firstLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(firstTag),
-                )
-                ThemedTextField(
-                    value = secondValue,
-                    onValueChange = onSecondChange,
-                    label = { Text(secondLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(secondTag),
-                )
-                ThemedTextField(
-                    value = thirdValue,
-                    onValueChange = onThirdChange,
-                    label = { Text(thirdLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(thirdTag),
-                )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                for (field in fields) {
+                    FeaturesNumericField(
+                        field = field,
+                        enabled = enabled,
+                        isError = isError,
+                        errorMessage = errorMessage,
+                        host = host,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FeaturesNumericPairRow(
-    firstValue: String,
-    onFirstChange: (String) -> Unit,
-    firstLabel: String,
-    secondValue: String,
-    onSecondChange: (String) -> Unit,
-    secondLabel: String,
+private fun FeaturesNumericField(
+    field: FeaturesNumericFieldSpec,
     enabled: Boolean,
     isError: Boolean,
     errorMessage: String?,
     host: ViewerHost,
-    firstTag: String,
-    secondTag: String,
+    modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= 320.dp) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedTextField(
-                    value = firstValue,
-                    onValueChange = onFirstChange,
-                    label = { Text(firstLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(firstTag),
-                )
-                ThemedTextField(
-                    value = secondValue,
-                    onValueChange = onSecondChange,
-                    label = { Text(secondLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(secondTag),
-                )
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                ThemedTextField(
-                    value = firstValue,
-                    onValueChange = onFirstChange,
-                    label = { Text(firstLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(firstTag),
-                )
-                ThemedTextField(
-                    value = secondValue,
-                    onValueChange = onSecondChange,
-                    label = { Text(secondLabel) },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = isError,
-                    errorMessage = errorMessage,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag(secondTag),
-                )
-            }
-        }
-    }
+    ThemedTextField(
+        value = field.value,
+        onValueChange = field.onValueChange,
+        label = { Text(field.label) },
+        singleLine = true,
+        enabled = enabled,
+        isError = isError,
+        errorMessage = errorMessage,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier
+            .worldTextInputFocus(host.worldInput)
+            .testTag(field.testTag),
+    )
 }

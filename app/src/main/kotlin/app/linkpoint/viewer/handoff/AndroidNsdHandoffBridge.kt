@@ -97,23 +97,29 @@ class AndroidNsdHandoffDiscoverer(
         serviceType: String,
         targetServiceName: String,
     ): ResolvedLocalHandoffEndpoint? = suspendCancellableCoroutine { cont ->
+        val stateLock = Any()
         val finished = AtomicBoolean(false)
         val resolving = AtomicBoolean(false)
         var serviceInfoCallback: NsdManager.ServiceInfoCallback? = null
-
         var discoveryListener: NsdManager.DiscoveryListener? = null
 
         fun cleanup() {
+            val cbToUnregister: NsdManager.ServiceInfoCallback?
+            val listenerToStop: NsdManager.DiscoveryListener?
+            synchronized(stateLock) {
+                cbToUnregister = serviceInfoCallback
+                serviceInfoCallback = null
+                listenerToStop = discoveryListener
+                discoveryListener = null
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                serviceInfoCallback?.let { cb ->
+                cbToUnregister?.let { cb ->
                     val _ = runCatching { manager.unregisterServiceInfoCallback(cb) }
                 }
-                serviceInfoCallback = null
             }
-            discoveryListener?.let { listener ->
+            listenerToStop?.let { listener ->
                 val _ = runCatching { manager.stopServiceDiscovery(listener) }
             }
-            discoveryListener = null
         }
 
         fun finish(result: ResolvedLocalHandoffEndpoint?) {
@@ -129,6 +135,7 @@ class AndroidNsdHandoffDiscoverer(
             override fun onDiscoveryStarted(regType: String) = Unit
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                if (finished.get()) return
                 val foundName = serviceInfo.serviceName?.trim().orEmpty()
                 if (!foundName.equals(targetServiceName, ignoreCase = true)) return
                 if (!resolving.compareAndSet(false, true)) return
@@ -152,15 +159,37 @@ class AndroidNsdHandoffDiscoverer(
 
                         override fun onServiceInfoCallbackUnregistered() = Unit
                     }
-                    serviceInfoCallback = cb
+                    val shouldRegister = synchronized(stateLock) {
+                        if (finished.get()) {
+                            false
+                        } else {
+                            serviceInfoCallback = cb
+                            true
+                        }
+                    }
+                    if (!shouldRegister) return
                     val started = runCatching {
                         manager.registerServiceInfoCallback(serviceInfo, directExecutor, cb)
                         true
                     }.getOrDefault(false)
                     if (!started) {
+                        synchronized(stateLock) {
+                            if (serviceInfoCallback === cb) {
+                                serviceInfoCallback = null
+                            }
+                        }
                         finish(null)
+                    } else if (finished.get()) {
+                        synchronized(stateLock) {
+                            if (serviceInfoCallback === cb) {
+                                serviceInfoCallback = null
+                            }
+                        }
+                        val _ = runCatching { manager.unregisterServiceInfoCallback(cb) }
                     }
                 } else {
+                    if (synchronized(stateLock) { finished.get() }) return
+
                     @Suppress("DEPRECATION")
                     val resolveListener = object : NsdManager.ResolveListener {
                         override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
@@ -203,18 +232,38 @@ class AndroidNsdHandoffDiscoverer(
             }
         }
 
-        discoveryListener = listener
         cont.invokeOnCancellation {
             if (finished.compareAndSet(false, true)) {
                 cleanup()
             }
         }
+        val shouldStartDiscovery = synchronized(stateLock) {
+            if (finished.get()) {
+                false
+            } else {
+                discoveryListener = listener
+                true
+            }
+        }
+        if (!shouldStartDiscovery) return@suspendCancellableCoroutine
         val started = runCatching {
             manager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
             true
         }.getOrDefault(false)
         if (!started) {
+            synchronized(stateLock) {
+                if (discoveryListener === listener) {
+                    discoveryListener = null
+                }
+            }
             finish(null)
+        } else if (finished.get()) {
+            synchronized(stateLock) {
+                if (discoveryListener === listener) {
+                    discoveryListener = null
+                }
+            }
+            val _ = runCatching { manager.stopServiceDiscovery(listener) }
         }
     }
 

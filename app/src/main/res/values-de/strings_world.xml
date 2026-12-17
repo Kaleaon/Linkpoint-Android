@@ -228,6 +228,31 @@
     <string name="world_always_run_state_locked">Durch RLVa gesperrt</string>
     <string name="world_always_run_state_off">Ausgeschaltet</string>
     <string name="world_always_run_state_on">am</string>
+    <string name="world_animation_explorer_action_blacklist">Sperren</string>
+    <string name="world_animation_explorer_action_blacklisted">Gesperrt</string>
+    <string name="world_animation_explorer_action_preview">Vorschau</string>
+    <string name="world_animation_explorer_action_preview_stop">Vorschau aus</string>
+    <string name="world_animation_explorer_action_stop">Stopp</string>
+    <string name="world_animation_explorer_action_stop_revoke">Stopp &amp; Entzug</string>
+    <string name="world_animation_explorer_close_cd">Animations-Explorer schließen</string>
+    <string name="world_animation_explorer_empty_active">Keine aktiven Animationen</string>
+    <string name="world_animation_explorer_empty_recent">Keine kürzlichen Animationen erfasst</string>
+    <string name="world_animation_explorer_hide_owned">Eigene ausblenden</string>
+    <string name="world_animation_explorer_offline_hint">Offline — verbinden, um Simulator-Animationen zu stoppen oder zu entziehen</string>
+    <string name="world_animation_explorer_owned_badge">Eigene</string>
+    <string name="world_animation_explorer_priority_unknown">Priorität —</string>
+    <string name="world_animation_explorer_priority_value">Priorität %1$d</string>
+    <string name="world_animation_explorer_state_playing">Aktiv</string>
+    <string name="world_animation_explorer_state_stopped">Gestoppt</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s auf Sperrliste gesetzt</string>
+    <string name="world_animation_explorer_status_preview_stopped">Lokale Animationsvorschau gestoppt</string>
+    <string name="world_animation_explorer_status_previewing">Vorschau von %1$s</string>
+    <string name="world_animation_explorer_status_revoked">%1$s gestoppt &amp; entzogen</string>
+    <string name="world_animation_explorer_status_stopped">1 Animation von %1$s gestoppt</string>
+    <string name="world_animation_explorer_tab_active">Aktiv (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Verlauf (%1$d)</string>
+    <string name="world_animation_explorer_title">Animations-Explorer</string>
+    <string name="world_animation_explorer_unknown_source">Unbekannte Quelle</string>
     <string name="world_ao_add_animation_chip">Animation hinzufügen</string>
     <string name="world_ao_client_enabled_summary">Überschreibt Stehen, Gehen, Laufen, Fliegen, Schweben und Sitzen ohne Skript-HUDs</string>
     <string name="world_ao_client_enabled_title">Clientseitiger AO aktiviert</string>
@@ -372,6 +397,8 @@
         <item quantity="one">Animierendes Objekt</item>
         <item quantity="other">Animierende Objekte</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Aktive und letzte Animationen prüfen, Quellen stoppen oder sperren</string>
+    <string name="world_avatar_health_animation_explorer_title">Animations-Explorer</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="one">Erfasste Steuerung</item>
         <item quantity="other">Erfasste Steuerungen</item>
@@ -1264,6 +1291,14 @@
     <string name="world_phototools_shadows">Tiefen</string>
     <string name="world_phototools_sky_aurora">Polarlicht</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment Edits gesperrt von RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Farbtemperatur des Studiolichts</string>
+    <string name="world_phototools_studio_light_intensity">Studiolicht-Intensität</string>
+    <string name="world_phototools_studio_light_placement_fill">Aufhelllicht</string>
+    <string name="world_phototools_studio_light_placement_front">Frontlicht</string>
+    <string name="world_phototools_studio_light_placement_key">Hauptlicht</string>
+    <string name="world_phototools_studio_light_placement_overhead">Deckenlicht</string>
+    <string name="world_phototools_studio_light_summary">Nur lokales Porträtlicht — wird nie ans Grid gesendet</string>
+    <string name="world_phototools_studio_light_title">Studiolicht</string>
     <string name="world_phototools_studio_portrait_backdrop">Studio-Porträt &amp; Hintergrund</string>
     <string name="world_phototools_sun_azimuth">Sonnenazimut</string>
     <string name="world_phototools_sun_elevation">Sonnenhöhe</string>
@@ -1485,6 +1520,7 @@
     <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
     <string name="world_tool_dock_drag_handle_cd">Größe der angedockten Werkzeugleiste ändern</string>
     <string name="world_tool_dock_expand">Werkzeugleiste erweitern</string>
+    <string name="world_tools_animation_explorer">Animations-Explorer</string>
     <string name="world_tools_avatar_health">Avatar-Status</string>
     <string name="world_tools_category_avatar_appearance">Avatar &amp; Aussehen</string>
     <string name="world_tools_category_camera_photo">Kamera &amp; Foto</string>
