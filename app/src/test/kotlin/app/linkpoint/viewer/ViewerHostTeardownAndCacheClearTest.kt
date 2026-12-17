@@ -5,24 +5,37 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ParsedLandmarkAsset
+import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.voice.VoiceCaptionSegment
+import app.linkpoint.viewer.voice.VoiceCaptionState
+import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.world.CapturedSnapshot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -182,5 +195,212 @@ class ViewerHostTeardownAndCacheClearTest {
         }
 
         assertNull(getLandmarkCacheEntry(cache, assetId))
+    }
+
+    private fun seedVoiceLiveCaptions(host: ViewerHost) {
+        val stateField = VoiceLiveCaptionController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+
+        @Suppress("UNCHECKED_CAST")
+        val captionStateFlow = stateField.get(host.voiceLiveCaptions) as MutableStateFlow<VoiceCaptionState>
+        val enabledField = VoiceLiveCaptionController::class.java.getDeclaredField("enabled")
+        enabledField.isAccessible = true
+        enabledField.setBoolean(host.voiceLiveCaptions, true)
+        val speakerId = UUID.randomUUID()
+        captionStateFlow.value = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            active = false,
+            activeSpeakerName = "Prior Grid Speaker",
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 1L,
+                    speakerId = speakerId,
+                    speakerName = "Prior Grid Speaker",
+                    text = "Prior session voice transcript",
+                    timestampMs = 1_700_000_000_000L,
+                    isFinal = true,
+                ),
+            ),
+            partialSegment = VoiceCaptionSegment(
+                id = 2L,
+                speakerId = speakerId,
+                speakerName = "Prior Grid Speaker",
+                text = "Partial line",
+                timestampMs = 1_700_000_001_000L,
+                isFinal = false,
+            ),
+        )
+        assertTrue(host.voiceLiveCaptions.state.value.hasTranscript)
+    }
+
+    private fun assertVoiceLiveCaptionsClearedPreservingEnabled(host: ViewerHost) {
+        val state = host.voiceLiveCaptions.state.value
+        assertTrue("enabled preference must be preserved across reset", state.enabled)
+        assertTrue("supported flag must be preserved across reset", state.supported)
+        assertFalse(state.active)
+        assertNull(state.activeSpeakerName)
+        assertTrue("finalized segments must be cleared", state.segments.isEmpty())
+        assertNull("partial segment must be cleared", state.partialSegment)
+        assertFalse(state.hasTranscript)
+    }
+
+    @Test
+    fun clearSessionTransientStateAndLogoutClearVoiceLiveCaptionsPreservingEnabled() {
+        val host = createHost("voice_captions_transient_and_logout")
+        seedVoiceLiveCaptions(host)
+
+        val clearMethod = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+        )
+        clearMethod.isAccessible = true
+        val _ = clearMethod.invoke(host, false)
+        assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+
+        seedVoiceLiveCaptions(host)
+        host.logout()
+        assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    @Test
+    fun switchToSavedAccountClearsVoiceLiveCaptionsPreservingEnabled() {
+        val host = createHost("voice_captions_switch_account")
+        seedVoiceLiveCaptions(host)
+
+        host.switchToSavedAccount(
+            SavedAccountProfile(
+                gridKey = Grid.OSGRID.key,
+                gridLabel = Grid.OSGRID.label,
+                residentName = "Alt Resident",
+                startLocation = "last",
+            ),
+        )
+
+        assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCacheClearsVoiceLiveCaptionsPreservingEnabled() {
+        val host = createHost("voice_captions_grid_switch")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            val targetGrid = if (host.caches.activeGridKey() == Grid.OSGRID.key) Grid.ADITI else Grid.OSGRID
+            seedVoiceLiveCaptions(host)
+
+            val done = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(targetGrid)
+                done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+
+            assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun enterWorldClearsVoiceLiveCaptionsPreservingEnabled() {
+        val host = createHost("voice_captions_enter_world")
+        seedVoiceLiveCaptions(host)
+
+        host.enterWorld(Grid.MY_WORLD, displayName = "Explorer")
+
+        assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    @Test
+    fun cancelLoginClearsVoiceLiveCaptionsPreservingEnabled() {
+        val host = createHost("voice_captions_cancel_login")
+        seedVoiceLiveCaptions(host)
+
+        host.cancelLogin()
+
+        assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    @Test
+    fun nonReconnectingDisconnectClearsVoiceLiveCaptionsPreservingEnabled() {
+        val host = createHost("voice_captions_non_reconnecting_disconnect")
+        host.setAutoReconnect(false)
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        sessionStateFlow.value = ConnectionState.CONNECTING
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.bugReporter.breadcrumbRevision.first {
+                    host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                        crumb.category == "session"
+                    }?.message == "Connection state -> CONNECTING"
+                }
+            }
+        }
+        seedVoiceLiveCaptions(host)
+
+        sessionStateFlow.value = ConnectionState.DISCONNECTED
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.voiceLiveCaptions.state.first { it.segments.isEmpty() }
+            }
+        }
+
+        assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    @Test
+    fun autoReconnectDisconnectKeepsFinalizedVoiceLiveCaptionsIntact() {
+        val host = createHost("voice_captions_auto_reconnect_keeps_segments")
+        host.setAutoReconnect(true)
+        val userWantsField = ViewerHost::class.java.getDeclaredField("_userWantsConnected").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val userWantsFlow = userWantsField.get(host) as MutableStateFlow<Boolean>
+        userWantsFlow.value = true
+        val retainedGridField = ViewerHost::class.java.getDeclaredField("retainedGrid").apply { isAccessible = true }
+        retainedGridField.set(host, Grid.AGNI)
+        val retainedNameField = ViewerHost::class.java.getDeclaredField("retainedName").apply { isAccessible = true }
+        retainedNameField.set(host, "Test Resident")
+        val retainedSecretField = ViewerHost::class.java.getDeclaredField("retainedSecret").apply { isAccessible = true }
+        retainedSecretField.set(host, "secret")
+
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        sessionStateFlow.value = ConnectionState.CONNECTED
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.bugReporter.breadcrumbRevision.first {
+                    host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                        crumb.category == "session"
+                    }?.message == "Connection state -> CONNECTED"
+                }
+            }
+        }
+        seedVoiceLiveCaptions(host)
+
+        sessionStateFlow.value = ConnectionState.DISCONNECTED
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.bugReporter.breadcrumbRevision.first {
+                    host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                        crumb.category == "session"
+                    }?.message == "Connection state -> DISCONNECTED"
+                }
+            }
+        }
+
+        val state = host.voiceLiveCaptions.state.value
+        assertEquals(1, state.segments.size)
+        assertEquals("Prior session voice transcript", state.segments.single().text)
+        assertTrue(state.enabled)
+        host.cancelLogin()
+        assertVoiceLiveCaptionsClearedPreservingEnabled(host)
     }
 }

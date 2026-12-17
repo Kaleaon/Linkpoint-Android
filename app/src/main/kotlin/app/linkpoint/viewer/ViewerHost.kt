@@ -1725,6 +1725,7 @@ class ViewerHost(
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
+        voiceLiveCaptions.resetForDisconnect()
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -3893,6 +3894,7 @@ class ViewerHost(
                             parcelAudio.resetMeteredAudioOverride()
                             clearUntilRelogGroupSnoozes()
                             chatTranslationController.resetSessionState()
+                            voiceLiveCaptions.resetForDisconnect()
                         }
                         if (wasUserInitiatedLogout) {
                             clearSessionNotifications()
@@ -4344,6 +4346,7 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            voiceLiveCaptions.resetForDisconnect()
                             parcelAudio.resetMeteredAudioOverride()
                             clearUntilRelogGroupSnoozes()
                         }
@@ -4411,6 +4414,7 @@ class ViewerHost(
                                 }
                             }
                             stopSessionForegroundService()
+                            voiceLiveCaptions.resetForDisconnect()
                             syncActiveGridSelection()
                         }
                     }
@@ -5074,6 +5078,7 @@ class ViewerHost(
                     clearSessionNotifications()
                     parcelAudio.resetMeteredAudioOverride()
                     clearUntilRelogGroupSnoozes()
+                    voiceLiveCaptions.resetForDisconnect()
                 }
                 val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                     isAutoReconnect = isAutoReconnect,
@@ -5196,6 +5201,7 @@ class ViewerHost(
         clearSessionNotifications()
         session.clearReconnectSnapshot()
         chatTranslationController.resetSessionState()
+        voiceLiveCaptions.resetForDisconnect()
         parcelAudio.resetMeteredAudioOverride()
         clearUntilRelogGroupSnoozes()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
@@ -5417,6 +5423,7 @@ class ViewerHost(
             clearAccountScopedState()
         }
         chatTranslationController.resetSessionState()
+        voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
         withContext(Dispatchers.Main) {
@@ -6143,6 +6150,7 @@ class ViewerHost(
         clearSessionNotifications()
         privacyShieldController.resetTransientNotices()
         chatTranslationController.resetSessionState()
+        voiceLiveCaptions.resetForDisconnect()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
@@ -6169,7 +6177,6 @@ class ViewerHost(
         refreshActiveGrid()
         session.clearRetainedChat()
         clearSessionTransientState(userInitiated = true)
-        voiceLiveCaptions.resetForDisconnect()
         scheduleAppSearchClearAccount(signedOutScope)
         scope.launch {
             withContext(Dispatchers.Main) {
