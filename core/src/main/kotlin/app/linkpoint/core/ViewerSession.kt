@@ -15397,6 +15397,170 @@ class ViewerSession(
         return null
     }
 
+    private data class MaterializedLibraryOutfit(
+        val wearableEntries: List<Pair<WearableType, InventoryItem>>,
+        val wearableItems: List<InventoryItem>,
+        val attachmentItems: List<InventoryItem>,
+        val gestureItems: List<InventoryItem>,
+        val failureMessage: String? = null,
+    )
+
+    private fun containsLibraryItems(
+        inv: InventoryState,
+        wearableEntries: List<Pair<WearableType, InventoryItem>>,
+        attachmentItems: List<InventoryItem>,
+        gestureItems: List<InventoryItem> = emptyList(),
+    ): Boolean = wearableEntries.any { (_, item) -> inv.isLibraryItem(inv.resolveItem(item)) } ||
+        attachmentItems.any { item -> inv.isLibraryItem(inv.resolveItem(item)) } ||
+        gestureItems.any { item -> inv.isLibraryItem(inv.resolveItem(item)) }
+
+    private fun hasResolvedLibraryOutfitItems(folderId: UUID, inv: InventoryState): Boolean {
+        val rawItems = inv.items[folderId].orEmpty()
+        for (rawItem in rawItems) {
+            if (inv.isItemInTrash(rawItem)) continue
+            val resolved = inv.resolveItem(rawItem)
+            if (inv.isItemInTrash(resolved)) continue
+            if (!inv.isLibraryItem(resolved)) continue
+            val slot = resolveWearableSlot(rawItem, inv)
+            val effType = inv.effectiveAssetTypeForResolved(resolved)
+            if (slot != null || effType == 5 || effType == 13 || effType == 6 || effType == 49) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private suspend fun materializeLibraryOutfitItems(
+        sourceName: String,
+        fixedDestinationFolderId: UUID?,
+        wearableEntries: List<Pair<WearableType, InventoryItem>>,
+        attachmentItems: List<InventoryItem>,
+        gestureItems: List<InventoryItem> = emptyList(),
+        updatedWearables: MutableMap<WearableType, MutableList<WornWearable>>,
+        removedWearableIds: MutableSet<UUID>,
+        replace: Boolean,
+        lockedWearableSlots: Set<WearableType> = emptySet(),
+        keepNonLibraryItem: (InventoryItem) -> InventoryItem = { it },
+    ): MaterializedLibraryOutfit {
+        val copiedBySourceId = HashMap<UUID, InventoryItem>()
+        val failedSourceIds = HashSet<UUID>()
+        var firstCopyError: Throwable? = null
+
+        suspend fun copyLibrarySourceItem(rawItem: InventoryItem): InventoryItem? {
+            val currentInv = _inventory.value
+            val resolved = currentInv.resolveItem(rawItem)
+            if (!currentInv.isLibraryItem(resolved)) return keepNonLibraryItem(rawItem)
+            copiedBySourceId[resolved.id]?.let { return it }
+            if (resolved.id in failedSourceIds) return null
+            if (resolved.isLink) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) {
+                    firstCopyError = IllegalArgumentException("Cannot copy inventory link \"${resolved.name}\".")
+                }
+                return null
+            }
+            if (!resolved.canOwnerCopy) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) {
+                    firstCopyError = IllegalArgumentException("Cannot copy \"${resolved.name}\" because you do not have copy permission.")
+                }
+                return null
+            }
+            val targetFolderId = fixedDestinationFolderId ?: defaultFolderForAssetType(resolved.assetType)
+            if (targetFolderId == Messages.NULL_UUID || currentInv.isLibraryFolder(targetFolderId)) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) {
+                    firstCopyError = IllegalStateException("Personal inventory is not ready yet; try again in a moment.")
+                }
+                return null
+            }
+            return try {
+                val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
+                val latestInv = _inventory.value
+                val copiedItem = latestInv.findItem(copiedId)
+                if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                    val _ = failedSourceIds.add(resolved.id)
+                    if (firstCopyError == null) {
+                        firstCopyError = java.io.IOException("Could not copy \"${resolved.name}\" to My Inventory.")
+                    }
+                    null
+                } else {
+                    copiedBySourceId[resolved.id] = copiedItem
+                    copiedItem
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) firstCopyError = e
+                null
+            }
+        }
+
+        val materializedWearableEntries = mutableListOf<Pair<WearableType, InventoryItem>>()
+        val materializedWearables = mutableListOf<InventoryItem>()
+        for ((slot, rawItem) in wearableEntries) {
+            val sourceTargetId = _inventory.value.linkTargetId(rawItem)
+            val materialized = copyLibrarySourceItem(rawItem)
+            if (materialized != null) {
+                materializedWearableEntries += slot to materialized
+                materializedWearables += materialized
+                val materializedTargetId = _inventory.value.linkTargetId(materialized)
+                if (materializedTargetId != sourceTargetId) {
+                    updatedWearables[slot]?.let { bucket ->
+                        for (i in bucket.indices) {
+                            if (bucket[i].itemId == sourceTargetId) {
+                                bucket[i] = bucket[i].copy(
+                                    itemId = materializedTargetId,
+                                    name = materialized.name.ifBlank { slot.label },
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val _ = updatedWearables[slot]?.removeAll { it.itemId == sourceTargetId }
+                if (updatedWearables[slot].isNullOrEmpty()) {
+                    val prior = _wornWearables.value[slot].orEmpty()
+                    if (prior.isNotEmpty() && (!replace || slot.isBodyPart || slot in lockedWearableSlots)) {
+                        updatedWearables[slot] = prior.toMutableList()
+                        for (p in prior) {
+                            val _ = removedWearableIds.remove(p.itemId)
+                        }
+                    }
+                }
+            }
+        }
+        val materializedAttachments = attachmentItems.mapNotNull { copyLibrarySourceItem(it) }
+        val materializedGestures = gestureItems.mapNotNull { copyLibrarySourceItem(it) }
+
+        if (materializedWearables.isEmpty() && materializedAttachments.isEmpty() && materializedGestures.isEmpty()) {
+            val msg = firstCopyError?.message?.takeIf { it.isNotBlank() }
+                ?: "Could not copy \"$sourceName\" to My Inventory."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+            return MaterializedLibraryOutfit(
+                wearableEntries = emptyList(),
+                wearableItems = emptyList(),
+                attachmentItems = emptyList(),
+                gestureItems = emptyList(),
+                failureMessage = msg,
+            )
+        }
+        if (failedSourceIds.isNotEmpty()) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Skipped ${failedSourceIds.size} item${if (failedSourceIds.size == 1) "" else "s"} that could not be copied from \"$sourceName\".",
+                ),
+            )
+        }
+        return MaterializedLibraryOutfit(
+            wearableEntries = materializedWearableEntries,
+            wearableItems = materializedWearables,
+            attachmentItems = materializedAttachments,
+            gestureItems = materializedGestures,
+        )
+    }
+
     private suspend fun wearOutfitFolderResultInternal(
         folderId: UUID,
         replace: Boolean,
@@ -15658,107 +15822,58 @@ class ViewerSession(
         var effectiveGestureItems: List<InventoryItem> = validatedGestureItems
         var effectiveBaseFolderId = folderId
 
-        if (isLibrarySourceFolder) {
-            val personalParentId = activeInv.personalSystemFolderId(48)
-                ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
-            if (personalParentId == null) {
-                val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg))
-                return OutfitActionResult.Failed(msg)
-            }
-            val sourceFolderName = activeInv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() } ?: "Library Outfit"
-            val personalFolderId = try {
-                createInventoryFolderAsync(personalParentId, sourceFolderName)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val msg = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Could not create personal folder for \"$sourceFolderName\"."
-                _notices.tryEmit(ViewerNotice.Error(msg))
-                return OutfitActionResult.Failed(msg)
-            }
-
-            val copiedBySourceId = HashMap<UUID, InventoryItem>()
-            val failedSourceIds = HashSet<UUID>()
-            var firstCopyError: Throwable? = null
-            suspend fun copyLibrarySourceItem(rawItem: InventoryItem): InventoryItem? {
-                val resolved = activeInv.resolveItem(rawItem)
-                if (!activeInv.isLibraryItem(resolved)) return resolved
-                copiedBySourceId[resolved.id]?.let { return it }
-                if (resolved.id in failedSourceIds) return null
-                return try {
-                    val copiedId = copyInventoryItemAsync(resolved.id, personalFolderId)
-                    val latestInv = _inventory.value
-                    val copiedItem = latestInv.findItem(copiedId)
-                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                        val _ = failedSourceIds.add(resolved.id)
-                        if (firstCopyError == null) {
-                            firstCopyError = java.io.IOException("Could not copy \"${resolved.name}\" to My Inventory.")
-                        }
-                        null
-                    } else {
-                        copiedBySourceId[resolved.id] = copiedItem
-                        copiedItem
-                    }
+        val needsLibraryMaterialization = isLibrarySourceFolder || containsLibraryItems(
+            inv = activeInv,
+            wearableEntries = appliedWearableEntries,
+            attachmentItems = validatedAttachmentItems,
+            gestureItems = validatedGestureItems,
+        )
+        if (needsLibraryMaterialization) {
+            val sourceFolderName = activeInv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() }
+                ?: if (isLibrarySourceFolder) "Library Outfit" else "Outfit"
+            val fixedDestinationFolderId = if (isLibrarySourceFolder) {
+                val personalParentId = activeInv.personalSystemFolderId(48)
+                    ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
+                if (personalParentId == null) {
+                    val msg = "Personal inventory is not ready yet; try again in a moment."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
+                }
+                try {
+                    createInventoryFolderAsync(personalParentId, sourceFolderName)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val _ = failedSourceIds.add(resolved.id)
-                    if (firstCopyError == null) firstCopyError = e
-                    null
+                    val msg = e.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not create personal folder for \"$sourceFolderName\"."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
                 }
+            } else {
+                null
             }
 
-            val copiedWearables = mutableListOf<InventoryItem>()
-            for ((slot, rawItem) in appliedWearableEntries) {
-                val sourceTargetId = activeInv.linkTargetId(rawItem)
-                val copied = copyLibrarySourceItem(rawItem)
-                if (copied != null) {
-                    copiedWearables += copied
-                    updatedWearables[slot]?.let { bucket ->
-                        for (i in bucket.indices) {
-                            if (bucket[i].itemId == sourceTargetId) {
-                                bucket[i] = bucket[i].copy(
-                                    itemId = copied.id,
-                                    name = copied.name.ifBlank { slot.label },
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    updatedWearables[slot]?.removeAll { it.itemId == sourceTargetId }
-                    if (updatedWearables[slot].isNullOrEmpty()) {
-                        val prior = _wornWearables.value[slot].orEmpty()
-                        if (prior.isNotEmpty() && (!replace || slot.isBodyPart || slot in lockedWearableSlots)) {
-                            updatedWearables[slot] = prior.toMutableList()
-                            for (p in prior) {
-                                val _ = removedWearableIds.remove(p.itemId)
-                            }
-                        }
-                    }
-                }
-            }
-            val copiedAttachments = validatedAttachmentItems.mapNotNull { copyLibrarySourceItem(it) }
-            val copiedGestures = validatedGestureItems.mapNotNull { copyLibrarySourceItem(it) }
-
-            if (copiedWearables.isEmpty() && copiedAttachments.isEmpty() && copiedGestures.isEmpty()) {
-                val msg = firstCopyError?.message?.takeIf { it.isNotBlank() }
-                    ?: "Could not copy \"$sourceFolderName\" to My Inventory."
-                _notices.tryEmit(ViewerNotice.Error(msg))
-                return OutfitActionResult.Failed(msg)
-            }
-            if (failedSourceIds.isNotEmpty()) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        "Skipped ${failedSourceIds.size} item${if (failedSourceIds.size == 1) "" else "s"} that could not be copied from \"$sourceFolderName\".",
-                    ),
-                )
+            val materialized = materializeLibraryOutfitItems(
+                sourceName = sourceFolderName,
+                fixedDestinationFolderId = fixedDestinationFolderId,
+                wearableEntries = appliedWearableEntries,
+                attachmentItems = validatedAttachmentItems,
+                gestureItems = validatedGestureItems,
+                updatedWearables = updatedWearables,
+                removedWearableIds = removedWearableIds,
+                replace = replace,
+                lockedWearableSlots = lockedWearableSlots,
+            )
+            if (materialized.failureMessage != null) {
+                return OutfitActionResult.Failed(materialized.failureMessage)
             }
 
-            effectiveWearableItems = copiedWearables
-            effectiveAttachmentItems = copiedAttachments
-            effectiveGestureItems = copiedGestures
-            effectiveBaseFolderId = personalFolderId
+            effectiveWearableItems = materialized.wearableItems
+            effectiveAttachmentItems = materialized.attachmentItems
+            effectiveGestureItems = materialized.gestureItems
+            if (fixedDestinationFolderId != null) {
+                effectiveBaseFolderId = fixedDestinationFolderId
+            }
             activeInv = _inventory.value
         }
 
@@ -19289,14 +19404,46 @@ class ViewerSession(
         applyTransitionReconcileOutcome(transitionOutcome)
     }
 
-    private fun sendRezObjectPacket(resolved: InventoryItem): Vec3 {
+    private fun sendRezObjectPacket(
+        resolved: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): Vec3 {
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
         val oz = p?.z ?: 30f
-        val dx = kotlin.math.cos(bodyYaw) * 2.0f
-        val dy = kotlin.math.sin(bodyYaw) * 2.0f
-        val rayEnd = Vec3(ox + dx, oy + dy, oz)
+        val defaultRayStart = Vec3(ox, oy, oz + 0.5f)
+        val hasValidTarget = targetPosition != null &&
+            targetPosition.x.isFinite() &&
+            targetPosition.y.isFinite() &&
+            targetPosition.z.isFinite()
+        val resolvedRayStart = if (
+            hasValidTarget &&
+            rayStart != null &&
+            rayStart.x.isFinite() &&
+            rayStart.y.isFinite() &&
+            rayStart.z.isFinite()
+        ) {
+            rayStart
+        } else {
+            defaultRayStart
+        }
+        val rayEnd = if (hasValidTarget) {
+            targetPosition
+        } else {
+            val dx = kotlin.math.cos(bodyYaw) * 2.0f
+            val dy = kotlin.math.sin(bodyYaw) * 2.0f
+            Vec3(ox + dx, oy + dy, oz)
+        }
+        val resolvedRayTargetId = if (hasValidTarget) {
+            rayTargetId ?: Messages.NULL_UUID
+        } else {
+            Messages.NULL_UUID
+        }
+        val resolvedRayEndIsIntersection = if (hasValidTarget) rayEndIsIntersection else false
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.rezObject(
@@ -19307,7 +19454,7 @@ class ViewerSession(
                 assetId = resolved.assetId ?: UUID(0, 0),
                 invType = resolved.invType,
                 assetType = resolved.assetType,
-                rayStart = Vec3(ox, oy, oz + 0.5f),
+                rayStart = resolvedRayStart,
                 rayEnd = rayEnd,
                 name = resolved.name,
                 description = resolved.description,
@@ -19326,6 +19473,8 @@ class ViewerSession(
                 saleType = resolved.saleType,
                 salePrice = resolved.salePrice,
                 creationDate = resolved.creationDate,
+                rayTargetId = resolvedRayTargetId,
+                rayEndIsIntersection = resolvedRayEndIsIntersection,
             ),
         )
         if (!resolved.canOwnerCopy) {
@@ -19384,8 +19533,17 @@ class ViewerSession(
         return RezItemValidation.Valid(resolved)
     }
 
-    /** Rez an inventory object/mesh 2 meters in front of our avatar, returning a typed [OutfitActionResult]. */
-    fun rezInventoryItemResult(item: InventoryItem): OutfitActionResult {
+    /**
+     * Rez an inventory object/mesh at [targetPosition] (or 2 meters in front of our avatar when
+     * [targetPosition] is null or non-finite), returning a typed [OutfitActionResult].
+     */
+    fun rezInventoryItemResult(
+        item: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
@@ -19400,12 +19558,36 @@ class ViewerSession(
                 return validation.result
             }
         }
-        val _ = sendRezObjectPacket(resolved)
-        return OutfitActionResult.Success(itemCount = 1, detail = "Rezzed ${resolved.name} in front of avatar")
+        val hasValidTarget = targetPosition != null &&
+            targetPosition.x.isFinite() &&
+            targetPosition.y.isFinite() &&
+            targetPosition.z.isFinite()
+        val _ = sendRezObjectPacket(
+            resolved = resolved,
+            targetPosition = targetPosition,
+            rayStart = rayStart,
+            rayTargetId = rayTargetId,
+            rayEndIsIntersection = rayEndIsIntersection,
+        )
+        val detail = if (hasValidTarget) {
+            "Rezzed ${resolved.name} in world"
+        } else {
+            "Rezzed ${resolved.name} in front of avatar"
+        }
+        return OutfitActionResult.Success(itemCount = 1, detail = detail)
     }
 
-    /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32, returning the target rez position. */
-    fun rezInventoryItem(item: InventoryItem): Vec3 {
+    /**
+     * Rez an inventory object at [targetPosition] (or 2 meters in front of our avatar when
+     * [targetPosition] is null or non-finite) with authentic metadata and CRC32, returning the target rez position.
+     */
+    fun rezInventoryItem(
+        item: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): Vec3 {
         requireConnected()
         val resolved = when (val validation = resolveAndValidateRezItem(item)) {
             is RezItemValidation.Valid -> validation.resolved
@@ -19415,7 +19597,13 @@ class ViewerSession(
                 throw IllegalArgumentException(validation.errorMessage)
             }
         }
-        return sendRezObjectPacket(resolved)
+        return sendRezObjectPacket(
+            resolved = resolved,
+            targetPosition = targetPosition,
+            rayStart = rayStart,
+            rayTargetId = rayTargetId,
+            rayEndIsIntersection = rayEndIsIntersection,
+        )
     }
 
     /**
@@ -19424,6 +19612,18 @@ class ViewerSession(
      * and `AgentIsNowWearing` + COF link sync; objects/meshes use `RezSingleAttachmentFromInv`.
      * Returns the number of items dispatched.
      */
+    private data class PreparedFolderOutfitItems(
+        val inv: InventoryState,
+        val updatedWearables: LinkedHashMap<WearableType, MutableList<WornWearable>>,
+        val appliedWearableEntries: List<Pair<WearableType, InventoryItem>>,
+        val appliedWearables: List<InventoryItem>,
+        val modifiedStackableSlots: LinkedHashSet<WearableType>,
+        val replacedIds: HashSet<UUID>,
+        val attachmentRawItems: List<InventoryItem>,
+        val attachments: List<InventoryItem>,
+        val rlvaBlocked: Boolean,
+    )
+
     fun wearFolderOutfitItems(folderId: UUID): Int {
         requireConnected()
         val inv = _inventory.value
@@ -19440,31 +19640,83 @@ class ViewerSession(
                 null
             }
         }
+        val estimatedCount = rawItems.count { item ->
+            if (inv.isItemInTrash(item)) return@count false
+            val resolved = inv.resolveItem(item)
+            if (inv.isItemInTrash(resolved)) return@count false
+            val eff = inv.effectiveAssetType(item)
+            resolveWearableSlot(item, inv) != null || eff == 5 || eff == 13 || eff == 6 || eff == 49
+        }
+        fun estimateAttachmentCount(): Int = rawItems.count { item ->
+            if (inv.isItemInTrash(item)) return@count false
+            val resolved = inv.resolveItem(item)
+            if (inv.isItemInTrash(resolved)) return@count false
+            val eff = inv.effectiveAssetTypeForResolved(resolved)
+            resolveWearableSlot(item, inv) == null && (eff == 6 || eff == 49)
+        }
         if (unresolvedLinks.isNotEmpty() && hasItemFetchCapability()) {
             if (!wearablesSyncedFromServer) {
                 wearablesRequestSent.set(true)
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-                _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+                val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+                val hasUnresolvedAttachmentLinks = unresolvedLinks.any {
+                    it.invType == 6 || it.invType == 17 || it.invType == 22
+                }
+                if (hasUnresolvedAttachmentLinks || hasResolvedLibraryOutfitItems(folderId, inv)) {
+                    scope.launch {
+                        if (hasUnresolvedAttachmentLinks) {
+                            ensureLinkTargetsLoaded(unresolvedLinks)
+                            if (!isConnectedForOutfitAction()) return@launch
+                        }
+                        if (hasResolvedLibraryOutfitItems(folderId, _inventory.value)) {
+                            withOutfitMutationLock(folderId = folderId) {
+                                if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                                val _ = applyFolderOutfitItemsAsync(
+                                    folderId = folderId,
+                                    notifyUnsyncedWearables = false,
+                                )
+                            }
+                        } else {
+                            val _ = applyFolderOutfitItems(
+                                folderId = folderId,
+                                notifyUnsyncedWearables = false,
+                            )
+                        }
+                    }
+                    return estimateAttachmentCount()
+                }
                 return applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false)
-            }
-            val estimatedCount = rawItems.count { item ->
-                val eff = inv.effectiveAssetType(item)
-                resolveWearableSlot(item, inv) != null || eff == 5 || eff == 13 || eff == 6 || eff == 49
             }
             scope.launch {
                 ensureLinkTargetsLoaded(unresolvedLinks)
-                if (_state.value != ConnectionState.CONNECTED || circuit == null) return@launch
-                applyFolderOutfitItems(folderId)
+                if (!isConnectedForOutfitAction()) return@launch
+                if (hasResolvedLibraryOutfitItems(folderId, _inventory.value)) {
+                    withOutfitMutationLock(folderId = folderId) {
+                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                        val _ = applyFolderOutfitItemsAsync(folderId)
+                    }
+                } else {
+                    val _ = applyFolderOutfitItems(folderId)
+                }
             }
             return estimatedCount
+        }
+        if (hasResolvedLibraryOutfitItems(folderId, inv)) {
+            scope.launch {
+                withOutfitMutationLock(folderId = folderId) {
+                    if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                    val _ = applyFolderOutfitItemsAsync(folderId)
+                }
+            }
+            return if (wearablesSyncedFromServer) estimatedCount else estimateAttachmentCount()
         }
         return applyFolderOutfitItems(folderId)
     }
 
-    private fun applyFolderOutfitItems(
+    private fun prepareFolderOutfitItems(
         folderId: UUID,
         notifyUnsyncedWearables: Boolean = true,
-    ): Int {
+    ): PreparedFolderOutfitItems {
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()
         val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
@@ -19473,9 +19725,11 @@ class ViewerSession(
                 updatedWearables[slot] = existingList.toMutableList()
             }
         }
+        val appliedWearableEntries = mutableListOf<Pair<WearableType, InventoryItem>>()
         val appliedWearables = mutableListOf<InventoryItem>()
         val modifiedStackableSlots = LinkedHashSet<WearableType>()
         val replacedIds = HashSet<UUID>()
+        val attachmentRawItems = mutableListOf<InventoryItem>()
         val attachments = mutableListOf<InventoryItem>()
         var unresolvedWearables = 0
         var unresolvedAttachments = 0
@@ -19536,13 +19790,14 @@ class ViewerSession(
                 val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
                 if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
                         limitNotified = true
                     }
                     continue
                 }
                 replacedIds += replacedInSlot
                 updatedWearables[slot] = mutableListOf(newWorn)
+                appliedWearableEntries += slot to rawItem
                 appliedWearables += item
             } else {
                 if (!rlva.canAddOutfit(layerName)) {
@@ -19552,7 +19807,7 @@ class ViewerSession(
                 val alreadyInSlot = existingList.any { it.itemId == item.id }
                 if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
                         limitNotified = true
                     }
                     continue
@@ -19564,8 +19819,9 @@ class ViewerSession(
                 } else {
                     bucket.add(newWorn)
                 }
-                replacedIds.remove(item.id)
-                modifiedStackableSlots += slot
+                val _ = replacedIds.remove(item.id)
+                val _ = modifiedStackableSlots.add(slot)
+                appliedWearableEntries += slot to rawItem
                 appliedWearables += item
             }
         }
@@ -19596,6 +19852,7 @@ class ViewerSession(
                             add = true,
                         ).isAllowed
                     ) {
+                        attachmentRawItems += rawItem
                         attachments += item
                     } else {
                         rlvaBlocked = true
@@ -19608,11 +19865,11 @@ class ViewerSession(
         if (unsyncedWearablesSkipped && notifyUnsyncedWearables) {
             wearablesRequestSent.set(true)
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-            _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+            val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
         }
         val totalUnresolved = unresolvedWearables + unresolvedAttachments
         if (totalUnresolved > 0) {
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
                 ),
@@ -19621,6 +19878,28 @@ class ViewerSession(
                 requestAgentWearables()
             }
         }
+        return PreparedFolderOutfitItems(
+            inv = inv,
+            updatedWearables = updatedWearables,
+            appliedWearableEntries = appliedWearableEntries,
+            appliedWearables = appliedWearables,
+            modifiedStackableSlots = modifiedStackableSlots,
+            replacedIds = replacedIds,
+            attachmentRawItems = attachmentRawItems,
+            attachments = attachments,
+            rlvaBlocked = rlvaBlocked,
+        )
+    }
+
+    private fun commitFolderOutfitItems(
+        folderId: UUID,
+        updatedWearables: Map<WearableType, List<WornWearable>>,
+        appliedWearables: List<InventoryItem>,
+        attachments: List<InventoryItem>,
+        replacedIds: Set<UUID>,
+        modifiedStackableSlots: Set<WearableType>,
+        rlvaBlocked: Boolean,
+    ): Int {
         val wearableSnapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
         val layerPlan = WearableLayerOrderPlanner.plan(wearableSnapshot)
         val stackableOrderBySlot = buildStackableOrderBySlot(wearableSnapshot, modifiedStackableSlots)
@@ -19660,7 +19939,7 @@ class ViewerSession(
                     }
                 }
                 if (count == 0 && rlvaBlocked) {
-                    _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+                    val _ = _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
                 }
             },
             shouldEnqueueCofSync = { count > 0 },
@@ -19677,6 +19956,67 @@ class ViewerSession(
             system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
         }
         return count
+    }
+
+    private fun applyFolderOutfitItems(
+        folderId: UUID,
+        notifyUnsyncedWearables: Boolean = true,
+    ): Int {
+        val prepared = prepareFolderOutfitItems(
+            folderId = folderId,
+            notifyUnsyncedWearables = notifyUnsyncedWearables,
+        )
+        return commitFolderOutfitItems(
+            folderId = folderId,
+            updatedWearables = prepared.updatedWearables,
+            appliedWearables = prepared.appliedWearables,
+            attachments = prepared.attachments,
+            replacedIds = prepared.replacedIds,
+            modifiedStackableSlots = prepared.modifiedStackableSlots,
+            rlvaBlocked = prepared.rlvaBlocked,
+        )
+    }
+
+    private suspend fun applyFolderOutfitItemsAsync(
+        folderId: UUID,
+        notifyUnsyncedWearables: Boolean = true,
+    ): Int {
+        val prepared = prepareFolderOutfitItems(
+            folderId = folderId,
+            notifyUnsyncedWearables = notifyUnsyncedWearables,
+        )
+        var effectiveWearables = prepared.appliedWearables
+        var effectiveAttachments = prepared.attachments
+        var effectiveModifiedStackableSlots: Set<WearableType> = prepared.modifiedStackableSlots
+        if (containsLibraryItems(prepared.inv, prepared.appliedWearableEntries, prepared.attachmentRawItems)) {
+            val sourceFolderName = prepared.inv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() } ?: "folder"
+            val materialized = materializeLibraryOutfitItems(
+                sourceName = sourceFolderName,
+                fixedDestinationFolderId = null,
+                wearableEntries = prepared.appliedWearableEntries,
+                attachmentItems = prepared.attachmentRawItems,
+                updatedWearables = prepared.updatedWearables,
+                removedWearableIds = prepared.replacedIds,
+                replace = false,
+                keepNonLibraryItem = { raw -> resolveLinkedItem(raw, _inventory.value) },
+            )
+            if (materialized.failureMessage != null || !isConnectedForOutfitAction()) {
+                return 0
+            }
+            effectiveWearables = materialized.wearableItems
+            effectiveAttachments = materialized.attachmentItems
+            effectiveModifiedStackableSlots = materialized.wearableEntries
+                .mapNotNullTo(LinkedHashSet()) { (slot, _) -> slot.takeIf { it.allowsMultipleLayers } }
+        }
+        return commitFolderOutfitItems(
+            folderId = folderId,
+            updatedWearables = prepared.updatedWearables,
+            appliedWearables = effectiveWearables,
+            attachments = effectiveAttachments,
+            replacedIds = prepared.replacedIds,
+            modifiedStackableSlots = effectiveModifiedStackableSlots,
+            rlvaBlocked = prepared.rlvaBlocked,
+        )
     }
 
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
@@ -22925,13 +23265,13 @@ class ViewerSession(
     }
 
     private fun requireCanModifyTaskObject(
-        localId: Long,
+        localId: Long? = null,
         objectId: UUID? = null,
         message: String = "You do not have modify permission for this object.",
     ) {
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val resolvedObjectId = objectId ?: localId?.let { scene.get(it)?.fullId }
         val properties = resolvedObjectId?.let { objectPropertiesBacking[it] ?: _objectProperties.value[it] }
-        if (!ObjectPermissionsLogic.canModifyObject(properties, selfId, _activeGroupId.value)) {
+        if (!ObjectPermissionsLogic.canControlTaskScripts(properties, selfId, _activeGroupId.value)) {
             _notices.tryEmit(ViewerNotice.Error(message))
             throw IllegalArgumentException(message)
         }
@@ -23015,16 +23355,24 @@ class ViewerSession(
 
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) {
         requireConnected()
+        requireCanModifyTaskObject(objectId = objectId)
         circuit!!.send(Messages.setScriptRunning(agentId, sessionId, objectId, itemId, running))
         _scriptRunningStates.update { map ->
             val cur = map[objectId to itemId]
             val next = cur?.copy(running = running) ?: ScriptRunStatus(objectId, itemId, running = running, mono = true)
             map + ((objectId to itemId) to next)
         }
+        scope.launch {
+            delay(150L)
+            if (_state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+            }
+        }
     }
 
     fun resetScript(objectId: UUID, itemId: UUID) {
         requireConnected()
+        requireCanModifyTaskObject(objectId = objectId)
         circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
         system("Reset script")
     }
@@ -23266,6 +23614,17 @@ class ViewerSession(
         running: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
+        requireCanModifyTaskObject(objectId = taskId)
+        val loadedItem = (taskInventoriesBacking[taskId] ?: _taskInventories.value[taskId])
+            ?.firstOrNull { it.itemId == itemId }
+        if (loadedItem != null) {
+            val properties = objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId]
+            if (!ObjectPermissionsLogic.canModifyTaskItem(properties, loadedItem, selfId, _activeGroupId.value)) {
+                val message = "You do not have modify permission for this script."
+                _notices.tryEmit(ViewerNotice.Error(message))
+                throw IllegalArgumentException(message)
+            }
+        }
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
         val expectedDirGen = assetDiskCache?.dirGeneration()
