@@ -59,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -692,12 +693,22 @@ fun MapScreen(host: ViewerHost) {
         }
     }
 
-    val displayLandmarks = remember(resolvedLandmarks, favoriteLandmarks, allLandmarks, inventoryState) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val displayLandmarks = remember(
+        resolvedLandmarks,
+        favoriteLandmarks,
+        allLandmarks,
+        inventoryState,
+        activeLocaleTags,
+        defaultLocale,
+    ) {
         WorldMapLandmarksLogic.buildDisplayList(
             resolved = resolvedLandmarks,
             favorites = favoriteLandmarks,
             allLandmarks = allLandmarks,
             inv = inventoryState,
+            locale = defaultLocale,
         )
     }
 

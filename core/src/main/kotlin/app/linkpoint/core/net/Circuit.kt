@@ -255,29 +255,13 @@ class Circuit @JvmOverloads constructor(
             }
             val now = monotonicClock()
             lastReceivedAt = now
-            synchronized(pingLock) {
-                pingSilenceAnchorAt = now
-            }
             // Only a datagram that arrived on the socket still current now proves the
             // post-rebind path works; one queued on the old socket must not stamp this.
             synchronized(socketLock) {
                 if (socket === s) lastReceivedOnCurrentSocketAt = if (now == 0L) 1L else now
             }
+            val pingRequestedWake = recordInboundPingActivity(packet, now)
             val handleRequestedWake = handle(packet, now)
-            val pingRequestedWake = synchronized(pingLock) {
-                val shouldWake = isTimedOut ||
-                    (
-                        pingIntervalMs > 0L &&
-                            unansweredPings > 0 &&
-                            now + effectivePingSilenceMs < lastPingSentAt + pingTimeoutMs.coerceAtLeast(1L)
-                        )
-                pingSilenceAnchorAt = now
-                lastPingSentAt = 0L
-                awaitingPong = false
-                unansweredPings = 0
-                isTimedOut = false
-                shouldWake
-            }
             if (handleRequestedWake || pingRequestedWake) {
                 wakeMaintenance()
             }
@@ -313,26 +297,29 @@ class Circuit @JvmOverloads constructor(
 
             Msg.StartPingCheck -> if (p.body.isNotEmpty()) send(Messages.completePingCheck(p.body[0].toInt() and 0xFF))
 
-            Msg.CompletePingCheck -> if (p.body.isNotEmpty() && handleCompletePingCheck(p.body[0].toInt() and 0xFF, now)) {
-                shouldWake = true
-            }
+            Msg.CompletePingCheck -> Unit
 
             else -> _messages.tryEmit(Received(p.messageId, p.body))
         }
         return shouldWake
     }
 
-    private fun handleCompletePingCheck(pingId: Int, now: Long): Boolean = synchronized(pingLock) {
+    private fun recordInboundPingActivity(packet: Packet, now: Long): Boolean = synchronized(pingLock) {
         val shouldWake = isTimedOut ||
             (
                 pingIntervalMs > 0L &&
                     unansweredPings > 0 &&
                     now + effectivePingSilenceMs < lastPingSentAt + pingTimeoutMs.coerceAtLeast(1L)
                 )
-        lastPongAt = now
-        if (awaitingPong && pingId == lastPingId) {
-            lastPingRttMs = (now - lastPingSentAt).coerceAtLeast(0L)
+        if (packet.messageId == Msg.CompletePingCheck && packet.body.isNotEmpty()) {
+            val pingId = packet.body[0].toInt() and 0xFF
+            lastPongAt = now
+            if (awaitingPong && pingId == lastPingId) {
+                lastPingRttMs = (now - lastPingSentAt).coerceAtLeast(0L)
+            }
         }
+        pingSilenceAnchorAt = now
+        lastPingSentAt = 0L
         awaitingPong = false
         unansweredPings = 0
         isTimedOut = false

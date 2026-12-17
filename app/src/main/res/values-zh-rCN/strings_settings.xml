@@ -1095,6 +1095,9 @@
     <string name="theme_studio_color_picker_hex_label">十六进制颜色</string>
     <string name="theme_studio_color_picker_hue">色相</string>
     <string name="theme_studio_color_picker_saturation">饱和度</string>
+    <string name="theme_studio_contrast_err_bg">背景上的危险色</string>
+    <string name="theme_studio_contrast_err_surf">表面上的危险色</string>
+    <string name="theme_studio_contrast_err_surf2">凸起表面上的危险色</string>
     <string name="theme_studio_contrast_ink2_bg">背景上的次要文本</string>
     <string name="theme_studio_contrast_ink2_surf">表面上的次要文本</string>
     <string name="theme_studio_contrast_ink2_surf2">凸起表面上的次要文本</string>
@@ -1111,6 +1114,9 @@
     <string name="theme_studio_contrast_muted_bg">背景上的时间戳文本</string>
     <string name="theme_studio_contrast_muted_surf">表面上的时间戳文本</string>
     <string name="theme_studio_contrast_muted_surf2">凸起表面上的时间戳文本</string>
+    <string name="theme_studio_contrast_ok_bg">背景上的成功色</string>
+    <string name="theme_studio_contrast_ok_surf">表面上的成功色</string>
+    <string name="theme_studio_contrast_ok_surf2">凸起表面上的成功色</string>
     <string name="theme_studio_contrast_onerr_err">危险色上的危险文本</string>
     <string name="theme_studio_contrast_onok_ok">成功色上的成功文本</string>
     <string name="theme_studio_contrast_onwarn_warn">警告色上的警告文本</string>
@@ -1120,6 +1126,9 @@
     <string name="theme_studio_contrast_sec2_surf">表面上的强调色</string>
     <string name="theme_studio_contrast_sec_bg">背景上的辅助色</string>
     <string name="theme_studio_contrast_sec_surf">表面上的辅助色</string>
+    <string name="theme_studio_contrast_warn_bg">背景上的警告色</string>
+    <string name="theme_studio_contrast_warn_surf">表面上的警告色</string>
+    <string name="theme_studio_contrast_warn_surf2">凸起表面上的警告色</string>
     <string name="theme_studio_dismiss_error">关闭错误提示</string>
     <string name="theme_studio_error_empty_input">文件为空或内容无效。</string>
     <string name="theme_studio_error_export_failed">导出失败：%1$s</string>

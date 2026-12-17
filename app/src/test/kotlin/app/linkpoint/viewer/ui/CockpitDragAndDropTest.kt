@@ -11,6 +11,10 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -532,5 +536,110 @@ class CockpitDragAndDropTest {
         )
         assertEquals(424f, localX, 0.001f)
         assertEquals(276f, localY, 0.001f)
+    }
+
+    @Test
+    fun awaitObjectPropertiesForDropReturnsCachedValueImmediatelyWithoutRequesting() = runTest {
+        val targetId = UUID.randomUUID()
+        val cachedProps = ObjectPropertiesInfo(
+            objectId = targetId,
+            ownerId = selfId,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+            name = "Wall",
+        )
+        val flow = MutableStateFlow(mapOf(targetId to cachedProps))
+        var requestCount = 0
+
+        val result = CockpitDropRouter.awaitObjectPropertiesForDrop(
+            targetId = targetId,
+            objectProperties = flow,
+            requestProperties = { requestCount++ },
+            timeoutMs = 1_000L,
+        )
+
+        assertEquals(cachedProps, result)
+        assertEquals(0, requestCount)
+    }
+
+    @Test
+    fun awaitObjectPropertiesForDropAwaitsAsyncEmissionAndRoutesToApplyTexture() = runTest {
+        val texAssetId = UUID.randomUUID()
+        val item = testItem(name = "Brick", assetType = InventoryActionLogic.ASSET_TEXTURE, assetId = texAssetId)
+        val inv = testInventory(item)
+        val payload = InventoryDragPayload.fromItem(item, inv)
+        val primHit = testPickHit(localId = 108L, faceIndex = 1, isAvatar = false)
+        val targetId = primHit.fullId!!
+        val expectedProps = ObjectPropertiesInfo(
+            objectId = targetId,
+            ownerId = selfId,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+            name = "Brick Wall",
+        )
+        val flow = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
+        var requestCount = 0
+
+        val emitter = launch {
+            delay(150L)
+            flow.value = mapOf(targetId to expectedProps)
+        }
+
+        val awaited = CockpitDropRouter.awaitObjectPropertiesForDrop(
+            targetId = targetId,
+            objectProperties = flow,
+            requestProperties = { requestCount++ },
+            timeoutMs = 1_000L,
+        )
+        emitter.join()
+
+        assertEquals(1, requestCount)
+        assertEquals(expectedProps, awaited)
+
+        val action = CockpitDropRouter.resolveWorldDropAction(
+            payload = payload,
+            inv = inv,
+            isConnected = true,
+            hit = primHit,
+            hitTargetName = awaited?.name,
+            hitInspectInfo = awaited,
+            selfId = selfId,
+            activeGroupId = null,
+            rlvaEnabled = false,
+        )
+        assertTrue(action is WorldDropAction.ApplyTexture)
+        val applyTex = action as WorldDropAction.ApplyTexture
+        assertEquals(texAssetId, applyTex.textureAssetId)
+        assertEquals(108L, applyTex.targetLocalId)
+        assertEquals(1, applyTex.faceIndex)
+        assertEquals("Brick Wall", applyTex.targetName)
+    }
+
+    @Test
+    fun awaitObjectPropertiesForDropReturnsNullOnTimeout() = runTest {
+        val targetId = UUID.randomUUID()
+        val unrelatedId = UUID.randomUUID()
+        val flow = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
+        var requestCount = 0
+
+        val emitter = launch {
+            delay(100L)
+            flow.value = mapOf(
+                unrelatedId to ObjectPropertiesInfo(
+                    objectId = unrelatedId,
+                    ownerId = selfId,
+                    ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+                ),
+            )
+        }
+
+        val awaited = CockpitDropRouter.awaitObjectPropertiesForDrop(
+            targetId = targetId,
+            objectProperties = flow,
+            requestProperties = { requestCount++ },
+            timeoutMs = 500L,
+        )
+        emitter.join()
+
+        assertEquals(1, requestCount)
+        assertNull(awaited)
     }
 }

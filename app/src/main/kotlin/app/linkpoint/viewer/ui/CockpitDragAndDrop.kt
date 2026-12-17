@@ -43,6 +43,9 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -178,6 +181,32 @@ internal data class ChatDropShareOutcome(
  * Enforces RLVa restrictions, Second Life object modify permissions, and inventory share rules.
  */
 internal object CockpitDropRouter {
+
+    /** Bounded wait for simulator `ObjectProperties` when dropping a texture onto an uninspected prim. */
+    const val OBJECT_PROPERTIES_DROP_WAIT_MS: Long = 2_500L
+
+    /** Feedback shown when simulator `ObjectProperties` do not arrive before [OBJECT_PROPERTIES_DROP_WAIT_MS]. */
+    const val OBJECT_PROPERTIES_TIMEOUT_REASON: String =
+        "Timed out checking prim permissions. Try dropping again."
+
+    /**
+     * Returns cached [ObjectPropertiesInfo] for [targetId] if already present in [objectProperties],
+     * otherwise invokes [requestProperties] and awaits [targetId] in [objectProperties] up to
+     * [timeoutMs]. Returns `null` if [timeoutMs] elapses before properties arrive.
+     */
+    suspend fun awaitObjectPropertiesForDrop(
+        targetId: UUID,
+        objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>>,
+        requestProperties: () -> Unit,
+        timeoutMs: Long = OBJECT_PROPERTIES_DROP_WAIT_MS,
+    ): ObjectPropertiesInfo? {
+        objectProperties.value[targetId]?.let { return it }
+        requestProperties()
+        objectProperties.value[targetId]?.let { return it }
+        return withTimeoutOrNull(timeoutMs) {
+            objectProperties.first { it.containsKey(targetId) }[targetId]
+        }
+    }
 
     fun resolveWorldDropAction(
         payload: InventoryDragPayload,
