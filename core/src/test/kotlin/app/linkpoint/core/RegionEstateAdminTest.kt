@@ -283,6 +283,17 @@ class RegionEstateAdminTest {
                 ),
             )
 
+            // Wait for FakeSim's initial RegionHandshake and seed capability fetch to settle
+            // so their async UDP/HTTP traffic does not race with the assertions below.
+            val _ = session.capabilitiesSettled.awaitState(what = "initial capabilities settled") { it }
+            val _ = session.region.awaitState(what = "initial RegionHandshake") { it?.name == sim.regionName }
+            val _ = sim.awaitPacket(Msg.RequestRegionInfo)
+            val _ = sim.awaitPacketMatching(what = "initial getinfo EstateOwnerMessage") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "getinfo"
+            }
+            sim.packets.clear()
+
             // 1. Dispatch RegionHandshake with regionFlags and verify retention + manager permission
             val handshakeFlags = RegionFlags.BLOCK_TERRAFORM or RegionFlags.NO_FLY
             val handshakeBody = WireWriter()
@@ -301,8 +312,12 @@ class RegionEstateAdminTest {
             assertTrue(afterHandshake.blockFly)
             assertTrue(session.canManageEstate())
 
-            // Verify RequestRegionInfo was sent on RegionHandshake
+            // Verify RequestRegionInfo and getinfo were sent on RegionHandshake
             val _ = sim.awaitPacket(Msg.RequestRegionInfo)
+            val _ = sim.awaitPacketMatching(what = "RegionHandshake getinfo EstateOwnerMessage") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "getinfo"
+            }
 
             // 2. Dispatch RegionInfo and verify metadata updates
             val infoFlags = RegionFlags.DISABLE_SCRIPTS or RegionFlags.RESTRICT_PUSHOBJECT
@@ -394,7 +409,10 @@ class RegionEstateAdminTest {
             // 4. Outgoing estateaccessdelta
             sim.packets.clear()
             session.updateEstateAccess(EstateAccessDeltaFlags.BANNED_AGENT_ADD, bannedId)
-            val deltaBody = sim.awaitPacket(Msg.EstateOwnerMessage)
+            val (_, deltaBody) = sim.awaitPacketMatching(what = "estateaccessdelta EstateOwnerMessage") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method != "getinfo"
+            }
             val deltaMsg = Messages.parse(Msg.EstateOwnerMessage, deltaBody) as Incoming.EstateOwnerMessage
             assertEquals("estateaccessdelta", deltaMsg.method)
             assertEquals(listOf(sim.agent.toString(), EstateAccessDeltaFlags.BANNED_AGENT_ADD.toString(), bannedId.toString()), deltaMsg.params)
@@ -414,7 +432,10 @@ class RegionEstateAdminTest {
             session.setCapabilitiesForTest(emptyMap())
             val fallbackFlags = RegionFlags.ALLOW_DIRECT_TELEPORT
             assertTrue(session.updateEstateInfo("OpenSim Estate", fallbackFlags, sunHour = 12f))
-            val fallbackBody = sim.awaitPacket(Msg.EstateOwnerMessage)
+            val (_, fallbackBody) = sim.awaitPacketMatching(what = "estatechangeinfo EstateOwnerMessage") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method != "getinfo"
+            }
             val fallbackMsg = Messages.parse(Msg.EstateOwnerMessage, fallbackBody) as Incoming.EstateOwnerMessage
             assertEquals("estatechangeinfo", fallbackMsg.method)
             assertEquals(listOf("OpenSim Estate", fallbackFlags.toString(), "12288"), fallbackMsg.params)
