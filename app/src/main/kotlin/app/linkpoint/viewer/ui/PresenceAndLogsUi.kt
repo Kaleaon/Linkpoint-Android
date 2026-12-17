@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -114,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -259,7 +259,7 @@ fun PresenceQuickStatusMenu(
             host = host,
             onClick = { menuExpanded = true },
         )
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.testTag("presence_quick_status_menu"),

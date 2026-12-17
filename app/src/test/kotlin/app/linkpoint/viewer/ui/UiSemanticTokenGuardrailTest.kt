@@ -70,6 +70,7 @@ class UiSemanticTokenGuardrailTest {
     private val modalCallRegex = Regex("""\b(ModalBottomSheet|AlertDialog)\s*\(""")
     private val topLevelShapeArgRegex = Regex("""\bshape\s*=""")
     private val rawDialogCallRegex = Regex("""(?<![A-Za-z0-9_])Dialog\s*\(""")
+    private val rawDropdownMenuCallRegex = Regex("""(?<![A-Za-z0-9_])(?:Exposed)?DropdownMenu\s*\(""")
     private val circleShapeRegex = Regex("""\bCircleShape\b""")
     private val roundedCornerShapeCallRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val smallShapeOverrideRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\.small\b""")
@@ -89,6 +90,13 @@ class UiSemanticTokenGuardrailTest {
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
         "components/AccessibleControls.kt",
+    )
+
+    private val rawDropdownMenuExemptFiles = setOf(
+        "components/ThemedControls.kt",
+        // Temporary exemption while active coding task afa2c944 replaces WorldScreen.kt's worn
+        // HUD dropdown with WornHudPanel.
+        "WorldScreen.kt",
     )
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
@@ -430,6 +438,31 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Found hardcoded RoundedCornerShape( in docked sheet hosts or CanonicalPackShells.kt " +
                 "(use ThemedDockedSheetSurface, sheetTopShapeFor(pack), or LocalLinkpointLook.current.panelShape):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noUiScreenCallsRawDropdownMenuOutsideThemedControls() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in rawDropdownMenuExemptFiles) continue
+            readSourceLines(file).forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                if (rawDropdownMenuCallRegex.find(line) != null) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden raw DropdownMenu( or ExposedDropdownMenu( calls under viewer/ui/ " +
+                "outside components/ThemedControls.kt (use ThemedDropdownMenu or " +
+                "ThemedExposedDropdownMenu instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
