@@ -688,6 +688,58 @@ class BugReportAndMatParserTest {
     }
 
     @Test
+    fun matFileParserExtractsReflectionsPropertyAndDefaultsToDefault() {
+        val ssrSrc = """
+            material {
+                name : prim_lit,
+                shadingModel : lit,
+                reflections : screenspace,
+                blending : opaque
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        val ssrParsed = MatFileParser.parse(ssrSrc)
+        assertEquals("screenspace", ssrParsed.reflections)
+
+        val snakeCaseSrc = """
+            material {
+                name : prim_mirror,
+                shadingModel : lit,
+                reflections : screen_space,
+                blending : opaque
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        val snakeParsed = MatFileParser.parse(snakeCaseSrc)
+        assertEquals("screen_space", snakeParsed.reflections)
+
+        val defaultSrc = """
+            material {
+                name : sky,
+                shadingModel : unlit
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = vec4(1.0);
+                }
+            }
+        """.trimIndent()
+        val defaultParsed = MatFileParser.parse(defaultSrc)
+        assertEquals("default", defaultParsed.reflections)
+    }
+
+    @Test
     fun matFileParserExtractsPostLightingBlendingAndSpecularAaAoProperties() {
         val litSrc = """
             material {

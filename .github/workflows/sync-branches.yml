@@ -91,6 +91,8 @@ jobs:
         env:
           SOURCE_SHA: ${{ github.sha }}
           DRY_RUN: ${{ inputs.dry_run || false }}
+          LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}
+          TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}
         run: |
           set -euo pipefail
           STAGE_DIR="${RUNNER_TEMP}/sync-staging"
@@ -105,36 +107,3 @@ jobs:
             PUBLISH_ARGS+=(--dry-run)
           fi
           python3 tools/ci/export_sync_branches.py "${PUBLISH_ARGS[@]}"
-
-      - name: Mirror tests-only to optional external test repository
-        if: github.ref == 'refs/heads/main'
-        env:
-          DRY_RUN: ${{ inputs.dry_run || false }}
-          SOURCE_SHA: ${{ github.sha }}
-          LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}
-          TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ "${DRY_RUN}" = "true" ]; then
-            echo "Dry-run: skipped external test repo mirror."
-            exit 0
-          fi
-          if [ -z "${LINKPOINT_TESTS_REPO}" ] || [ -z "${TESTS_REPO_TOKEN}" ]; then
-            echo "External test repo mirror skipped (set repo variable LINKPOINT_TESTS_REPO and secret TESTS_REPO_TOKEN to enable)."
-            exit 0
-          fi
-
-          STAGE_DIR="${RUNNER_TEMP}/sync-staging"
-          MIRROR_DIR="${RUNNER_TEMP}/tests-only-mirror"
-          rm -rf "${MIRROR_DIR}"
-          cp -a "${STAGE_DIR}/tests-only" "${MIRROR_DIR}"
-          cd "${MIRROR_DIR}"
-          git init -b main
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          TRACKED_COUNT="$(git ls-files | wc -l | tr -d '[:space:]')"
-          git commit -m "Sync tests-only from main (${SOURCE_SHA:0:12}) (${TRACKED_COUNT} files)"
-          git remote add tests-repo "https://x-access-token:${TESTS_REPO_TOKEN}@github.com/${LINKPOINT_TESTS_REPO}.git"
-          git push --force tests-repo HEAD:refs/heads/main
-          echo "Mirrored tests-only (${TRACKED_COUNT} files) to external repo '${LINKPOINT_TESTS_REPO}' (main)."

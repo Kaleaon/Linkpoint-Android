@@ -6,12 +6,15 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 
 class GestureEditorLogicTest {
@@ -34,12 +37,15 @@ class GestureEditorLogicTest {
             ownerMask = InventoryPermissions.PERM_ALL,
         )
         assertNull(GestureEditorLogic.resolveReadOnlyReason(modItem, isLibraryItem = false))
-        assertNotNull(GestureEditorLogic.resolveReadOnlyReason(modItem, isLibraryItem = true))
+        assertEquals(
+            GestureReadOnlyReason.LIBRARY_ITEM,
+            GestureEditorLogic.resolveReadOnlyReason(modItem, isLibraryItem = true),
+        )
 
         val noModItem = modItem.copy(ownerMask = InventoryPermissions.PERM_COPY)
         val reason = GestureEditorLogic.resolveReadOnlyReason(noModItem, isLibraryItem = false)
-        assertNotNull(reason)
-        assertTrue(reason!!.contains("Modify", ignoreCase = true))
+        assertEquals(GestureReadOnlyReason.NO_MODIFY_PERMISSION, reason)
+        assertEquals(R.string.world_gesture_editor_readonly_no_modify, reason!!.messageRes)
     }
 
     @Test
@@ -183,7 +189,7 @@ class GestureEditorLogicTest {
             initialAsset = GestureAsset(trigger = "/wave"),
             initiallyActive = false,
             readOnly = true,
-            readOnlyReason = "Library gestures are read-only.",
+            readOnlyReason = GestureReadOnlyReason.LIBRARY_ITEM,
         )
         assertFalse(
             GestureEditorLogic.hasUnsavedEdits(
@@ -208,27 +214,139 @@ class GestureEditorLogicTest {
     }
 
     @Test
+    fun stepSummaryFormatsWaitSecondsUsingActiveLocaleAndTemplates() {
+        val fractionalWait = GestureStep.Wait(waitSeconds = 1.5f, waitForAnimations = false, waitForTime = true)
+        assertEquals("1.5s", GestureEditorLogic.stepSummary(fractionalWait, locale = Locale.US))
+        assertEquals("1,5s", GestureEditorLogic.stepSummary(fractionalWait, locale = Locale.GERMANY))
+        assertEquals(
+            "1,5 s",
+            GestureEditorLogic.stepSummary(
+                step = fractionalWait,
+                secondsTemplate = "%1\$s s",
+                locale = Locale.GERMANY,
+            ),
+        )
+
+        val wholeWaitAndAnim = GestureStep.Wait(waitSeconds = 2.0f, waitForAnimations = true, waitForTime = true)
+        assertEquals(
+            "2 s + Bis Animationen enden",
+            GestureEditorLogic.stepSummary(
+                step = wholeWaitAndAnim,
+                secondsTemplate = "%1\$s s",
+                untilAnimationsLabel = "Bis Animationen enden",
+                locale = Locale.GERMANY,
+            ),
+        )
+
+        // Comma-decimal round-trip via LocaleFormatters.parseDecimalFloat
+        val formattedDe = LocaleFormatters.formatTrimmedDecimal(1.5, maxDecimals = 1, locale = Locale.GERMANY)
+        assertEquals("1,5", formattedDe)
+        assertEquals(1.5f, LocaleFormatters.parseDecimalFloat(formattedDe, locale = Locale.GERMANY))
+    }
+
+    @Test
+    fun hasUnsavedEditsRespectsLocalizedDefaultGestureName() {
+        val createMode = GestureEditMode.Create(folderId = gesturesFolderId)
+        assertFalse(
+            GestureEditorLogic.hasUnsavedEdits(
+                mode = createMode,
+                name = "Neue Geste",
+                description = "",
+                trigger = "",
+                replaceWith = "",
+                steps = emptyList(),
+                active = false,
+                defaultNewGestureName = "Neue Geste",
+            ),
+        )
+        assertTrue(
+            GestureEditorLogic.hasUnsavedEdits(
+                mode = createMode,
+                name = "Meine Geste",
+                description = "",
+                trigger = "",
+                replaceWith = "",
+                steps = emptyList(),
+                active = false,
+                defaultNewGestureName = "Neue Geste",
+            ),
+        )
+    }
+
+    @Test
+    fun filterPickerItemsSortsUsingLocaleCollator() {
+        val zItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Zebra",
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            invType = 19,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val aUmlaut = zItem.copy(id = UUID.randomUUID(), name = "Äpfel", assetId = UUID.randomUUID())
+        val bItem = zItem.copy(id = UUID.randomUUID(), name = "Banane", assetId = UUID.randomUUID())
+
+        val sortedDe = GestureEditorLogic.filterPickerItems(
+            items = listOf(zItem, bItem, aUmlaut),
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            query = "",
+            locale = Locale.GERMANY,
+        )
+        assertEquals(listOf("Äpfel", "Banane", "Zebra"), sortedDe.map { it.name })
+    }
+
+    @Test
+    fun stepTypeLabelResMapsAllGestureStepKinds() {
+        assertEquals(
+            R.string.world_gesture_editor_step_start_animation,
+            GestureEditorLogic.stepTypeLabelRes(GestureStep.Animation("w", UUID.randomUUID(), stop = false)),
+        )
+        assertEquals(
+            R.string.world_gesture_editor_step_stop_animation,
+            GestureEditorLogic.stepTypeLabelRes(GestureStep.Animation("w", UUID.randomUUID(), stop = true)),
+        )
+        assertEquals(
+            R.string.world_gesture_editor_step_sound,
+            GestureEditorLogic.stepTypeLabelRes(GestureStep.Sound("s", UUID.randomUUID())),
+        )
+        assertEquals(
+            R.string.world_gesture_editor_step_chat,
+            GestureEditorLogic.stepTypeLabelRes(GestureStep.Chat("hi")),
+        )
+        assertEquals(
+            R.string.world_gesture_editor_step_wait,
+            GestureEditorLogic.stepTypeLabelRes(GestureStep.Wait(1f)),
+        )
+    }
+
+    @Test
     fun validateWaitSecondsAcceptsRangeAndRejectsInvalidInputs() {
-        val zero = GestureEditorLogic.validateWaitSeconds("0")
+        val zero = GestureEditorLogic.validateWaitSeconds("0", locale = Locale.US)
         assertTrue(zero.isValid)
         assertEquals(0f, zero.seconds)
-        assertNull(zero.errorMessage)
+        assertNull(zero.error)
 
-        val fractional = GestureEditorLogic.validateWaitSeconds(" 2.5 ")
+        val fractional = GestureEditorLogic.validateWaitSeconds(" 2.5 ", locale = Locale.US)
         assertTrue(fractional.isValid)
         assertEquals(2.5f, fractional.seconds)
-        assertNull(fractional.errorMessage)
+        assertNull(fractional.error)
 
-        val max = GestureEditorLogic.validateWaitSeconds("30")
+        val germanFractional = GestureEditorLogic.validateWaitSeconds(" 2,5 ", locale = Locale.GERMANY)
+        assertTrue(germanFractional.isValid)
+        assertEquals(2.5f, germanFractional.seconds)
+        assertNull(germanFractional.error)
+
+        val max = GestureEditorLogic.validateWaitSeconds("30", locale = Locale.US)
         assertTrue(max.isValid)
         assertEquals(30f, max.seconds)
-        assertNull(max.errorMessage)
+        assertNull(max.error)
 
         for (invalid in listOf("", "   ", "abc", "-1", "45", "NaN", "Infinity")) {
-            val result = GestureEditorLogic.validateWaitSeconds(invalid)
+            val result = GestureEditorLogic.validateWaitSeconds(invalid, locale = Locale.US)
             assertFalse("Expected '$invalid' to be invalid", result.isValid)
             assertNull("Expected '$invalid' to have null seconds", result.seconds)
-            assertNotNull("Expected '$invalid' to produce an errorMessage", result.errorMessage)
+            assertNotNull("Expected '$invalid' to produce an error", result.error)
         }
     }
 

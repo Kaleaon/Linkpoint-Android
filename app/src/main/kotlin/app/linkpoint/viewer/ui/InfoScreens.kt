@@ -4320,13 +4320,13 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_GESTURE -> {
                             if (caps.canUseItemActions) {
                                 SafeListItem(
-                                    headlineContent = { Text("Edit Gesture") },
+                                    headlineContent = { Text(stringResource(R.string.social_info_edit_gesture)) },
                                     supportingContent = {
                                         Text(
                                             if (inv.isLibraryItem(resolved) || !resolved.canModify) {
-                                                "View trigger and steps (read-only)"
+                                                stringResource(R.string.social_info_edit_gesture_readonly_desc)
                                             } else {
-                                                "Edit trigger, replacement, and steps"
+                                                stringResource(R.string.social_info_edit_gesture_desc)
                                             },
                                         )
                                     },
@@ -4824,9 +4824,12 @@ fun GroupsScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
-    var groupSearchQuery by remember { mutableStateOf("") }
-    var groupSortMode by remember { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
-    var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
+    var groupSearchQuery by rememberSaveable { mutableStateOf("") }
+    var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
+    var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedGroupFilter = remember(selectedGroupFilterId) {
+        selectedGroupFilterId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+    }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
     var showPostNoticeFor by remember { mutableStateOf<GroupInfo?>(null) }
     var showInviteFor by remember { mutableStateOf<GroupInfo?>(null) }
@@ -5147,6 +5150,32 @@ fun GroupsScreen(host: ViewerHost) {
         var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
         var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
         var visibleMemberLimit by remember(current.id) { mutableIntStateOf(20) }
+        var noticeSearch by remember(current.id) { mutableStateOf("") }
+        var noticeAttachmentsOnly by remember(current.id) { mutableStateOf(false) }
+        var noticeSortMode by remember(current.id) { mutableStateOf(GroupNoticeSortMode.DATE_DESC) }
+        var noticeSortMenuExpanded by remember(current.id) { mutableStateOf(false) }
+        var expandedNoticeId by remember(current.id) { mutableStateOf<UUID?>(null) }
+        var loadingNoticeId by remember(current.id) { mutableStateOf<UUID?>(null) }
+        var noticesRefreshing by remember(current.id) { mutableStateOf(false) }
+        var noticeRefreshNonce by remember(current.id) { mutableIntStateOf(0) }
+        val liveNoticesById = remember(groupLiveNotices) { groupLiveNotices.associateBy { it.id } }
+        val topLiveNotices = remember(groupLiveNotices, expandedNoticeId) {
+            val expanded = expandedNoticeId
+            if (expanded == null) groupLiveNotices else groupLiveNotices.filterNot { it.id == expanded }
+        }
+        val filteredArchivedNotices = remember(
+            archivedNotices,
+            noticeSearch,
+            noticeAttachmentsOnly,
+            noticeSortMode,
+        ) {
+            GroupNoticeSortFilter.filterAndSort(
+                notices = archivedNotices,
+                query = noticeSearch,
+                attachmentsOnly = noticeAttachmentsOnly,
+                sortMode = noticeSortMode,
+            )
+        }
         val filteredMembers = remember(membersState.members, knownNames, memberSearch, selectedRoleFilter) {
             val query = memberSearch.trim().lowercase()
             membersState.members.filter { member ->
@@ -5191,6 +5220,28 @@ fun GroupsScreen(host: ViewerHost) {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupTitles(current.id)
                 host.session.requestGroupNotices(current.id)
+            }
+        }
+
+        LaunchedEffect(loadingNoticeId, liveNoticesById) {
+            val target = loadingNoticeId
+            if (target != null && liveNoticesById.containsKey(target)) {
+                loadingNoticeId = null
+            }
+        }
+
+        LaunchedEffect(current.id, noticeRefreshNonce) {
+            if (noticeRefreshNonce > 0) {
+                noticesRefreshing = true
+                try {
+                    host.session.requestGroupNotices(current.id)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    // Disconnected or failed request; clear refresh indicator after brief feedback.
+                }
+                delay(600L)
+                noticesRefreshing = false
             }
         }
 
@@ -5514,18 +5565,172 @@ fun GroupsScreen(host: ViewerHost) {
                                 }
                             }
 
-                            if (groupLiveNotices.isNotEmpty()) {
+                            if (topLiveNotices.isNotEmpty()) {
                                 item(key = "grp_live_notice_cards_hdr") {
-                                    ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
+                                    ThemedSectionTitle("Received Notices (${topLiveNotices.size})")
                                 }
-                                items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
+                                items(topLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
                                     GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
                                 }
                             }
 
                             item(key = "grp_notices_hdr") {
-                                ThemedSectionTitle("Group Notices (${archivedNotices.size})")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    ThemedSectionTitle(
+                                        title = stringResource(
+                                            R.string.social_info_group_notices_count,
+                                            filteredArchivedNotices.size,
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ThemedIconButton(
+                                        onClick = { noticeRefreshNonce += 1 },
+                                        enabled = !noticesRefreshing,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("group_notices_refresh_button"),
+                                    ) {
+                                        if (noticesRefreshing) {
+                                            CrystalLoader(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .testTag("group_notices_refresh_progress"),
+                                                variant = CrystalLoaderVariant.Inline,
+                                                contentDescription = null,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = stringResource(R.string.group_notices_refresh_cd),
+                                            )
+                                        }
+                                    }
+                                }
                             }
+
+                            item(key = "grp_notices_controls") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedTextField(
+                                        value = noticeSearch,
+                                        onValueChange = { noticeSearch = it },
+                                        placeholder = {
+                                            Text(stringResource(R.string.group_notices_search_placeholder))
+                                        },
+                                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                        trailingIcon = if (noticeSearch.isNotEmpty()) {
+                                            {
+                                                ThemedIconButton(
+                                                    onClick = { noticeSearch = "" },
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("group_notices_search_clear"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Clear,
+                                                        contentDescription = stringResource(
+                                                            R.string.group_notices_search_clear_cd,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("group_notices_search_input"),
+                                    )
+                                    ThemedFlowActionRow {
+                                        ThemedChip(
+                                            selected = noticeAttachmentsOnly,
+                                            onClick = { noticeAttachmentsOnly = !noticeAttachmentsOnly },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.AttachFile,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                            label = {
+                                                Text(stringResource(R.string.group_notices_filter_attachments))
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("group_notices_attachments_filter_chip"),
+                                        )
+                                        Box {
+                                            val sortLabelRes = when (noticeSortMode) {
+                                                GroupNoticeSortMode.DATE_DESC -> R.string.group_notices_sort_date_desc
+                                                GroupNoticeSortMode.DATE_ASC -> R.string.group_notices_sort_date_asc
+                                                GroupNoticeSortMode.SUBJECT_ASC -> R.string.group_notices_sort_subject_asc
+                                                GroupNoticeSortMode.SENDER_ASC -> R.string.group_notices_sort_sender_asc
+                                            }
+                                            ThemedChip(
+                                                selected = noticeSortMode != GroupNoticeSortMode.DATE_DESC,
+                                                onClick = { noticeSortMenuExpanded = true },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.SortByAlpha,
+                                                        contentDescription = stringResource(
+                                                            R.string.group_notices_sort_cd,
+                                                        ),
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                },
+                                                label = { Text(stringResource(sortLabelRes)) },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("group_notices_sort_button"),
+                                            )
+                                            DropdownMenu(
+                                                expanded = noticeSortMenuExpanded,
+                                                onDismissRequest = { noticeSortMenuExpanded = false },
+                                            ) {
+                                                GroupNoticeSortMode.entries.forEach { mode ->
+                                                    val modeLabelRes = when (mode) {
+                                                        GroupNoticeSortMode.DATE_DESC ->
+                                                            R.string.group_notices_sort_date_desc
+
+                                                        GroupNoticeSortMode.DATE_ASC ->
+                                                            R.string.group_notices_sort_date_asc
+
+                                                        GroupNoticeSortMode.SUBJECT_ASC ->
+                                                            R.string.group_notices_sort_subject_asc
+
+                                                        GroupNoticeSortMode.SENDER_ASC ->
+                                                            R.string.group_notices_sort_sender_asc
+                                                    }
+                                                    ThemedDropdownMenuItem(
+                                                        text = { Text(stringResource(modeLabelRes)) },
+                                                        trailingIcon = if (noticeSortMode == mode) {
+                                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onClick = {
+                                                            noticeSortMode = mode
+                                                            noticeSortMenuExpanded = false
+                                                        },
+                                                        modifier = Modifier.testTag(
+                                                            "group_notices_sort_option_${mode.name.lowercase(Locale.ROOT)}",
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             if (archivedNotices.isEmpty()) {
                                 item(key = "grp_no_notices") {
                                     Text(
@@ -5534,33 +5739,201 @@ fun GroupsScreen(host: ViewerHost) {
                                         color = cs.onSurfaceVariant,
                                     )
                                 }
-                            } else {
-                                items(archivedNotices, key = { it.noticeId }) { n ->
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = cs.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                            } else if (filteredArchivedNotices.isEmpty()) {
+                                item(key = "grp_no_filtered_notices") {
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) },
+                                            .padding(vertical = 16.dp)
+                                            .testTag("group_notices_empty_filter_state"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        Text(
+                                            text = stringResource(R.string.group_notices_empty_filter),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                        ThemedButton(
+                                            onClick = {
+                                                noticeSearch = ""
+                                                noticeAttachmentsOnly = false
+                                            },
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("group_notices_filter_reset_button"),
                                         ) {
-                                            Icon(Icons.Filled.Campaign, contentDescription = null, tint = cs.primary)
-                                            Column(Modifier.weight(1f)) {
-                                                Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
-                                                Text(
-                                                    stringResource(R.string.social_info_by_sender, n.fromName) +
-                                                        if (n.hasAttachment) stringResource(R.string.social_info_has_attachment_suffix) else "",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = cs.onSurfaceVariant,
+                                            Text(stringResource(R.string.group_notices_filter_reset))
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(filteredArchivedNotices, key = { it.noticeId }) { n ->
+                                    val isExpanded = expandedNoticeId == n.noticeId
+                                    val isLoading = loadingNoticeId == n.noticeId
+                                    val loadedNotice = liveNoticesById[n.noticeId]
+                                    val formattedDate = remember(n.timestamp) {
+                                        GroupNoticeSortFilter.formatTimestamp(n.timestamp)
+                                    }
+                                    val attachmentLabel = if (n.hasAttachment) {
+                                        n.attachmentTypeLabel
+                                            ?: stringResource(R.string.group_notice_attachment_generic)
+                                    } else {
+                                        null
+                                    }
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.small,
+                                            color = cs.surfaceContainerLow,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isExpanded) {
+                                                    cs.primary.copy(alpha = 0.65f)
+                                                } else {
+                                                    cs.outlineVariant.copy(alpha = 0.45f)
+                                                },
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("group_notice_row_${n.noticeId}")
+                                                .clickable(role = Role.Button) {
+                                                    if (isExpanded) {
+                                                        expandedNoticeId = null
+                                                        if (loadingNoticeId == n.noticeId) {
+                                                            loadingNoticeId = null
+                                                        }
+                                                    } else {
+                                                        expandedNoticeId = n.noticeId
+                                                        if (loadedNotice == null) {
+                                                            loadingNoticeId = n.noticeId
+                                                            val _ = runCatching {
+                                                                host.session.requestGroupNoticeBody(n.noticeId)
+                                                            }
+                                                        } else {
+                                                            loadingNoticeId = null
+                                                        }
+                                                    }
+                                                },
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Campaign,
+                                                    contentDescription = null,
+                                                    tint = cs.primary,
                                                 )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = n.subject.ifBlank {
+                                                            stringResource(R.string.group_notice_no_subject)
+                                                        },
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                    val senderText = stringResource(
+                                                        R.string.social_info_by_sender,
+                                                        n.fromName.ifBlank { "—" },
+                                                    )
+                                                    val metaText = if (formattedDate != null) {
+                                                        "$senderText · $formattedDate"
+                                                    } else {
+                                                        senderText
+                                                    }
+                                                    Text(
+                                                        text = metaText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = cs.onSurfaceVariant,
+                                                        modifier = Modifier.testTag("group_notice_meta_${n.noticeId}"),
+                                                    )
+                                                    if (attachmentLabel != null) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.AttachFile,
+                                                                contentDescription = null,
+                                                                tint = cs.secondary,
+                                                                modifier = Modifier.size(14.dp),
+                                                            )
+                                                            Text(
+                                                                text = attachmentLabel,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = cs.secondary,
+                                                                modifier = Modifier.testTag(
+                                                                    "group_notice_attachment_${n.noticeId}",
+                                                                ),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                if (isLoading) {
+                                                    CrystalLoader(
+                                                        modifier = Modifier.size(16.dp),
+                                                        variant = CrystalLoaderVariant.Inline,
+                                                        contentDescription = null,
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = stringResource(
+                                                            if (isExpanded) {
+                                                                R.string.group_notice_hide
+                                                            } else {
+                                                                R.string.social_info_read
+                                                            },
+                                                        ),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = cs.primary,
+                                                    )
+                                                }
                                             }
-                                            Text(stringResource(R.string.social_info_read), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                                        }
+                                        if (isExpanded) {
+                                            if (loadedNotice != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("group_notice_inline_body_${n.noticeId}"),
+                                                ) {
+                                                    GroupNoticeCard(
+                                                        notice = loadedNotice,
+                                                        host = host,
+                                                        exportScope = uiScope,
+                                                        showGroupName = false,
+                                                    )
+                                                }
+                                            } else if (isLoading) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                                        .testTag("group_notice_loading_${n.noticeId}"),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    CrystalLoader(
+                                                        modifier = Modifier.size(16.dp),
+                                                        variant = CrystalLoaderVariant.Inline,
+                                                        contentDescription = null,
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.group_notice_loading),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = cs.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -6078,7 +6451,7 @@ fun GroupsScreen(host: ViewerHost) {
                         ) {
                             ThemedChip(
                                 selected = selectedGroupFilter == null,
-                                onClick = { selectedGroupFilter = null },
+                                onClick = { selectedGroupFilterId = null },
                                 label = { Text(stringResource(R.string.social_info_all)) },
                             )
                             groups.forEach { g ->
@@ -6086,7 +6459,9 @@ fun GroupsScreen(host: ViewerHost) {
                                 if (count > 0 || selectedGroupFilter == g.id) {
                                     ThemedChip(
                                         selected = selectedGroupFilter == g.id,
-                                        onClick = { selectedGroupFilter = if (selectedGroupFilter == g.id) null else g.id },
+                                        onClick = {
+                                            selectedGroupFilterId = if (selectedGroupFilter == g.id) null else g.id.toString()
+                                        },
                                         label = { Text("${g.name} ($count)") },
                                     )
                                 }
@@ -6697,36 +7072,49 @@ private fun PostGroupNoticeDialog(
     onDismiss: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
-    val hasAttachableItems = remember(inv.items) {
-        inv.items.values.any { it.isNotEmpty() }
+    PostGroupNoticeDialogContent(
+        inv = inv,
+        onSendNotice = { subject, body, attachment ->
+            val _ = runCatching {
+                host.session.sendGroupNotice(
+                    groupId = group.id,
+                    subject = subject,
+                    body = body,
+                    attachment = attachment,
+                )
+            }
+        },
+        onDismiss = onDismiss,
+        inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+        attachmentPickerSheet = { onSelectItem, onDismissPicker ->
+            GroupNoticeAttachmentPickerSheet(
+                host = host,
+                onSelectItem = onSelectItem,
+                onDismiss = onDismissPicker,
+            )
+        },
+    )
+}
+
+@Composable
+internal fun PostGroupNoticeDialogContent(
+    inv: InventoryState,
+    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Unit,
+    onDismiss: () -> Unit,
+    attachmentPickerSheet: @Composable (
+        onSelectItem: (InventoryItem) -> Unit,
+        onDismissPicker: () -> Unit,
+    ) -> Unit,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+) {
+    val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
+        inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
     }
     var subject by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     var pickerExpanded by remember { mutableStateOf(false) }
-    var attachableItems by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
-    var hasLoadedAttachableItems by remember { mutableStateOf(false) }
-    LaunchedEffect(pickerExpanded, inv.items) {
-        if (!pickerExpanded) {
-            hasLoadedAttachableItems = false
-            return@LaunchedEffect
-        }
-        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-            queryChanged = false,
-            isCrawling = crawlProgress.isCrawling,
-            hasPreviousResult = hasLoadedAttachableItems,
-        )
-        if (debounceMs > 0L) {
-            delay(debounceMs)
-        }
-        attachableItems = InventoryActionLogic.selectTopAttachableItemsOffMainThread(
-            items = inv.items,
-            limit = 100,
-            dispatcher = Dispatchers.Default,
-        )
-        hasLoadedAttachableItems = true
-    }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
@@ -6735,27 +7123,30 @@ private fun PostGroupNoticeDialog(
         title = stringResource(R.string.group_post_notice_title),
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        modifier = modifier,
         confirmButton = {
             ThemedButton(
                 onClick = {
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else {
-                        val _ = runCatching {
-                            host.session.sendGroupNotice(
-                                groupId = group.id,
-                                subject = subject,
-                                body = body,
-                                attachment = selectedItem,
-                            )
-                        }
+                        onSendNotice(subject, body, selectedItem)
                         onDismiss()
                     }
                 },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_post_notice_send"),
             ) { Text(stringResource(R.string.group_post_notice_send)) }
         },
         dismissButton = {
-            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_post_notice_cancel"),
+            ) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
         Column(
@@ -6770,7 +7161,10 @@ private fun PostGroupNoticeDialog(
                 },
                 label = { Text(stringResource(R.string.group_post_notice_subject)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(inputModifier)
+                    .testTag("group_post_notice_subject"),
             )
             ThemedTextField(
                 value = body,
@@ -6778,7 +7172,10 @@ private fun PostGroupNoticeDialog(
                 label = { Text(stringResource(R.string.group_post_notice_body)) },
                 minLines = 3,
                 maxLines = 6,
-                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(inputModifier)
+                    .testTag("group_post_notice_body"),
             )
             Text(
                 text = stringResource(R.string.group_post_notice_attachment_label),
@@ -6790,42 +7187,45 @@ private fun PostGroupNoticeDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                selectedItem?.let { item ->
+                    Icon(
+                        imageVector = sharePickerIconForAssetType(item.assetType),
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Text(
                     text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("group_post_notice_attachment_name"),
                 )
                 if (selectedItem != null) {
-                    ThemedButton(onClick = { selectedItem = null }, variant = ThemedButtonVariant.TEXT) {
+                    ThemedButton(
+                        onClick = { selectedItem = null },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_post_notice_clear_attachment"),
+                    ) {
                         Text(stringResource(R.string.group_post_notice_clear_attachment))
                     }
                 }
-                Box {
-                    ThemedButton(
-                        onClick = { pickerExpanded = true },
-                        enabled = hasAttachableItems,
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.group_post_notice_pick_attachment))
-                    }
-                    DropdownMenu(
-                        expanded = pickerExpanded,
-                        onDismissRequest = { pickerExpanded = false },
-                    ) {
-                        attachableItems.forEach { item ->
-                            ThemedDropdownMenuItem(
-                                text = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                onClick = {
-                                    selectedItem = item
-                                    pickerExpanded = false
-                                },
-                            )
-                        }
-                    }
+                ThemedButton(
+                    onClick = { pickerExpanded = true },
+                    enabled = hasAttachableItems,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_post_notice_pick_attachment"),
+                ) {
+                    Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.group_post_notice_pick_attachment))
                 }
             }
             if (!hasAttachableItems) {
@@ -6843,6 +7243,16 @@ private fun PostGroupNoticeDialog(
                 )
             }
         }
+    }
+
+    if (pickerExpanded) {
+        attachmentPickerSheet(
+            { item ->
+                selectedItem = item
+                pickerExpanded = false
+            },
+            { pickerExpanded = false },
+        )
     }
 }
 

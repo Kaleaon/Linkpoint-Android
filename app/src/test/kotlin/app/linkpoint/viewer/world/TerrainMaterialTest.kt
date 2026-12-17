@@ -252,11 +252,15 @@ class TerrainMaterialTest {
 
     @Test
     fun compiledLitAndTerrainFilamatAssetsContainProjectorShadowMapUniforms() {
-        val assetDir = listOf(
+        val prop = System.getProperty("linkpoint.generated.materials.dir")
+        val assetDir = listOfNotNull(
+            prop?.let { File(it) },
+            File("build/generated/assets/materials"),
+            File("app/build/generated/assets/materials"),
             File("src/main/assets/materials"),
             File("app/src/main/assets/materials"),
         ).firstOrNull { it.isDirectory }
-            ?: throw AssertionError("assets/materials dir not found")
+            ?: throw AssertionError("generated assets/materials dir not found")
 
         val requiredUniforms = listOf("uUseProjShadowMap", "uProjLightSpaceMatrix", "uProjShadowMap", "uProjShadow")
         for (bundleName in listOf("prim_lit.filamat", "prim_lit_mask.filamat", "prim_lit_blend.filamat", "terrain.filamat")) {

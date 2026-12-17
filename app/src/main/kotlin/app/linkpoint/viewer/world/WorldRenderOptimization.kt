@@ -6,12 +6,14 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.WaterRenderLayers
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -1362,6 +1364,139 @@ object WorldRenderOptimization {
             FilamentFaceShader.BLEND_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
             FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_MASK, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
             FilamentFaceShader.OPAQUE_LIT -> false
+        }
+    }
+
+    /**
+     * Resolved Filament entity render priority and water-reflection caster layer mask derived
+     * from an entity's per-face shader paths.
+     */
+    data class EntityBlendRenderState(
+        val hasBlend: Boolean,
+        val allBlend: Boolean,
+        val priority: Int,
+        /** Water reflection layer-mask values, or `null` when mirror layer ownership must be preserved. */
+        val waterLayerMaskValues: Int?,
+    )
+
+    const val SHADER_PATH_PRIM_BLEND = "prim_blend"
+    const val SHADER_PATH_PRIM_LIT_BLEND = "prim_lit_blend"
+    const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
+
+    /**
+     * Whether [path] is a Filament alpha-blended shader path, including the unlit Highlight
+     * Transparent diagnostic shader `"prim_blend_highlight"`.
+     */
+    fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
+        path == SHADER_PATH_PRIM_LIT_BLEND ||
+        path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
+
+    /**
+     * Whether a Battery Saver / budget-tier `allowLitBlend` transition should trigger a material
+     * rebind for a face currently bound with [appliedShaderPath]. Faces already using the unlit
+     * `"prim_blend_highlight"` path do not depend on `allowLitBlend`.
+     */
+    fun shouldRebindForBlendTierChange(
+        appliedLitBlendAllowed: Boolean,
+        allowLitBlend: Boolean,
+        appliedShaderPath: String,
+    ): Boolean = appliedLitBlendAllowed != allowLitBlend &&
+        appliedShaderPath != SHADER_PATH_PRIM_BLEND_HIGHLIGHT &&
+        isBlendShaderPath(appliedShaderPath)
+
+    /**
+     * Compute Filament entity render priority and water reflection caster layer-mask values from
+     * the entity's applied per-face shader paths. Mirror reflection probes keep their dedicated
+     * mirror layer ownership (`waterLayerMaskValues == null`).
+     */
+    fun resolveEntityBlendRenderState(
+        shaderPaths: Array<String>,
+        isMirror: Boolean = false,
+    ): EntityBlendRenderState {
+        var hasBlend = false
+        var allBlend = shaderPaths.isNotEmpty()
+        for (path in shaderPaths) {
+            if (isBlendShaderPath(path)) {
+                hasBlend = true
+            } else {
+                allBlend = false
+            }
+        }
+        val priority = if (hasBlend) {
+            FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
+        } else {
+            FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
+        }
+        val waterLayerMaskValues = when {
+            isMirror -> null
+            allBlend -> WaterRenderLayers.NON_CASTER_LAYER_VALUES
+            else -> WaterRenderLayers.CASTER_LAYER_VALUES
+        }
+        return EntityBlendRenderState(
+            hasBlend = hasBlend,
+            allBlend = allBlend,
+            priority = priority,
+            waterLayerMaskValues = waterLayerMaskValues,
+        )
+    }
+
+    /**
+     * Unified pure-Kotlin highlight predicate for Filament's Highlight Transparent debug pass.
+     *
+     * Used by both the cache check and bind step in [WorldRenderer.refreshTextures] so both sides
+     * resolve blend and hidden eligibility identically through [AlphaResolver.resolve] and
+     * [selectFilamentFaceShader] without per-frame material churn.
+     */
+    fun shouldHighlightTransparentFace(
+        highlightTransparent: Boolean,
+        hud: Boolean = false,
+        isMirror: Boolean = false,
+        isInvisibleTexture: Boolean = false,
+        faceAlpha: Float = 1f,
+        isBom: Boolean = false,
+        textureHasAlpha: Boolean = false,
+        textureFullyTransparent: Boolean = false,
+        pbrAlphaMode: AlphaMode? = null,
+        pbrAlphaCutoff: Float = 0.5f,
+        legacyAlphaMode: LegacyAlphaMode? = null,
+        legacyAlphaCutoff: Float = 0f,
+        fullbright: Boolean = false,
+        glow: Float = 0f,
+        allowLitBlend: Boolean = true,
+    ): Boolean {
+        if (!highlightTransparent || hud || isMirror) return false
+        if (faceAlpha < 0.99f) return true
+        val resolvedAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = isInvisibleTexture,
+            faceAlpha = faceAlpha,
+            isBom = isBom,
+            textureHasAlpha = textureHasAlpha,
+            textureFullyTransparent = textureFullyTransparent,
+            pbrAlphaMode = pbrAlphaMode,
+            pbrAlphaCutoff = pbrAlphaCutoff,
+            legacyAlphaMode = legacyAlphaMode,
+            legacyAlphaCutoff = legacyAlphaCutoff,
+        )
+        return when (
+            selectFilamentFaceShader(
+                resolvedAlpha = resolvedAlpha,
+                fullbright = fullbright,
+                glow = glow,
+                hud = false,
+                allowLitBlend = allowLitBlend,
+            )
+        ) {
+            FilamentFaceShader.HIDDEN,
+            FilamentFaceShader.BLEND_LIT,
+            FilamentFaceShader.UNLIT_BLEND,
+            -> true
+
+            FilamentFaceShader.OPAQUE_LIT,
+            FilamentFaceShader.MASKED_LIT,
+            FilamentFaceShader.UNLIT_OPAQUE,
+            FilamentFaceShader.UNLIT_MASK,
+            -> false
         }
     }
 

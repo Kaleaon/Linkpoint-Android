@@ -1220,16 +1220,27 @@ data class InventoryState(
         inLibrary
     }
 
+    private val personalFoldersByTypeDefault: Map<Int, List<InventoryFolder>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptyMap()
+        val grouped = HashMap<Int, ArrayList<InventoryFolder>>()
+        for (folder in folders.values) {
+            if (folder.typeDefault < 0) continue
+            if (isLibraryFolder(folder.id)) continue
+            grouped.getOrPut(folder.typeDefault) { ArrayList(1) }.add(folder)
+        }
+        grouped
+    }
+
     private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.values.firstOrNull { it.typeDefault == 14 && !isLibraryFolder(it.id) }?.id
+        personalSystemFolderId(14)
     }
 
     private val lostAndFoundFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.values.firstOrNull { it.typeDefault == 16 && !isLibraryFolder(it.id) }?.id
+        personalSystemFolderId(16)
     }
 
     private val favoritesFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        folders.values.firstOrNull { it.typeDefault == 23 }?.id
+        personalSystemFolderId(23)
     }
 
     private val trashSubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -1441,6 +1452,15 @@ data class InventoryState(
         }
     }
 
+    /** Returns the first personal (non-Library) system folder matching [typeDefault], or `null` if absent. */
+    fun personalSystemFolder(typeDefault: Int): InventoryFolder? = if (typeDefault < 0) null else personalFoldersByTypeDefault[typeDefault]?.firstOrNull()
+
+    /** Returns the UUID of the first personal (non-Library) system folder matching [typeDefault], or `null` if absent. */
+    fun personalSystemFolderId(typeDefault: Int): UUID? = personalSystemFolder(typeDefault)?.id
+
+    /** Returns all personal (non-Library) system folders matching [typeDefault] in folder iteration order. */
+    fun personalSystemFolders(typeDefault: Int): List<InventoryFolder> = if (typeDefault < 0) emptyList() else personalFoldersByTypeDefault[typeDefault].orEmpty()
+
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
 
@@ -1517,10 +1537,10 @@ data class InventoryState(
     }
 
     /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
-    fun receivedItemsFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 50 && !isLibraryFolder(it.id) }?.id
+    fun receivedItemsFolderId(): UUID? = personalSystemFolderId(50)
 
     /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
-    fun currentOutfitFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 46 && !isLibraryFolder(it.id) }?.id
+    fun currentOutfitFolderId(): UUID? = personalSystemFolderId(46)
 
     /** Deduplicated list of all currently loaded items across loaded folders. Excludes Library items by default. */
     fun allLoadedItems(
@@ -5268,7 +5288,10 @@ data class GroupNoticeSummary(
     val subject: String,
     val hasAttachment: Boolean,
     val assetType: Int,
-)
+) {
+    val attachmentTypeLabel: String?
+        get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(assetType) else null
+}
 
 /** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
 data class GroupNoticeMessage(
