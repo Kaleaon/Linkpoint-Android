@@ -121,7 +121,7 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     }
 
     /**
-     * Final teardown called from `WorldRenderer.destroy()` after `engine.flushAndWait()`.
+     * Final teardown called from `WorldRenderer.destroy()` after a bounded `engine.flushAndWait(timeoutNanos)`.
      * Destroys all active and deferred SwapChains synchronously before `engine.destroy()`.
      */
     fun destroyAll() {
