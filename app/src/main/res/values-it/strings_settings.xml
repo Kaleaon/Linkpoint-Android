@@ -150,9 +150,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Attivo — la dettatura vocale nella barra chat 3D invia subito al termine del riconoscimento</string>
     <string name="settings_auto_send_dictated_chat_title">Invia automaticamente messaggi dettati</string>
     <string name="settings_background_battery_opt_badge_optimized">Ottimizzata</string>
+    <string name="settings_background_battery_opt_badge_restricted">Con restrizioni</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Senza restrizioni</string>
-    <string name="settings_background_battery_opt_restricted">Ottimizzata — Android potrebbe limitare o sospendere le sessioni in background. Tocca per aprire le impostazioni batteria.</string>
+    <string name="settings_background_battery_opt_optimized">Ottimizzata — Android potrebbe limitare o sospendere le sessioni in background. Tocca per aprire le impostazioni batteria.</string>
+    <string name="settings_background_battery_opt_restricted">Con restrizioni — Android blocca le sessioni in background e il riavvio del servizio. Tocca per aprire le impostazioni batteria e scegliere Ottimizzata o Senza restrizioni.</string>
     <string name="settings_background_battery_opt_title">Ottimizzazione batteria Android</string>
+    <string name="settings_background_battery_opt_unavailable">Impossibile aprire automaticamente le impostazioni batteria di sistema. Apri Impostazioni Android, vai su App, seleziona Linkpoint e scegli Batteria.</string>
     <string name="settings_background_battery_opt_unrestricted">Senza restrizioni — Android non sospenderà Linkpoint in background. Tocca per aprire le impostazioni di sistema.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Spento — consente ad Android di sospendere il Wi-Fi in inattività per risparmiare batteria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei connesso per ridurre disconnessioni in background</string>
@@ -266,6 +269,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Connessione e background</string>
     <string name="settings_connection_subtitle_battery_optimized">Batteria ottimizzata</string>
+    <string name="settings_connection_subtitle_battery_restricted">Batteria con restrizioni</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batteria senza restrizioni</string>
     <string name="settings_connection_subtitle_reconnect_off">Riconnessione automatica spenta</string>
     <string name="settings_connection_subtitle_reconnect_on">Riconnessione automatica attiva</string>
