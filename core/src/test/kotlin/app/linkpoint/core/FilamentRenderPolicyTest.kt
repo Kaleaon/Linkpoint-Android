@@ -59,43 +59,51 @@ class FilamentRenderPolicyTest {
     )
 
     @Test
-    fun `view fog is disabled by default for Z-up worlds and always disabled underwater`() {
-        val frame = sampleAuroraFrame(fogDensity = 0.04f, underwater = false)
+    fun `view fog is enabled by default above water with Z-up-safe bounds and disabled underwater or at zero density`() {
+        val frame = sampleAuroraFrame(fogDensity = 0.5f, underwater = false)
         val defaultPlan = FilamentRenderPolicy.resolveViewFog(
             auroraFrame = frame,
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
             filter = RenderDebugFilter(),
         )
-        assertFalse("Y-up Filament View.FogOptions must be disabled by default", defaultPlan.enabled)
-        assertEquals(0f, defaultPlan.heightFalloff, 0.0001f)
-        assertFalse("IBL fog color injection must be off", defaultPlan.fogColorFromIbl)
-        assertTrue("Radial in-scattering must be disabled", defaultPlan.inScatteringSize < 0f)
+        assertTrue("Z-up-safe Filament View.FogOptions must be enabled by default above water", defaultPlan.enabled)
+        assertEquals("heightFalloff must stay 0 in Z-up world space", 0f, defaultPlan.heightFalloff, 0.0001f)
+        assertEquals("height must stay 0 in Z-up world space", 0f, defaultPlan.height, 0.0001f)
+        assertFalse("fogColorFromIbl must stay false", defaultPlan.fogColorFromIbl)
+        assertTrue("inScatteringSize must stay negative", defaultPlan.inScatteringSize < 0f)
+        assertTrue("maximumOpacity must stay bounded <= 0.45", defaultPlan.maximumOpacity in 0.04f..0.45f)
+        assertTrue("density must stay bounded <= 0.012", defaultPlan.density in 0.0005f..0.012f)
 
-        val underwaterOptIn = FilamentRenderPolicy.resolveViewFog(
+        val underwaterPlan = FilamentRenderPolicy.resolveViewFog(
             auroraFrame = sampleAuroraFrame(fogDensity = 0.08f, underwater = true),
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
-            filter = RenderDebugFilter(showFilamentViewFog = true),
+            filter = RenderDebugFilter(),
         )
-        assertFalse("Filament View.FogOptions must stay disabled underwater", underwaterOptIn.enabled)
+        assertFalse("Filament View.FogOptions must stay disabled underwater", underwaterPlan.enabled)
+
+        val zeroDensityPlan = FilamentRenderPolicy.resolveViewFog(
+            auroraFrame = sampleAuroraFrame(fogDensity = 0.0005f, underwater = false),
+            drawDistanceMeters = 128f,
+            cameraFar = 1100f,
+            filter = RenderDebugFilter(),
+        )
+        assertFalse("Filament View.FogOptions must disable cleanly when fogDensity <= 0.0005", zeroDensityPlan.enabled)
     }
 
     @Test
-    fun `diagnostic view fog opt-in enforces Z-up-safe flat distance fog without IBL or in-scattering`() {
-        val plan = FilamentRenderPolicy.resolveViewFog(
-            auroraFrame = sampleAuroraFrame(fogDensity = 0.5f, underwater = false),
+    fun `diagnostic view fog opt-out disables Filament View FogOptions above water`() {
+        val optOutPlan = FilamentRenderPolicy.resolveViewFog(
+            auroraFrame = sampleAuroraFrame(fogDensity = 0.08f, underwater = false),
             drawDistanceMeters = 128f,
             cameraFar = 1100f,
-            filter = RenderDebugFilter(showFilamentViewFog = true),
+            filter = RenderDebugFilter(showFilamentViewFog = false),
         )
-        assertTrue(plan.enabled)
-        assertEquals("heightFalloff must stay 0 in Z-up world space", 0f, plan.heightFalloff, 0.0001f)
-        assertEquals("height must stay 0 in Z-up world space", 0f, plan.height, 0.0001f)
-        assertFalse("fogColorFromIbl must stay false", plan.fogColorFromIbl)
-        assertTrue("inScatteringSize must stay negative", plan.inScatteringSize < 0f)
-        assertTrue("maximumOpacity must stay bounded <= 0.45", plan.maximumOpacity in 0.04f..0.45f)
-        assertTrue("density must stay bounded <= 0.012", plan.density in 0.0005f..0.012f)
+        assertFalse("Diagnostic opt-out must disable Filament View.FogOptions", optOutPlan.enabled)
+        assertEquals(0f, optOutPlan.heightFalloff, 0.0001f)
+        assertFalse("IBL fog color injection must be off", optOutPlan.fogColorFromIbl)
+        assertTrue("Radial in-scattering must be disabled", optOutPlan.inScatteringSize < 0f)
     }
 
     @Test
@@ -488,12 +496,13 @@ class FilamentRenderPolicyTest {
 
     @Test
     fun `render debug filter reports active overrides for every Filament pass toggle`() {
+        assertTrue(RenderDebugFilter().showFilamentViewFog)
         assertFalse(RenderDebugFilter().hasActiveOverrides)
         assertTrue(RenderDebugFilter(showCloudsAndStars = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(showSkyAurora = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(showGodRays = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(showFilamentBloom = false).hasActiveOverrides)
-        assertTrue(RenderDebugFilter(showFilamentViewFog = true).hasActiveOverrides)
+        assertTrue(RenderDebugFilter(showFilamentViewFog = false).hasActiveOverrides)
         assertTrue(RenderDebugFilter(enableDynamicResolution = false).hasActiveOverrides)
     }
 
