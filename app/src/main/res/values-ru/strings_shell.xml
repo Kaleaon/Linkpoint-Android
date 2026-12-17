@@ -26,6 +26,9 @@
         <item quantity="other">%1$d временных</item>
     </plurals>
     <string name="blacklist_type_all">Все типы</string>
+    <string name="custom_grid_nearby_heading">Гриды поблизости</string>
+    <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
+    <string name="custom_grid_nearby_scanning">Поиск в сети Wi-Fi…</string>
     <string name="dest_grid_console_clear">ОЧИСТИТЬ</string>
     <string name="dest_grid_console_cleared_notice">Журнал телеметрии консоли очищен</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -337,6 +340,7 @@
     <string name="qr_action_close">Закрыть панель QR</string>
     <string name="qr_action_scan">Сканировать QR</string>
     <string name="qr_action_show">Показать QR</string>
+    <string name="qr_action_write_nfc">Записать на NFC-метку</string>
     <string name="qr_code_content_description">QR-код для %1$s</string>
     <string name="qr_copied_notice">Скопировано!</string>
     <string name="qr_copy_client_config">Копировать конфиг клиента</string>
@@ -351,6 +355,14 @@
     <string name="qr_mcp_secrets_warning_body">Любой, кто отсканирует этот QR-код, получит ваш bearer-токен MCP (и relay-токен, если включён) и сможет управлять этой сессией. Захват экрана будет заблокирован, пока показаны секреты.</string>
     <string name="qr_mcp_secrets_warning_confirm">Включить токены</string>
     <string name="qr_mcp_secrets_warning_title">Включить секретные токены в QR-код?</string>
+    <string name="qr_nfc_error_disabled">NFC отключён. Включите NFC в настройках устройства.</string>
+    <string name="qr_nfc_error_failed">Не удалось записать NFC-метку: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">Эти данные сопряжения нельзя записать на NFC-метку.</string>
+    <string name="qr_nfc_error_not_writable">Эта NFC-метка только для чтения или не поддерживает NDEF.</string>
+    <string name="qr_nfc_error_too_small">NFC-метка слишком мала (требуется %1$d Б, доступно %2$d Б).</string>
+    <string name="qr_nfc_waiting_body">Поднесите записываемую NFC-метку к задней панели устройства.</string>
+    <string name="qr_nfc_waiting_title">Готово к записи NFC-метки</string>
+    <string name="qr_nfc_write_success">Записано на NFC-метку.</string>
     <string name="qr_places_share_current_cd">Показать QR-код для текущего места</string>
     <string name="qr_places_share_item_cd">Показать QR-код для %1$s</string>
     <string name="qr_scan_confirm_apply">Заполнить данные</string>

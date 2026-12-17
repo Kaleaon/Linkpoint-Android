@@ -24,6 +24,9 @@
         <item quantity="other">%1$d temporaire</item>
     </plurals>
     <string name="blacklist_type_all">Tous types</string>
+    <string name="custom_grid_nearby_heading">Grilles à proximité</string>
+    <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
+    <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
     <string name="dest_grid_console_clear">EFFACER</string>
     <string name="dest_grid_console_cleared_notice">Registres de télémétrie de consoles effacés</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -329,6 +332,7 @@
     <string name="qr_action_close">Fermer la feuille QR</string>
     <string name="qr_action_scan">Scanner le QR</string>
     <string name="qr_action_show">Afficher le QR</string>
+    <string name="qr_action_write_nfc">Écrire sur une étiquette NFC</string>
     <string name="qr_code_content_description">Code QR pour %1$s</string>
     <string name="qr_copied_notice">Copié !</string>
     <string name="qr_copy_client_config">Copier la configuration client</string>
@@ -343,6 +347,14 @@
     <string name="qr_mcp_secrets_warning_body">Toute personne qui scanne ce code QR recevra votre jeton porteur MCP (et le jeton de relais s\'il est activé) et pourra contrôler cette session. La capture d\'écran sera bloquée tant que des secrets seront affichés.</string>
     <string name="qr_mcp_secrets_warning_confirm">Inclure les jetons</string>
     <string name="qr_mcp_secrets_warning_title">Inclure les jetons secrets dans le code QR ?</string>
+    <string name="qr_nfc_error_disabled">Le NFC est désactivé. Activez le NFC dans les paramètres de l’appareil.</string>
+    <string name="qr_nfc_error_failed">Impossible d’écrire sur l’étiquette NFC : %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">Ces données d’association ne peuvent pas être écrites sur une étiquette NFC.</string>
+    <string name="qr_nfc_error_not_writable">Cette étiquette NFC est en lecture seule ou incompatible NDEF.</string>
+    <string name="qr_nfc_error_too_small">L’étiquette NFC est trop petite (%1$d octets requis, %2$d disponibles).</string>
+    <string name="qr_nfc_waiting_body">Approchez une étiquette NFC inscriptible de l’arrière de votre appareil.</string>
+    <string name="qr_nfc_waiting_title">Prêt à écrire sur l’étiquette NFC</string>
+    <string name="qr_nfc_write_success">Écrit sur l’étiquette NFC.</string>
     <string name="qr_places_share_current_cd">Afficher le code QR de la position actuelle</string>
     <string name="qr_places_share_item_cd">Afficher le code QR pour %1$s</string>
     <string name="qr_scan_confirm_apply">Remplir les détails</string>
