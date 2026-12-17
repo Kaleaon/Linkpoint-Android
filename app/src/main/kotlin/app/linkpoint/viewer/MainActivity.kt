@@ -38,6 +38,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
+import app.linkpoint.viewer.world.WorldPresentationController
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
@@ -57,6 +58,7 @@ class MainActivity :
     private lateinit var host: ViewerHost
     private var inputManager: InputManager? = null
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
+    private var worldPresentationController: WorldPresentationController? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleController.wrapContext(newBase))
@@ -73,6 +75,12 @@ class MainActivity :
             activity = this,
             onScreenCaptured = host::onScreenCaptured,
             onScreenRecordingStateChanged = host::onScreenRecordingStateChanged,
+        )
+        worldPresentationController = WorldPresentationController(
+            activity = this,
+            resolveDisplay = host.displayPowerMonitor::getPresentationDisplay,
+            onSurfaceReadyChanged = host::updateExternalPresentationSurfaceReady,
+            onPresentationDismissed = host::onExternalPresentationDismissed,
         )
         val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -99,6 +107,7 @@ class MainActivity :
         observePictureInPictureState()
         observeWindowColorMode()
         observeAppLanguageChanges()
+        observeExternalPresentationState()
         setContent { Root(host) }
     }
 
@@ -111,12 +120,30 @@ class MainActivity :
         }
     }
 
+    private fun observeExternalPresentationState() {
+        lifecycleScope.launch {
+            combine(
+                host.externalPresentationState,
+                host.activeWorldRenderEngine,
+            ) { state, engine ->
+                state to engine
+            }.collect { (state, engine) ->
+                worldPresentationController?.sync(state = state, engine = engine)
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         screenCaptureProtectionBridge?.register()
+        worldPresentationController?.onActivityStarted()
         if (::host.isInitialized) {
             updateWindowColorMode(host.batterySaverEnabled.value)
             host.onActivityStarted()
+            worldPresentationController?.sync(
+                state = host.externalPresentationState.value,
+                engine = host.activeWorldRenderEngine.value,
+            )
         }
     }
 
@@ -126,6 +153,7 @@ class MainActivity :
     }
 
     override fun onStop() {
+        worldPresentationController?.onActivityStopped()
         screenCaptureProtectionBridge?.unregister()
         // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there and
         // AgentPause throttles background simulator traffic after ~10s with no visible activities.
@@ -170,6 +198,8 @@ class MainActivity :
     }
 
     override fun onDestroy() {
+        worldPresentationController?.destroy()
+        worldPresentationController = null
         screenCaptureProtectionBridge?.unregister()
         screenCaptureProtectionBridge = null
         if (::host.isInitialized) {

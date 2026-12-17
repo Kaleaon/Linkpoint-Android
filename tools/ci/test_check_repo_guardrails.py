@@ -32,6 +32,7 @@ SNAPSHOT_DIRS = (
 
 FIXTURE_FILES = (
     ".coderabbit.yaml",
+    ".gitattributes",
     ".revyl/config.yaml",
     "AGENTS.md",
     "README.md",
@@ -198,6 +199,30 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("not alphabetically sorted", result.stderr)
         self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
+
+    def test_fails_when_gitattributes_omits_android_strings_merge_driver(self) -> None:
+        fixture = self._create_repo_fixture()
+        gitattributes = fixture / ".gitattributes"
+        original = gitattributes.read_text(encoding="utf-8")
+        updated = "\n".join(
+            line for line in original.splitlines() if "merge=android-strings" not in line
+        ) + "\n"
+        self.assertNotEqual(original, updated)
+        gitattributes.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("merge=android-strings", result.stderr)
+
+    def test_fails_when_merge_strings_xml_is_not_executable(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        driver = fixture / "tools/ci/merge_strings_xml.py"
+        driver.chmod(driver.stat().st_mode & ~0o111)
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("tools/ci/merge_strings_xml.py", result.stderr)
+        self.assertIn("not executable on disk", result.stderr)
 
     def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))

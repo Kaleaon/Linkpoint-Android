@@ -74,6 +74,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
     "tools/ci/check_main_merge_commit.sh"
+    "tools/ci/merge_strings_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_import_build_budget.py"
@@ -260,6 +261,37 @@ fi
 ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 
 python3 ./tools/ci/sort_string_catalogs.py --check
+
+# Verify .gitattributes declares the key-level android-strings XML merge driver.
+python3 -c 'import sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+gitattributes = repo_root / ".gitattributes"
+if not gitattributes.is_file():
+    print("check_repo_guardrails error: required file \".gitattributes\" is missing.", file=sys.stderr)
+    sys.exit(1)
+
+expected_pattern = "app/src/main/res/values*/strings*.xml"
+found = False
+for raw_line in gitattributes.read_text(encoding="utf-8").splitlines():
+    stripped = raw_line.strip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    tokens = stripped.split()
+    if len(tokens) >= 2 and tokens[0] == expected_pattern and "merge=android-strings" in tokens[1:]:
+        found = True
+        break
+
+if not found:
+    print(
+        f"check_repo_guardrails error: .gitattributes must declare \"{expected_pattern} merge=android-strings\".",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+print("[check_repo_guardrails] OK: .gitattributes declares merge=android-strings for localized string catalogs.")
+' "$REPO_ROOT"
 
 ruby -ryaml -rjson -e '
 repo_root = ARGV[0]

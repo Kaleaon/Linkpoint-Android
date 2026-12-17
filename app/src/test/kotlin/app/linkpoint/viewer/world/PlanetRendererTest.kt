@@ -806,4 +806,87 @@ class PlanetRendererTest {
         assertEquals(0, constrainedState.nativeWidth)
         assertEquals(0, constrainedState.nativeHeight)
     }
+
+    @Test
+    fun `resolveQualityPostOptions enables TAA motion vectors with 0_08f feedback and falls back to 0_12f when unsupported or throttled`() {
+        val taaSettings = PlanetRenderSettings.DEFAULT.copy(antiAliasingMode = AntiAliasingMode.TAA)
+
+        val supported = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = taaSettings,
+            postProcessingActive = true,
+            motionVectorsSupported = true,
+        )
+        assertTrue(supported.taaEnabled)
+        assertTrue(supported.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS,
+            supported.taaFeedback,
+            1e-4f,
+        )
+
+        val unsupportedFeatureLevel = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = taaSettings,
+            postProcessingActive = true,
+            motionVectorsSupported = false,
+        )
+        assertTrue(unsupportedFeatureLevel.taaEnabled)
+        assertFalse(unsupportedFeatureLevel.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            unsupportedFeatureLevel.taaFeedback,
+            1e-4f,
+        )
+
+        val noPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = taaSettings,
+            postProcessingActive = false,
+            motionVectorsSupported = true,
+        )
+        assertFalse(noPost.taaEnabled)
+        assertFalse(noPost.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            noPost.taaFeedback,
+            1e-4f,
+        )
+
+        for (mode in listOf(AntiAliasingMode.NONE, AntiAliasingMode.FXAA, AntiAliasingMode.MSAA_4X)) {
+            val nonTaa = PlanetRendererConfig.resolveQualityPostOptions(
+                settings = PlanetRenderSettings.DEFAULT.copy(antiAliasingMode = mode),
+                postProcessingActive = true,
+                motionVectorsSupported = true,
+            )
+            assertFalse("$mode must disable motion vectors", nonTaa.taaMotionVectorsEnabled)
+            assertEquals(
+                WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+                nonTaa.taaFeedback,
+                1e-4f,
+            )
+        }
+
+        val batterySaver = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = taaSettings.copy(batterySaverEnabled = true),
+            motionVectorsSupported = true,
+        )
+        assertFalse(batterySaver.taaEnabled)
+        assertFalse(batterySaver.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            batterySaver.taaFeedback,
+            1e-4f,
+        )
+
+        val thermal = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = taaSettings,
+            thermalThrottling = true,
+            motionVectorsSupported = true,
+        )
+        assertFalse(thermal.taaEnabled)
+        assertFalse(thermal.taaMotionVectorsEnabled)
+        assertEquals(
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+            thermal.taaFeedback,
+            1e-4f,
+        )
+    }
 }
