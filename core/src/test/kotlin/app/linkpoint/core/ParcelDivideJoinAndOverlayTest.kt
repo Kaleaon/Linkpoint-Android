@@ -11,7 +11,6 @@ import app.linkpoint.core.model.ParcelOverlayFlags
 import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.canDivideOrJoinParcel
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
@@ -258,7 +257,7 @@ class ParcelDivideJoinAndOverlayTest {
     fun disconnectedSessionRejectsDivideJoinAndPropertiesRequest() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val session = ViewerSession(UrlConnectionHttp(), scope)
+            val session = createTestViewerSession(UrlConnectionHttp(), scope)
             assertFalse(session.canDivideOrJoinParcel())
             assertEquals(ParcelBoundaryOpResult.Disconnected, session.divideParcel(0f, 0f, 16f, 16f))
             assertEquals(ParcelBoundaryOpResult.Disconnected, session.joinParcel(0f, 0f, 16f, 16f))
@@ -320,7 +319,7 @@ class ParcelDivideJoinAndOverlayTest {
 
             val sessionId = UUID.randomUUID()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = http, scope = scope)
             session.connect(
                 LoginResult(
                     agentId = sim.agent.toString(),

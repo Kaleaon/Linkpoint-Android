@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -221,6 +220,7 @@ fun LinkpointApp(host: ViewerHost) {
             glassEffectsEnabled = uiEffects.glassEffectsEnabled,
             decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
             largeTypeEnabled = largeTypeEnabled,
+            uiEffectsState = uiEffects,
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
@@ -580,6 +580,10 @@ private fun Main(
                         returnDestination = NavDestination.WORLD
                         host.requestAppNavigation(moreScreen = moreScreen)
                         destination = NavDestination.MORE
+                    },
+                    onOpenWorldMap = {
+                        returnDestination = NavDestination.WORLD
+                        destination = NavDestination.MAP
                     },
                     isSplitCockpitDocked = isSplitCockpitDocked,
                     onOpenDockedPane = { pane ->
@@ -1298,7 +1302,7 @@ private fun Main(
             )
         }
         val showPlacesDrawer by host.placesDrawerOpen.collectAsState()
-        if (showPlacesDrawer) {
+        if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(
                 host = host,
                 onDismiss = host::closePlacesDrawer,
@@ -2088,13 +2092,14 @@ internal fun HeaderActionIcons(
                     imageVector = Icons.Filled.AccountCircle,
                     contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatus.label),
                 )
+                val presenceDotShape = LocalLinkpointLook.current.badgeShape
                 Box(
                     modifier =
                     Modifier
                         .size(9.dp)
-                        .clip(CircleShape)
+                        .clip(presenceDotShape)
                         .background(presenceDotColor)
-                        .border(1.5.dp, cs.surface, CircleShape),
+                        .border(1.5.dp, cs.surface, presenceDotShape),
                 )
             }
         }
@@ -2138,13 +2143,14 @@ internal fun HeaderActionIcons(
                             tint = cs.primary,
                             modifier = Modifier.size(38.dp),
                         )
+                        val sheetDotShape = LocalLinkpointLook.current.badgeShape
                         Box(
                             modifier =
                             Modifier
                                 .size(11.dp)
-                                .clip(CircleShape)
+                                .clip(sheetDotShape)
                                 .background(presenceDotColor)
-                                .border(1.5.dp, cs.surfaceContainerLow, CircleShape),
+                                .border(1.5.dp, cs.surfaceContainerLow, sheetDotShape),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -2939,6 +2945,8 @@ private fun LcarsSplitFrameShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val imeVisible = rememberImeVisible()
     val spineWidth = rememberAdaptiveRailWidth(114.dp)
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
@@ -3074,7 +3082,7 @@ private fun LcarsSplitFrameShell(
                                     Modifier
                                         .width(24.dp)
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
+                                        .clip(look.navIndicatorShape)
                                         .background(cs.tertiary),
                                 )
                             }
@@ -3108,7 +3116,7 @@ private fun LcarsSplitFrameShell(
                             Box(
                                 modifier =
                                 Modifier
-                                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                                    .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium))
                                     .background(cs.primary)
                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                                 contentAlignment = Alignment.Center,
@@ -3138,7 +3146,7 @@ private fun LcarsSplitFrameShell(
                                 Modifier
                                     .width(26.dp)
                                     .height(20.dp)
-                                    .clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp))
+                                    .clip(look.navIndicatorShape)
                                     .background(cs.tertiary),
                             )
                         }
@@ -3189,12 +3197,15 @@ private fun LcarsSplitFrameShell(
                             val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
                             val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
                             val shape =
-                                RoundedCornerShape(
-                                    topStart = 2.dp,
-                                    bottomStart = if (idx == NavDestination.ALL_ITEMS.lastIndex) 20.dp else 2.dp,
-                                    topEnd = 14.dp,
-                                    bottomEnd = 14.dp,
-                                )
+                                if (idx == NavDestination.ALL_ITEMS.lastIndex) {
+                                    RoundedCornerShape(
+                                        bottomStart = layout.cornerMedium,
+                                        topEnd = layout.cornerMedium,
+                                        bottomEnd = layout.cornerMedium,
+                                    )
+                                } else {
+                                    look.navIndicatorShape
+                                }
                             Column(
                                 modifier =
                                 Modifier
@@ -3263,13 +3274,7 @@ private fun LcarsSplitFrameShell(
                                             minRatio = ColorContrast.WCAG_AA_TEXT,
                                         )
                                     val performSubViewAudio = rememberUiAudioPerformer()
-                                    val subShape =
-                                        RoundedCornerShape(
-                                            topStart = 2.dp,
-                                            bottomStart = 2.dp,
-                                            topEnd = 14.dp,
-                                            bottomEnd = 14.dp,
-                                        )
+                                    val subShape = look.navIndicatorShape
                                     Column(
                                         modifier =
                                         Modifier
@@ -3337,10 +3342,9 @@ private fun LcarsSplitFrameShell(
                                 .defaultMinSize(minHeight = 22.dp)
                                 .clip(
                                     RoundedCornerShape(
-                                        topStart = 2.dp,
-                                        bottomStart = 18.dp,
-                                        topEnd = 6.dp,
-                                        bottomEnd = 6.dp,
+                                        bottomStart = layout.cornerMedium,
+                                        topEnd = layout.cornerMedium / 3,
+                                        bottomEnd = layout.cornerMedium / 3,
                                     ),
                                 ).background(cs.tertiary.copy(alpha = 0.72f))
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
@@ -3366,14 +3370,9 @@ private fun LcarsSplitFrameShell(
                         .fillMaxHeight(),
                     shape =
                     if (state.isWide) {
-                        RoundedCornerShape(
-                            topStart = 18.dp,
-                            bottomStart = 18.dp,
-                            topEnd = 6.dp,
-                            bottomEnd = 6.dp,
-                        )
+                        look.panelShape
                     } else {
-                        RoundedCornerShape(12.dp)
+                        RoundedCornerShape(layout.cornerMedium)
                     },
                     color = cs.surface,
                     contentColor = cs.onSurface,
@@ -3407,11 +3406,11 @@ private fun LcarsSplitFrameShell(
                             itemModifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(CircleShape)
+                                .clip(look.buttonShape)
                                 .background(pillBg)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = CircleShape,
+                                    shape = look.buttonShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 ).padding(vertical = 5.dp, horizontal = if (isScrollable) 12.dp else 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
@@ -3533,10 +3532,10 @@ private fun MetroPivotShell(
                         titleLetterSpacing = 1.4.sp,
                     )
                     if (!state.isWide) {
-                        // Oversized Zune/WP7 horizontal panorama pivot strip (30sp Light lowercase, 0dp accent rule)
+                        // Oversized Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
                         AdaptiveCompactNavBar(
-                            items = NavDestination.ALL_ITEMS,
-                            selectedItem = state.selectedDestination,
+                            items = NavDestination.COMPACT_PIVOT_ITEMS,
+                            selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
                             forceScroll = true,
                             contentPadding = PaddingValues(start = 16.dp, end = 24.dp, top = 0.dp, bottom = 4.dp),
                             scrollHorizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -3591,14 +3590,24 @@ private fun MetroPivotShell(
                 }
             },
             bottomBar = {
-                // Authentic WP7 minimalist application bar strip with right-aligned ellipsis cue
+                // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
+                val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+                val secondaryActions =
+                    secondaryDestinations.map { dest ->
+                        OverflowMenuAction(
+                            label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                            icon = dest.icon,
+                            onClick = { state.onSelectDestination(dest) },
+                            testTag = "metro_appbar_dest_${dest.testTagKey}",
+                        )
+                    }
                 Row(
                     modifier =
                     Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLow)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
                         .testTag("shell_metro_appbar"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3612,11 +3621,10 @@ private fun MetroPivotShell(
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                     )
-                    Text(
-                        text = "· · ·",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurfaceVariant,
+                    ThemedOverflowActionMenu(
+                        actions = secondaryActions,
+                        contentDescription = stringResource(R.string.tab_more),
+                        triggerTestTag = "metro_appbar_more_button",
                     )
                 }
             },
@@ -3972,6 +3980,8 @@ private fun OrbitalHudShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val capsuleShape = look.navIndicatorShape
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
@@ -3988,7 +3998,7 @@ private fun OrbitalHudShell(
                 Box(
                     Modifier
                         .size(10.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(look.badgeShape)
                         .background(cs.primary),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
@@ -4000,16 +4010,16 @@ private fun OrbitalHudShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(capsuleShape)
                             .border(
                                 width = if (active) 1.5.dp else 1.dp,
                                 color = if (active) cs.primary else cs.outlineVariant,
-                                shape = RoundedCornerShape(999.dp),
+                                shape = capsuleShape,
                             ).background(
                                 if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
                             ).shellTabSelectable(
                                 selected = active,
-                                shape = RoundedCornerShape(999.dp),
+                                shape = capsuleShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).padding(vertical = 8.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
@@ -4050,7 +4060,7 @@ private fun OrbitalHudShell(
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = capsuleShape,
                         color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
                         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
                         tonalElevation = 4.dp,
@@ -4065,7 +4075,7 @@ private fun OrbitalHudShell(
                                 Box(
                                     Modifier
                                         .size(8.dp)
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(look.badgeShape)
                                         .background(cs.primary),
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -4088,7 +4098,7 @@ private fun OrbitalHudShell(
                         Modifier
                             .fillMaxWidth()
                             .testTag("shell_orbital_dock"),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = capsuleShape,
                         color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
                         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
                         tonalElevation = 6.dp,
@@ -4107,11 +4117,11 @@ private fun OrbitalHudShell(
                                 itemModifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(capsuleShape)
                                     .background(if (active) cs.primaryContainer else Color.Transparent)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = RoundedCornerShape(999.dp),
+                                        shape = capsuleShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -4508,6 +4518,16 @@ internal fun shouldShowRootAutoPilotChip(
     destination != NavDestination.WORLD &&
     destination != NavDestination.RADAR &&
     destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
 
 /**
  * Determines whether `worldViewport` should remain composed in `Root`.

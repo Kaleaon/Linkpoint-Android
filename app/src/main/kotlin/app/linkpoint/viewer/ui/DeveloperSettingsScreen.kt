@@ -91,7 +91,7 @@ internal fun DeveloperSettingsScreen(
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
 
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val renderDebugFilter by host.renderDebugFilter.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val fileLogExportEnabled by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
@@ -202,16 +202,10 @@ internal fun DeveloperSettingsScreen(
                         onCheckedChange = { host.setDeveloperModeEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_3d_hud_toggle"),
                     )
-                    ThemedSwitchRow(
-                        title = "Hide Self in Mouselook",
-                        summary = if (hideSelfMouselook) {
-                            "Enabled — hides your avatar body and attachments while in first-person Mouselook."
-                        } else {
-                            "Disabled — renders your own avatar and attachments during Mouselook."
-                        },
-                        checked = hideSelfMouselook,
-                        onCheckedChange = { host.setHideSelfInMouselook(it) },
-                        modifier = Modifier.testTag("dev_settings_mouselook_hide_toggle"),
+                    MouselookVisibilitySelector(
+                        selected = mouselookSelfVisibility,
+                        onSelect = host::setMouselookSelfVisibility,
+                        testTagPrefix = "dev_settings_mouselook_visibility",
                     )
                 }
             }
@@ -365,7 +359,7 @@ internal fun DeveloperSettingsScreen(
                     ThemedButton(
                         onClick = {
                             val extraLines = listOf(
-                                "3D Diagnostic HUD=$diagnosticHudEnabled, Performance Overlay=$perfMonitorEnabled, Hide Self in Mouselook=$hideSelfMouselook",
+                                "3D Diagnostic HUD=$diagnosticHudEnabled, Performance Overlay=$perfMonitorEnabled, Mouselook Self Visibility=${mouselookSelfVisibility.name}",
                                 "DrawDistance=${drawDistanceMeters.toInt()}m, MaxDrawn=$maxDrawnObjects, VSync=${vsyncMode.label}, DynRes=$dynamicResolution, BatterySaver=$batterySaver",
                                 "VRAMBudget=${vramBudgetMb}MB, Preload(queued=${preloadStats.totalMipsQueued}, ready=${preloadStats.totalMipsDecoded}, upgraded=${preloadStats.totalMipsUpgraded})",
                             )
