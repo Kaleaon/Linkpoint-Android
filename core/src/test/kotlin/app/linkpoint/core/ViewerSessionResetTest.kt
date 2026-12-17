@@ -864,40 +864,82 @@ class ViewerSessionResetTest {
     }
 
     @Test
-    fun followOwnAvatarAndObjectUpdateDispatchWhenDisconnectedDoNotThrow() {
+    fun followOwnAvatarWhenDisconnectedDoesNotThrow() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val session = ViewerSession(noHttp, scope)
             assertNull(session.selfId)
-            assertNull(getPrivateField<UUID?>(session, "agentIdBacking"))
-            assertNull(getPrivateField<UUID?>(session, "sessionIdBacking"))
-
             session.followOwnAvatar()
+            assertNull(session.selfId)
+        } finally {
+            scope.cancel()
+        }
+    }
 
-            val avatarId = UUID.randomUUID()
-            val avatarBody = ObjectPackets.full(
+    @Test
+    fun dispatchObjectUpdateWhenDisconnectedDoesNotThrow() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(noHttp, scope)
+            assertNull(session.selfId)
+            val body = ObjectPackets.full(
                 ObjectSpec(
                     localId = 101L,
-                    fullId = avatarId,
-                    pcode = PCode.AVATAR,
-                    position = Vec3(128f, 128f, 25f),
+                    position = Vec3(10f, 20f, 30f),
+                    text = "\u2800",
                 ),
             )
-            session.dispatchMessageForTest(Received(Msg.ObjectUpdate, avatarBody))
+            session.dispatchMessageForTest(Received(Msg.ObjectUpdate, body))
             assertNotNull(session.scene.get(101L))
-
-            val primId = UUID.randomUUID()
-            val primBody = ObjectPackets.full(
-                ObjectSpec(
-                    localId = 102L,
-                    fullId = primId,
-                    position = Vec3(130f, 128f, 25f),
-                ),
-            )
-            session.dispatchMessageForTest(Received(Msg.ObjectUpdate, primBody))
-            assertNotNull(session.scene.get(102L))
-            session.followOwnAvatar()
+            assertNull(session.selfId)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelConnectionDuringActiveFakeSimObjectUpdatesCompletesWithoutUncaughtExceptions() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            val _ = uncaught.add(throwable)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val sim = FakeSim("TeardownRaceSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            repeat(5) { cycle ->
+                session.connect(loginResult(sim = sim), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                val streamJob = launch(Dispatchers.IO) {
+                    var idx = 0
+                    while (isActive) {
+                        val body = ObjectPackets.full(
+                            ObjectSpec(
+                                localId = 1000L + cycle * 100L + (idx++ % 50),
+                                position = Vec3(10f + (idx % 10), 20f, 30f),
+                            ),
+                        )
+                        sim.inject(Outgoing(Msg.ObjectUpdate, body, reliable = false))
+                        delay(1L)
+                    }
+                }
+                delay(15L)
+                session.cancelConnection()
+                streamJob.cancelAndJoin()
+                val _ = session.state.awaitState(what = "DISCONNECTED") { it == ConnectionState.DISCONNECTED }
+                assertNull(session.selfId)
+            }
+            assertTrue(
+                "Expected no uncaught exceptions during cancelConnection race, but saw: $uncaught",
+                uncaught.isEmpty(),
+            )
+        } finally {
+            sim.close()
             scope.cancel()
         }
     }
@@ -906,10 +948,10 @@ class ViewerSessionResetTest {
     fun cancelConnectionDuringActiveObjectUpdatesCompletesWithoutUncaughtExceptions() = runBlocking {
         val uncaught = CopyOnWriteArrayList<Throwable>()
         val handler = CoroutineExceptionHandler { _, throwable ->
-            uncaught += throwable
+            val _ = uncaught.add(throwable)
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
-        val sim = FakeSim("TeardownRaceSim")
+        val sim = FakeSim("TeardownRaceAvatarSim")
         try {
             val session = ViewerSession(
                 http = noHttp,

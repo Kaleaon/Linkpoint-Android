@@ -4395,7 +4395,11 @@ class ViewerSession(
         addCircuitJob(
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 fresh.messages.collect { rx ->
-                    if (_state.value == ConnectionState.RECONNECTING) {
+                    if (
+                        _state.value == ConnectionState.RECONNECTING &&
+                        circuit === fresh &&
+                        fresh.lastReceivedOnCurrentSocketAt != 0L
+                    ) {
                         _state.value = ConnectionState.CONNECTED
                         errorRecoveryManager?.clearActiveError()
                         syncAgentPauseOnConnected()
@@ -4621,7 +4625,11 @@ class ViewerSession(
             listOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     previous.messages.collect { rx ->
-                        if (_state.value == ConnectionState.RECONNECTING) {
+                        if (
+                            _state.value == ConnectionState.RECONNECTING &&
+                            circuit === previous &&
+                            previous.lastReceivedOnCurrentSocketAt != 0L
+                        ) {
                             _state.value = ConnectionState.CONNECTED
                             errorRecoveryManager?.clearActiveError()
                             syncAgentPauseOnConnected()
@@ -6150,9 +6158,10 @@ class ViewerSession(
             val missing = scene.process(rx)
             val selfId = agentIdBacking
             val sid = sessionIdBacking
-            if (selfId != null && sid != null) {
+            val activeCircuit = circuit
+            if (missing.isNotEmpty() && selfId != null && sid != null && activeCircuit != null) {
                 for (chunk in missing.chunked(255)) {
-                    circuit?.send(Messages.requestMultipleObjects(selfId, sid, chunk))
+                    activeCircuit.send(Messages.requestMultipleObjects(selfId, sid, chunk))
                 }
             }
             followOwnAvatar()
@@ -6178,8 +6187,8 @@ class ViewerSession(
                 }
                 // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
                 val selfId = agentIdBacking
-                if (selfId != null && m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
-                    rlva.isRlvaCommand(m.message) && rlva.isAuthorizedOwner(m.ownerId, selfId)
+                if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
+                    rlva.isRlvaCommand(m.message) && selfId != null && rlva.isAuthorizedOwner(m.ownerId, selfId)
                 ) {
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     var needsAgentUpdate = false
@@ -6350,14 +6359,15 @@ class ViewerSession(
             is Incoming.RegionHandshake -> {
                 val selfId = agentIdBacking
                 val sid = sessionIdBacking
-                if (selfId != null && sid != null) {
-                    circuit?.send(Messages.regionHandshakeReply(selfId, sid))
-                    val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode
+                val activeCircuit = circuit
+                val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode
+                if (activeCircuit != null && selfId != null && sid != null) {
+                    activeCircuit.send(Messages.regionHandshakeReply(selfId, sid))
                     if (code != null) {
-                        circuit?.send(Messages.agentThrottle(selfId, sid, code, activeThrottleBps()))
+                        activeCircuit.send(Messages.agentThrottle(selfId, sid, code, activeThrottleBps()))
                         val pendingMovement = movementDone
                         if (allowMovementRetry && pendingMovement != null && !pendingMovement.isCompleted) {
-                            circuit?.send(Messages.completeAgentMovement(selfId, sid, code))
+                            activeCircuit.send(Messages.completeAgentMovement(selfId, sid, code))
                         }
                     }
                 }
@@ -6407,9 +6417,9 @@ class ViewerSession(
                     )
                 }
                 refreshSwimmingState()
-                if (selfId != null && sid != null) {
-                    circuit?.send(Messages.requestRegionInfo(selfId, sid))
-                    circuit?.send(Messages.estateOwnerMessage(selfId, sid, "getinfo"))
+                if (activeCircuit != null && selfId != null && sid != null) {
+                    activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
+                    activeCircuit.send(Messages.estateOwnerMessage(selfId, sid, "getinfo"))
                 }
                 seedCurrentRegionMapBlock()
             }
@@ -6428,7 +6438,13 @@ class ViewerSession(
                 sendAgentUpdate()
                 val selfId = agentIdBacking
                 val sid = sessionIdBacking
-                if (selfId != null && sid != null && _state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                if (
+                    _state.value == ConnectionState.CONNECTED &&
+                    !wearablesSyncedFromServer &&
+                    selfId != null &&
+                    sid != null &&
+                    wearablesRequestSent.compareAndSet(false, true)
+                ) {
                     circuit?.send(Messages.agentWearablesRequest(selfId, sid))
                 }
                 completeTeleportSession(_region.value?.name)
@@ -6777,8 +6793,7 @@ class ViewerSession(
 
             is Incoming.AvatarAnimation -> {
                 scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
-                val selfId = agentIdBacking
-                if (selfId != null && m.avatarId == selfId) {
+                if (m.avatarId == agentIdBacking) {
                     val cleanSources = m.animationSources.filter { it != Messages.NULL_UUID }.distinct()
                     if (_selfAnimationSources.value != cleanSources) {
                         _selfAnimationSources.value = cleanSources
@@ -6799,8 +6814,7 @@ class ViewerSession(
             is Incoming.AvatarSitResponse -> onAvatarSitResponse(m)
 
             is Incoming.AgentWearablesUpdate -> {
-                val selfId = agentIdBacking
-                if ((selfId != null && m.agentId == selfId) || m.agentId == Messages.NULL_UUID) {
+                if (m.agentId == agentIdBacking || m.agentId == Messages.NULL_UUID) {
                     val existing = _wornWearables.value
                     val inv = _inventory.value
                     val updated = LinkedHashMap<WearableType, MutableList<WornWearable>>()
@@ -6854,8 +6868,7 @@ class ViewerSession(
             }
 
             is Incoming.AgentCachedTextureResponse -> {
-                val selfId = agentIdBacking
-                if ((selfId == null || m.agentId != selfId) && m.agentId != Messages.NULL_UUID) return
+                if (m.agentId != agentIdBacking && m.agentId != Messages.NULL_UUID) return
                 val waiter = cachedTextureWaits.remove(m.serialNum) ?: return
                 val _ = waiter.complete(m)
             }
@@ -7206,8 +7219,7 @@ class ViewerSession(
 
             is Incoming.UpdateCreateInventoryItem -> {
                 if (m.items.isNotEmpty()) {
-                    val selfId = agentIdBacking
-                    val newlyDeliveredIds = if (selfId != null && m.agentId == selfId) {
+                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
                         recordIncomingOfferDelivery(
                             folders = emptyList(),
                             items = m.items,
@@ -7229,8 +7241,7 @@ class ViewerSession(
 
             is Incoming.BulkUpdateInventory -> {
                 if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
-                    val selfId = agentIdBacking
-                    val newlyDeliveredIds = if (selfId != null && m.agentId == selfId) {
+                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
                         recordIncomingOfferDelivery(
                             folders = m.folders,
                             items = m.items,
@@ -7250,8 +7261,7 @@ class ViewerSession(
             }
 
             is Incoming.RemoveInventoryItem -> {
-                val selfId = agentIdBacking
-                if (selfId != null && m.agentId == selfId && m.itemIds.isNotEmpty()) {
+                if (m.agentId == agentIdBacking && m.itemIds.isNotEmpty()) {
                     val removedSet = m.itemIds.toSet()
                     for (itemId in removedSet) {
                         pendingNoCopyRezzes.remove(itemId)?.reconcileJob?.cancel()
@@ -31416,15 +31426,15 @@ class ViewerSession(
         rlvaSharedEffectsChannel = null
         drainSessionJobs().forEach { it.cancel() }
         cancelActiveCapsJob()
-        val circuitJobsToJoin = drainCircuitJobs()
-        circuitJobsToJoin.forEach { it.cancel() }
+        val drainedCircuitJobs = drainCircuitJobs()
+        drainedCircuitJobs.forEach { it.cancel() }
         circuit?.close()
         circuit = null
         closeChildren()
-        val callerJob = currentCoroutineContext()[Job]
+        val currentJob = currentCoroutineContext()[Job]
         withContext(NonCancellable) {
-            for (job in circuitJobsToJoin) {
-                if (job !== callerJob) {
+            for (job in drainedCircuitJobs) {
+                if (job !== currentJob) {
                     job.join()
                 }
             }
