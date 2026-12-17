@@ -6,11 +6,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -129,5 +131,40 @@ class AndroidHandoffSettingsAndIntentTest {
         val retryButton = composeRule.onNodeWithTag("login_already_logged_in_retry_button")
         val _ = retryButton.performScrollTo()
         val _ = retryButton.assertIsDisplayed()
+    }
+
+    @Test
+    fun `incoming handoff received while LoginScreen is already mounted switches gridKey`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.selectActiveGrid("agni")
+
+        composeRule.setContent {
+            LinkpointApp(host)
+        }
+        composeRule.waitForIdle()
+        assertEquals("agni", host.prefs.gridKey)
+        val _ = composeRule.onNodeWithTag("login_grid_selector").assertTextContains(Grid.AGNI.label, substring = true)
+
+        // Dispatch an incoming handoff targeting Aditi while LoginScreen is already mounted.
+        composeRule.runOnIdle {
+            host.handleIncomingHandoff(
+                HandoffPayload(
+                    tab = "CHAT",
+                    moreScreen = null,
+                    gridKey = "aditi",
+                    regionName = "Morris",
+                    x = 128,
+                    y = 128,
+                    z = 25,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("aditi", host.prefs.gridKey)
+        assertEquals("aditi", host.pendingHandoffSession.value?.gridKey)
+        assertEquals("Morris", host.pendingHandoffSession.value?.regionName)
+        val _ = composeRule.onNodeWithTag("login_grid_selector").assertTextContains(Grid.ADITI.label, substring = true)
     }
 }
