@@ -67,8 +67,10 @@ data class ChatEntry(
     val timestampMs: Long,
     /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
     val peerName: String? = null,
-    /** True when hydrated from persisted local chat logs rather than received live in this session. */
+    /** True when hydrated from persisted local chat logs or server history rather than received live in this session. */
     val isHistorical: Boolean = false,
+    /** Server-assigned UUIDv1 message identifier when known (e.g. Second Life 26.5 direct message history). */
+    val serverMessageId: String? = null,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -690,8 +692,10 @@ data class OutfitLinkDiff(
  *
  * - Ignores `AT_LINK_FOLDER` (`assetType == 25`) entries.
  * - Unwraps `AT_LINK` (`assetType == 24`) entries to their target `assetId` when present.
- * - Marks entries whose target UUID is not in [desiredTargetIds] — as well as duplicate links
- *   to the same target UUID — as [OutfitLinkDiff.staleLinkIds].
+ * - Marks `AT_LINK` (`assetType == 24`) entries whose target UUID is not in [desiredTargetIds] — as
+ *   well as duplicate links to the same target UUID — as [OutfitLinkDiff.staleLinkIds]. Non-link
+ *   items (`assetType != 24`) are never marked stale, though worn non-link items still satisfy
+ *   [desiredTargetIds] so duplicate links are not created for them.
  * - For kept `AT_LINK` entries (`assetType == 24`, non-null `assetId`, `id != assetId`) whose target
  *   UUID has an entry in [desiredDescriptions] that differs from the existing link's description,
  *   records an in-place [OutfitLinkDescriptionUpdate] in [OutfitLinkDiff.descriptionUpdates] instead
@@ -728,7 +732,9 @@ fun computeOutfitLinkDiff(
             }
             continue
         }
-        staleLinkIds += item.id
+        if (item.assetType == 24) {
+            staleLinkIds += item.id
+        }
     }
     val missingTargetIds = ArrayList<UUID>()
     for (desiredId in desiredUnique) {
@@ -2110,6 +2116,12 @@ object ParcelUpdateFlags {
     /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
     const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
 
+    /** Access and pass fields only: parcel flags, pass price (L$), and pass duration (hours). */
+    const val ACCESS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
+
+    /** Entry pass selling fields only: `USE_PASS_LIST` parcel flag, pass price, and pass duration in hours. */
+    const val PASS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
+
     /** All 17 defined `ParcelPropertiesUpdate` fields. */
     const val ALL: Long =
         PARCEL_FLAGS or
@@ -3146,6 +3158,13 @@ enum class ExperiencePermissionDecision {
     BLOCK,
 }
 
+/** Management action submitted to the `UpdateAgentExperiences` capability. */
+enum class AgentExperienceAction {
+    ALLOW,
+    BLOCK,
+    FORGET,
+}
+
 /**
  * Metadata summary for a Second Life Experience fetched from the `GetExperienceInfo` capability.
  */
@@ -3160,6 +3179,30 @@ data class ExperienceSummary(
     val maturity: Int = 0,
     val properties: Int = 0,
     val slurl: String = "",
+) {
+    /** Human-readable maturity rating label derived from Second Life sim access codes (13/21/42). */
+    val maturityLabel: String
+        get() = when (maturity) {
+            13 -> "General"
+            21 -> "Moderate"
+            42 -> "Adult"
+            else -> "—"
+        }
+}
+
+/**
+ * Session-scoped state for a resident's allowed and blocked Second Life Experiences,
+ * synced lazily via `AgentExperiences` and enriched via cached `GetExperienceInfo` lookups.
+ */
+data class AgentExperiencesState(
+    val allowedIds: List<UUID> = emptyList(),
+    val blockedIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+    val canManage: Boolean = false,
 )
 
 /**
@@ -4732,6 +4775,8 @@ data class GroupMembersState(
     val members: List<GroupMember> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+    val truncated: Boolean = false,
+    val totalContribution: Int? = null,
 )
 
 /** Banned resident entry returned by the `GroupBanList` capability. */

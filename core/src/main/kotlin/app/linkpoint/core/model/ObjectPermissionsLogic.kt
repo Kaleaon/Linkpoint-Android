@@ -183,4 +183,36 @@ object ObjectPermissionsLogic {
         if (allowMove) mask = mask or PERM_MOVE
         return mask
     }
+
+    /**
+     * Determines whether the current resident has modify permission for the selected object.
+     * When [inspectInfo] is absent or carries no masks yet (`ObjectPropertiesFamily`), returns
+     * `true` so edits remain available while the simulator stays authoritative.
+     */
+    fun canModifyObject(
+        inspectInfo: ObjectPropertiesInfo?,
+        agentId: UUID?,
+        activeGroupId: UUID?,
+    ): Boolean {
+        if (inspectInfo == null) return true
+        val hasAnyMask =
+            inspectInfo.ownerMask != 0L ||
+                inspectInfo.baseMask != 0L ||
+                inspectInfo.groupMask != 0L ||
+                inspectInfo.everyoneMask != 0L
+        if (!hasAnyMask) return true
+        if (inspectInfo.ownerId == null || agentId == null || inspectInfo.ownerId == agentId) {
+            return (inspectInfo.ownerMask and PERM_MODIFY) != 0L
+        }
+        if ((inspectInfo.everyoneMask and PERM_MODIFY) != 0L) {
+            return true
+        }
+        if (inspectInfo.groupId != null &&
+            inspectInfo.groupId == activeGroupId &&
+            (inspectInfo.groupMask and PERM_MODIFY) != 0L
+        ) {
+            return true
+        }
+        return false
+    }
 }
