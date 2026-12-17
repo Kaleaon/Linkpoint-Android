@@ -2349,8 +2349,11 @@ fun LoginScreen(host: ViewerHost) {
                     },
                 )
 
-                if (pendingScannedLocalRegion != null) {
-                    val scanned = pendingScannedLocalRegion!!
+                val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsState()
+                val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion
+                if (activeLocalRegionConfirm != null) {
+                    val scanned = activeLocalRegionConfirm
+                    val fromHost = pendingScannedLocalRegion == null
                     ScannedLocalRegionConfirmDialog(
                         payload = scanned,
                         onConfirm = {
@@ -2359,9 +2362,17 @@ fun LoginScreen(host: ViewerHost) {
                             password = scanned.inviteCode
                             passwordEditedManually = true
                             pendingScannedLocalRegion = null
+                            if (fromHost) {
+                                host.dismissLocalRegionPairing()
+                            }
                             showAddGridDialog = true
                         },
-                        onDismiss = { pendingScannedLocalRegion = null },
+                        onDismiss = {
+                            pendingScannedLocalRegion = null
+                            if (fromHost) {
+                                host.dismissLocalRegionPairing()
+                            }
+                        },
                     )
                 }
 

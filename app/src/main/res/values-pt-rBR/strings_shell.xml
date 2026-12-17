@@ -24,6 +24,9 @@
         <item quantity="other">%1$d temporário</item>
     </plurals>
     <string name="blacklist_type_all">Todos os tipos.</string>
+    <string name="custom_grid_nearby_heading">Grids próximos</string>
+    <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
+    <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
     <string name="dest_grid_console_clear">LIVRE</string>
     <string name="dest_grid_console_cleared_notice">Registros de telemetria do console limpos.</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -320,6 +323,7 @@
     <string name="qr_action_close">Fechar painel de QR</string>
     <string name="qr_action_scan">Escanear QR</string>
     <string name="qr_action_show">Mostrar QR</string>
+    <string name="qr_action_write_nfc">Gravar em tag NFC</string>
     <string name="qr_code_content_description">Código QR para %1$s</string>
     <string name="qr_copied_notice">Copiado!</string>
     <string name="qr_copy_client_config">Copiar configuração do cliente</string>
@@ -334,6 +338,14 @@
     <string name="qr_mcp_secrets_warning_body">Qualquer pessoa que escanear este código QR receberá seu token portador MCP (e o token de retransmissão, se ativado) e poderá controlar esta sessão. A captura de tela será bloqueada enquanto segredos estiverem visíveis.</string>
     <string name="qr_mcp_secrets_warning_confirm">Incluir tokens</string>
     <string name="qr_mcp_secrets_warning_title">Incluir tokens secretos no código QR?</string>
+    <string name="qr_nfc_error_disabled">O NFC está desativado. Ative o NFC nas configurações do dispositivo.</string>
+    <string name="qr_nfc_error_failed">Não foi possível gravar na tag NFC: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">Este payload de pareamento não pode ser gravado em uma tag NFC.</string>
+    <string name="qr_nfc_error_not_writable">Esta tag NFC é somente leitura ou não é compatível com NDEF.</string>
+    <string name="qr_nfc_error_too_small">A tag NFC é muito pequena (%1$d bytes necessários, %2$d disponíveis).</string>
+    <string name="qr_nfc_waiting_body">Aproxime uma tag NFC gravável da parte traseira do dispositivo.</string>
+    <string name="qr_nfc_waiting_title">Pronto para gravar tag NFC</string>
+    <string name="qr_nfc_write_success">Gravado na tag NFC.</string>
     <string name="qr_places_share_current_cd">Mostrar código QR do local atual</string>
     <string name="qr_places_share_item_cd">Mostrar código QR para %1$s</string>
     <string name="qr_scan_confirm_apply">Preencher detalhes</string>

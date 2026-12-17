@@ -1,8 +1,11 @@
 package app.linkpoint.viewer
 
+import android.content.Intent
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
+import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerAgentVerb
@@ -83,6 +86,8 @@ interface ViewerUriRouteTarget {
         sourceLabel: String?,
     )
 
+    fun onLocalRegionPairing(payload: PairingPayload.LocalRegion) = Unit
+
     fun onRecordBreadcrumb(
         category: String,
         message: String,
@@ -100,8 +105,39 @@ class ViewerUriRouter(
         rawUri: String,
         sourceLabel: String? = null,
     ): Boolean {
-        val action = SlurlParser.parseAction(rawUri) ?: return false
+        val trimmed = rawUri.trim()
+        if (trimmed.isEmpty()) return false
+        when (val pairing = PairingPayloadCodec.parse(trimmed)) {
+            is PairingPayload.LocalRegion -> {
+                target.onRecordBreadcrumb("pairing", "Local region pairing URI received: ${pairing.loginUrl}")
+                target.onLocalRegionPairing(pairing)
+                return true
+            }
+
+            is PairingPayload.Slurl -> {
+                return routeAction(pairing.action, sourceLabel)
+            }
+
+            is PairingPayload.McpClient -> {
+                return false
+            }
+
+            null -> Unit
+        }
+        val action = SlurlParser.parseAction(trimmed) ?: return false
         return routeAction(action, sourceLabel)
+    }
+
+    /**
+     * Routes an incoming `ACTION_NDEF_DISCOVERED` NFC intent containing a URI NDEF record
+     * through [PairingPayloadCodec] and [route] identically to `ACTION_VIEW` deep links.
+     */
+    fun routeNdefIntent(
+        intent: Intent,
+        sourceLabel: String? = null,
+    ): Boolean {
+        val uri = NfcPairingHelper.extractUriFromNdefIntent(intent) ?: return false
+        return route(uri, sourceLabel)
     }
 
     fun routeAction(

@@ -21,6 +21,9 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="custom_grid_nearby_heading">Nearby Grids</string>
+    <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
+    <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
     <string name="dest_grid_console_clear">CLEAR</string>
     <string name="dest_grid_console_cleared_notice">Cleared console telemetry logs</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -314,6 +317,7 @@
     <string name="qr_action_close">Close QR sheet</string>
     <string name="qr_action_scan">Scan QR</string>
     <string name="qr_action_show">Show QR</string>
+    <string name="qr_action_write_nfc">Write to NFC Tag</string>
     <string name="qr_code_content_description">QR code for %1$s</string>
     <string name="qr_copied_notice">Copied!</string>
     <string name="qr_copy_client_config">Copy Client Config</string>
@@ -328,6 +332,14 @@
     <string name="qr_mcp_secrets_warning_body">Anyone who scans this QR code will receive your MCP bearer token (and relay token if enabled) and can control this session. Screen capture will be blocked while secrets are shown.</string>
     <string name="qr_mcp_secrets_warning_confirm">Include Tokens</string>
     <string name="qr_mcp_secrets_warning_title">Include secret tokens in QR code?</string>
+    <string name="qr_nfc_error_disabled">NFC is turned off. Enable NFC in device settings.</string>
+    <string name="qr_nfc_error_failed">Could not write NFC tag: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">This pairing payload cannot be written to an NFC tag.</string>
+    <string name="qr_nfc_error_not_writable">This NFC tag is read-only or not NDEF-compatible.</string>
+    <string name="qr_nfc_error_too_small">NFC tag is too small (%1$d bytes needed, %2$d bytes available).</string>
+    <string name="qr_nfc_waiting_body">Hold a writable NFC tag near the back of your device.</string>
+    <string name="qr_nfc_waiting_title">Ready to Write NFC Tag</string>
+    <string name="qr_nfc_write_success">Written to NFC tag.</string>
     <string name="qr_places_share_current_cd">Show QR code for current location</string>
     <string name="qr_places_share_item_cd">Show QR code for %1$s</string>
     <string name="qr_scan_confirm_apply">Fill Details</string>
