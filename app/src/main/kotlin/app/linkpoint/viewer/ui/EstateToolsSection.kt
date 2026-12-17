@@ -27,6 +27,7 @@ import app.linkpoint.core.model.canReleaseParcel
 import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -57,12 +58,13 @@ private val covenantDateTimeFmt: DateTimeFormatter =
 fun EstateToolsSection(
     host: ViewerHost,
     parcel: ParcelInfo,
-    onStatus: (String) -> Unit,
+    onFeedback: (AsyncActionFeedback) -> Unit,
 ) {
     val context = LocalContext.current
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val onStatus: (String) -> Unit = { onFeedback(AsyncActionFeedback.Error(it)) }
     val covenant by host.session.estateCovenant.collectAsState()
     val region by host.session.region.collectAsState()
     val canManageEstate = remember(region, host.session.selfId) {
@@ -96,17 +98,17 @@ fun EstateToolsSection(
         revBefore: Long,
         confirmedMessage: String,
     ) {
-        onStatus(context.getString(R.string.settings_sell_land_saving))
+        onFeedback(AsyncActionFeedback.Running(context.getString(R.string.settings_sell_land_saving)))
         scope.launch {
             try {
                 val confirmed = withTimeoutOrNull(5_000L) {
                     host.session.parcelPropertiesRevision.first { it > revBefore }
                 }
-                onStatus(
+                onFeedback(
                     if (confirmed != null) {
-                        confirmedMessage
+                        AsyncActionFeedback.Success(confirmedMessage)
                     } else {
-                        context.getString(R.string.settings_parcel_admin_save_timeout)
+                        AsyncActionFeedback.Error(context.getString(R.string.settings_parcel_admin_save_timeout))
                     },
                 )
             } catch (e: CancellationException) {
@@ -301,7 +303,7 @@ fun EstateToolsSection(
                     }
                 ) {
                     covenantRetryNonce++
-                    onStatus("Requested estate covenant.")
+                    onFeedback(AsyncActionFeedback.Success("Requested estate covenant."))
                 }
             },
             enabled = isConnected,
@@ -316,7 +318,15 @@ fun EstateToolsSection(
             isConnected = isConnected,
             canManageEstate = canManageEstate,
             disconnectedMsg = disconnectedMsg,
-            onStatus = onStatus,
+            onStatus = { message ->
+                onFeedback(
+                    if (message == disconnectedMsg) {
+                        AsyncActionFeedback.Error(message)
+                    } else {
+                        AsyncActionFeedback.Success(message)
+                    },
+                )
+            },
         )
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -341,7 +351,7 @@ fun EstateToolsSection(
                             host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
                         }
                     ) {
-                        onStatus("Sent estate region broadcast.")
+                        onFeedback(AsyncActionFeedback.Success("Sent estate region broadcast."))
                         broadcastMsg = ""
                     }
                 },
@@ -394,7 +404,7 @@ fun EstateToolsSection(
                             host.session.sendEstateOwnerMessage("restart", listOf("-1"))
                         }
                     ) {
-                        onStatus("Requested region restart cancellation.")
+                        onFeedback(AsyncActionFeedback.Success("Requested region restart cancellation."))
                     }
                 },
                 enabled = isConnected && canManageEstate,
@@ -405,22 +415,43 @@ fun EstateToolsSection(
     }
 
     if (showBuyLandModal) {
+        val rejectedMarker = context.getString(R.string.commerce_buy_land_rejected, "").trim()
         BuyLandModal(
             host = host,
             parcel = parcel,
             onDismiss = { showBuyLandModal = false },
-            onStatus = onStatus,
+            onStatus = { message ->
+                val isError = message == disconnectedMsg ||
+                    (rejectedMarker.isNotEmpty() && message.contains(rejectedMarker, ignoreCase = true))
+                onFeedback(
+                    if (isError) {
+                        AsyncActionFeedback.Error(message)
+                    } else {
+                        AsyncActionFeedback.Success(message)
+                    },
+                )
+            },
         )
     }
 
     val activeTopObjectsType = topObjectsInitialType
     if (activeTopObjectsType != null) {
+        val returnFailedMsg = context.getString(R.string.settings_estate_top_objects_return_failed)
         EstateTopObjectsSheet(
             host = host,
             initialReportType = activeTopObjectsType,
             parcelLocalId = parcel.localId,
             onDismiss = { topObjectsInitialType = null },
-            onStatus = onStatus,
+            onStatus = { message ->
+                val isError = message == disconnectedMsg || message == returnFailedMsg
+                onFeedback(
+                    if (isError) {
+                        AsyncActionFeedback.Error(message)
+                    } else {
+                        AsyncActionFeedback.Success(message)
+                    },
+                )
+            },
         )
     }
 
@@ -431,7 +462,7 @@ fun EstateToolsSection(
             onDismiss = { showSellLandModal = false },
             onSubmitSale = { forSale, salePrice, authBuyerId ->
                 if (!isConnected) {
-                    onStatus(disconnectedMsg)
+                    onFeedback(AsyncActionFeedback.Error(disconnectedMsg))
                     return@SellLandModal
                 }
                 val revBefore = host.session.parcelPropertiesRevision.value
@@ -441,7 +472,7 @@ fun EstateToolsSection(
                     authBuyerId = authBuyerId,
                 )
                 if (!sent) {
-                    onStatus(context.getString(R.string.settings_parcel_admin_not_authorized))
+                    onFeedback(AsyncActionFeedback.Error(context.getString(R.string.settings_parcel_admin_not_authorized)))
                     return@SellLandModal
                 }
                 showSellLandModal = false
@@ -471,11 +502,11 @@ fun EstateToolsSection(
             onConfirm = {
                 showAbandonDialog = false
                 if (!isConnected) {
-                    onStatus(disconnectedMsg)
+                    onFeedback(AsyncActionFeedback.Error(disconnectedMsg))
                 } else if (host.session.abandonCurrentParcel()) {
-                    onStatus(context.getString(R.string.settings_abandon_land_sent, parcelLabel))
+                    onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_abandon_land_sent, parcelLabel)))
                 } else {
-                    onStatus(context.getString(R.string.settings_parcel_admin_not_authorized))
+                    onFeedback(AsyncActionFeedback.Error(context.getString(R.string.settings_parcel_admin_not_authorized)))
                 }
             },
         )
@@ -517,24 +548,30 @@ fun EstateToolsSection(
                         when (act) {
                             "BUY_PASS" -> {
                                 when (val res = host.session.buyParcelPass()) {
-                                    is ParcelPurchaseSubmissionResult.Sent -> onStatus(
-                                        context.getString(
-                                            R.string.settings_estate_tools_buy_pass_sent,
-                                            BuyLandModalDefaults.formatWholeNumber(res.notice.amount),
+                                    is ParcelPurchaseSubmissionResult.Sent -> onFeedback(
+                                        AsyncActionFeedback.Success(
+                                            context.getString(
+                                                R.string.settings_estate_tools_buy_pass_sent,
+                                                BuyLandModalDefaults.formatWholeNumber(res.notice.amount),
+                                            ),
                                         ),
                                     )
 
-                                    is ParcelPurchaseSubmissionResult.Rejected -> onStatus(
-                                        context.getString(
-                                            R.string.commerce_buy_land_rejected,
-                                            BuyLandModalDefaults.validationSummary(res.reason),
+                                    is ParcelPurchaseSubmissionResult.Rejected -> onFeedback(
+                                        AsyncActionFeedback.Error(
+                                            context.getString(
+                                                R.string.commerce_buy_land_rejected,
+                                                BuyLandModalDefaults.validationSummary(res.reason),
+                                            ),
                                         ),
                                     )
 
-                                    ParcelPurchaseSubmissionResult.Disconnected -> onStatus(
-                                        context.getString(
-                                            R.string.commerce_buy_land_rejected,
-                                            "Not connected to a simulator.",
+                                    ParcelPurchaseSubmissionResult.Disconnected -> onFeedback(
+                                        AsyncActionFeedback.Error(
+                                            context.getString(
+                                                R.string.commerce_buy_land_rejected,
+                                                "Not connected to a simulator.",
+                                            ),
                                         ),
                                     )
                                 }
@@ -545,7 +582,7 @@ fun EstateToolsSection(
                                         host.session.reclaimCurrentParcel()
                                     }
                                 ) {
-                                    onStatus("Sent parcel reclaim request.")
+                                    onFeedback(AsyncActionFeedback.Success("Sent parcel reclaim request."))
                                 }
                             }
 
@@ -555,7 +592,7 @@ fun EstateToolsSection(
                                             host.session.deedCurrentParcelToGroup(gid)
                                         }
                                     ) {
-                                        onStatus("Deeded parcel to group.")
+                                        onFeedback(AsyncActionFeedback.Success("Deeded parcel to group."))
                                     }
                                 }
                             }
@@ -565,7 +602,7 @@ fun EstateToolsSection(
                                         host.session.sendEstateOwnerMessage("restart", listOf("120"))
                                     }
                                 ) {
-                                    onStatus("Scheduled 120s region restart.")
+                                    onFeedback(AsyncActionFeedback.Success("Scheduled 120s region restart."))
                                 }
                             }
                         }
