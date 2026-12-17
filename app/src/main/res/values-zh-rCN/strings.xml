@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">正在获取组宪章和名册数据( T)…</string>
     <string name="group_filter_role_all">所有角色</string>
     <string name="group_filter_roles_cd">按角色过滤成员</string>
+    <string name="group_filter_roles_state_active">已按 %1$s 筛选</string>
     <string name="group_invite_candidates_empty">选择一个朋友, 附近的阿凡达, 或按名称搜索 。</string>
     <string name="group_invite_role_everyone">每个人</string>
     <string name="group_invite_role_label">指定角色</string>
@@ -169,6 +170,7 @@
     <string name="group_land_accounting_panel_title">群组 L$ 账目</string>
     <string name="group_land_accounting_period_current">本周</string>
     <string name="group_land_accounting_period_weeks_ago">%1$d周前</string>
+    <string name="group_land_accounting_planning_empty">未加载此周期的规划摘要。</string>
     <string name="group_land_accounting_prev_period_cd">上一周期</string>
     <string name="group_land_accounting_projected_stipend">预计分红</string>
     <string name="group_land_accounting_sales_empty">该周期暂无交易记录。</string>
@@ -181,10 +183,12 @@
     <string name="group_land_apply_button">应用</string>
     <string name="group_land_area_sqm">%1$s 平方米</string>
     <string name="group_land_contribution_invalid">请输入 0 或更大的整数平方米数。</string>
+    <string name="group_land_contribution_offline">未连接到模拟器。请先重新连接，再更新您的贡献。</string>
     <string name="group_land_contribution_saved">土地贡献更新已发送至模拟器。</string>
     <string name="group_land_metric_available">可用</string>
     <string name="group_land_metric_contributed">已贡献</string>
     <string name="group_land_metric_in_use">已使用</string>
+    <string name="group_land_offline_error">未连接到模拟器。请重新连接并点击“刷新”重试。</string>
     <string name="group_land_parcels_empty">此群组尚未拥有任何地块。</string>
     <string name="group_land_parcels_loading">正在加载群组地块…</string>
     <string name="group_land_parcels_panel_title">群组地块</string>
@@ -276,10 +280,17 @@
     <string name="group_roles_panel_subtitle">管理角色头衔、描述和成员权限</string>
     <string name="group_roles_panel_title">群组角色</string>
     <string name="group_roles_this_group">此群组</string>
+    <string name="group_search_clear_cd">清除群组搜索</string>
+    <string name="group_search_empty_title">没有匹配“%1$s”的群组。</string>
     <string name="group_search_members_generic">搜索成员…</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">搜索 %1$d 成员…</item>
     </plurals>
+    <string name="group_search_placeholder">筛选群组…</string>
+    <string name="group_search_reset_action">清除筛选</string>
+    <string name="group_sort_alphabetical">按字母排序</string>
+    <string name="group_sort_recent_activity">最近活动</string>
+    <string name="group_sort_unread_first">未读优先</string>
     <string name="group_tab_bans">封禁</string>
     <string name="group_tab_land_and_money">土地与 L$</string>
     <string name="group_tab_members">成员</string>
@@ -413,6 +424,7 @@
     <string name="inventory_multi_select_done">退出选择模式</string>
     <string name="inventory_multi_select_select_all">全部选择</string>
     <string name="inventory_multi_select_toggle">选择项目</string>
+    <string name="inventory_picker_root_my_inventory">我的物品栏</string>
     <string name="inventory_properties_acquired">获得</string>
     <string name="inventory_properties_asset_uuid">资产 UUID</string>
     <string name="inventory_properties_copied_uuid">已将 %1$s 复制到剪贴板。</string>
@@ -474,10 +486,16 @@
     <string name="inventory_share_picker_folder_confirm_action">分享文件夹</string>
     <string name="inventory_share_picker_folder_confirm_body">要将文件夹“%1$s”及其内容发送给 %2$s 吗？</string>
     <string name="inventory_share_picker_folder_confirm_title">分享文件夹？</string>
+    <string name="inventory_share_picker_folder_load_failed">无法加载文件夹内容。请重试。</string>
     <string name="inventory_share_picker_folder_share_cd">分享文件夹 %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">请选择其他居民来接收库存赠送。</string>
+    <string name="inventory_share_picker_item_confirm_action">分享物品</string>
+    <string name="inventory_share_picker_item_confirm_body">要将“%1$s”发送给 %2$s 吗？</string>
+    <string name="inventory_share_picker_item_confirm_title">分享物品？</string>
+    <string name="inventory_share_picker_item_share_cd">分享物品 %1$s</string>
     <string name="inventory_share_picker_open_cd">向 %1$s 分享库存</string>
     <string name="inventory_share_picker_search_hint">搜索库存物品或文件夹…</string>
+    <string name="inventory_share_picker_sending">正在将“%1$s”发送给 %2$s…</string>
     <string name="inventory_share_picker_title">分享给 %1$s</string>
     <string name="inventory_share_search_placeholder">过滤朋友或附近…</string>
     <string name="inventory_share_subtree_load_failed">无法加载所有子文件夹内容。请在分享前重试。</string>
@@ -540,6 +558,9 @@
     <string name="my_environments_subtitle">应用物品栏中保存的 EEP 天空、水体和昼夜循环资产</string>
     <string name="my_environments_title">我的环境</string>
     <string name="my_environments_use_shared">使用共享环境</string>
+    <string name="notecard_action_open">打开</string>
+    <string name="notecard_action_preview">预览</string>
+    <string name="notecard_action_teleport">传送</string>
     <string name="notecard_asset_type_animation">动画</string>
     <string name="notecard_asset_type_body_part">身体部位</string>
     <string name="notecard_asset_type_calling_card">名片</string>
@@ -556,6 +577,12 @@
     <string name="notecard_asset_type_settings">环境设置</string>
     <string name="notecard_asset_type_sound">声音</string>
     <string name="notecard_asset_type_texture">纹理</string>
+    <string name="notecard_attach_picker_attach">附加</string>
+    <string name="notecard_attach_picker_back_cd">返回上级文件夹</string>
+    <string name="notecard_attach_picker_empty">此文件夹中没有物品。</string>
+    <string name="notecard_attach_picker_no_matches">未找到匹配的物品。</string>
+    <string name="notecard_attach_picker_search_label">搜索物品栏</string>
+    <string name="notecard_attach_picker_title">附加物品栏物品</string>
     <string name="notecard_close_cd">关闭记事卡</string>
     <string name="notecard_copied_item">已复制</string>
     <string name="notecard_copy_all">全部复制</string>
@@ -573,12 +600,15 @@
     <string name="notecard_copy_retry">重试</string>
     <string name="notecard_copy_unknown_error">未知错误</string>
     <string name="notecard_copying_item">正在复制…</string>
+    <string name="notecard_editor_attach_item">附加物品</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="other">包含 %1$d 个内嵌物品 — 保存时将保留。</item>
     </plurals>
     <plurals name="notecard_editor_preserved_items_named">
         <item quantity="other">包含 %1$d 个内嵌物品 — 保存时将保留：%2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">移除</string>
+    <string name="notecard_editor_remove_item_cd">移除 %1$s</string>
     <string name="notecard_embedded_items_header">内嵌物品 (%1$d)</string>
     <string name="notecard_embedded_slurls_header">内嵌 SLurl 目的地</string>
     <string name="notecard_empty_body">此记事卡为空。</string>
@@ -663,6 +693,13 @@
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
     <string name="phototools_status_upload_failed">上传失败: %1$s</string>
+    <string name="phototools_video_block_battery_saver">开启省电模式时已禁用视频录制</string>
+    <string name="phototools_video_block_conserve_budget">渲染器处于节能模式时已禁用视频录制</string>
+    <string name="phototools_video_block_constrained_device">受限设备上已禁用视频录制</string>
+    <string name="phototools_video_block_gpu_overloaded">GPU 过载时已禁用视频录制</string>
+    <string name="phototools_video_block_insufficient_storage">可用缓存存储空间不足，无法开始视频录制</string>
+    <string name="phototools_video_block_low_graphics_preset">低画质预设下已禁用视频录制</string>
+    <string name="phototools_video_block_thermal_throttling">设备处于过热降频状态时已禁用视频录制</string>
     <string name="phototools_video_fps_note">无 HUD H.264 MP4 · 最高 30 fps</string>
     <string name="phototools_video_record">录制片段</string>
     <string name="phototools_video_share_chooser">分享视频片段</string>
@@ -801,6 +838,7 @@
     <plurals name="settings_backup_restore_success_undo">
         <item quantity="other">已恢复 %1$d 项设置</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">备份文件过大（最大 %1$d MB）。</string>
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID 和服务条款标记绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>

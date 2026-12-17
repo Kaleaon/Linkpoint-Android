@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
@@ -11,6 +12,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.TerrainComposition
@@ -22,6 +24,7 @@ import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -712,6 +715,266 @@ class TerrainDetailLifecycleTest {
     }
 
     @Test
+    fun renderTierPolicyDefinesPbrTerrainLimitsForAllTiers() {
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val highEnd = RenderTierPolicy.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(256, constrained.terrainPbrArrayDimension)
+        assertEquals(4, constrained.maxTerrainPbrSliceCacheEntries)
+
+        assertEquals(512, standard.terrainPbrArrayDimension)
+        assertEquals(8, standard.maxTerrainPbrSliceCacheEntries)
+
+        assertEquals(512, highEnd.terrainPbrArrayDimension)
+        assertEquals(8, highEnd.maxTerrainPbrSliceCacheEntries)
+
+        // Verify 256px textures on CONSTRAINED take the zero-copy fast path without 4x upscaling.
+        val src256 = ByteArray(256 * 256 * 4) { (it and 0xFF).toByte() }
+        val fastPath = resampleRgba8Slice(src256, 256, 256, dstDim = constrained.terrainPbrArrayDimension)
+        assertSame("256px texture on CONSTRAINED must not copy or upscale 4x", src256, fastPath)
+        assertEquals(256 * 256 * 4, fastPath.size)
+    }
+
+    @Test
+    fun terrainPbrArrayDimensionAndSliceCacheCapRespectDeviceTierAndTextureCap() {
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 512))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 1024))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 256))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 256))
+        assertEquals(256, resolveTerrainPbrArrayDimension(DeviceTier.HIGH_END, 256))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 512))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 1024))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.HIGH_END, 512))
+        assertEquals(512, resolveTerrainPbrArrayDimension(DeviceTier.HIGH_END, 2048))
+
+        assertEquals(4, resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.CONSTRAINED))
+        assertEquals(8, resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.STANDARD))
+        assertEquals(8, resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.HIGH_END))
+    }
+
+    @Test
+    fun terrainPbrSliceCacheTrimIsNonDestructiveEnforcesTierCapAndSupportsLiveResize() {
+        val cache = TerrainPbrSliceCache(
+            dim = resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 256),
+            maxEntries = resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.CONSTRAINED),
+            dispatcher = Dispatchers.Unconfined,
+        )
+        try {
+            assertEquals(256, cache.currentDim)
+            assertEquals(4, cache.currentMaxEntries)
+
+            val sample = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0x66 }),
+            )
+            // Insert 6 distinct slices -> cache stays bounded to 4 entries, each resampled to 256x256x4.
+            val ids = List(6) { UUID.fromString("eeeeeeee-0000-0000-0000-00000000000${it + 1}") }
+            for (id in ids) {
+                assertNull(cache.requestOrGet(id) { sample })
+            }
+            assertEquals(4, cache.readyCount)
+            val cachedLast = cache.requestOrGet(ids.last()) { sample }
+            assertNotNull(cachedLast)
+            assertEquals(256 * 256 * 4, cachedLast!!.size)
+
+            // Record one failed fetch and one suspended in-flight fetch.
+            val failId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000098")
+            val inFlightId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000099")
+            val pendingFetch = CompletableDeferred<TextureData?>()
+            assertNull(cache.requestOrGet(failId) { null })
+            assertEquals(1, cache.failedCount)
+            assertNull(cache.requestOrGet(inFlightId) { pendingFetch.await() })
+            assertEquals(1, cache.inFlightCount)
+
+            // Non-destructive trim clears ready & failed, cancels in-flight without marking failed,
+            // and keeps the parent CoroutineScope alive for future downloads.
+            cache.trim()
+            assertEquals(0, cache.readyCount)
+            assertEquals(0, cache.failedCount)
+            assertEquals(0, cache.inFlightCount)
+
+            // Previously cancelled and failed IDs can download cleanly after trim().
+            assertNull(cache.requestOrGet(inFlightId) { sample })
+            val recoveredInFlight = cache.requestOrGet(inFlightId) { sample }
+            assertNotNull("Cancelled in-flight ID must not be blacklisted by trim()", recoveredInFlight)
+            assertEquals(256 * 256 * 4, recoveredInFlight!!.size)
+
+            assertNull(cache.requestOrGet(failId) { sample })
+            assertNotNull("Previously failed ID must retry cleanly after trim()", cache.requestOrGet(failId) { sample })
+
+            // Live dimension upgrade 256 -> 512 trims old 256px slices and resamples new slices at 512px.
+            assertTrue(cache.updateConfig(newDim = 512, newMaxEntries = 8))
+            assertEquals(512, cache.currentDim)
+            assertEquals(8, cache.currentMaxEntries)
+            assertEquals(0, cache.readyCount)
+
+            assertNull(cache.requestOrGet(ids[0]) { sample })
+            val upgraded = cache.requestOrGet(ids[0]) { sample }
+            assertNotNull(upgraded)
+            assertEquals(512 * 512 * 4, upgraded!!.size)
+
+            // Live cap shrink without dimension change preserves slices up to the new cap.
+            for (i in 1..5) {
+                assertNull(cache.requestOrGet(ids[i]) { sample })
+            }
+            assertEquals(6, cache.readyCount)
+            assertFalse(cache.updateConfig(newDim = 512, newMaxEntries = 4))
+            assertEquals(4, cache.readyCount)
+        } finally {
+            cache.clear()
+        }
+    }
+
+    @Test
+    fun releaseTerrainPbrArraysUnbindsBeforeDeferredRetirementAndReuploadsCleanly() {
+        val white = FakeTex("white")
+        val defaultNormal = FakeTex("default_normal")
+        val defaultMr = FakeTex("default_mr")
+        var boundNormal = FakeTex("normal_array_512")
+        var boundMr = FakeTex("mr_array_512")
+        val events = mutableListOf<String>()
+        val destroyed = mutableListOf<FakeTex>()
+        val deferredQueue = DeferredTextureDestroyQueue<FakeTex>(
+            frameDelay = 2,
+            isAlive = { true },
+            destroy = { destroyed += it },
+        )
+
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val matIds = List(4) { UUID.fromString("aaaaaaaa-1111-0000-0000-00000000000${it + 1}") }
+        val normalIds = List(4) { UUID.fromString("bbbbbbbb-1111-0000-0000-00000000000${it + 1}") }
+        val mrIds = List(4) { UUID.fromString("cccccccc-1111-0000-0000-00000000000${it + 1}") }
+        val mats = matIds.indices.associate { i ->
+            matIds[i] to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.NORMAL to normalIds[i],
+                    TextureSlot.METALLIC_ROUGHNESS to mrIds[i],
+                ),
+            )
+        }
+        val slice = ByteArray(16) { 0x7F }
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, uuidB, uuidC, uuidD),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = matIds,
+        )
+
+        var normalMipGens = 0
+        var mrMipGens = 0
+        var uploadedNormalSlots = 0
+        var uploadedMrSlots = 0
+
+        fun updatePass() {
+            var normalDirty = false
+            var mrDirty = false
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                fallbackTexture = white,
+                requestMaterial = {},
+                peekMaterial = { mats[it] },
+                resolveBaseColorTexture = { null },
+                resolveNormalSlice = { slice },
+                resolveMrSlice = { slice },
+                bindDetailSlot = { _, _ -> },
+                uploadNormalSlice = { _, _ ->
+                    uploadedNormalSlots++
+                    normalDirty = true
+                },
+                uploadMrSlice = { _, _ ->
+                    uploadedMrSlots++
+                    mrDirty = true
+                },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+            )
+            if (normalDirty) normalMipGens++
+            if (mrDirty) mrMipGens++
+        }
+
+        // Uploading all 4 layers in one pass coalesces mipmap generation to once per array.
+        updatePass()
+        assertEquals(4, uploadedNormalSlots)
+        assertEquals(4, uploadedMrSlots)
+        assertEquals("Normal array mipmaps must coalesce to 1 call per pass", 1, normalMipGens)
+        assertEquals("MR array mipmaps must coalesce to 1 call per pass", 1, mrMipGens)
+        assertTrue(state.normalApplied.all { it })
+        assertTrue(state.mrApplied.all { it })
+
+        // Aggressive trim / tier resize unbinds defaults & resets use uniforms BEFORE retiring arrays.
+        val oldNormal = boundNormal
+        val oldMr = boundMr
+        releaseTerrainPbrArrays(
+            state = state,
+            normalArray = oldNormal,
+            mrArray = oldMr,
+            rebindNormalDefault = {
+                boundNormal = defaultNormal
+                events += "rebind_normal"
+            },
+            rebindMrDefault = {
+                boundMr = defaultMr
+                events += "rebind_mr"
+            },
+            resetNormalUse = { events += "reset_normal_use" },
+            resetMrUse = { events += "reset_mr_use" },
+            retireTexture = { tex ->
+                events += "retire_${tex.label}"
+                val _ = deferredQueue.enqueue(tex)
+            },
+        )
+        assertSame(defaultNormal, boundNormal)
+        assertSame(defaultMr, boundMr)
+        assertTrue(state.normalApplied.none { it })
+        assertTrue(state.mrApplied.none { it })
+        assertEquals(
+            listOf(
+                "rebind_normal",
+                "rebind_mr",
+                "reset_normal_use",
+                "reset_mr_use",
+                "retire_normal_array_512",
+                "retire_mr_array_512",
+            ),
+            events,
+        )
+        assertEquals(2, deferredQueue.pendingCount)
+        assertTrue(destroyed.isEmpty())
+
+        // Subsequent updateDetail cleanly re-uploads all 4 active slices with coalesced mipmaps.
+        uploadedNormalSlots = 0
+        uploadedMrSlots = 0
+        updatePass()
+        assertEquals(4, uploadedNormalSlots)
+        assertEquals(4, uploadedMrSlots)
+        assertEquals(2, normalMipGens)
+        assertEquals(2, mrMipGens)
+        assertTrue(state.normalApplied.all { it })
+        assertTrue(state.mrApplied.all { it })
+
+        // Deferred flush destroys only the retired old arrays.
+        assertEquals(2, deferredQueue.flushAll())
+        assertEquals(listOf(oldNormal, oldMr), destroyed)
+    }
+
+    @Test
     fun reconcileTerrainPbrLayersRetriesUnresolvedMaterialUntilCapabilityReady() {
         val white = FakeTex("white")
         val pbrBase = FakeTex("pbr_base")
@@ -889,6 +1152,24 @@ class TerrainDetailLifecycleTest {
             cache.clear()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun terrainRendererExposesDeviceTierAndMemoryTrimHooks() {
+        val trimMethod = TerrainRenderer::class.java.getDeclaredMethod("trimMemory", Boolean::class.javaPrimitiveType)
+        assertNotNull("TerrainRenderer must expose trimMemory(Boolean)", trimMethod)
+
+        val tierMethod = TerrainRenderer::class.java.getDeclaredMethod("updateDeviceTier", DeviceTier::class.java)
+        assertNotNull("TerrainRenderer must expose updateDeviceTier(DeviceTier)", tierMethod)
+
+        val hasTierAndDestroyerCtor = TerrainRenderer::class.java.constructors.any { ctor ->
+            val types = ctor.parameterTypes.toList()
+            DeviceTier::class.java in types && FilamentTextureDestroyer::class.java in types
+        }
+        assertTrue(
+            "TerrainRenderer constructor must accept DeviceTier and FilamentTextureDestroyer",
+            hasTierAndDestroyerCtor,
+        )
     }
 
     @Test

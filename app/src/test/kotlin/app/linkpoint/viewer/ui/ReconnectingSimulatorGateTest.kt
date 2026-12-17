@@ -8,6 +8,8 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.ClickAction
@@ -576,6 +578,8 @@ class ReconnectingSimulatorGateTest {
         val objectsId = UUID.randomUUID()
         val trashId = UUID.randomUUID()
         val trashSubId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val libraryOwnerId = UUID.randomUUID()
 
         val normalItem = InventoryItem(
             id = UUID.randomUUID(),
@@ -613,21 +617,35 @@ class ReconnectingSimulatorGateTest {
             description = "",
             assetId = UUID.randomUUID(),
         )
+        val libraryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = libraryRootId,
+            name = "Library Default Note",
+            assetType = 7,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerId = libraryOwnerId,
+        )
 
         val state = InventoryState(
             rootId = rootId,
+            libraryRootId = libraryRootId,
+            libraryOwnerId = libraryOwnerId,
             folders = listOf(
                 InventoryFolder(rootId, null, "My Inventory", 8, 1),
                 InventoryFolder(objectsId, rootId, "Objects", 6, 1),
                 InventoryFolder(trashId, rootId, "Trash", 14, 1),
                 InventoryFolder(trashSubId, trashId, "Old Folder", -1, 1),
+                InventoryFolder(libraryRootId, null, "Library", 8, 1),
             ).associateBy { it.id },
             items = mapOf(
                 objectsId to listOf(normalItem, linkItem),
                 trashId to listOf(trashItem),
                 trashSubId to listOf(nestedTrashItem),
+                libraryRootId to listOf(libraryItem),
             ),
-            loaded = setOf(rootId, objectsId, trashId, trashSubId),
+            loaded = setOf(rootId, objectsId, trashId, trashSubId, libraryRootId),
         )
 
         val candidates = filterAddToTaskInventoryCandidates(state, "")
@@ -770,5 +788,38 @@ class ReconnectingSimulatorGateTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun canMutateTaskContentsRequiresConnectionAndPrimModifyPermission() {
+        val agent = UUID.randomUUID()
+        val other = UUID.randomUUID()
+        val group = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+        val modPrim = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = agent,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+        )
+        val noModPrim = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = other,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupId = group,
+            groupMask = ObjectPermissionsLogic.PERM_COPY,
+        )
+        val groupModPrim = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = other,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupId = group,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+
+        assertTrue(canMutateTaskContents(isConnected = true, inspectInfo = modPrim, agentId = agent, activeGroupId = null))
+        assertFalse(canMutateTaskContents(isConnected = false, inspectInfo = modPrim, agentId = agent, activeGroupId = null))
+        assertFalse(canMutateTaskContents(isConnected = true, inspectInfo = noModPrim, agentId = agent, activeGroupId = group))
+        assertTrue(canMutateTaskContents(isConnected = true, inspectInfo = groupModPrim, agentId = agent, activeGroupId = group))
+        assertTrue(canMutateTaskContents(isConnected = true, inspectInfo = null, agentId = agent, activeGroupId = null))
     }
 }
