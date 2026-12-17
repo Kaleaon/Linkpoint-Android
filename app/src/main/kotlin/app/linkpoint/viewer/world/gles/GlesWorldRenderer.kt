@@ -112,6 +112,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
+import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
@@ -168,37 +169,6 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-/**
- * Pure-JVM coordinator for [SurfaceHolder.Callback] reattach cleanup, duplicate-callback
- * prevention, and holder-identity gating across surface replacement transitions.
- */
-internal object GlesSurfaceCallbackPolicy {
-    inline fun <V : Any, H : Any> attach(
-        previousSurface: V?,
-        newSurface: V,
-        holderOf: (V) -> H,
-        removeCallback: (H) -> Unit,
-        addCallback: (H) -> Unit,
-        onReplaceSurface: () -> Unit,
-        onAttachSurface: (V) -> Unit,
-    ) {
-        if (previousSurface != null && previousSurface !== newSurface) {
-            removeCallback(holderOf(previousSurface))
-            onReplaceSurface()
-        }
-        onAttachSurface(newSurface)
-        val newHolder = holderOf(newSurface)
-        removeCallback(newHolder)
-        addCallback(newHolder)
-    }
-
-    fun <H : Any> shouldHandleCallback(
-        destroyed: Boolean,
-        callbackHolder: H,
-        attachedHolder: H?,
-    ): Boolean = !destroyed && callbackHolder === attachedHolder
-}
 
 /**
  * Clean-room Lumiya-inspired OpenGL ES 3.0 (with automatic ES 2.0 fallback) 3D renderer for
@@ -1007,7 +977,7 @@ class GlesWorldRenderer(
     }
 
     override fun attach(sv: WorldSurfaceView) {
-        GlesSurfaceCallbackPolicy.attach(
+        SurfaceCallbackPolicy.attach(
             previousSurface = attachedSurface,
             newSurface = sv,
             holderOf = { it.holder },
@@ -1116,7 +1086,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         when (glContext.attachWindowSurfaceStatus(holder.surface)) {
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
@@ -1139,7 +1109,7 @@ class GlesWorldRenderer(
         width: Int,
         height: Int,
     ) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (width != appliedFixedSurfaceWidth || height != appliedFixedSurfaceHeight) {
             nativeSurfaceWidth = width.coerceAtLeast(1)
             nativeSurfaceHeight = height.coerceAtLeast(1)
@@ -1156,7 +1126,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         nativeSurfaceWidth = 0
         nativeSurfaceHeight = 0
         appliedFixedSurfaceWidth = 0

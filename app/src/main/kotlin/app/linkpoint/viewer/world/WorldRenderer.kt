@@ -1988,19 +1988,25 @@ class WorldRenderer(
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
     override fun attach(sv: WorldSurfaceView) {
-        val previous = attachedSurface
-        if (previous != null && previous !== sv) {
-            previous.holder.removeCallback(this)
-            surfaceFrameRateApplier.reset()
-            swapChainCoordinator.onSurfaceDestroyed()
-            framePacing.resetPresentedTimestamp()
-            viewportWidth = 0
-            viewportHeight = 0
-        }
-        attachedSurface = sv
-        displayPowerMonitor.updateDisplay(sv.display)
-        vsyncDirty = true
-        sv.holder.addCallback(this)
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = sv,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
+                swapChainCoordinator.onSurfaceDestroyed()
+                framePacing.resetPresentedTimestamp()
+                viewportWidth = 0
+                viewportHeight = 0
+            },
+            onAttachSurface = { surfaceView ->
+                attachedSurface = surfaceView
+                displayPowerMonitor.updateDisplay(surfaceView.display)
+                vsyncDirty = true
+            },
+        )
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
@@ -2096,7 +2102,8 @@ class WorldRenderer(
     @Volatile private var destroyed = false
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!destroyed && holder.surface.isValid) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
             clearFirstFrameCallback()
@@ -2111,7 +2118,7 @@ class WorldRenderer(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (width <= 0 || height <= 0) {
             viewportWidth = 0
             viewportHeight = 0
@@ -2161,7 +2168,7 @@ class WorldRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         surfaceFrameRateApplier.reset()
         clearFirstFrameCallback()
         swapChainCoordinator.onSurfaceDestroyed()
