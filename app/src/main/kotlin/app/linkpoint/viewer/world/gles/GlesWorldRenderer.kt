@@ -3218,7 +3218,6 @@ class GlesWorldRenderer(
             return
         }
         val waterMap = session.waterPrims.value
-        val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         val result = waterPrimSyncCache.reconcile(
             nowMs = nowMs,
             waterPrims = waterMap,
@@ -3226,7 +3225,7 @@ class GlesWorldRenderer(
             structuralVersion = session.scene.structuralVersion,
             meshDecodeVersion = meshes.decodeCompletionVersion,
             sculptDecodeVersion = sculpts.completionVersion,
-            eepWater = sample.water,
+            eepWater = latestEnvSample.water,
             eye = lastCameraPose.eye,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             lodFactor = lodFactor,
