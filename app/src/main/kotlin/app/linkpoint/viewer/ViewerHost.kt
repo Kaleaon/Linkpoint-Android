@@ -220,6 +220,13 @@ import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
+import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
+import app.linkpoint.viewer.handoff.HandoffPayload
+import app.linkpoint.viewer.handoff.LocalHandoffCoordinator
+import app.linkpoint.viewer.handoff.LocalHandoffReleaseResult
+import app.linkpoint.viewer.handoff.LocalHandoffSourceServer
+import app.linkpoint.viewer.handoff.PendingHandoffSession
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -1692,6 +1699,7 @@ class ViewerHost(
             notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
         }.stateIn(scope, SharingStarted.Eagerly, false)
     private var loginJob: kotlinx.coroutines.Job? = null
+    private var logoutJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
 
@@ -2234,6 +2242,23 @@ class ViewerHost(
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
+
+    /** Android 17 Handoff (Continue On) toggle (`android_handoff_enabled`, default on). */
+    val androidHandoffEnabled = MutableStateFlow(prefs.androidHandoffEnabled)
+
+    /** Opt-in local-network session release during Android 17 Handoff (default off). */
+    val localHandoffReleaseEnabled = MutableStateFlow(prefs.localHandoffReleaseEnabled)
+
+    private val _pendingHandoffSession = MutableStateFlow<PendingHandoffSession?>(null)
+
+    /** Incoming Android 17 Handoff context awaiting login completion on the receiving device. */
+    val pendingHandoffSession: StateFlow<PendingHandoffSession?> = _pendingHandoffSession.asStateFlow()
+
+    private val handoffServerLock = Any()
+    private var activeLocalHandoffServer: LocalHandoffSourceServer? = null
+    private val localHandoffCoordinator: LocalHandoffCoordinator by lazy {
+        LocalHandoffCoordinator(discoverer = AndroidNsdHandoffDiscoverer(app))
+    }
 
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
@@ -4996,6 +5021,28 @@ class ViewerHost(
                     effectiveGrid = target.grid
                     effectivePassword = target.password
                 }
+                val handoff = _pendingHandoffSession.value
+                if (!isLocalGrid &&
+                    !isAutoReconnect &&
+                    handoff != null &&
+                    handoff.hasLocalReleaseToken &&
+                    localHandoffReleaseEnabled.value
+                ) {
+                    val releaseResult = localHandoffCoordinator.requestSessionRelease(
+                        serviceId = handoff.localServiceId,
+                        nonce = handoff.localNonce,
+                    )
+                    val releasedCleanly = releaseResult is LocalHandoffReleaseResult.Released
+                    bugReporter.recordBreadcrumb(
+                        "handoff",
+                        "Local session release result: ${releaseResult::class.simpleName}",
+                    )
+                    _pendingHandoffSession.value = handoff.copy(
+                        localServiceId = null,
+                        localNonce = null,
+                        guidedFallbackActive = !releasedCleanly,
+                    )
+                }
                 val req = LoginRequest(
                     grid = effectiveGrid,
                     username = name,
@@ -5089,6 +5136,14 @@ class ViewerHost(
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
                 session.connect(result, grid)
+                _pendingHandoffSession.value?.let { pending ->
+                    requestAppNavigation(
+                        tab = pending.tab,
+                        moreScreen = pending.moreScreen,
+                        clearMoreScreen = pending.moreScreen == null,
+                    )
+                    _pendingHandoffSession.value = null
+                }
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
                     lastSyncedMaturityRating.value = confirmed.code
@@ -6102,6 +6157,7 @@ class ViewerHost(
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
+        shutdownLocalHandoffSourceServer()
         mcpPolicy.resetSessionState(
             reason = if (userInitiated) "session_logout_or_switch" else "session_reset",
             clearAuditLog = true,
@@ -6171,7 +6227,7 @@ class ViewerHost(
         clearSessionTransientState(userInitiated = true)
         voiceLiveCaptions.resetForDisconnect()
         scheduleAppSearchClearAccount(signedOutScope)
-        scope.launch {
+        logoutJob = scope.launch {
             withContext(Dispatchers.Main) {
                 parcelAudio.releaseMediaSession()
                 ViewerService.syncMediaNotification(
@@ -6189,6 +6245,27 @@ class ViewerHost(
                 activateGrid()
             }
         }
+    }
+
+    /**
+     * Triggers graceful [logout] for an authenticated local-network handoff release request and
+     * suspends until [ViewerSession.logout] finishes (awaiting `Incoming.LogoutReply`) or
+     * [timeoutMs] elapses.
+     */
+    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
+        if (session.state.value == ConnectionState.DISCONNECTED) return true
+        bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
+        logout()
+        val job = logoutJob
+        val completed = if (job != null) {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                job.join()
+                true
+            } ?: false
+        } else {
+            session.state.value == ConnectionState.DISCONNECTED
+        }
+        return completed && session.state.value == ConnectionState.DISCONNECTED
     }
 
     fun openPaymentModal(target: PaymentTarget) {
@@ -7750,6 +7827,139 @@ class ViewerHost(
         prefs.keepWifiOn = on
         keepWifiOn.value = on
         syncPowerWifiLock(keepWifi = on)
+    }
+
+    fun setAndroidHandoffEnabled(on: Boolean) {
+        prefs.androidHandoffEnabled = on
+        androidHandoffEnabled.value = on
+        if (!on) {
+            shutdownLocalHandoffSourceServer()
+        }
+    }
+
+    fun setLocalHandoffReleaseEnabled(on: Boolean) {
+        prefs.localHandoffReleaseEnabled = on
+        localHandoffReleaseEnabled.value = on
+        if (!on) {
+            shutdownLocalHandoffSourceServer()
+        }
+    }
+
+    fun shutdownLocalHandoffSourceServer() {
+        val toClose = synchronized(handoffServerLock) {
+            val current = activeLocalHandoffServer
+            activeLocalHandoffServer = null
+            current
+        }
+        toClose?.shutdown()
+    }
+
+    /**
+     * Builds the non-PII [HandoffPayload] snapshot for Android 17 `onHandoffActivityDataRequested`.
+     * When [includeLocalRelease] and [localHandoffReleaseEnabled] are both true and a session is
+     * currently connected, starts (or reuses) a short-lived 60-second [LocalHandoffSourceServer]
+     * advertising a single-use release nonce over NsdManager.
+     */
+    fun buildHandoffPayload(includeLocalRelease: Boolean = true): HandoffPayload? {
+        if (!androidHandoffEnabled.value) return null
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() }
+            ?: lastKnownRegionName?.takeIf { it.isNotBlank() }
+        val pos = session.agentPosition.value
+        val x = kotlin.math.round(pos?.x ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val y = kotlin.math.round(pos?.y ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val z = kotlin.math.round(pos?.z ?: 25f).toInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
+        val gridKey = activeSessionGridKey.takeIf { it.isNotBlank() }
+            ?: retainedGrid?.key
+            ?: prefs.gridKey.takeIf { it.isNotBlank() }
+        val token = if (includeLocalRelease &&
+            localHandoffReleaseEnabled.value &&
+            session.state.value == ConnectionState.CONNECTED
+        ) {
+            ensureLocalHandoffToken()
+        } else {
+            null
+        }
+        return HandoffPayload(
+            tab = activeAppTab.value,
+            moreScreen = activeMoreSubscreen.value,
+            gridKey = gridKey,
+            regionName = regionName,
+            x = x,
+            y = y,
+            z = z,
+            localServiceId = token?.serviceId,
+            localNonce = token?.nonce,
+        )
+    }
+
+    private fun ensureLocalHandoffToken() = synchronized(handoffServerLock) {
+        val existing = activeLocalHandoffServer?.activeToken(minRemainingMs = 15_000L)
+        if (existing != null) {
+            existing
+        } else {
+            activeLocalHandoffServer?.shutdown()
+            val server = LocalHandoffSourceServer(
+                advertiser = AndroidNsdHandoffAdvertiser(app),
+                onReleaseRequested = { logoutForHandoff() },
+            )
+            activeLocalHandoffServer = server
+            runCatching { server.start() }.getOrElse {
+                server.shutdown()
+                if (activeLocalHandoffServer === server) {
+                    activeLocalHandoffServer = null
+                }
+                null
+            }
+        }
+    }
+
+    /**
+     * Restores navigation state and preloads login destination / local release token received from
+     * an Android 17 Handoff launch intent.
+     */
+    fun handleIncomingHandoff(payload: HandoffPayload) {
+        bugReporter.recordBreadcrumb(
+            "handoff",
+            "Received handoff intent (tab=${payload.tab}, hasRegion=${payload.regionName != null}, hasLocalToken=${payload.hasLocalReleaseToken})",
+        )
+        requestAppNavigation(
+            tab = payload.tab,
+            moreScreen = payload.moreScreen,
+            clearMoreScreen = payload.moreScreen == null,
+        )
+        val destination = payload.toSlurlDestination()
+        val connected = session.state.value != ConnectionState.DISCONNECTED
+        if (!connected) {
+            val matchedGrid = payload.gridKey?.takeIf { it.isNotBlank() }?.let { key ->
+                val known = Grid.ALL.any { it.key == key } || customGrids.value.any { it.key == key }
+                if (known) key else null
+            }
+            if (matchedGrid != null) {
+                retainedGrid = null
+                selectActiveGrid(matchedGrid)
+            }
+            if (destination != null) {
+                prefs.startLocation = destination.toStartLocationUri()
+                pendingLoginDestination.value = destination
+            }
+            _pendingHandoffSession.value = PendingHandoffSession(
+                tab = payload.tab,
+                moreScreen = payload.moreScreen,
+                gridKey = matchedGrid ?: payload.gridKey,
+                regionName = destination?.region,
+                localServiceId = payload.localServiceId,
+                localNonce = payload.localNonce,
+            )
+        } else if (destination != null) {
+            val currentRegion = session.region.value?.name
+            if (currentRegion == null || !currentRegion.equals(destination.region, ignoreCase = true)) {
+                pendingTeleportPrompt.value = destination
+            }
+        }
+    }
+
+    fun clearPendingHandoffSession() {
+        _pendingHandoffSession.value = null
     }
 
     fun setCellularDataSaverMode(mode: CellularDataSaverMode) {
