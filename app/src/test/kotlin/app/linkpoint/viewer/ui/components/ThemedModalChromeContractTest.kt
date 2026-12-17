@@ -395,7 +395,7 @@ class ThemedModalChromeContractTest {
                 "dragHandle = null" to "ThemedBottomSheet must replace stock M3 dragHandle with null",
                 "ThemedSheetDragHandle(" to "ThemedBottomSheet must render ThemedSheetDragHandle",
                 "ThemedToolPanel(" to "ThemedBottomSheet must delegate titled chrome to ThemedToolPanel",
-                ".navigationBarsPadding()" to "ThemedBottomSheet must preserve navigationBarsPadding()",
+                ".safeBottomBarPadding()" to "ThemedBottomSheet must preserve safeBottomBarPadding()",
                 ".imePadding()" to "ThemedBottomSheet must preserve imePadding()",
                 "accessibleOverlayPane(" to "ThemedBottomSheet must apply accessibleOverlayPane",
                 "isTraversalGroup = true" to "ThemedBottomSheet must set isTraversalGroup = true when paneTitleText is blank",
