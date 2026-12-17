@@ -34,6 +34,7 @@ import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
@@ -80,6 +81,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -100,6 +102,7 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.AutoReconnectController
@@ -124,16 +127,22 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
+import app.linkpoint.core.scene.BodyLandmark3D
+import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
+import app.linkpoint.core.scene.PoseRetargetOptions
+import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
@@ -262,6 +271,7 @@ import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
@@ -1364,7 +1374,7 @@ class ViewerHost(
         context = app,
         scope = scope,
         onTelecomAnswerIncoming = { callId ->
-            acceptIncomingVoiceCall(callId)
+            acceptIncomingVoiceCall(callId, fromTelecomAnswer = true)
         },
         onTelecomRejectIncoming = { callId ->
             rejectIncomingVoiceCall(callId)
@@ -1699,6 +1709,8 @@ class ViewerHost(
             notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
         }.stateIn(scope, SharingStarted.Eagerly, false)
     private var loginJob: kotlinx.coroutines.Job? = null
+
+    @Volatile
     private var logoutJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
@@ -1796,12 +1808,17 @@ class ViewerHost(
         modelDirectoriesProvider = { TranslationModelGovernance.defaultModelDirectories(app) },
     )
     val chatTranslationController = ChatTranslationController(
-        engine = MlKitChatTranslationEngine(governance = translationModelGovernance),
+        engine = MlKitChatTranslationEngine(
+            cache = BoundedTranslationCache(maxEntries = prefs.deviceTierDefaults.translationCacheMaxEntries),
+            governance = translationModelGovernance,
+            maxCachedTranslators = prefs.deviceTierDefaults.maxLiveTranslators,
+        ),
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
         isMeteredNetworkProvider = { networkMonitor.isMetered.value },
         governance = translationModelGovernance,
+        maxMessageStates = prefs.deviceTierDefaults.maxTranslationMessageStates,
     ).also { chatTranslationControllerRef = it }
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
@@ -2533,7 +2550,7 @@ class ViewerHost(
                 refreshConnectivity = { connectivityObserver.refreshNow() },
                 wakeScheduledBackoff = { autoReconnectController.wakeScheduledBackoff() },
             )
-            syncVoiceAndMediaForegroundService(foregroundEligible = true)
+            val _ = syncVoiceAndMediaForegroundService(foregroundEligible = true)
         }
     }
 
@@ -2555,9 +2572,11 @@ class ViewerHost(
     private fun syncVoiceAndMediaForegroundService(
         snapshot: VoiceServiceSyncSnapshot = currentVoiceServiceSyncSnapshot(),
         foregroundEligible: Boolean = appInForeground.value,
+        allowBackgroundMicrophonePromotion: Boolean = false,
         startIfNotRunning: Boolean = true,
-    ) {
-        reconcileForegroundServiceOnForegroundReturn(
+    ): Job? {
+        var syncJob: Job? = null
+        val _ = reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
             serviceRunning = ViewerService.isRunning,
             loginInProgress = loginUi.value is LoginUi.Working,
@@ -2577,8 +2596,8 @@ class ViewerHost(
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                     snapshot.voiceState == VoiceSessionState.CONNECTING ||
                     snapshot.voiceContinuityActive
-                scope.launch(Dispatchers.Main.immediate) {
-                    ViewerService.syncMediaAndVoice(
+                syncJob = scope.launch(Dispatchers.Main.immediate) {
+                    val _ = ViewerService.syncMediaAndVoice(
                         context = app,
                         statusText = statusText,
                         voiceActive = voiceActive,
@@ -2589,11 +2608,13 @@ class ViewerHost(
                         mediaActive = snapshot.mediaActive,
                         nowPlaying = snapshot.nowPlayingBanner,
                         foregroundEligible = foregroundEligible,
+                        allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
                         masterMuted = snapshot.masterMuted,
                     )
                 }
             },
         )
+        return syncJob
     }
 
     private fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
@@ -3187,6 +3208,9 @@ class ViewerHost(
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Inbound `linkpoint://pair/local-region?...` invite (e.g. via NFC tap) awaiting confirmation. */
+    val pendingLocalRegionPairing = MutableStateFlow<app.linkpoint.core.tools.PairingPayload.LocalRegion?>(null)
+
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
 
@@ -3357,6 +3381,7 @@ class ViewerHost(
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
+    val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
@@ -3416,6 +3441,9 @@ class ViewerHost(
         session.voice.engine = voiceEngine
         voiceEngine.setTelecomRouteSelector { deviceType ->
             voiceTelecomCoordinator.requestEndpointChange(deviceType)
+        }
+        voiceEngine.setTelecomResumeRequester {
+            voiceTelecomCoordinator.requestResumeCall()
         }
         val _ = voiceTelecomCoordinator.registerAppOnStartup()
         session.voice.setPttEnabled(prefs.voicePttEnabled)
@@ -4513,7 +4541,7 @@ class ViewerHost(
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
-                syncVoiceAndMediaForegroundService(
+                val _ = syncVoiceAndMediaForegroundService(
                     snapshot = snap,
                     foregroundEligible = appInForeground.value,
                     startIfNotRunning = false,
@@ -4741,7 +4769,10 @@ class ViewerHost(
         VoiceCallNotifications.dismissIncomingCall(app)
     }
 
-    fun acceptIncomingVoiceCall(callId: String?) {
+    fun acceptIncomingVoiceCall(
+        callId: String?,
+        fromTelecomAnswer: Boolean = false,
+    ) {
         val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val pending = session.voice.incomingCall.value
         if (pending == null) {
@@ -4755,16 +4786,22 @@ class ViewerHost(
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         voiceTelecomCoordinator.onLocalCallAnswered(normalizedCallId)
-        if (appInForeground.value) {
+        val allowForegroundPromotion = appInForeground.value
+        val promoteSyncJob = if (allowForegroundPromotion || fromTelecomAnswer) {
             syncVoiceAndMediaForegroundService(
                 snapshot = currentVoiceServiceSyncSnapshot().copy(
                     voiceState = VoiceSessionState.CONNECTING,
                     activeCallLabel = pending.label,
                 ),
-                foregroundEligible = true,
+                foregroundEligible = allowForegroundPromotion,
+                allowBackgroundMicrophonePromotion = fromTelecomAnswer && !allowForegroundPromotion,
+                startIfNotRunning = allowForegroundPromotion,
             )
+        } else {
+            null
         }
         scope.launch {
+            promoteSyncJob?.join()
             val _ = runCatching { session.acceptIncomingVoiceCall(normalizedCallId) }
         }
     }
@@ -5270,12 +5307,19 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
     }
 
+    @Volatile
+    internal var lastCacheOverviewRefreshJob: kotlinx.coroutines.Job? = null
+
     fun refreshCacheOverview() {
-        scope.launch(Dispatchers.IO) {
-            val _ = webViewStorage.refreshStorageSnapshot()
-            val _ = chatTranslationController.refreshStorageSnapshot()
-            cacheOverview.value = caches.overview()
+        val job = scope.launch(Dispatchers.IO) {
+            gridCacheMutex.withLock {
+                val _ = webViewStorage.refreshStorageSnapshot()
+                val _ = chatTranslationController.refreshStorageSnapshot()
+                cacheOverview.value = caches.overview()
+            }
         }
+        lastCacheOverviewRefreshJob = job
+        trackGridCacheJob(job)
     }
 
     @Volatile
@@ -5469,7 +5513,11 @@ class ViewerHost(
         session.settingsAssets.clear()
         session.clearLandmarkAssetCache()
         sharedRenderPool.clear()
-        activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
+        activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+            flushTextures = true,
+            flushGeometry = true,
+            flushMedia = true,
+        )
         streamingCache.clearMemoryCache()
         _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
@@ -5598,7 +5646,11 @@ class ViewerHost(
                         CacheBucket.TEXTURES -> {
                             textures.clear()
                             sharedRenderPool.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
+                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                                flushTextures = true,
+                                flushGeometry = false,
+                                flushMedia = true,
+                            )
                         }
 
                         CacheBucket.MESHES_ASSETS -> {
@@ -5668,6 +5720,7 @@ class ViewerHost(
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
             lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
             cachedFavoritesRevision.value += 1L
+            refreshOutfitLookbookState()
         } finally {
             val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
             val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -5698,6 +5751,7 @@ class ViewerHost(
                     recentTeleportLocations.value = emptyList()
                     lastSyncedMaturityRating.value = ""
                     cachedFavoritesRevision.value += 1L
+                    refreshOutfitLookbookState()
                     "Cleared all grid caches."
                 } finally {
                     val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -5742,6 +5796,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
+            refreshOutfitLookbookState()
         } finally {
             val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
             val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -6132,6 +6187,7 @@ class ViewerHost(
         pendingChatDropPayload.value = null
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
+        pendingBuildStudioEdit.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -6213,16 +6269,25 @@ class ViewerHost(
     suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
         if (session.state.value == ConnectionState.DISCONNECTED) return true
         bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-        logout()
-        val job = logoutJob
-        val completed = if (job != null) {
-            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-                job.join()
-                true
-            } ?: false
-        } else {
-            session.state.value == ConnectionState.DISCONNECTED
+        val existingJob = logoutJob
+        val job = when {
+            existingJob?.isActive == true -> existingJob
+
+            session.state.value == ConnectionState.LOGGING_OUT -> null
+
+            else -> {
+                logout()
+                logoutJob
+            }
         }
+        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            if (job != null) {
+                job.join()
+            } else {
+                val _ = session.state.first { it == ConnectionState.DISCONNECTED }
+            }
+            true
+        } ?: false
         return completed && session.state.value == ConnectionState.DISCONNECTED
     }
 
@@ -6530,6 +6595,10 @@ class ViewerHost(
                 openWebLinkCaution(record)
             }
 
+            override fun onLocalRegionPairing(payload: app.linkpoint.core.tools.PairingPayload.LocalRegion) {
+                pendingLocalRegionPairing.value = payload
+            }
+
             override fun onRecordBreadcrumb(category: String, message: String) {
                 bugReporter.recordBreadcrumb(category, message)
             }
@@ -6541,6 +6610,16 @@ class ViewerHost(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /**
+     * Handles an incoming `ACTION_NDEF_DISCOVERED` NFC intent containing a `PairingPayloadCodec`
+     * URI record (`linkpoint://pair/...` or SLURL) via [ViewerUriRouter].
+     */
+    fun handleNdefIntent(intent: Intent): Boolean = uriRouter.routeNdefIntent(intent, sourceLabel = null)
+
+    fun dismissLocalRegionPairing() {
+        pendingLocalRegionPairing.value = null
+    }
 
     /**
      * Routes a teleport SLURL originating from a scheduled event reminder. If [reminderGridScope]
@@ -8461,6 +8540,44 @@ class ViewerHost(
 
     fun deleteCustomPosePreset(id: String) = avatarPoserController.deleteCustomPosePreset(id)
 
+    fun compileCurrentPoseAnim(
+        options: PoseAnimExportOptions = PoseAnimExportOptions(),
+    ): CompiledPoseAnim = avatarPoserController.compileCurrentPoseAnim(options)
+
+    fun applyCapturedPoseLandmarks(
+        landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
+        options: PoseRetargetOptions = PoseRetargetOptions(),
+    ): PoseRetargetResult = avatarPoserController.applyCapturedPoseLandmarks(landmarks, options)
+
+    suspend fun requestPoseAnimationUploadQuote(
+        name: String,
+        description: String = "Created in Linkpoint Poser Studio",
+    ): AssetUploadQuote = session.requestAnimationUploadQuote(
+        name = name,
+        description = description,
+    )
+
+    suspend fun uploadPoseAnimationAsset(
+        name: String,
+        animBytes: ByteArray,
+        description: String = "Created in Linkpoint Poser Studio",
+        quote: AssetUploadQuote,
+    ): UploadedAssetResult = session.uploadAnimationAsset(
+        name = name,
+        animBytes = animBytes,
+        description = description,
+        quote = quote,
+    )
+
+    fun finishPublishedPoseUpload(
+        assetId: UUID,
+        playInWorld: Boolean,
+    ) = avatarPoserController.completePublishedPoseUpload(
+        assetId = assetId,
+        playInWorld = playInWorld,
+        onPlayAnimation = { id -> session.sendAnimations(listOf(id to true)) },
+    )
+
     // ---- Floating 3D Mini-Map & Compass Waypoint Autopilot ----
     fun setMiniMapVisible(visible: Boolean) {
         prefs.miniMapVisible = visible
@@ -8748,6 +8865,27 @@ class ViewerHost(
 
     fun consumeInventoryReveal(requestId: Long) {
         if (pendingInventoryReveal.value?.requestId == requestId) pendingInventoryReveal.value = null
+    }
+
+    /**
+     * Queues a one-shot request to select the live scene object [localId] in `BuildStudioSheet`
+     * on [initialTab] and switches the app destination to `WORLD`.
+     */
+    fun requestBuildStudioEdit(
+        localId: Long,
+        initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
+    ) {
+        val stamp = System.nanoTime()
+        pendingBuildStudioEdit.value = PendingBuildStudioEditRequest(
+            requestId = stamp,
+            localId = localId,
+            initialTab = initialTab,
+        )
+        requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+    }
+
+    fun consumeBuildStudioEdit(requestId: Long) {
+        if (pendingBuildStudioEdit.value?.requestId == requestId) pendingBuildStudioEdit.value = null
     }
 
     fun reportMoreSubscreen(screenName: String?) {
@@ -9778,6 +9916,7 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
+        chatTranslationController.trimMemory(tier)
         if (aggressive) {
             terrainTilePipeline.clear()
             meshes.trimMemory()
@@ -11671,4 +11810,14 @@ data class PendingInventoryRevealRequest(
     val requestId: Long,
     val itemId: UUID,
     val fallbackName: String? = null,
+)
+
+/**
+ * One-shot cross-screen request to switch to the World tab, select the live scene object with
+ * [localId] in `BuildStudioSheet`, and open it on [initialTab].
+ */
+data class PendingBuildStudioEditRequest(
+    val requestId: Long,
+    val localId: Long,
+    val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
 )

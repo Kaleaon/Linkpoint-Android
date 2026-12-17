@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
@@ -4061,6 +4062,9 @@ internal fun InventoryActionBottomSheet(
     onUseSharedEnvironment: () -> Unit = {},
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val activeGestures by host.session.activeGestures.collectAsState()
@@ -4487,6 +4491,117 @@ internal fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) { onOpenAttachmentPicker(item) }
                                         .testTag("inventory_sheet_attach_slot"),
+                                )
+                            }
+                            if (isAttachedItem) {
+                                val liveAttachedObj = remember(targetId, item.id, sceneStructuralRevision) {
+                                    host.session.scene.findByAttachItemId(targetId)
+                                        ?: if (item.id != targetId) {
+                                            host.session.scene.findByAttachItemId(item.id)
+                                        } else {
+                                            null
+                                        }
+                                }
+                                val canActOnLiveAttachment = isConnected && !isOutfitSwapBusy && liveAttachedObj != null
+                                val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
+                                val editLabel = stringResource(R.string.outfits_worn_attachment_edit)
+                                val sceneUnavailableText =
+                                    stringResource(R.string.outfits_worn_attachment_scene_unavailable)
+                                SafeListItem(
+                                    headlineContent = { Text(touchLabel) },
+                                    supportingContent = {
+                                        Text(
+                                            if (liveAttachedObj != null) {
+                                                stringResource(R.string.outfits_worn_attachment_touch_desc)
+                                            } else {
+                                                sceneUnavailableText
+                                            },
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.TouchApp,
+                                            contentDescription = null,
+                                            tint = if (canActOnLiveAttachment) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .alpha(if (canActOnLiveAttachment) 1f else 0.5f)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription =
+                                                AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name)
+                                        }
+                                        .clickable(enabled = canActOnLiveAttachment, role = Role.Button) {
+                                            val obj = liveAttachedObj ?: return@clickable
+                                            onDismiss()
+                                            val touched = try {
+                                                host.session.touchObject(
+                                                    localId = obj.localId,
+                                                    faceIndex = 0,
+                                                    position = Vec3.ZERO,
+                                                    uv = Vec3.ZERO,
+                                                    st = Vec3.ZERO,
+                                                )
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                false
+                                            }
+                                            if (touched) {
+                                                onOutfitNotice(
+                                                    sheetCtx.getString(R.string.outfits_worn_attachment_touched, item.name),
+                                                )
+                                            } else {
+                                                onOutfitError(
+                                                    sheetCtx.getString(
+                                                        R.string.outfits_worn_attachment_touch_failed,
+                                                        item.name,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        .testTag("inventory_sheet_touch_item"),
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(editLabel) },
+                                    supportingContent = {
+                                        Text(
+                                            if (liveAttachedObj != null) {
+                                                stringResource(R.string.outfits_worn_attachment_edit_desc)
+                                            } else {
+                                                sceneUnavailableText
+                                            },
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.Tune,
+                                            contentDescription = null,
+                                            tint = if (canActOnLiveAttachment) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .alpha(if (canActOnLiveAttachment) 1f else 0.5f)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription =
+                                                AccessibleControlsDefaults.formatEntityActionLabel(editLabel, item.name)
+                                        }
+                                        .clickable(enabled = canActOnLiveAttachment, role = Role.Button) {
+                                            val obj = liveAttachedObj ?: return@clickable
+                                            onDismiss()
+                                            host.requestBuildStudioEdit(obj.localId, BuildStudioTab.OBJECT)
+                                        }
+                                        .testTag("inventory_sheet_edit_item"),
                                 )
                             }
                             if (caps.canUseItemActions || isAttachedItem) {

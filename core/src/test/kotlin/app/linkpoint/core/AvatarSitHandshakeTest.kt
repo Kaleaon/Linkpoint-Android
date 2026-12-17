@@ -389,6 +389,99 @@ class AvatarSitHandshakeTest {
     }
 
     @Test
+    fun rlvaForceSitWithAutoPilotBypassesUnsitRestrictionWhileSeatedButManualSitStillFails() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Force AutoPilot", "pw", deviceId = "rlva-force-ap"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+
+                val benchId = UUID(0x1234, 1L)
+                val distantId = UUID(0x1234, 2L)
+                val redirectedTargetId = distantId
+                val requestedLinksetPrimId = UUID.randomUUID()
+                val distantObj = session.scene.awaitObject(2L)
+                val (distantWorldPos, distantWorldRot) = session.scene.worldTransform(distantObj)!!
+                val localOffset = Vec3(0.25f, -0.25f, 0.55f)
+                val expectedWorldTarget = distantWorldPos + distantWorldRot.rotate(localOffset)
+
+                // Sit on initial bench and enforce @unsit=n.
+                assertTrue(session.sitOn(benchId))
+                grid.awaitCondition(what = "AgentSit sent for initial bench") { grid.agentSitCount.get() == 1 }
+                val _ = session.isSeated.awaitState(what = "avatar seated on initial bench") { it }
+                val _ = session.scene.awaitSceneValue(what = "own avatar parentId != 0") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@unsit=n")
+                assertFalse("@unsit=n must be active", session.rlva.canUnsit())
+
+                // 1. Manual sitOn while seated under @unsit=n must still fail.
+                assertFalse("Manual sitOn must remain blocked under @unsit=n", session.sitOn(distantId))
+                val _ = notices.awaitStateValue(what = "manual sit blocked notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text == "Standing up is restricted by RLVa"
+                    }
+                }
+                assertEquals("Manual sitOn must not stand up under @unsit=n", 0, grid.standUpCount.get())
+                assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+                assertTrue(session.isSeated.value)
+
+                // 2. RLVa ForceSit with autoPilot = true (even when simulator redirects targetId to another prim
+                // in the linkset) must bypass @unsit=n, stand up, walk to target, and confirm AgentSit on arrival.
+                grid.sitResponseProvider = { _, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = redirectedTargetId,
+                        autoPilot = true,
+                        sitPosition = localOffset,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+                grid.sendOwnerSay(collarId, "Collar", "@sit:$requestedLinksetPrimId=force")
+
+                grid.awaitCondition(what = "ForceSit stands up before walking") { grid.standUpCount.get() >= 1 }
+                val _ = session.scene.awaitSceneValue(what = "own avatar unparented for ForceSit walk") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                val walking = session.autoPilot.awaitStateValue(what = "ForceSit walk-to-sit autopilot active") {
+                    (it as? AutoPilotState.WalkingTo)?.takeIf { state ->
+                        kotlin.math.abs(state.targetX - expectedWorldTarget.x) < 1e-3f &&
+                            kotlin.math.abs(state.targetY - expectedWorldTarget.y) < 1e-3f
+                    }
+                }
+                assertEquals(expectedWorldTarget.x, walking.targetX, 1e-3f)
+                assertEquals(expectedWorldTarget.y, walking.targetY, 1e-3f)
+                assertEquals(expectedWorldTarget.z, walking.targetZ!!, 1e-3f)
+                assertFalse("Avatar must stand while walking to ForceSit target", session.isSeated.value)
+
+                // Arrive at target and verify AgentSit is confirmed.
+                session.setAgentPositionForTest(expectedWorldTarget)
+                session.stepAutoPilot()
+                grid.awaitCondition(what = "AgentSit sent upon ForceSit autopilot arrival") { grid.agentSitCount.get() == 2 }
+                val _ = session.isSeated.awaitState(what = "avatar seated at ForceSit target") { it }
+                assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun localSitOffsetTransformsWorldHitIntoObjectLocalSpace() {
         val store = SceneStore()
         val obj = SimObject(
