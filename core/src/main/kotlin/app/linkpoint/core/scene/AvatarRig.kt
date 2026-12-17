@@ -1679,6 +1679,52 @@ class AvatarPose internal constructor(
         )
         return (bonePos + boneRot.rotate(scaledOff)) to (boneRot * anchor.rotation)
     }
+
+    /**
+     * Allocation-free variant of [attachmentTransform] writing `[px, py, pz, qx, qy, qz, qw]`
+     * into [out] (length >= 7) using scalar quaternion rotation and multiplication.
+     */
+    fun attachmentTransformInto(pointId: Int, out: FloatArray) {
+        val anchor = AvatarRig.ATTACHMENT_ANCHORS[pointId] ?: AvatarRig.ATTACHMENT_ANCHORS.getValue(40)
+        val boneName = anchor.bone
+        if (boneName == null) {
+            out[0] = anchor.offset.x
+            out[1] = anchor.offset.y
+            out[2] = anchor.offset.z
+            out[3] = anchor.rotation.x
+            out[4] = anchor.rotation.y
+            out[5] = anchor.rotation.z
+            out[6] = anchor.rotation.w
+            return
+        }
+        val idx = AvatarRig.JOINT_INDEX[boneName] ?: 0
+        val i3 = idx * 3
+        val i4 = idx * 4
+        val bx = worldPos[i3]
+        val by = worldPos[i3 + 1]
+        val bz = worldPos[i3 + 2]
+        val qx = worldRot[i4]
+        val qy = worldRot[i4 + 1]
+        val qz = worldRot[i4 + 2]
+        val qw = worldRot[i4 + 3]
+        val sx = anchor.offset.x * worldScale[i3]
+        val sy = anchor.offset.y * worldScale[i3 + 1]
+        val sz = anchor.offset.z * worldScale[i3 + 2]
+        val tx = 2f * (qy * sz - qz * sy)
+        val ty = 2f * (qz * sx - qx * sz)
+        val tz = 2f * (qx * sy - qy * sx)
+        out[0] = bx + sx + qw * tx + (qy * tz - qz * ty)
+        out[1] = by + sy + qw * ty + (qz * tx - qx * tz)
+        out[2] = bz + sz + qw * tz + (qx * ty - qy * tx)
+        val rx = anchor.rotation.x
+        val ry = anchor.rotation.y
+        val rz = anchor.rotation.z
+        val rw = anchor.rotation.w
+        out[3] = qw * rx + qx * rw + qy * rz - qz * ry
+        out[4] = qw * ry - qx * rz + qy * rw + qz * rx
+        out[5] = qw * rz + qx * ry - qy * rx + qz * rw
+        out[6] = qw * rw - qx * rx - qy * ry - qz * rz
+    }
 }
 
 /**

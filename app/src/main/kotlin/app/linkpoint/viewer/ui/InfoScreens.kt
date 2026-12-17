@@ -211,7 +211,9 @@ fun InventoryScreen(host: ViewerHost) {
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = isOutfitMutationBusy
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -285,10 +287,10 @@ fun InventoryScreen(host: ViewerHost) {
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var previewingMedia by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
-    var editingScriptIsNew by remember { mutableStateOf(false) }
+    val editingScriptIsNewState = remember { mutableStateOf(false) }
     var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
-    var createMenuState by remember { mutableStateOf<InventoryCreateMenuState?>(null) }
+    val createMenuStateHolder = remember { mutableStateOf<InventoryCreateMenuState?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
@@ -939,7 +941,7 @@ fun InventoryScreen(host: ViewerHost) {
             }
 
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
-                editingScriptIsNew = false
+                editingScriptIsNewState.value = false
                 editingScript = resolved
             }
 
@@ -1182,7 +1184,7 @@ fun InventoryScreen(host: ViewerHost) {
                             if (actionFolderId != null) {
                                 ThemedIconButton(
                                     onClick = {
-                                        createMenuState = InventoryCreateMenuState(
+                                        createMenuStateHolder.value = InventoryCreateMenuState(
                                             folderId = actionFolderId,
                                             initialPage = InventoryCreateMenuPage.ROOT,
                                         )
@@ -1868,6 +1870,7 @@ fun InventoryScreen(host: ViewerHost) {
                     InventoryBulkActionBar(
                         capabilities = bulkCaps,
                         busy = mutationBusy,
+                        outfitMutationBusy = isOutfitMutationBusy,
                         progress = bulkProgress,
                         progressVerb = bulkActionVerb,
                         onMove = {
@@ -1887,12 +1890,14 @@ fun InventoryScreen(host: ViewerHost) {
                         },
                         onDeletePermanently = { confirmBulkPermanentDelete = true },
                         onWearOrAdd = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val wearItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbWearing, bulkPastWorn) { onProgress ->
                                 host.session.wearOrAddItemsBulkAsync(wearItems, onProgress = onProgress)
                             }
                         },
                         onDetach = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val detachItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbDetaching, bulkPastDetached) { onProgress ->
                                 host.session.detachItemsBulkAsync(detachItems, onProgress = onProgress)
@@ -1911,55 +1916,43 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    fun launchCreateScript(folderId: UUID) {
-        runMutation("create script") {
-            val created = host.session.createScriptAsync(folderId = folderId)
-            editingScriptIsNew = true
-            editingScript = created
-        }
-    }
-
-    fun launchCreateWearable(folderId: UUID, wearableType: WearableType) {
-        runMutation("create ${wearableType.label}") {
-            val created = host.session.createWearableAsync(
-                wearableType = wearableType,
-                folderId = folderId,
-            )
-            outfitNotice = ctx.getString(R.string.inventory_create_wearable_notice, created.name)
-        }
-    }
-
-    createMenuState?.let { menuState ->
-        val folderName = inv.folders[menuState.folderId]?.name?.ifBlank { "Inventory" } ?: "Inventory"
-        InventoryCreateMenuBottomSheet(
-            folderId = menuState.folderId,
-            folderName = folderName,
-            initialPage = menuState.initialPage,
-            onDismiss = { createMenuState = null },
-            onNewFolder = { folderId ->
-                createMenuState = null
-                newFolderName = ""
-                createFolderParentId = folderId
-            },
-            onNewNotecard = { folderId ->
-                createMenuState = null
-                notecardEditorMode = NotecardEditMode.Create(folderId)
-            },
-            onNewScript = { folderId ->
-                createMenuState = null
-                launchCreateScript(folderId)
-            },
-            onCreateWearable = { folderId, wearableType ->
-                createMenuState = null
-                launchCreateWearable(folderId, wearableType)
-            },
-            onUploadLocalAsset = { folderId ->
-                createMenuState = null
-                uploadTargetFolderId = folderId
-                showAssetUpload = true
-            },
-        )
-    }
+    InventoryCreateMenuHost(
+        menuState = createMenuStateHolder.value,
+        inv = inv,
+        onDismiss = { createMenuStateHolder.value = null },
+        onNewFolder = { folderId ->
+            createMenuStateHolder.value = null
+            newFolderName = ""
+            createFolderParentId = folderId
+        },
+        onNewNotecard = { folderId ->
+            createMenuStateHolder.value = null
+            notecardEditorMode = NotecardEditMode.Create(folderId)
+        },
+        onNewScript = { folderId ->
+            createMenuStateHolder.value = null
+            runMutation("create script") {
+                val created = host.session.createScriptAsync(folderId = folderId)
+                editingScriptIsNewState.value = true
+                editingScript = created
+            }
+        },
+        onCreateWearable = { folderId, wearableType ->
+            createMenuStateHolder.value = null
+            runMutation("create ${wearableType.label}") {
+                val created = host.session.createWearableAsync(
+                    wearableType = wearableType,
+                    folderId = folderId,
+                )
+                outfitNotice = ctx.getString(R.string.inventory_create_wearable_notice, created.name)
+            }
+        },
+        onUploadLocalAsset = { folderId ->
+            createMenuStateHolder.value = null
+            uploadTargetFolderId = folderId
+            showAssetUpload = true
+        },
+    )
 
     var confirmApplySettingsParcel by remember { mutableStateOf<InventoryItem?>(null) }
 
@@ -2032,7 +2025,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onOpenScript = { item ->
                 activeSheetTarget = null
-                editingScriptIsNew = false
+                editingScriptIsNewState.value = false
                 editingScript = item
             },
             onEditGesture = { item ->
@@ -2045,18 +2038,22 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onNewScript = { folderId ->
                 activeSheetTarget = null
-                launchCreateScript(folderId)
+                runMutation("create script") {
+                    val created = host.session.createScriptAsync(folderId = folderId)
+                    editingScriptIsNewState.value = true
+                    editingScript = created
+                }
             },
             onNewClothes = { folderId ->
                 activeSheetTarget = null
-                createMenuState = InventoryCreateMenuState(
+                createMenuStateHolder.value = InventoryCreateMenuState(
                     folderId = folderId,
                     initialPage = InventoryCreateMenuPage.CLOTHES,
                 )
             },
             onNewBodyParts = { folderId ->
                 activeSheetTarget = null
-                createMenuState = InventoryCreateMenuState(
+                createMenuStateHolder.value = InventoryCreateMenuState(
                     folderId = folderId,
                     initialPage = InventoryCreateMenuPage.BODY_PARTS,
                 )
@@ -2797,10 +2794,10 @@ fun InventoryScreen(host: ViewerHost) {
             inventoryItem = scriptItem,
             onDismiss = {
                 editingScript = null
-                editingScriptIsNew = false
+                editingScriptIsNewState.value = false
             },
             readOnly = !InventoryActionLogic.canEditInventoryItem(inv, scriptItem),
-            isNewScript = editingScriptIsNew,
+            isNewScript = editingScriptIsNewState.value,
         )
     }
 
@@ -3103,6 +3100,7 @@ fun InventoryScreen(host: ViewerHost) {
 private fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
     onMove: () -> Unit,
@@ -3224,7 +3222,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canWearOrAdd) {
                         ThemedButton(
                             onClick = onWearOrAdd,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3242,7 +3240,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canDetach) {
                         ThemedButton(
                             onClick = onDetach,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3562,6 +3560,32 @@ private data class InventoryCreateMenuState(
     val folderId: UUID,
     val initialPage: InventoryCreateMenuPage = InventoryCreateMenuPage.ROOT,
 )
+
+@Composable
+private fun InventoryCreateMenuHost(
+    menuState: InventoryCreateMenuState?,
+    inv: InventoryState,
+    onDismiss: () -> Unit,
+    onNewFolder: (UUID) -> Unit,
+    onNewNotecard: (UUID) -> Unit,
+    onNewScript: (UUID) -> Unit,
+    onCreateWearable: (UUID, WearableType) -> Unit,
+    onUploadLocalAsset: (UUID) -> Unit,
+) {
+    if (menuState == null) return
+    val folderName = inv.folders[menuState.folderId]?.name?.ifBlank { "Inventory" } ?: "Inventory"
+    InventoryCreateMenuBottomSheet(
+        folderId = menuState.folderId,
+        folderName = folderName,
+        initialPage = menuState.initialPage,
+        onDismiss = onDismiss,
+        onNewFolder = onNewFolder,
+        onNewNotecard = onNewNotecard,
+        onNewScript = onNewScript,
+        onCreateWearable = onCreateWearable,
+        onUploadLocalAsset = onUploadLocalAsset,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -3988,7 +4012,8 @@ internal fun InventoryActionBottomSheet(
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitSwapBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -5909,14 +5934,22 @@ fun GroupsScreen(host: ViewerHost) {
                                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                         trailingIcon = {
                                             Box {
+                                                val activeRoleFilter = selectedRoleFilter
+                                                val roleFilterStateDescription = if (activeRoleFilter != null) {
+                                                    stringResource(R.string.group_filter_roles_state_active, activeRoleFilter)
+                                                } else {
+                                                    stringResource(R.string.group_filter_role_all)
+                                                }
                                                 ThemedIconButton(
                                                     onClick = { roleFilterExpanded = true },
+                                                    stateDescription = roleFilterStateDescription,
+                                                    activeContainer = activeRoleFilter != null,
                                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                                 ) {
                                                     Icon(
                                                         Icons.Filled.Tune,
                                                         contentDescription = stringResource(R.string.group_filter_roles_cd),
-                                                        tint = if (selectedRoleFilter != null) cs.primary else cs.onSurfaceVariant,
+                                                        tint = if (activeRoleFilter != null) cs.primary else cs.onSurfaceVariant,
                                                     )
                                                 }
                                                 DropdownMenu(
@@ -7464,11 +7497,17 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
-            var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
-            var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
-            var showExactAlarmSettingsAction by remember(notice.id) { mutableStateOf(false) }
-            val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
+            val activeGridScope by host.activeGridCacheKey.collectAsState()
+            val reminders by remember(ctx, activeGridScope) {
+                EventReminderStore.observe(ctx, gridScope = activeGridScope)
+            }.collectAsState()
+            var noticeReminderDraft by remember(notice.id, activeGridScope) { mutableStateOf<CalendarEventDraft?>(null) }
+            var noticeReminderFeedback by remember(notice.id, activeGridScope) { mutableStateOf<String?>(null) }
+            var showExactAlarmSettingsAction by remember(notice.id, activeGridScope) { mutableStateOf(false) }
+            val expectedNoticeReminderId = EventCalendarIntents.groupNoticeReminderId(notice.id, activeGridScope)
+            val existingNoticeReminder = reminders.firstOrNull {
+                it.id == expectedNoticeReminderId || it.id == "notice_${notice.id}"
+            }
             val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
             val reminderApproximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
             val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
@@ -7531,7 +7570,11 @@ internal fun GroupNoticeCard(
                 if (isEventLike) {
                     ThemedButton(
                         onClick = {
-                            val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                            val draft = EventCalendarIntents.fromGroupNotice(
+                                notice = notice,
+                                defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
+                            )
                             exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
@@ -7550,6 +7593,7 @@ internal fun GroupNoticeCard(
                             noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
                                 notice = notice,
                                 defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
                             )
                         },
                         modifier = Modifier
