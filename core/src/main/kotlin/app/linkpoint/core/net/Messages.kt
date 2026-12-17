@@ -103,6 +103,7 @@ object ChatType {
     const val SHOUT = 2
     const val START_TYPING = 4
     const val STOP_TYPING = 5
+    const val DEBUG_MSG = 6
 }
 
 /** A message ready to be sent on a circuit. */
