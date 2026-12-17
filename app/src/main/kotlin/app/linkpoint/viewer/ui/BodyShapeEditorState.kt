@@ -1007,8 +1007,8 @@ internal fun applyShapePreviewToSceneStore(
         avatarId = selfId,
         textureEntryBytes = ByteArray(0),
         visualParams = nextParams,
-        appearanceVersion = prev?.appearanceVersion ?: 1,
-        cofVersion = prev?.cofVersion ?: 1,
+        appearanceVersion = prev?.appearanceVersion ?: 0,
+        cofVersion = prev?.cofVersion ?: 0,
         hoverHeight = nextHover,
         authoritative = authoritative,
     )
