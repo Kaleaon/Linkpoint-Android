@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,13 +14,16 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
@@ -32,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w400dp-h800dp", application = TestLinkpointApp::class)
@@ -168,5 +174,68 @@ class WorldRadialPieMenuComposeRobolectricTest {
         prefs.radialPieMenuEnabled = false
         assertFalse(prefs.radialPieMenuEnabled)
         assertEquals(WorldPickPresentation.ACTION_SHEET, resolveWorldPickPresentation(prefs.radialPieMenuEnabled))
+    }
+
+    @Test
+    fun radialPieMenuScalesAndCentersMoreActionsPillAt1x15xAnd2xFontScale() {
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        val fontScaleState = androidx.compose.runtime.mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScaleState.floatValue),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Sunset Lamp v3",
+                            anchorXPx = null,
+                            anchorYPx = null,
+                            slices = slices,
+                            onSelectAction = {},
+                            onMoreActions = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        var previousHubWidth = 0.dp
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnUiThread { fontScaleState.floatValue = scale }
+            composeRule.waitForIdle()
+
+            val ringBounds = composeRule.onNodeWithTag("world_radial_ring").getUnclippedBoundsInRoot()
+            assertTrue("Ring left ${ringBounds.left} must stay >= 0dp at ${scale}x", ringBounds.left >= 0.dp)
+            assertTrue("Ring right ${ringBounds.right} must stay <= 400dp at ${scale}x", ringBounds.right <= 400.dp)
+
+            val hubBounds = composeRule.onNodeWithTag("world_radial_cancel_hub").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Hub width ${hubBounds.width} should grow with font scale (${scale}x vs previous $previousHubWidth)",
+                hubBounds.width > previousHubWidth,
+            )
+            previousHubWidth = hubBounds.width
+
+            val pillBounds = composeRule.onNodeWithTag("world_radial_more_actions").getUnclippedBoundsInRoot()
+            assertTrue("More Actions pill left ${pillBounds.left} must stay >= 0dp at ${scale}x", pillBounds.left >= 0.dp)
+            assertTrue("More Actions pill right ${pillBounds.right} must stay <= 400dp at ${scale}x", pillBounds.right <= 400.dp)
+            val pillCenterDp = (pillBounds.left.value + pillBounds.right.value) * 0.5f
+            val ringCenterDp = (ringBounds.left.value + ringBounds.right.value) * 0.5f
+            assertTrue(
+                "More Actions pill center ($pillCenterDp) must stay centered under ring ($ringCenterDp) at ${scale}x",
+                abs(pillCenterDp - ringCenterDp) <= 4f,
+            )
+        }
     }
 }
