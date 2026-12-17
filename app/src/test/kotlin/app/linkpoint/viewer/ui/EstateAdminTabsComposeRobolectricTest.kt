@@ -195,7 +195,7 @@ class EstateAdminTabsComposeRobolectricTest {
                     EstateToolsSection(
                         host = app.host,
                         parcel = sampleParcel(),
-                        onStatus = {},
+                        onFeedback = {},
                     )
                 }
             }
@@ -258,7 +258,7 @@ class EstateAdminTabsComposeRobolectricTest {
                     EstateToolsSection(
                         host = app.host,
                         parcel = sampleParcel(),
-                        onStatus = {},
+                        onFeedback = {},
                     )
                 }
             }

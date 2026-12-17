@@ -1,0 +1,328 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelLandingType
+import app.linkpoint.core.model.ParcelSelectionBounds
+import app.linkpoint.core.model.ParcelUpdateFlags
+import app.linkpoint.core.scene.Vec3
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class ParcelEditDraftTest {
+    private val ownerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+
+    private fun parcel(
+        localId: Int = 7,
+        name: String = "Harbor Lot",
+        description: String = "Waterfront parcel",
+        musicUrl: String = "https://stream.example/live.mp3",
+        mediaUrl: String = "https://media.example/screen",
+        flags: Long = ParcelFlags.ALLOW_FLY,
+        landingType: Int = ParcelLandingType.DIRECT.code,
+        userLocation: Vec3 = Vec3(128f, 128f, 25f),
+        userLookAt: Vec3 = Vec3(0f, 1f, 0f),
+        otherCleanTime: Int = 15,
+        passPrice: Int = 50,
+        passHours: Float = 2f,
+    ): ParcelInfo = ParcelInfo(
+        localId = localId,
+        name = name,
+        description = description,
+        areaSqm = 1024,
+        ownerId = ownerId,
+        maxPrims = 351,
+        totalPrims = 12,
+        musicUrl = musicUrl,
+        mediaUrl = mediaUrl,
+        parcelFlags = flags,
+        landingType = landingType,
+        userLocation = userLocation,
+        userLookAt = userLookAt,
+        otherCleanTime = otherCleanTime,
+        passPrice = passPrice,
+        passHours = passHours,
+    )
+
+    @Test
+    fun cleanFieldsSyncAutomaticallyOnIncomingParcelProperties() {
+        val initial = parcel()
+        val updated = parcel(
+            name = "Updated Harbor",
+            description = "New description",
+            musicUrl = "https://stream.example/v2.mp3",
+            mediaUrl = "https://media.example/v2",
+            flags = ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_OTHER_SCRIPTS,
+            landingType = ParcelLandingType.LANDING_POINT.code,
+            userLocation = Vec3(64f, 96f, 30f),
+            userLookAt = Vec3(1f, 0f, 0f),
+            otherCleanTime = 30,
+            passPrice = 100,
+            passHours = 4.5f,
+        )
+
+        val draft = ParcelEditDraft.fromParcel(initial).reconcile(updated)
+
+        assertEquals(updated, draft.baseline)
+        assertEquals("Updated Harbor", draft.name)
+        assertEquals("New description", draft.description)
+        assertEquals("https://stream.example/v2.mp3", draft.musicUrl)
+        assertEquals("https://media.example/v2", draft.mediaUrl)
+        assertEquals(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_OTHER_SCRIPTS, draft.flags)
+        assertEquals(ParcelLandingType.LANDING_POINT, draft.landingType)
+        assertEquals(Vec3(64f, 96f, 30f), draft.landingLocation)
+        assertEquals(Vec3(1f, 0f, 0f), draft.landingLookAt)
+        assertEquals("30", draft.autoReturnText)
+        assertEquals("100", draft.passPriceText)
+        assertEquals("4.5", draft.passHoursText)
+        assertFalse(draft.hasDirtyFields)
+        assertFalse(draft.serverChangedWhileDirty)
+        assertNull(draft.pendingParcelSwitch)
+    }
+
+    @Test
+    fun dirtyFieldsSurviveIncomingUpdatesWhileCleanFieldsSync() {
+        val initial = parcel()
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withName("My Draft Name")
+            .withAutoReturnText("45")
+
+        val incoming = initial.copy(
+            description = "Remote description change",
+            musicUrl = "https://stream.example/changed.mp3",
+        )
+        val reconciled = edited.reconcile(incoming)
+
+        assertEquals("My Draft Name", reconciled.name)
+        assertEquals("45", reconciled.autoReturnText)
+        assertEquals("Remote description change", reconciled.description)
+        assertEquals("https://stream.example/changed.mp3", reconciled.musicUrl)
+        assertEquals(setOf(ParcelDraftField.NAME, ParcelDraftField.AUTO_RETURN), reconciled.dirtyFields)
+        assertFalse(
+            "Changing only clean fields on the server must not flag serverChangedWhileDirty",
+            reconciled.serverChangedWhileDirty,
+        )
+    }
+
+    @Test
+    fun conflictingServerEditOnDirtyFieldSetsConflictFlagAndSupportsKeepOrReload() {
+        val initial = parcel(name = "Original", otherCleanTime = 15)
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withName("Local Name")
+            .withAutoReturnText("60")
+
+        val incoming = initial.copy(name = "Other Manager Name")
+        val conflicted = edited.reconcile(incoming)
+
+        assertTrue(conflicted.serverChangedWhileDirty)
+        assertEquals("Local Name", conflicted.name)
+        assertEquals("60", conflicted.autoReturnText)
+        assertEquals("Other Manager Name", conflicted.baseline.name)
+
+        // Keep local edits dismisses conflict notice but retains dirty values
+        val kept = conflicted.keepLocalEdits()
+        assertFalse(kept.serverChangedWhileDirty)
+        assertEquals("Local Name", kept.name)
+        assertEquals("60", kept.autoReturnText)
+        assertEquals(setOf(ParcelDraftField.NAME, ParcelDraftField.AUTO_RETURN), kept.dirtyFields)
+
+        // Reload server values replaces all fields with latest baseline and clears dirty flags
+        val reloaded = conflicted.reloadServerValues()
+        assertFalse(reloaded.serverChangedWhileDirty)
+        assertFalse(reloaded.hasDirtyFields)
+        assertEquals("Other Manager Name", reloaded.name)
+        assertEquals("15", reloaded.autoReturnText)
+    }
+
+    @Test
+    fun serverConvergingToDraftValueDoesNotTriggerConflict() {
+        val initial = parcel(name = "Original")
+        val edited = ParcelEditDraft.fromParcel(initial).withName("Target Name")
+
+        val converged = edited.reconcile(initial.copy(name = "Target Name"))
+
+        assertFalse(converged.serverChangedWhileDirty)
+        assertEquals("Target Name", converged.name)
+    }
+
+    @Test
+    fun revertingFieldToBaselineClearsDirtyState() {
+        val initial = parcel(name = "Original", musicUrl = "https://a.example")
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withName("Temp")
+            .withMusicUrl("https://b.example")
+        assertEquals(setOf(ParcelDraftField.NAME, ParcelDraftField.MUSIC_URL), edited.dirtyFields)
+
+        val revertedName = edited.withName("Original")
+        assertEquals(setOf(ParcelDraftField.MUSIC_URL), revertedName.dirtyFields)
+
+        val revertedAll = revertedName.withMusicUrl("https://a.example")
+        assertFalse(revertedAll.hasDirtyFields)
+        assertFalse(revertedAll.serverChangedWhileDirty)
+    }
+
+    @Test
+    fun crossingToNewParcelSwitchesImmediatelyWhenCleanAndPromptsWhenDirty() {
+        val parcelA = parcel(localId = 10, name = "Parcel A")
+        val parcelB = parcel(localId = 20, name = "Parcel B")
+
+        // Clean draft switches immediately
+        val cleanSwitched = ParcelEditDraft.fromParcel(parcelA).reconcile(parcelB)
+        assertEquals(20, cleanSwitched.localId)
+        assertEquals("Parcel B", cleanSwitched.name)
+        assertNull(cleanSwitched.pendingParcelSwitch)
+
+        // Dirty draft preserves local edits and records pendingParcelSwitch
+        val dirtyDraft = ParcelEditDraft.fromParcel(parcelA).withName("Unsaved A")
+        val pending = dirtyDraft.reconcile(parcelB)
+        assertEquals(10, pending.localId)
+        assertEquals("Unsaved A", pending.name)
+        assertEquals(parcelB, pending.pendingParcelSwitch)
+
+        // Keep editing dismisses the switch prompt for parcelB
+        val keepEditing = pending.keepEditingAfterParcelSwitch()
+        assertNull(keepEditing.pendingParcelSwitch)
+        assertEquals(10, keepEditing.localId)
+        assertEquals("Unsaved A", keepEditing.name)
+        // Subsequent packets for the same dismissed parcelB do not re-trigger the banner
+        assertNull(keepEditing.reconcile(parcelB).pendingParcelSwitch)
+
+        // Crossing to a third parcelC re-triggers the switch banner
+        val parcelC = parcel(localId = 30, name = "Parcel C")
+        val pendingC = keepEditing.reconcile(parcelC)
+        assertEquals(parcelC, pendingC.pendingParcelSwitch)
+
+        // Discard and load new parcel switches cleanly
+        val switched = pendingC.discardAndLoadPendingParcel()
+        assertEquals(30, switched.localId)
+        assertEquals("Parcel C", switched.name)
+        assertFalse(switched.hasDirtyFields)
+        assertNull(switched.pendingParcelSwitch)
+    }
+
+    @Test
+    fun scopedClearDirtyForUpdateFlagsAndAutoReturnOnlyClearsSavedSection() {
+        val initial = parcel()
+        val allDirty = ParcelEditDraft.fromParcel(initial)
+            .withName("New Name")
+            .withDescription("New Desc")
+            .withMusicUrl("https://music.new")
+            .withMediaUrl("https://media.new")
+            .withFlags(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_TERRAFORM)
+            .withLandingType(ParcelLandingType.LANDING_POINT)
+            .withLandingLocation(Vec3(10f, 20f, 30f))
+            .withLandingLookAt(Vec3(0f, 0f, 1f))
+            .withAutoReturnText("90")
+            .withPassPriceText("120")
+            .withPassHoursText("3")
+
+        val confirmedGeneral = initial.copy(
+            name = "New Name",
+            description = "New Desc",
+            musicUrl = "https://music.new",
+            mediaUrl = "https://media.new",
+        )
+        val afterGeneral = allDirty.clearDirtyForUpdateFlags(ParcelUpdateFlags.GENERAL, confirmedGeneral)
+        assertFalse(afterGeneral.isDirty(ParcelDraftField.NAME))
+        assertFalse(afterGeneral.isDirty(ParcelDraftField.DESCRIPTION))
+        assertFalse(afterGeneral.isDirty(ParcelDraftField.MUSIC_URL))
+        assertFalse(afterGeneral.isDirty(ParcelDraftField.MEDIA_URL))
+        assertTrue(afterGeneral.isDirty(ParcelDraftField.AUTO_RETURN))
+        assertTrue(afterGeneral.isDirty(ParcelDraftField.FLAGS))
+
+        // Clearing only media URLs leaves name/description dirty
+        val onlyMediaCleared = allDirty.clearDirtyForUpdateFlags(
+            ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.MEDIA_URL,
+            confirmedGeneral,
+        )
+        assertFalse(onlyMediaCleared.isDirty(ParcelDraftField.MUSIC_URL))
+        assertFalse(onlyMediaCleared.isDirty(ParcelDraftField.MEDIA_URL))
+        assertTrue(onlyMediaCleared.isDirty(ParcelDraftField.NAME))
+        assertTrue(onlyMediaCleared.isDirty(ParcelDraftField.DESCRIPTION))
+
+        val confirmedFlags = confirmedGeneral.copy(parcelFlags = ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_TERRAFORM)
+        val afterFlags = afterGeneral.clearDirtyForUpdateFlags(ParcelUpdateFlags.OPTIONS_FLAGS, confirmedFlags)
+        assertFalse(afterFlags.isDirty(ParcelDraftField.FLAGS))
+        assertTrue(afterFlags.isDirty(ParcelDraftField.LANDING_LOCATION))
+
+        val confirmedLanding = confirmedFlags.copy(
+            landingType = ParcelLandingType.LANDING_POINT.code,
+            userLocation = Vec3(10f, 20f, 30f),
+            userLookAt = Vec3(0f, 0f, 1f),
+        )
+        val afterLanding = afterFlags.clearDirtyForUpdateFlags(ParcelUpdateFlags.LANDING, confirmedLanding)
+        assertFalse(afterLanding.isDirty(ParcelDraftField.LANDING_TYPE))
+        assertFalse(afterLanding.isDirty(ParcelDraftField.LANDING_LOCATION))
+        assertFalse(afterLanding.isDirty(ParcelDraftField.LANDING_LOOK_AT))
+        assertTrue(afterLanding.isDirty(ParcelDraftField.AUTO_RETURN))
+        assertTrue(afterLanding.isDirty(ParcelDraftField.PASS_PRICE))
+
+        val confirmedAutoReturn = confirmedLanding.copy(otherCleanTime = 90)
+        val afterAutoReturn = afterLanding.clearDirtyForAutoReturn(confirmedAutoReturn)
+        assertFalse(afterAutoReturn.isDirty(ParcelDraftField.AUTO_RETURN))
+        assertTrue(afterAutoReturn.isDirty(ParcelDraftField.PASS_PRICE))
+        assertTrue(afterAutoReturn.isDirty(ParcelDraftField.PASS_HOURS))
+
+        val confirmedAccess = confirmedAutoReturn.copy(passPrice = 120, passHours = 3f)
+        val afterAccess = afterAutoReturn.clearDirtyForUpdateFlags(ParcelUpdateFlags.ACCESS, confirmedAccess)
+        assertFalse(afterAccess.hasDirtyFields)
+    }
+
+    @Test
+    fun clearDirtyFieldsDelegatesToReconcileForCleanSyncAndRemainingDirtyConflicts() {
+        val initial = parcel(
+            name = "Old Harbor",
+            musicUrl = "https://old.example/music.mp3",
+            otherCleanTime = 15,
+        )
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withName("Saved Harbor")
+            .withAutoReturnText("60")
+
+        val confirmed = initial.copy(
+            name = "Saved Harbor",
+            musicUrl = "https://remote.example/new.mp3",
+            otherCleanTime = 30,
+        )
+        val afterGeneralSave = edited.clearDirtyForUpdateFlags(ParcelUpdateFlags.NAME, confirmed)
+
+        assertFalse(afterGeneralSave.isDirty(ParcelDraftField.NAME))
+        assertEquals("Saved Harbor", afterGeneralSave.name)
+        assertEquals("https://remote.example/new.mp3", afterGeneralSave.musicUrl)
+        assertTrue(afterGeneralSave.isDirty(ParcelDraftField.AUTO_RETURN))
+        assertEquals("60", afterGeneralSave.autoReturnText)
+        assertTrue(
+            "Server change to remaining dirty field must set serverChangedWhileDirty",
+            afterGeneralSave.serverChangedWhileDirty,
+        )
+        assertEquals(confirmed, afterGeneralSave.baseline)
+    }
+
+    @Test
+    fun parcelRetryBoundsForPositionSnapsToFourMeterGridAndHandlesNullAndEdges() {
+        assertEquals(
+            ParcelSelectionBounds(124f, 124f, 128f, 128f),
+            parcelRetryBoundsForPosition(null),
+        )
+        assertEquals(
+            ParcelSelectionBounds(124f, 124f, 128f, 128f),
+            parcelRetryBoundsForPosition(Vec3(Float.NaN, 10f, 20f)),
+        )
+        assertEquals(
+            ParcelSelectionBounds(12f, 28f, 16f, 32f),
+            parcelRetryBoundsForPosition(Vec3(14.7f, 31.9f, 22f)),
+        )
+        assertEquals(
+            ParcelSelectionBounds(0f, 0f, 4f, 4f),
+            parcelRetryBoundsForPosition(Vec3(-5f, -1f, 20f)),
+        )
+        assertEquals(
+            ParcelSelectionBounds(252f, 252f, 256f, 256f),
+            parcelRetryBoundsForPosition(Vec3(260f, 256f, 20f)),
+        )
+    }
+}
