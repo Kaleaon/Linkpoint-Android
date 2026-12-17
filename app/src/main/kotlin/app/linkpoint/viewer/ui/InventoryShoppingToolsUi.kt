@@ -7,10 +7,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -43,7 +46,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -57,11 +59,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -131,9 +135,32 @@ internal object NotecardEditorLogic {
         mode: NotecardEditMode,
         title: String,
         body: String,
+        attachmentsChanged: Boolean = false,
     ): Boolean = when (mode) {
-        is NotecardEditMode.Edit -> body != mode.initialText
-        is NotecardEditMode.Create -> body.isNotEmpty() || title.trim() != DEFAULT_NEW_NOTECARD_TITLE
+        is NotecardEditMode.Edit -> body != NotecardParser.encodeBodyForEditing(
+            bodyText = mode.initialText,
+            embeddedItems = mode.embeddedItems,
+        ) || attachmentsChanged
+
+        is NotecardEditMode.Create -> body.isNotEmpty() || title.trim() != DEFAULT_NEW_NOTECARD_TITLE || attachmentsChanged
+    }
+
+    fun resolveWireBody(
+        mode: NotecardEditMode,
+        editedBody: String,
+        attachments: List<NotecardEmbeddedItem>,
+        attachmentsChanged: Boolean,
+    ): String {
+        val markerSource = when {
+            mode is NotecardEditMode.Edit && !attachmentsChanged -> mode.initialText
+            attachments.isEmpty() -> ""
+            else -> attachments.joinToString(separator = "") { NotecardParser.markerForIndex(it.extCharIndex) }
+        }
+        return NotecardParser.restoreEmbeddedMarkers(
+            editedText = editedBody,
+            originalBodyText = markerSource,
+            embeddedItems = attachments,
+        )
     }
 
     fun dismissAction(
@@ -684,9 +711,22 @@ fun NotecardEditorDialog(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val isCreate = mode is NotecardEditMode.Create
-    val initialBody = when (mode) {
-        is NotecardEditMode.Create -> ""
-        is NotecardEditMode.Edit -> mode.initialText
+    val initialBody = remember(mode) {
+        when (mode) {
+            is NotecardEditMode.Create -> ""
+
+            is NotecardEditMode.Edit -> NotecardParser.encodeBodyForEditing(
+                bodyText = mode.initialText,
+                embeddedItems = mode.embeddedItems,
+            )
+        }
+    }
+    val look = LocalLinkpointLook.current
+    val initialAttachments = remember(mode) {
+        when (mode) {
+            is NotecardEditMode.Create -> emptyList()
+            is NotecardEditMode.Edit -> mode.embeddedItems
+        }
     }
     var title by remember(mode) {
         mutableStateOf(
@@ -697,16 +737,31 @@ fun NotecardEditorDialog(
         )
     }
     var body by remember(mode) { mutableStateOf(initialBody) }
+    var attachments by remember(mode) { mutableStateOf(initialAttachments) }
+    var attachmentsModified by remember(mode) { mutableStateOf(false) }
+    var showAttachPicker by remember(mode) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember(mode) { mutableStateOf(false) }
 
-    val byteCount = remember(body) { body.toByteArray(Charsets.UTF_8).size }
-    val isDirty = isCreate || body != initialBody
+    val attachmentsChanged = remember(attachments, initialAttachments, attachmentsModified) {
+        attachmentsModified || attachments != initialAttachments
+    }
+    val byteCount = remember(mode, body, attachments, attachmentsChanged) {
+        val payloadText = NotecardEditorLogic.resolveWireBody(
+            mode = mode,
+            editedBody = body,
+            attachments = attachments,
+            attachmentsChanged = attachmentsChanged,
+        )
+        payloadText.toByteArray(Charsets.UTF_8).size
+    }
+    val isDirty = isCreate || body != initialBody || attachmentsChanged
     val hasUnsavedEdits = NotecardEditorLogic.hasUnsavedEdits(
         mode = mode,
         title = title,
         body = body,
+        attachmentsChanged = attachmentsChanged,
     )
     val canSave = InventoryActionLogic.canSaveNotecard(
         isCreate = isCreate,
@@ -714,6 +769,7 @@ fun NotecardEditorDialog(
         body = body,
         initialBody = initialBody,
         saving = saving,
+        attachmentsChanged = attachmentsChanged,
     )
     val requestDismiss = {
         when (NotecardEditorLogic.dismissAction(saving = saving, hasUnsavedEdits = hasUnsavedEdits)) {
@@ -741,21 +797,45 @@ fun NotecardEditorDialog(
                         try {
                             when (mode) {
                                 is NotecardEditMode.Create -> {
-                                    host.session.createNotecardAsync(
+                                    val wireBody = NotecardEditorLogic.resolveWireBody(
+                                        mode = mode,
+                                        editedBody = body,
+                                        attachments = attachments,
+                                        attachmentsChanged = attachmentsChanged,
+                                    )
+                                    val serializedBlock = if (attachments.isNotEmpty()) {
+                                        NotecardParser.serializeEmbeddedItems(attachments)
+                                    } else {
+                                        null
+                                    }
+                                    val _ = host.session.createNotecardAsync(
                                         folderId = mode.folderId,
                                         name = title.trim(),
-                                        bodyText = body,
+                                        bodyText = wireBody,
+                                        embeddedItemsBlock = serializedBlock,
                                     )
-                                    onSaved(body)
+                                    onSaved(wireBody)
                                 }
 
                                 is NotecardEditMode.Edit -> {
-                                    host.session.saveNotecardText(
-                                        item = mode.item,
-                                        plainText = body,
-                                        embeddedItemsBlock = mode.embeddedItemsBlock,
+                                    val restoredBody = NotecardEditorLogic.resolveWireBody(
+                                        mode = mode,
+                                        editedBody = body,
+                                        attachments = attachments,
+                                        attachmentsChanged = attachmentsChanged,
                                     )
-                                    onSaved(body)
+                                    val blockToSave = if (!attachmentsChanged && mode.embeddedItemsBlock != null) {
+                                        mode.embeddedItemsBlock
+                                    } else {
+                                        NotecardParser.serializeEmbeddedItems(attachments)
+                                    }
+                                    val _ = host.session.saveNotecardText(
+                                        item = mode.item,
+                                        plainText = restoredBody,
+                                        embeddedItemsBlock = blockToSave,
+                                        preserveExistingEmbeddedItems = false,
+                                    )
+                                    onSaved(restoredBody)
                                 }
                             }
                         } catch (e: CancellationException) {
@@ -814,31 +894,117 @@ fun NotecardEditorDialog(
                         .testTag("notecard_editor_title_input"),
                 )
             }
-            if (mode is NotecardEditMode.Edit && (mode.embeddedItemCount > 0 || mode.embeddedItems.isNotEmpty())) {
-                val preservedCount = maxOf(mode.embeddedItemCount, mode.embeddedItems.size)
-                val preservedNames = mode.embeddedItems
-                    .map { it.name.trim() }
-                    .filter { it.isNotEmpty() }
-                val noticeText = if (preservedNames.isNotEmpty()) {
-                    pluralStringResource(
-                        R.plurals.notecard_editor_preserved_items_named,
-                        preservedCount,
-                        preservedCount,
-                        preservedNames.joinToString(", "),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("notecard_editor_attachments_section"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.notecard_embedded_items_header, attachments.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("notecard_editor_attachments_header"),
                     )
-                } else {
-                    pluralStringResource(
-                        R.plurals.notecard_editor_preserved_items_count,
-                        preservedCount,
-                        preservedCount,
-                    )
+                    ThemedButton(
+                        onClick = { showAttachPicker = true },
+                        enabled = !saving,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("notecard_editor_attach_button"),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.notecard_editor_attach_item))
+                    }
                 }
-                Text(
-                    text = noticeText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("notecard_editor_embedded_items_notice"),
-                )
+                if (attachments.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 160.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        attachments.forEachIndexed { index, embedded ->
+                            Surface(
+                                shape = look.cardShape,
+                                color = cs.surfaceContainerLow,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("notecard_editor_attachment_row_$index"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = NotecardReaderLogic.iconForAssetType(embedded.assetType),
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = embedded.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(embedded.assetType)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    ThemedButton(
+                                        onClick = {
+                                            val wireBody = NotecardEditorLogic.resolveWireBody(
+                                                mode = mode,
+                                                editedBody = body,
+                                                attachments = attachments,
+                                                attachmentsChanged = attachmentsChanged,
+                                            )
+                                            val (updatedWireBody, updatedItems) = NotecardParser.removeEmbeddedItem(
+                                                bodyText = wireBody,
+                                                embeddedItems = attachments,
+                                                removeIndex = index,
+                                            )
+                                            body = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
+                                            attachments = updatedItems
+                                            attachmentsModified = true
+                                        },
+                                        enabled = !saving,
+                                        variant = ThemedButtonVariant.TEXT,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("notecard_editor_remove_attachment_$index"),
+                                    ) {
+                                        Text(stringResource(R.string.notecard_editor_remove_item))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             ThemedTextField(
                 value = body,
@@ -880,6 +1046,29 @@ fun NotecardEditorDialog(
                 )
             }
         }
+    }
+
+    if (showAttachPicker) {
+        NotecardAttachmentPickerSheet(
+            host = host,
+            onSelectItem = { picked ->
+                val wireBody = NotecardEditorLogic.resolveWireBody(
+                    mode = mode,
+                    editedBody = body,
+                    attachments = attachments,
+                    attachmentsChanged = attachmentsChanged,
+                )
+                val (updatedWireBody, updatedItems) = NotecardParser.appendEmbeddedItem(
+                    bodyText = wireBody,
+                    embeddedItems = attachments,
+                    item = picked,
+                )
+                body = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
+                attachments = updatedItems
+                attachmentsModified = true
+            },
+            onDismiss = { showAttachPicker = false },
+        )
     }
 
     if (showDiscardConfirm) {

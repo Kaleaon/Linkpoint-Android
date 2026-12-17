@@ -12,6 +12,7 @@ import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -108,6 +109,62 @@ class LiveDeviceTierPropagationTest {
         } finally {
             host.unregisterActiveRenderEngine(engine)
         }
+    }
+
+    @Test
+    fun `applyRuntimeDeviceTierReclassification updates all six fetchers and memoryBudgetProfile even with persisted vram_budget_mb`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_vram_persisted_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        prefs.vramBudgetMb = 512
+        assertTrue(prefs.hasPersistedKey("vram_budget_mb"))
+
+        val host = ViewerHost(app, prefs)
+        assertEquals(DeviceTier.STANDARD, host.memoryBudgetProfile.deviceTier)
+        assertEquals(AssetStreamingTier.STANDARD.meshMaxConcurrent, host.meshes.maxConcurrent)
+
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+        // Persisted user preference is preserved, while runtime budget and all six non-texture fetchers scale down.
+        assertEquals(512, prefs.vramBudgetMb)
+        assertEquals(512, host.vramBudgetMb.value)
+        assertEquals(DeviceTier.CONSTRAINED, host.memoryBudgetProfile.deviceTier)
+        assertTrue(
+            "Reclassified budget must shrink GPU geometry cache below 72 MiB",
+            host.memoryBudgetProfile.totalGpuGeometryCacheBytes < 72L * 1024L * 1024L,
+        )
+
+        assertEquals(AssetStreamingTier.CONSTRAINED.meshMaxConcurrent, host.meshes.maxConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.meshMaxPriorityConcurrent, host.meshes.maxPriorityConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.meshMaxDecodeConcurrent, host.meshes.maxDecodeConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.meshMaxPriorityDecodeConcurrent, host.meshes.maxPriorityDecodeConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.meshMaxResponseBytes, host.meshes.maxResponseBytes)
+        assertEquals(AssetStreamingTier.CONSTRAINED.meshMaxInflatedBytes, host.meshes.maxInflatedBytes)
+
+        assertEquals(AssetStreamingTier.CONSTRAINED.sculptMaxConcurrent, host.sculpts.maxConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.sculptMaxPriorityConcurrent, host.sculpts.maxPriorityConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.sculptMaxResponseBytes, host.sculpts.maxResponseBytes)
+        assertEquals(AssetStreamingTier.CONSTRAINED.sculptMaxSourcePixels, host.sculpts.maxSourcePixels)
+
+        assertEquals(AssetStreamingTier.CONSTRAINED.materialMaxConcurrent, host.materials.maxConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.materialMaxPriorityConcurrent, host.materials.maxPriorityConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.materialMaxResponseBytes, host.materials.maxResponseBytes)
+
+        assertEquals(AssetStreamingTier.CONSTRAINED.legacyMaterialMaxConcurrent, host.legacyMaterials.maxConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.legacyMaterialMaxBatchSize, host.legacyMaterials.maxBatchSize)
+        assertEquals(AssetStreamingTier.CONSTRAINED.legacyMaterialMaxResponseBytes, host.legacyMaterials.maxResponseBytes)
+
+        assertEquals(AssetStreamingTier.CONSTRAINED.animMaxConcurrent, host.animations.maxConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.animMaxPriorityConcurrent, host.animations.maxPriorityConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.animMaxResponseBytes, host.animations.maxResponseBytes)
+
+        assertEquals(AssetStreamingTier.CONSTRAINED.soundMaxConcurrent, host.sounds.maxConcurrent)
+        assertEquals(AssetStreamingTier.CONSTRAINED.soundMaxBytesPerSound, host.sounds.maxBytesPerSound)
+
+        assertEquals(host.memoryBudgetProfile.legacyMaterialCacheEntries, host.legacyMaterials.maxEntries)
+        assertEquals(host.memoryBudgetProfile.animCacheBytes, host.animations.maxCachedBytes)
+        assertEquals(host.memoryBudgetProfile.soundRawCacheBytes, host.sounds.maxCacheBytes)
     }
 
     @Test
@@ -238,6 +295,7 @@ class LiveDeviceTierPropagationTest {
         override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
         override var onWorldPick: ((PickHit) -> Unit)? = null
         override var onHudMediaPick: ((PickHit) -> Unit)? = null
+        override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
         override var diagnosticPickMode: Boolean = false
         override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
         override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
