@@ -5,6 +5,9 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.PersistedHudEntry
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -263,5 +266,153 @@ object LayoutPackOverridesCodec {
             }
             out
         }.getOrDefault(emptyMap())
+    }
+}
+
+/**
+ * Versioned `org.json` codec for per-HUD layout overrides and manual-hide flags in
+ * `SharedPreferences`. Uses an ordered JSON array to preserve deterministic LRU order
+ * (oldest -> newest) bounded to [MAX_HUD_ENTRIES]. Ephemeral [HudStableKey.Local] keys
+ * are skipped; corrupt payloads, unknown future schema versions, and non-finite floats
+ * fail open to default HUD transforms.
+ */
+object MultiHudStateCodec {
+    const val SCHEMA_VERSION = 1
+    const val MAX_HUD_ENTRIES = MultiHudState.DEFAULT_MAX_PERSISTED_ENTRIES
+    private const val KIND_ATTACH_ITEM = "attach_item"
+    private const val KIND_OBJECT_UUID = "object_uuid"
+    private const val FLOAT_EPSILON = 1e-4f
+    private val ZERO_UUID = UUID(0L, 0L)
+
+    private fun sanitizeFloat(raw: Float, defaultValue: Float, min: Float, max: Float): Float = if (raw.isFinite()) raw.coerceIn(min, max) else defaultValue
+
+    private fun isDefaultEntry(scale: Float, offsetX: Float, offsetY: Float, hidden: Boolean): Boolean = !hidden &&
+        kotlin.math.abs(scale - 1f) < FLOAT_EPSILON &&
+        kotlin.math.abs(offsetX) < FLOAT_EPSILON &&
+        kotlin.math.abs(offsetY) < FLOAT_EPSILON
+
+    fun encode(entries: List<PersistedHudEntry>): String {
+        val deduplicated = LinkedHashMap<HudStableKey, PersistedHudEntry>()
+        for (entry in entries) {
+            val key = entry.key
+            val uuid = when (key) {
+                is HudStableKey.AttachItem -> key.attachItemId
+                is HudStableKey.ObjectUuid -> key.fullId
+                is HudStableKey.Local -> continue
+            }
+            if (uuid == ZERO_UUID) continue
+            val scale = sanitizeFloat(
+                entry.scaleFactor,
+                1f,
+                MultiHudState.DEFAULT_HUD_SCALE_MIN,
+                MultiHudState.DEFAULT_HUD_SCALE_MAX,
+            )
+            val offsetX = sanitizeFloat(
+                entry.offsetX,
+                0f,
+                -MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+                MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+            )
+            val offsetY = sanitizeFloat(
+                entry.offsetY,
+                0f,
+                -MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+                MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+            )
+            if (isDefaultEntry(scale, offsetX, offsetY, entry.hidden)) {
+                deduplicated.remove(key)
+                continue
+            }
+            deduplicated.remove(key)
+            deduplicated[key] = PersistedHudEntry(
+                key = key,
+                scaleFactor = scale,
+                offsetX = offsetX,
+                offsetY = offsetY,
+                hidden = entry.hidden,
+            )
+        }
+        val bounded = deduplicated.values.toList().takeLast(MAX_HUD_ENTRIES)
+        val arr = JSONArray()
+        for (entry in bounded) {
+            val (kind, uuid) = when (val key = entry.key) {
+                is HudStableKey.AttachItem -> KIND_ATTACH_ITEM to key.attachItemId
+                is HudStableKey.ObjectUuid -> KIND_OBJECT_UUID to key.fullId
+                is HudStableKey.Local -> continue
+            }
+            arr.put(
+                JSONObject()
+                    .put("kind", kind)
+                    .put("id", uuid.toString())
+                    .put("scale", entry.scaleFactor.toDouble())
+                    .put("offsetX", entry.offsetX.toDouble())
+                    .put("offsetY", entry.offsetY.toDouble())
+                    .put("hidden", entry.hidden),
+            )
+        }
+        return JSONObject()
+            .put("v", SCHEMA_VERSION)
+            .put("entries", arr)
+            .toString()
+    }
+
+    fun decode(raw: String?): List<PersistedHudEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val root = JSONObject(raw)
+            val version = root.optInt("v", SCHEMA_VERSION)
+            if (version <= 0 || version > SCHEMA_VERSION) return emptyList()
+            val arr = root.optJSONArray("entries") ?: return emptyList()
+            val out = LinkedHashMap<HudStableKey, PersistedHudEntry>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val kind = obj.optString("kind", "").trim()
+                val idRaw = obj.optString("id", "").trim()
+                if (kind.isEmpty() || idRaw.isEmpty()) continue
+                val uuid = runCatching { UUID.fromString(idRaw) }.getOrNull() ?: continue
+                if (uuid == ZERO_UUID) continue
+                val key = when (kind) {
+                    KIND_ATTACH_ITEM -> HudStableKey.AttachItem(uuid)
+                    KIND_OBJECT_UUID -> HudStableKey.ObjectUuid(uuid)
+                    else -> continue
+                }
+                val scale = sanitizeFloat(
+                    obj.optDouble("scale", 1.0).toFloat(),
+                    1f,
+                    MultiHudState.DEFAULT_HUD_SCALE_MIN,
+                    MultiHudState.DEFAULT_HUD_SCALE_MAX,
+                )
+                val offsetX = sanitizeFloat(
+                    obj.optDouble("offsetX", 0.0).toFloat(),
+                    0f,
+                    -MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+                    MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+                )
+                val offsetY = sanitizeFloat(
+                    obj.optDouble("offsetY", 0.0).toFloat(),
+                    0f,
+                    -MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+                    MultiHudState.DEFAULT_HUD_OFFSET_MAX,
+                )
+                val hidden = obj.optBoolean("hidden", false)
+                if (isDefaultEntry(scale, offsetX, offsetY, hidden)) {
+                    out.remove(key)
+                    continue
+                }
+                out.remove(key)
+                out[key] = PersistedHudEntry(
+                    key = key,
+                    scaleFactor = scale,
+                    offsetX = offsetX,
+                    offsetY = offsetY,
+                    hidden = hidden,
+                )
+            }
+            while (out.size > MAX_HUD_ENTRIES) {
+                val eldest = out.keys.firstOrNull() ?: break
+                out.remove(eldest)
+            }
+            out.values.toList()
+        }.getOrDefault(emptyList())
     }
 }

@@ -553,13 +553,17 @@
     <string name="shell_login_aero_glass_grid_access">エアロガラス・グリッドアクセス</string>
     <string name="shell_login_agree_tos_checkbox">ログインするグリッドの利用規約に同意します</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 または secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">前の端末がまだセッションを終了している可能性があります。少し待つか前の端末でログアウトしてから再試行してください。</string>
+    <string name="shell_login_already_logged_in_retry">サインインを再試行</string>
     <string name="shell_login_avatar_name">アバター名</string>
     <string name="shell_login_back_cd">戻る</string>
     <string name="shell_login_before_logging_in_read_the">ログインする前に、%1$s が公開するサービスの利用規約をウェブサイトでお読みください。</string>
     <string name="shell_login_biometric_cancelled">生体認証によるロック解除がキャンセルされました。パスワードを手動で入力するか、もう一度お試しください。</string>
     <string name="shell_login_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
+    <string name="shell_login_biometric_not_found">このアカウントの保存済みパスワードが見つかりませんでした。パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_subtitle">%1$s の保存済みパスワードを入力するため本人確認を行ってください</string>
     <string name="shell_login_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="shell_login_biometric_unavailable">生体認証によるロック解除を利用できません。パスワードを手動で入力してください。</string>
     <string name="shell_login_blocker_accept_grid_tos">ログインするには %1$s の利用規約に同意してください。</string>
     <string name="shell_login_blocker_accept_tos">ログインするにはグリッドの利用規約に同意してください。</string>
     <string name="shell_login_blocker_enter_mfa_code">認証アプリのコードを入力して確認・ログインしてください。</string>
@@ -587,6 +591,9 @@
     <string name="shell_login_grid">グリッド</string>
     <string name="shell_login_grid_authentication_terminal">// グリッド・アッテネレーション・ターミナル</string>
     <string name="shell_login_grid_label_optional">グリッドラベル(オプション)</string>
+    <string name="shell_login_handoff_banner_local">ハンドオフ準備完了 — サインインすると、同じ Wi-Fi 上の別端末へ先に安全なログアウトを要求します。</string>
+    <string name="shell_login_handoff_banner_region">%1$s へのハンドオフを続行します（%2$s タブ）。</string>
+    <string name="shell_login_handoff_banner_tab">ハンドオフを続行します（%1$s タブ）。</string>
     <string name="shell_login_hide_password_cd">パスワードを非表示</string>
     <string name="shell_login_home">ホーム &gt;</string>
     <string name="shell_login_invalid_uri_error">有効な http:// または https:// のログインURIを入力してください</string>

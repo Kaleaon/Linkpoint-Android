@@ -575,13 +575,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass - Acesso à grade</string>
     <string name="shell_login_agree_tos_checkbox">Concordo com os Termos de Serviço da grade em que estou entrando</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">O dispositivo anterior ainda pode estar encerrando a sessão. Aguarde um instante ou saia nele e tente entrar novamente.</string>
+    <string name="shell_login_already_logged_in_retry">Tentar entrar novamente</string>
     <string name="shell_login_avatar_name">Nome Avatar</string>
     <string name="shell_login_back_cd">Voltar</string>
     <string name="shell_login_before_logging_in_read_the">Antes de entrar, leia os Termos de Serviço publicados pela %1$s em seu site.</string>
     <string name="shell_login_biometric_cancelled">Desbloqueio biométrico cancelado. Digite sua senha manualmente ou tente novamente.</string>
     <string name="shell_login_biometric_failed">Falha no desbloqueio biométrico: %1$s</string>
+    <string name="shell_login_biometric_not_found">Nenhuma senha salva foi encontrada para esta conta. Digite sua senha manualmente.</string>
     <string name="shell_login_biometric_subtitle">Verifique sua identidade para preencher a senha salva de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear conta salva</string>
+    <string name="shell_login_biometric_unavailable">O desbloqueio biométrico não está disponível. Digite sua senha manualmente.</string>
     <string name="shell_login_blocker_accept_grid_tos">Aceite os Termos de Serviço de %1$s para entrar.</string>
     <string name="shell_login_blocker_accept_tos">Aceite os Termos de Serviço da grade para entrar.</string>
     <string name="shell_login_blocker_enter_mfa_code">Digite o código do seu aplicativo autenticador para verificar e entrar.</string>
@@ -609,6 +613,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Grelha</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL DE AUTENTICAÇÃO GRID</string>
     <string name="shell_login_grid_label_optional">Rótulo da grade (opcional)</string>
+    <string name="shell_login_handoff_banner_local">Transferência pronta — ao entrar, será solicitado primeiro que o outro dispositivo nesta rede Wi-Fi saia com segurança.</string>
+    <string name="shell_login_handoff_banner_region">Continuando transferência para %1$s (aba %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Continuando transferência (aba %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar senha</string>
     <string name="shell_login_home">Casa</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>

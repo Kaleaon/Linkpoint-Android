@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v4.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 4,
-  "sourceCommit": "fab5d7bd1e77a43dcfe1ba6c9fe9d9cf3a91e53e",
-  "contentHash": "sha256:c9db13679b80ff6f754b92101e7d61c377b8f746eaa8111dc0e16bcea53d900e",
+  "sourceCommit": "193e7795bf39dae932b85ec34c44a46bdace24b5",
+  "contentHash": "sha256:8ddacabc15b92a63eb5803db8900f61b6d138020abdfa1ba7c0c23ff32592057",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -147,7 +147,7 @@
       "headerLetterSpacing": 1.3,
       "look": {
         "head": "STACK",
-        "card": "BOX",
+        "card": "CRT",
         "seg": "FILL",
         "chips": true,
         "gapDp": 10
@@ -182,8 +182,8 @@
       "spacingUnitDp": 12,
       "headerLetterSpacing": 0,
       "look": {
-        "head": "STACK",
-        "card": "BOX",
+        "head": "TITLEBAR",
+        "card": "BEVEL",
         "seg": "FILL",
         "chips": true,
         "gapDp": 8
@@ -4527,6 +4527,12 @@
         "blur": {
           "enabled": true,
           "radius": 16
+        },
+        "overlays": {
+          "enabled": true,
+          "color": "#5CCBFF",
+          "opacity": 0.16,
+          "blendMode": "screen"
         }
       }
     },
@@ -4639,6 +4645,12 @@
         "blur": {
           "enabled": true,
           "radius": 14
+        },
+        "overlays": {
+          "enabled": true,
+          "color": "#56DCFF",
+          "opacity": 0.16,
+          "blendMode": "screen"
         }
       }
     },

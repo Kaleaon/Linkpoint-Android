@@ -575,13 +575,17 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Accesso grid</string>
     <string name="shell_login_agree_tos_checkbox">Accetto i Termini di servizio della grid a cui sto accedendo</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 o secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">Il dispositivo precedente potrebbe stare ancora chiudendo la sessione. Attendi un momento o disconnettiti lì, poi riprova ad accedere.</string>
+    <string name="shell_login_already_logged_in_retry">Riprova ad accedere</string>
     <string name="shell_login_avatar_name">Nome avatar</string>
     <string name="shell_login_back_cd">Indietro</string>
     <string name="shell_login_before_logging_in_read_the">Prima di accedere, leggi i Termini di servizio pubblicati da %1$s sul proprio sito web.</string>
     <string name="shell_login_biometric_cancelled">Sblocco biometrico annullato. Inserisci la password manualmente o riprova.</string>
     <string name="shell_login_biometric_failed">Sblocco biometrico non riuscito: %1$s</string>
+    <string name="shell_login_biometric_not_found">Nessuna password salvata trovata per questo account. Inserisci la password manualmente.</string>
     <string name="shell_login_biometric_subtitle">Verifica la tua identità per compilare la password salvata di %1$s</string>
     <string name="shell_login_biometric_title">Sblocca account salvato</string>
+    <string name="shell_login_biometric_unavailable">Lo sblocco biometrico non è disponibile. Inserisci la password manualmente.</string>
     <string name="shell_login_blocker_accept_grid_tos">Accetta i Termini di servizio di %1$s per accedere.</string>
     <string name="shell_login_blocker_accept_tos">Accetta i Termini di servizio della grid per accedere.</string>
     <string name="shell_login_blocker_enter_mfa_code">Inserisci il codice dalla tua app di autenticazione per verificare e accedere.</string>
@@ -609,6 +613,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Grid</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINALE AUTENTICAZIONE GRID</string>
     <string name="shell_login_grid_label_optional">Etichetta grid (facoltativa)</string>
+    <string name="shell_login_handoff_banner_local">Passaggio pronto — l\'accesso chiederà prima all\'altro dispositivo su questa rete Wi-Fi di disconnettersi correttamente.</string>
+    <string name="shell_login_handoff_banner_region">Continuazione del passaggio a %1$s (scheda %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Continuazione del passaggio (scheda %1$s).</string>
     <string name="shell_login_hide_password_cd">Nascondi password</string>
     <string name="shell_login_home">Casa</string>
     <string name="shell_login_invalid_uri_error">Inserisci un URI di accesso http:// o https:// valido</string>
