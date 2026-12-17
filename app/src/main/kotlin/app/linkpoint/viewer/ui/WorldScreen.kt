@@ -4423,7 +4423,7 @@ fun WorldScreen(
                     )
                 }
 
-                // Bottom Sheet Hub: Categorized World Tools & Utility Modal Sheets (never top-anchored)
+                // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
                 if (!zenMode && pick == null) {
                     if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
