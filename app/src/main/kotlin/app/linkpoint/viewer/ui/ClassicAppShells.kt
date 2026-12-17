@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
@@ -546,10 +545,14 @@ internal fun FrutigerAeroShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val layout = state.layout
+    val look = state.look
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val navShape = state.look.navIndicatorShape
-    val spacingUnit = state.layout.spacingUnit
-    val listSpacing = state.look.listSpacing
+    val navShape = look.navIndicatorShape
+    val spacingUnit = layout.spacingUnit
+    val listSpacing = look.listSpacing
+    val railContainerShape = RoundedCornerShape(layout.cornerLarge)
+    val headerContainerShape = RoundedCornerShape(layout.cornerMedium)
 
     Row(
         modifier = Modifier
@@ -564,12 +567,12 @@ internal fun FrutigerAeroShell(
                     .padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
                     .width(rememberAdaptiveRailWidth(86.dp))
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(railContainerShape)
                     .frutigerAeroGloss(
                         base = cs.surfaceContainerHigh.copy(alpha = 0.86f),
                         accent = cs.primary,
                         highlight = lp.specularHighlight,
-                        cornerRadius = 18.dp,
+                        cornerRadius = layout.cornerLarge,
                         glassEnabled = glassEnabled,
                     )
                     .testTag("shell_frutiger_aero_rail"),
@@ -597,7 +600,7 @@ internal fun FrutigerAeroShell(
                                             base = cs.primaryContainer.copy(alpha = 0.88f),
                                             accent = cs.primary,
                                             highlight = lp.specularHighlight,
-                                            cornerRadius = 12.dp,
+                                            cornerRadius = layout.navr,
                                             glassEnabled = glassEnabled,
                                         )
                                     } else {
@@ -656,9 +659,9 @@ internal fun FrutigerAeroShell(
                                 modifier = Modifier
                                     .padding(end = 8.dp)
                                     .size(26.dp)
-                                    .clip(CircleShape)
-                                    .macAquaGel(base = cs.primary, highlight = lp.specularHighlight, cornerRadius = 13.dp)
-                                    .border(1.dp, lp.specularHighlight.copy(alpha = 0.55f), CircleShape),
+                                    .clip(look.badgeShape)
+                                    .macAquaGel(base = cs.primary, highlight = lp.specularHighlight, cornerRadius = layout.cornerSmall)
+                                    .border(1.dp, lp.specularHighlight.copy(alpha = 0.55f), look.badgeShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -670,12 +673,12 @@ internal fun FrutigerAeroShell(
                             }
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(headerContainerShape)
                             .frutigerAeroGloss(
                                 base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
                                 accent = cs.primary,
                                 highlight = lp.specularHighlight,
-                                cornerRadius = 16.dp,
+                                cornerRadius = layout.cornerMedium,
                                 glassEnabled = glassEnabled,
                             )
                             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -688,12 +691,12 @@ internal fun FrutigerAeroShell(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(railContainerShape)
                         .frutigerAeroGloss(
                             base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
                             accent = cs.primary,
                             highlight = lp.specularHighlight,
-                            cornerRadius = 18.dp,
+                            cornerRadius = layout.cornerLarge,
                             glassEnabled = glassEnabled,
                         )
                         .testTag("shell_frutiger_aero_dock"),
@@ -719,7 +722,7 @@ internal fun FrutigerAeroShell(
                                             base = cs.primaryContainer.copy(alpha = 0.86f),
                                             accent = cs.primary,
                                             highlight = lp.specularHighlight,
-                                            cornerRadius = 12.dp,
+                                            cornerRadius = layout.navr,
                                             glassEnabled = glassEnabled,
                                         )
                                     } else {
@@ -756,7 +759,7 @@ internal fun FrutigerAeroShell(
                                 modifier = Modifier
                                     .width(if (active) 20.dp else 0.dp)
                                     .height(2.5.dp)
-                                    .clip(CircleShape)
+                                    .clip(look.badgeShape)
                                     .background(if (active) cs.primary else Color.Transparent),
                             )
                         }
@@ -778,10 +781,12 @@ internal fun PspXmbShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val layout = state.layout
     val glassEnabled = LocalGlassEffectsEnabled.current
     val navShape = state.look.navIndicatorShape
-    val spacingUnit = state.layout.spacingUnit
+    val spacingUnit = layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val activeHaloShape = RoundedCornerShape(layout.cornerLarge)
 
     Box(
         modifier = Modifier
@@ -911,7 +916,7 @@ internal fun PspXmbShell(
                                 Box(
                                     modifier = Modifier
                                         .size(if (active) 32.dp else 24.dp)
-                                        .clip(CircleShape)
+                                        .clip(activeHaloShape)
                                         .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -953,9 +958,12 @@ internal fun MacAquaShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val navShape = state.look.navIndicatorShape
-    val spacingUnit = state.layout.spacingUnit
-    val listSpacing = state.look.listSpacing
+    val layout = state.layout
+    val look = state.look
+    val navShape = look.navIndicatorShape
+    val spacingUnit = layout.spacingUnit
+    val listSpacing = look.listSpacing
+    val dockContainerShape = RoundedCornerShape(layout.cornerLarge)
 
     Row(
         modifier = Modifier
@@ -970,8 +978,8 @@ internal fun MacAquaShell(
                     .padding(start = 10.dp, top = 10.dp, bottom = 10.dp)
                     .width(rememberAdaptiveRailWidth(84.dp))
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(22.dp))
-                    .themedLiquidGlass(cornerRadius = 22.dp, alpha = 0.84f, refractionStrength = 0.85f)
+                    .clip(dockContainerShape)
+                    .themedLiquidGlass(cornerRadius = layout.cornerLarge, alpha = 0.84f, refractionStrength = 0.85f)
                     .testTag("shell_mac_aqua_rail"),
             ) {
                 ScrollableShellRail(
@@ -993,7 +1001,7 @@ internal fun MacAquaShell(
                                 .clip(navShape)
                                 .then(
                                     if (active) {
-                                        Modifier.macAquaGel(base = cs.primaryContainer, highlight = lp.specularHighlight, cornerRadius = 14.dp)
+                                        Modifier.macAquaGel(base = cs.primaryContainer, highlight = lp.specularHighlight, cornerRadius = layout.cornerMedium)
                                     } else {
                                         Modifier
                                     },
@@ -1027,7 +1035,7 @@ internal fun MacAquaShell(
                             Box(
                                 modifier = Modifier
                                     .size(if (active) 5.dp else 0.dp)
-                                    .clip(CircleShape)
+                                    .clip(look.badgeShape)
                                     .background(if (active) cs.primary else Color.Transparent),
                             )
                         }
@@ -1066,8 +1074,8 @@ internal fun MacAquaShell(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .themedLiquidGlass(cornerRadius = 24.dp, alpha = 0.86f, refractionStrength = 0.90f)
+                        .clip(dockContainerShape)
+                        .themedLiquidGlass(cornerRadius = layout.cornerLarge, alpha = 0.86f, refractionStrength = 0.90f)
                         .testTag("shell_mac_aqua_dock"),
                 ) {
                     AdaptiveCompactNavBar(
@@ -1090,7 +1098,7 @@ internal fun MacAquaShell(
                                         Modifier.macAquaGel(
                                             base = cs.primaryContainer.copy(alpha = 0.92f),
                                             highlight = lp.specularHighlight,
-                                            cornerRadius = 14.dp,
+                                            cornerRadius = layout.cornerMedium,
                                         )
                                     } else {
                                         Modifier
@@ -1126,7 +1134,7 @@ internal fun MacAquaShell(
                             Box(
                                 modifier = Modifier
                                     .size(if (active) 4.dp else 0.dp)
-                                    .clip(CircleShape)
+                                    .clip(look.badgeShape)
                                     .background(if (active) cs.primary else Color.Transparent),
                             )
                         }

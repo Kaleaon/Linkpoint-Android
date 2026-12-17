@@ -7,6 +7,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -91,6 +92,7 @@ class BackgroundNotificationManagerTest {
         groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
         offersFlow: MutableStateFlow<List<PendingOffer>>? = null,
         scriptTeleportRequestsFlow: MutableSharedFlow<ScriptTeleportRequestEvent>? = null,
+        experiencePermissionsFlow: MutableStateFlow<List<ExperiencePermissionPrompt>>? = null,
         clock: () -> Long = { 1_700_000_000_000L },
         alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
@@ -115,6 +117,7 @@ class BackgroundNotificationManagerTest {
             notifyInventoryOffers = notifyInventoryOffers,
             offersFlow = offersFlow ?: session.offers,
             scriptTeleportRequestsFlow = scriptTeleportRequestsFlow ?: session.scriptTeleportRequests,
+            experiencePermissionsFlow = experiencePermissionsFlow ?: session.experiencePermissions,
             alertCooldownMs = alertCooldownMs,
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
@@ -2789,5 +2792,222 @@ class BackgroundNotificationManagerTest {
         val snapshot = manager.store.snapshotFor(groupKey)
         assertNotNull(snapshot)
         assertTrue(snapshot!!.messages.any { it.text == "Now unmuted" })
+    }
+
+    @Test
+    fun `observeExperiencePermissions seeds initial prompts, posts WORLD_ALERTS for new prompts, and clears on dismissal`() {
+        val existingExpId = UUID.randomUUID()
+        val liveExpId = UUID.randomUUID()
+        val existingPrompt = ExperiencePermissionPrompt(
+            experienceId = existingExpId,
+            experienceName = "Already Active Experience",
+            description = "Existing prompt should be seeded without alerting",
+            receivedAt = 1_000L,
+        )
+        val experiencePermissions = MutableStateFlow(listOf(existingPrompt))
+        val (manager, poster, _) = createTestFixture(
+            appInForeground = MutableStateFlow(false),
+            notifyWorldAlerts = MutableStateFlow(true),
+            experiencePermissionsFlow = experiencePermissions,
+        )
+
+        manager.start()
+
+        // Initial state replay must be seeded without posting a notification.
+        assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
+
+        // A newly arriving ExperiencePermissionPrompt posts a WORLD_ALERTS notification.
+        val livePrompt = ExperiencePermissionPrompt(
+            experienceId = liveExpId,
+            experienceName = "Caledon Railway",
+            description = "Allow automatic teleports across stations",
+            receivedAt = 2_000L,
+        )
+        experiencePermissions.value = listOf(existingPrompt, livePrompt)
+
+        val card = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull("Expected WORLD_ALERTS notification for new experience permission prompt", card)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, card!!.deliveryChannel)
+        assertEquals(1, card.totalUnreadCount)
+        assertEquals(
+            BackgroundNotificationManager.formatExperiencePermissionLine(livePrompt),
+            card.latestLine,
+        )
+
+        // Removing the prompt clears the active alert key and cancels the WORLD_ALERTS notification.
+        experiencePermissions.value = listOf(existingPrompt)
+        assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
+        assertTrue(NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID in poster.cancelledIds)
+
+        // Receiving the same experienceId again later re-alerts because the resolved key was cleared.
+        experiencePermissions.value = listOf(existingPrompt, livePrompt.copy(receivedAt = 3_000L))
+        val reAlerted = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull("Expected re-alert after prior experience permission prompt was resolved", reAlerted)
+        assertEquals(1, reAlerted!!.totalUnreadCount)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionNotifications(session: ViewerSession, records: List<NotificationRecord>) {
+        val field = ViewerSession::class.java.getDeclaredField("_notifications").apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<List<NotificationRecord>>).value = records
+    }
+
+    @Test
+    fun `observeNotifications ignores NotificationKind OFFER so InventoryOffer routes to INVENTORY_OFFERS even when notification emits first`() {
+        val offersFlow = MutableStateFlow<List<PendingOffer>>(emptyList())
+        val notifyInv = MutableStateFlow(true)
+        val notifyWorld = MutableStateFlow(true)
+        val (manager, poster, session) = createTestFixture(
+            notifyInventoryOffers = notifyInv,
+            notifyWorldAlerts = notifyWorld,
+            offersFlow = offersFlow,
+        )
+        manager.start()
+
+        val offerId = UUID.randomUUID()
+        val invOffer = PendingOffer.InventoryOffer(
+            id = offerId,
+            fromName = "Builder Bob",
+            text = "Wooden Crate",
+            fromId = UUID.randomUUID(),
+            assetType = 6,
+            objectId = UUID.randomUUID(),
+        )
+        val offerRecord = NotificationRecord(
+            id = "notif_offer:$offerId",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.OFFER,
+            title = "Inventory Offer",
+            body = "Object: Wooden Crate",
+            timestampMs = 10_000L,
+            status = NotificationStatus.UNREAD,
+            referenceId = offerId.toString(),
+        )
+
+        // Emit the NotificationKind.OFFER record before offersFlow to simulate observeNotifications winning the race.
+        setSessionNotifications(session, listOf(offerRecord))
+        assertNull(
+            "observeNotifications must not post NotificationKind.OFFER to WORLD_ALERTS",
+            poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID],
+        )
+
+        offersFlow.value = listOf(invOffer)
+
+        val invCard = poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID]
+        assertNotNull("InventoryOffer must route to INVENTORY_OFFERS", invCard)
+        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, invCard!!.deliveryChannel)
+        assertEquals(1, invCard.totalUnreadCount)
+        assertTrue("Wooden Crate" in invCard.latestLine)
+        assertNull(
+            "InventoryOffer must not leak onto WORLD_ALERTS",
+            poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID],
+        )
+
+        // Dismissing/resolving the offer clears the INVENTORY_OFFERS card cleanly.
+        offersFlow.value = emptyList()
+        setSessionNotifications(session, emptyList())
+        assertNull(poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID])
+        assertTrue(NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID in poster.cancelledIds)
+    }
+
+    @Test
+    fun `InventoryOffer with matching NotificationKind OFFER is suppressed when notifyInventoryOffers is false and notifyWorldAlerts is true`() {
+        val offersFlow = MutableStateFlow<List<PendingOffer>>(emptyList())
+        val notifyInv = MutableStateFlow(false)
+        val notifyWorld = MutableStateFlow(true)
+        val (manager, poster, session) = createTestFixture(
+            notifyInventoryOffers = notifyInv,
+            notifyWorldAlerts = notifyWorld,
+            offersFlow = offersFlow,
+        )
+        manager.start()
+
+        val offerId = UUID.randomUUID()
+        val invOffer = PendingOffer.InventoryOffer(
+            id = offerId,
+            fromName = "Shopkeeper",
+            text = "Free Landmark",
+            fromId = UUID.randomUUID(),
+            assetType = 3,
+            objectId = UUID.randomUUID(),
+        )
+        val offerRecord = NotificationRecord(
+            id = "notif_offer:$offerId",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.OFFER,
+            title = "Inventory Offer",
+            body = "Landmark: Free Landmark",
+            timestampMs = 11_000L,
+            status = NotificationStatus.UNREAD,
+            referenceId = offerId.toString(),
+        )
+
+        setSessionNotifications(session, listOf(offerRecord))
+        offersFlow.value = listOf(invOffer)
+
+        assertNull(
+            "InventoryOffer must be suppressed when notifyInventoryOffers is false",
+            poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID],
+        )
+        assertNull(
+            "InventoryOffer must not fall back to WORLD_ALERTS when notifyWorldAlerts is true",
+            poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID],
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+    }
+
+    @Test
+    fun `non-inventory offers with matching NotificationKind OFFER continue routing to WORLD_ALERTS via observeOffers without duplication`() {
+        val offersFlow = MutableStateFlow<List<PendingOffer>>(emptyList())
+        val notifyInv = MutableStateFlow(false)
+        val notifyWorld = MutableStateFlow(true)
+        val (manager, poster, session) = createTestFixture(
+            notifyInventoryOffers = notifyInv,
+            notifyWorldAlerts = notifyWorld,
+            offersFlow = offersFlow,
+        )
+        manager.start()
+
+        val lureId = UUID.randomUUID()
+        val lureOffer = PendingOffer.Lure(
+            id = lureId,
+            fromName = "Alice",
+            text = "Come visit!",
+        )
+        val lureRecord = NotificationRecord(
+            id = "notif_offer:$lureId",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.OFFER,
+            title = "Teleport Offer",
+            body = "Come visit!",
+            timestampMs = 12_000L,
+            status = NotificationStatus.UNREAD,
+            referenceId = lureId.toString(),
+        )
+
+        val simAlert = NotificationRecord(
+            id = "notif_sim:1",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = "Region Restart",
+            body = "Region restarting in 5 minutes",
+            timestampMs = 12_500L,
+            status = NotificationStatus.UNREAD,
+        )
+
+        setSessionNotifications(session, listOf(lureRecord, simAlert))
+        offersFlow.value = listOf(lureOffer)
+
+        val worldCard = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull("Lure offer and simulator alert must post on WORLD_ALERTS", worldCard)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, worldCard!!.deliveryChannel)
+        assertEquals(2, worldCard.totalUnreadCount)
+        assertNull(poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID])
+
+        // Resolving the lure removes its entry while keeping the simulator alert.
+        offersFlow.value = emptyList()
+        val remainingCard = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull(remainingCard)
+        assertEquals(1, remainingCard!!.totalUnreadCount)
     }
 }

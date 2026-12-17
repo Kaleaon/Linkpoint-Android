@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 /**
@@ -339,10 +340,11 @@ private fun PipBoyTelemetryCell(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     Row(
         modifier = modifier
-            .background(cs.primaryContainer.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
-            .border(1.dp, cs.outlineVariant, RoundedCornerShape(2.dp))
+            .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
+            .border(1.dp, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -370,11 +372,12 @@ private fun PipBoyLinkGaugeCell(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val filledBars = if (statusLabel.contains("AWAY") || statusLabel.contains("BUSY")) 5 else 8
     Column(
         modifier = modifier
-            .background(cs.primaryContainer.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
-            .border(1.dp, cs.outlineVariant, RoundedCornerShape(2.dp))
+            .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
+            .border(1.dp, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -675,9 +678,12 @@ internal fun LiquidGlassShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val navShape = state.look.navIndicatorShape
-    val spacingUnit = state.layout.spacingUnit
-    val listSpacing = state.look.listSpacing
+    val layout = state.layout
+    val look = state.look
+    val navShape = look.navIndicatorShape
+    val spacingUnit = layout.spacingUnit
+    val listSpacing = look.listSpacing
+    val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
 
     Row(
         modifier = Modifier
@@ -696,11 +702,11 @@ internal fun LiquidGlassShell(
                         .width(rememberAdaptiveRailWidth(84.dp))
                         .fillMaxHeight()
                         .themedLiquidGlass(
-                            cornerRadius = 28.dp,
+                            cornerRadius = layout.cornerLarge,
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
                         )
-                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(28.dp))
+                        .border(1.dp, cs.outlineVariant, glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
                 ) {
                     ScrollableShellRail(
@@ -782,11 +788,11 @@ internal fun LiquidGlassShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .themedLiquidGlass(
-                                    cornerRadius = 24.dp,
+                                    cornerRadius = layout.cornerLarge,
                                     alpha = 0.80f,
                                     refractionStrength = 1.0f,
                                 )
-                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(24.dp))
+                                .border(1.dp, cs.outlineVariant, glassContainerShape)
                                 .testTag("shell_liquid_glass_topbar"),
                         ) {
                             ShellHeaderRow(
@@ -812,11 +818,11 @@ internal fun LiquidGlassShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .themedLiquidGlass(
-                                cornerRadius = 28.dp,
+                                cornerRadius = layout.cornerLarge,
                                 alpha = 0.82f,
                                 refractionStrength = 1.1f,
                             )
-                            .border(1.dp, cs.outlineVariant, RoundedCornerShape(28.dp)),
+                            .border(1.dp, cs.outlineVariant, glassContainerShape),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -893,9 +899,12 @@ internal fun M3ExpressiveShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val navShape = state.look.navIndicatorShape
-    val spacingUnit = state.layout.spacingUnit
-    val listSpacing = state.look.listSpacing
+    val layout = state.layout
+    val look = state.look
+    val navShape = look.navIndicatorShape
+    val spacingUnit = layout.spacingUnit
+    val listSpacing = look.listSpacing
+    val bodySheetShape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge)
 
     Row(
         modifier = Modifier
@@ -1112,7 +1121,7 @@ internal fun M3ExpressiveShell(
             },
             bodyWrapper = { pad, body ->
                 Surface(
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    shape = bodySheetShape,
                     color = cs.background,
                     modifier = Modifier.keyboardSafeScaffoldBody(pad),
                 ) {
