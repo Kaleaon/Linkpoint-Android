@@ -41,6 +41,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
@@ -55,12 +56,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -90,6 +94,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -97,6 +102,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -760,10 +766,11 @@ fun ThemedCheckbox(
         SkinCheckboxIndicator(checked = checked, enabled = enabled, modifier = modifier)
         return
     }
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    CompositionLocalProvider(LocalFocusRingShape provides MaterialTheme.shapes.small) {
+    CompositionLocalProvider(LocalFocusRingShape provides look.checkboxShape) {
         Box(
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -784,26 +791,126 @@ fun ThemedCheckbox(
     }
 }
 
+@Immutable
+internal data class ThemedTabRowStyle(
+    val containerColor: Color,
+    val contentColor: Color,
+    val unselectedContentColor: Color,
+    val dividerColor: Color,
+    val dividerThickness: Dp,
+    val indicatorShape: Shape,
+)
+
+internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
+    val containerColor = look.sectionSurface
+    val contentColor = ColorContrast.ensureMinContrast(
+        look.textButtonContent,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val unselectedContentColor = ColorContrast.ensureMinContrast(
+        look.segInactiveContent,
+        containerColor,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val dividerColor = ColorContrast.ensureMinContrast(
+        look.headerDividerColor,
+        containerColor,
+        ColorContrast.WCAG_AA_CHROME,
+    )
+    return ThemedTabRowStyle(
+        containerColor = containerColor,
+        contentColor = contentColor,
+        unselectedContentColor = unselectedContentColor,
+        dividerColor = dividerColor,
+        dividerThickness = look.controlBorderWidth,
+        indicatorShape = look.navIndicatorShape,
+    )
+}
+
 /**
- * Themed primary tab row: screen files use this instead of raw Material 3 `PrimaryTabRow`
- * so tab chrome stays behind the themed-control boundary (LookTokenAndControlContractTest).
+ * Themed primary tab row driven by [LocalLinkpointLook] for default container color,
+ * WCAG-verified content color, divider color, and indicator shape (`navIndicatorShape`).
+ * Screen files use this instead of raw Material 3 `PrimaryTabRow` so tab chrome stays
+ * behind the themed-control boundary (`LookTokenAndControlContractTest`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemedTabRow(
     selectedTabIndex: Int,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
-    contentColor: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).containerColor,
+    contentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
+    dividerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).dividerColor,
+    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     tabs: @Composable () -> Unit,
 ) {
+    val tabRowStyle = resolveThemedTabRowStyle(LocalLinkpointLook.current)
     PrimaryTabRow(
         selectedTabIndex = selectedTabIndex,
         modifier = modifier,
         containerColor = containerColor,
         contentColor = contentColor,
+        indicator = {
+            TabRowDefaults.PrimaryIndicator(
+                modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                width = Dp.Unspecified,
+                color = contentColor,
+                shape = indicatorShape,
+            )
+        },
+        divider = {
+            HorizontalDivider(
+                thickness = tabRowStyle.dividerThickness,
+                color = dividerColor,
+            )
+        },
         tabs = tabs,
     )
+}
+
+/**
+ * Look-driven wrapper around Material 3 [Tab] applying [LocalLinkpointLook] selection colors,
+ * typography emphasis, focus ring shape (`navIndicatorShape`), and the `48.dp` minimum
+ * touch-target floor.
+ */
+@Composable
+fun ThemedTab(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    text: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    selectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
+    unselectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).unselectedContentColor,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val look = LocalLinkpointLook.current
+    val baseLabelStyle = MaterialTheme.typography.labelLarge
+    val styledText: (@Composable () -> Unit)? = text?.let { content ->
+        {
+            val tabTextStyle = baseLabelStyle.copy(
+                fontWeight = if (selected) FontWeight.Bold else baseLabelStyle.fontWeight,
+            )
+            CompositionLocalProvider(LocalTextStyle provides tabTextStyle) {
+                content()
+            }
+        }
+    }
+    CompositionLocalProvider(LocalFocusRingShape provides look.navIndicatorShape) {
+        Tab(
+            selected = selected,
+            onClick = onClick,
+            modifier = modifier.defaultMinSize(minHeight = look.densityTokens.minTouchTarget),
+            enabled = enabled,
+            text = styledText,
+            icon = icon,
+            selectedContentColor = selectedContentColor,
+            unselectedContentColor = unselectedContentColor,
+            interactionSource = interactionSource,
+        )
+    }
 }
 
 /**

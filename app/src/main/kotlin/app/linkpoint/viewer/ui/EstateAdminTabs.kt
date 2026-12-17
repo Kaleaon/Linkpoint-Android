@@ -18,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -166,11 +166,9 @@ fun EstateAdminTabs(
 
         ThemedTabRow(
             selectedTabIndex = activeTab.ordinal,
-            containerColor = cs.surfaceContainerLow,
-            contentColor = cs.primary,
         ) {
             EstateAdminTab.entries.forEach { tab ->
-                Tab(
+                ThemedTab(
                     selected = activeTab == tab,
                     onClick = { activeTab = tab },
                     modifier = Modifier

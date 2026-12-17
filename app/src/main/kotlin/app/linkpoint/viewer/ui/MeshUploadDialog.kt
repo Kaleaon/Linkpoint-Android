@@ -835,7 +835,11 @@ fun AssetUploadScreen(
                                 val fallbackInfo = withContext(Dispatchers.Default) {
                                     AssetUploadLogic.inspectSound(bytes, pickedName, transcoded = null)
                                 }
-                                inspection = fallbackInfo.copy(warning = err.message ?: fallbackInfo.warning)
+                                inspection = fallbackInfo.copy(
+                                    warning = err.message ?: fallbackInfo.warning,
+                                    warningIssue = err.message?.takeIf { it.isNotBlank() }?.let { UploadValidationIssue.Custom(it) }
+                                        ?: fallbackInfo.warningIssue,
+                                )
                                 parseError = err.message ?: "Audio transcoding to Ogg Vorbis failed."
                             }
                         }
@@ -1050,14 +1054,14 @@ fun AssetUploadScreen(
 
     val targetFolderId: UUID? = if (useCurrentFolder) initialFolderId else null
     val isDetectedScript = (inspection as? AssetInspection.Text)?.isScript == true
-    val targetFolderName = remember(targetFolderId, inventory, kind, isDetectedScript) {
+    val targetFolderName = remember(targetFolderId, inventory, kind, isDetectedScript, ctx) {
         if (targetFolderId != null) {
-            inventory.folders[targetFolderId]?.name ?: "Current Folder"
+            inventory.folders[targetFolderId]?.name ?: ctx.getString(R.string.upload_folder_current)
         } else if (kind == UploadAssetKind.TEXT && isDetectedScript) {
             inventory.personalSystemFolder(10)?.name ?: "Scripts"
         } else {
             inventory.personalSystemFolder(kind.defaultFolderType)?.name
-                ?: kind.defaultFolderLabel
+                ?: kind.defaultFolderLabelLocalized(ctx)
         }
     }
 
@@ -1162,7 +1166,10 @@ fun AssetUploadScreen(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
-                    quoteState = UploadQuoteState.Failed(err.message ?: "Could not obtain upload fee quote from grid.")
+                    quoteState = UploadQuoteState.Failed(
+                        message = err.message ?: "Could not obtain upload fee quote from grid.",
+                        reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
+                    )
                 }
             }
         }
@@ -1206,9 +1213,9 @@ fun AssetUploadScreen(
                 val nextState = AssetUploadLogic.transitionAfterUploadFailure(e)
                 quoteState = nextState
                 uploadError = when (nextState) {
-                    is UploadQuoteState.Expired -> nextState.message
-                    is UploadQuoteState.Failed -> nextState.message
-                    else -> e.message ?: "Asset upload failed"
+                    is UploadQuoteState.Expired -> nextState.reason.formatLocalized(ctx)
+                    is UploadQuoteState.Failed -> nextState.reason.formatLocalized(ctx)
+                    else -> UploadQuoteFailureReason.UploadFailed(e.message).formatLocalized(ctx)
                 }
             } finally {
                 uploading = false
@@ -1250,7 +1257,7 @@ fun AssetUploadScreen(
                 host.openPaymentModal(
                     PaymentTarget.AssetUploadFee(
                         assetName = currentQuote.name,
-                        assetTypeLabel = kind.shortLabel,
+                        assetTypeLabel = kind.shortLabelLocalized(ctx),
                         quotedFeeLinden = currentQuote.uploadPrice,
                         targetFolderName = targetFolderName,
                         onConfirmUpload = {
@@ -1279,7 +1286,7 @@ fun AssetUploadScreen(
             ) {
                 for (assetKind in UploadAssetKind.entries) {
                     ThemedHudChip(
-                        label = assetKind.shortLabel,
+                        label = assetKind.shortLabelLocalized(),
                         icon = iconForKind(assetKind),
                         selected = kind == assetKind,
                         role = Role.Tab,
@@ -1306,12 +1313,12 @@ fun AssetUploadScreen(
             }
 
             Text(
-                text = "${kind.title} · ${kind.extensionsLabel}",
+                text = "${kind.titleLocalized()} · ${kind.extensionsLabel}",
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.primary,
             )
             Text(
-                text = kind.hint,
+                text = kind.hintLocalized(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1362,7 +1369,7 @@ fun AssetUploadScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (fileName.isBlank()) {
-                            stringResource(R.string.upload_choose_file, kind.shortLabel)
+                            stringResource(R.string.upload_choose_file, kind.shortLabelLocalized())
                         } else {
                             stringResource(R.string.upload_selected_file, fileName)
                         },
@@ -1376,7 +1383,7 @@ fun AssetUploadScreen(
                 LinkpointLoadingState(
                     modifier = Modifier.fillMaxWidth(),
                     layout = LinkpointLoadingLayout.Block,
-                    label = "Encoding ${kind.shortLabel} on-device…",
+                    label = stringResource(R.string.upload_encoding_on_device, kind.shortLabelLocalized()),
                 )
             }
 
@@ -1490,7 +1497,7 @@ fun AssetUploadScreen(
                         modifier = Modifier.testTag("upload_folder_current"),
                     )
                     ThemedHudChip(
-                        label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabel),
+                        label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
                         selected = !useCurrentFolder,
                         role = Role.RadioButton,
                         onClick = {
@@ -1582,7 +1589,7 @@ fun AssetUploadScreen(
                 LinkpointLoadingState(
                     modifier = Modifier.fillMaxWidth().testTag("upload_quoting_state"),
                     layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.upload_quoting_label, kind.shortLabel),
+                    label = stringResource(R.string.upload_quoting_label, kind.shortLabelLocalized()),
                 )
             }
 
@@ -1590,7 +1597,7 @@ fun AssetUploadScreen(
                 LinkpointLoadingState(
                     modifier = Modifier.fillMaxWidth(),
                     layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.upload_progress_label, kind.shortLabel),
+                    label = stringResource(R.string.upload_progress_label, kind.shortLabelLocalized()),
                 )
             }
 

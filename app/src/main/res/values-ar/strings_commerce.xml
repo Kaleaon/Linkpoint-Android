@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">تم شراء %1$s مقابل %2$s</string>
+    <string name="commerce_area_search_buy_price">شراء %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">شراء "%1$s" (%2$s) مقابل %3$s؟</string>
+    <string name="commerce_area_search_confirm_buy_title">شراء %1$s؟</string>
+    <string name="commerce_area_search_filter_max_price">الحد الأقصى L$</string>
+    <string name="commerce_area_search_filter_min_price">الحد الأدنى L$</string>
+    <string name="commerce_area_search_filter_sale_header">البيع</string>
+    <string name="commerce_area_search_sale_badge">للبيع · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">تحويل .dae ← glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">(أ) تحويل الهندسة المحتوية على (كولادا XML)، والأوضاع العادية، والأشعة فوق البنفسجية، والمواد إلى ثنائي glTF 2.0 (glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>

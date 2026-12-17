@@ -216,6 +216,7 @@
     <string name="world_action_section_render_override">아바타 렌더링 재정의</string>
     <string name="world_action_sit_blocked_rlva">앉기가 RLVa에 의해 차단되었습니다</string>
     <string name="world_action_sit_blocked_rlva_max">앉기가 RLVa에 의해 차단되었습니다(최대 %1$.1f m)</string>
+    <string name="world_action_stand_blocked_rlva">RLVa에 의해 일어서기가 차단됨</string>
     <string name="world_action_take_chip">가져오기</string>
     <string name="world_action_take_copy_chip">사본 가져오기</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
@@ -242,6 +243,7 @@
     <string name="world_ao_yield_hud_title">착용한 HUD AO에 양보</string>
     <string name="world_area_search_action_beacon">비콘</string>
     <string name="world_area_search_action_clear_beacon">비콘 지우기</string>
+    <string name="world_area_search_action_deselect">선택 해제</string>
     <string name="world_area_search_action_focus">초점</string>
     <string name="world_area_search_action_inspect">오브젝트 검사</string>
     <string name="world_area_search_action_more">추가 작업</string>
@@ -255,22 +257,91 @@
     <string name="world_area_search_avatars">아바타</string>
     <string name="world_area_search_back_to_nearby">주변으로 돌아가기</string>
     <string name="world_area_search_browse_nearby">주변 찾아보기</string>
+    <string name="world_area_search_build_studio_title">빌드 스튜디오</string>
+    <string name="world_area_search_bulk_action_blacklist">블랙리스트</string>
+    <plurals name="world_area_search_bulk_status_blacklisted">
+        <item quantity="other">오브젝트 %1$d개를 블랙리스트에 추가했습니다</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_deleted">
+        <item quantity="other">오브젝트 %1$d개를 삭제했습니다</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_muted">
+        <item quantity="other">오브젝트 %1$d개를 음소거했습니다</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_returned">
+        <item quantity="other">오브젝트 %1$d개를 반환했습니다</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_took">
+        <item quantity="other">오브젝트 %1$d개를 가져왔습니다</item>
+    </plurals>
     <string name="world_area_search_clear_active_beacon">활성 비콘 해제 (%1$s)</string>
+    <plurals name="world_area_search_confirm_blacklist_message">
+        <item quantity="other">선택한 오브젝트 %1$d개를 영구적으로 블랙리스트에 추가하고 렌더링 해제할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_blacklist_title">
+        <item quantity="other">오브젝트 %1$d개를 블랙리스트에 추가할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_message">
+        <item quantity="other">선택한 오브젝트 %1$d개를 지역에서 영구적으로 삭제할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_title">
+        <item quantity="other">오브젝트 %1$d개를 삭제할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_message">
+        <item quantity="other">선택한 오브젝트 %1$d개를 음소거할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_title">
+        <item quantity="other">오브젝트 %1$d개를 음소거할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_message">
+        <item quantity="other">선택한 오브젝트 %1$d개를 소유자에게 반환할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_title">
+        <item quantity="other">오브젝트 %1$d개를 반환할까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_message">
+        <item quantity="other">선택한 오브젝트 %1$d개를 인벤토리로 가져올까요?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_title">
+        <item quantity="other">오브젝트 %1$d개를 가져올까요?</item>
+    </plurals>
     <string name="world_area_search_empty_selection">아직 선택된 오브젝트가 없습니다. 주변 목록에서 선택하거나 가장 가까운 오브젝트를 검사하세요.</string>
+    <string name="world_area_search_filter_creator_placeholder">제작자 이름 또는 UUID…</string>
+    <string name="world_area_search_filter_description_placeholder">설명 텍스트 포함…</string>
+    <string name="world_area_search_filter_group_placeholder">그룹 이름 또는 UUID…</string>
+    <string name="world_area_search_filter_my_objects">내 오브젝트</string>
+    <string name="world_area_search_filter_owner_placeholder">소유자 이름 또는 UUID…</string>
+    <string name="world_area_search_filter_permissions_header">권한</string>
+    <string name="world_area_search_filter_reset">필터 초기화</string>
+    <string name="world_area_search_filters_subtitle">메타데이터, 권한 및 판매 가격으로 필터링</string>
+    <string name="world_area_search_filters_title">영역 검색 필터</string>
     <string name="world_area_search_freeze_order">Freeze 순서</string>
     <string name="world_area_search_hover_text">Hover 텍스트</string>
+    <plurals name="world_area_search_hydrating_creator">
+        <item quantity="other">제작자 메타데이터 불러오는 중(%1$d개 남음)…</item>
+    </plurals>
     <string name="world_area_search_inspect_nearest">가장 가까운 항목 검사</string>
+    <string name="world_area_search_inspector_subtitle_empty">주변 목록에서 검사할 오브젝트를 선택하세요</string>
     <string name="world_area_search_lights">의 특징</string>
     <string name="world_area_search_matches_in_region">지역 내 %1$d개 일치</string>
     <string name="world_area_search_matches_within">%2$d m 이내 %1$d개 일치</string>
     <string name="world_area_search_no_matching_objects_or_residents">근처에 일치하는 개체 또는 거주지가 없습니다.</string>
+    <string name="world_area_search_object_inspector_title">오브젝트 검사기</string>
     <string name="world_area_search_objects">오브젝트</string>
+    <string name="world_area_search_order_frozen">정렬 고정됨</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">지역</string>
     <string name="world_area_search_scripted">스크립팅</string>
     <string name="world_area_search_search_name_hover_text_owner">검색 이름, 호버 텍스트, 소유자, UUID …</string>
     <string name="world_area_search_search_nearby_objects_avatars">인근 개체 및 avatars 검색</string>
+    <plurals name="world_area_search_selected_count">
+        <item quantity="other">%1$d개 선택됨</item>
+    </plurals>
+    <string name="world_area_search_sort_distance">정렬: 거리순</string>
+    <string name="world_area_search_sort_name">정렬: 이름순 (A–Z)</string>
+    <string name="world_area_search_subtitle_beacon">비콘: %1$s</string>
+    <string name="world_area_search_tag_group">그룹: %1$s</string>
     <string name="world_area_search_teleport_blocked_rlva">RLVa에 의해 텔레포트가 차단되었습니다</string>
     <string name="world_area_search_teleport_disconnected">텔레포트하기 전에 지역에 연결하세요</string>
     <string name="world_area_search_teleport_failed">이 위치로 텔레포트할 수 없습니다</string>
@@ -1321,9 +1392,11 @@
     <string name="world_sound_explorer_blacklisted">차단됨</string>
     <string name="world_sound_explorer_category_avatar">아바타</string>
     <string name="world_sound_explorer_category_object">오브젝트</string>
+    <string name="world_sound_explorer_collapse_details">세부 정보 접기</string>
     <string name="world_sound_explorer_copy_uuid">소리 UUID 복사</string>
     <string name="world_sound_explorer_empty">이 지역에서 최근 기록된 소리가 없습니다.</string>
     <string name="world_sound_explorer_empty_filtered">현재 필터와 일치하는 소리가 없습니다.</string>
+    <string name="world_sound_explorer_expand_details">세부 정보 펼치기</string>
     <string name="world_sound_explorer_filter_all">전체</string>
     <string name="world_sound_explorer_filter_avatars">아바타</string>
     <string name="world_sound_explorer_filter_objects">오브젝트</string>

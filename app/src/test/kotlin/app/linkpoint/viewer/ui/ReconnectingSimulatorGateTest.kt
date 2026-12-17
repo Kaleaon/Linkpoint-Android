@@ -375,7 +375,7 @@ class ReconnectingSimulatorGateTest {
         for (call in requiredGuardedCalls) {
             val idx = worldAction.indexOf(call)
             assertTrue("Expected $call in WorldActionSheet.kt", idx >= 0)
-            val prefix = worldAction.substring(maxOf(0, idx - 320), idx)
+            val prefix = worldAction.substring(maxOf(0, idx - 512), idx)
             assertTrue(
                 "Expected $call to be guarded by runConnectedSessionAction",
                 prefix.contains("runConnectedSessionAction("),

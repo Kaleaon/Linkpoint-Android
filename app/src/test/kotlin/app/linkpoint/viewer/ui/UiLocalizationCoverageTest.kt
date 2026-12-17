@@ -234,12 +234,14 @@ class UiLocalizationCoverageTest {
         val total = localizedCount + hardcodedEnglishCount
         assertTrue("Expected localized string calls across viewer files", total > 0)
         val coverage = localizedCount.toDouble() / total.toDouble()
+        val maxAllowed = 0
 
         assertTrue(
-            "UI string localization coverage dropped to ${"%.2f".format(coverage * 100.0)}% " +
-                "($localizedCount / $total; $hardcodedEnglishCount hardcoded English Text literals). " +
-                "Minimum required is 95.00%. Sample offenders: $offenders",
-            coverage >= 0.95,
+            "Hardcoded English Text literals exceeded zero-literal guardrail of $maxAllowed " +
+                "(coverage=${"%.2f".format(coverage * 100.0)}%, $localizedCount / $total; " +
+                "$hardcodedEnglishCount hardcoded English Text literals). " +
+                "Sample offenders: $offenders",
+            hardcodedEnglishCount <= maxAllowed,
         )
     }
 
@@ -321,6 +323,7 @@ class UiLocalizationCoverageTest {
         )
 
         for (surfacePath in listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",

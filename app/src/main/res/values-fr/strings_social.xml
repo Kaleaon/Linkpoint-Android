@@ -888,6 +888,7 @@
     <string name="social_voice_resume_audio_cd">Audio vocal mis en pause par une autre application. Touchez pour reprendre l\'audio vocal.</string>
     <string name="social_voice_route_bluetooth">Casque Bluetooth</string>
     <string name="social_voice_route_earpiece">Écouteur</string>
+    <string name="social_voice_route_hearing_aid">Prothèse auditive</string>
     <string name="social_voice_route_speaker">Haut-parleur</string>
     <string name="social_voice_route_usb_headset">Casque USB</string>
     <string name="social_voice_route_wired_headset">Casque filaire</string>

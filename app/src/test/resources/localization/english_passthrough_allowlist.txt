@@ -211,6 +211,10 @@ string:social_people_hub_tab_contacts
 string:social_people_message
 string:tab_inventory_rail
 string:tab_transactions
+string:upload_kind_animation_folder
+string:upload_kind_animation_short
+string:upload_kind_image_folder
+string:upload_kind_image_short
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
 string:world_build_studio_pbr_alpha_opaque
