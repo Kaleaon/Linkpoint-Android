@@ -324,7 +324,17 @@ android {
         }
     }
 
+    val localDebugKeystore = rootProject.layout.projectDirectory.file("debug.keystore").asFile
+
     signingConfigs {
+        if (localDebugKeystore.isFile) {
+            getByName("debug") {
+                storeFile = localDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = rootProject.file(releaseKeystorePath!!)
@@ -334,6 +344,28 @@ android {
             }
         }
     }
+
+    val explicitDebugAbis =
+        providers
+            .gradleProperty("linkpoint.debugAbis")
+            .orNull
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() }
+    val injectedBuildAbi =
+        providers
+            .gradleProperty("android.injected.build.abi")
+            .orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    val debugAbis =
+        explicitDebugAbis
+            ?: if (injectedBuildAbi == null) {
+                listOf("arm64-v8a", "x86_64")
+            } else {
+                emptyList()
+            }
 
     buildTypes {
         debug {
@@ -352,6 +384,16 @@ android {
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
+            if (debugAbis.isNotEmpty()) {
+                ndk {
+                    // Restrict debug/import native CMake (OpenJPEG, texcomp, voice APM) builds
+                    // to modern 64-bit device & emulator ABIs by default instead of compiling
+                    // all 4 NDK ABIs. Override with -Plinkpoint.debugAbis=<abi1,abi2>; Android
+                    // Studio single-ABI deploys (android.injected.build.abi) pass through untouched.
+                    //noinspection ChromeOsAbiSupport
+                    abiFilters += debugAbis
+                }
+            }
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
