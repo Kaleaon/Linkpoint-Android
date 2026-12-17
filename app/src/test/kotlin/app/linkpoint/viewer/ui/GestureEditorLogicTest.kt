@@ -8,14 +8,20 @@ import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 class GestureEditorLogicTest {
 
@@ -368,5 +374,111 @@ class GestureEditorLogicTest {
 
         val full = (0 until GestureEditorLogic.MAX_STEPS).map { GestureStep.Chat("step $it") }
         assertEquals(full, GestureEditorLogic.restoreStep(full, DeletedGestureStep(first, index = 0)))
+    }
+
+    @Test
+    fun filterPickerItemsOffMainThreadRunsOnSuppliedDispatcherAndMatchesSyncOutput() = runBlocking {
+        val folderCount = 20
+        val itemsPerFolder = 1_000
+        val itemsByFolder = LinkedHashMap<UUID, List<InventoryItem>>(folderCount)
+        for (f in 0 until folderCount) {
+            val folderId = UUID(810L, f.toLong())
+            val list = ArrayList<InventoryItem>(itemsPerFolder)
+            for (i in 0 until itemsPerFolder) {
+                val assetType = when (i % 4) {
+                    0 -> InventoryActionLogic.ASSET_ANIMATION
+                    1 -> InventoryActionLogic.ASSET_SOUND
+                    else -> InventoryActionLogic.ASSET_OBJECT
+                }
+                val name = when {
+                    i == 0 && f == 0 -> "Äpfel Wave"
+                    i == 4 && f == 0 -> "Banane Wave"
+                    i == 8 && f == 0 -> "Zebra Wave"
+                    i % 200 == 0 -> "Dance Wave $f-$i"
+                    i % 200 == 1 -> "Chime Bell $f-$i"
+                    else -> "Asset $f-$i"
+                }
+                val _ = list.add(
+                    InventoryItem(
+                        id = UUID(811L + f.toLong(), i.toLong()),
+                        parentId = folderId,
+                        name = name,
+                        assetType = assetType,
+                        invType = if (assetType == InventoryActionLogic.ASSET_ANIMATION) 19 else 1,
+                        description = if (i % 400 == 1) "Friendly WAVE sound" else "",
+                        assetId = UUID(850L + f.toLong(), i.toLong()),
+                    ),
+                )
+            }
+            itemsByFolder[folderId] = list
+        }
+
+        val callerThread = Thread.currentThread().name
+        val workerThread = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "gesture-picker-offload-worker")
+        }
+        val dispatcher = Executor { command ->
+            executor.execute {
+                workerThread.set(Thread.currentThread().name)
+                command.run()
+            }
+        }.asCoroutineDispatcher()
+        try {
+            val projectedAnims = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+                items = itemsByFolder,
+                assetType = InventoryActionLogic.ASSET_ANIMATION,
+                dispatcher = dispatcher,
+                locale = Locale.GERMANY,
+            )
+            assertEquals("gesture-picker-offload-worker", workerThread.get())
+            assertNotEquals(callerThread, workerThread.get())
+            assertEquals(5_000, projectedAnims.size)
+
+            val expectedAnimResults = GestureEditorLogic.filterPickerItems(
+                items = projectedAnims,
+                assetType = InventoryActionLogic.ASSET_ANIMATION,
+                query = "wave",
+                locale = Locale.GERMANY,
+            )
+            workerThread.set(null)
+            val actualAnimResults = GestureEditorLogic.filterPickerItemsOffMainThread(
+                items = projectedAnims,
+                assetType = InventoryActionLogic.ASSET_ANIMATION,
+                query = "wave",
+                dispatcher = dispatcher,
+                locale = Locale.GERMANY,
+            )
+            assertEquals(expectedAnimResults, actualAnimResults)
+            assertEquals("gesture-picker-offload-worker", workerThread.get())
+            assertEquals("Äpfel Wave", actualAnimResults.first().name)
+
+            val projectedSounds = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+                items = itemsByFolder,
+                assetType = InventoryActionLogic.ASSET_SOUND,
+                dispatcher = dispatcher,
+                locale = Locale.US,
+            )
+            assertEquals(5_000, projectedSounds.size)
+            val expectedSoundResults = GestureEditorLogic.filterPickerItems(
+                items = projectedSounds,
+                assetType = InventoryActionLogic.ASSET_SOUND,
+                query = "wave",
+                locale = Locale.US,
+            )
+            workerThread.set(null)
+            val actualSoundResults = GestureEditorLogic.filterPickerItemsOffMainThread(
+                items = projectedSounds,
+                assetType = InventoryActionLogic.ASSET_SOUND,
+                query = "wave",
+                dispatcher = dispatcher,
+                locale = Locale.US,
+            )
+            assertEquals(expectedSoundResults, actualSoundResults)
+            assertTrue(actualSoundResults.isNotEmpty())
+            assertEquals("gesture-picker-offload-worker", workerThread.get())
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }

@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.IBinder
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +39,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.UiEffectsPolicy
+import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.ui.BubbleChatPanel
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -91,7 +91,7 @@ class BubbleChatActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableTransparentEdgeToEdge()
         val parsedDeepLink = NotificationDeepLink.parseFromIntent(intent)
         deepLinkState.value = parsedDeepLink
         activeConversationKey = BackgroundNotificationManager.conversationKeyFor(parsedDeepLink)

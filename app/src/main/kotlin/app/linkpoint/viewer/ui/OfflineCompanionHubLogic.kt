@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
@@ -12,6 +13,8 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.search.AppSearchIndexManager
+import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.security.GateDecision
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -200,6 +203,104 @@ internal object OfflineCompanionHubLogic {
                 item.regionName.lowercase(Locale.ROOT).contains(q) ||
                 item.coordinatesLabel.lowercase(Locale.ROOT).contains(q)
         }
+    }
+
+    /**
+     * Builds deduplicated [LandmarkIndexEntry] records for AppSearch from live favorite landmark
+     * inventory items, cached favorite landmarks, and recent teleport locations.
+     */
+    fun buildIndexableLandmarks(
+        favoriteItems: List<InventoryItem>,
+        cachedFavorites: List<CachedFavoriteLandmark>,
+        recentTeleports: List<TeleportHistoryEntry>,
+    ): List<LandmarkIndexEntry> {
+        val out = ArrayList<LandmarkIndexEntry>()
+        val seenIds = HashSet<String>()
+        val seenFavNames = HashSet<String>()
+
+        for (item in favoriteItems) {
+            val cleanName = item.name.trim()
+            val assetId = item.assetId ?: continue
+            if (cleanName.isEmpty()) continue
+            val matchedCached = cachedFavorites.firstOrNull { it.name.trim().equals(cleanName, ignoreCase = true) }
+            val offline = matchedCached?.let(::favoriteToOfflineItem)
+            val id = AppSearchIndexManager.deterministicLandmarkId(
+                assetId = assetId,
+                name = cleanName,
+                regionName = offline?.regionName.orEmpty(),
+                x = offline?.x ?: 128,
+                y = offline?.y ?: 128,
+                z = offline?.z ?: 25,
+            )
+            if (seenIds.add(id)) {
+                val _ = seenFavNames.add(cleanName.lowercase(Locale.ROOT))
+                out += LandmarkIndexEntry(
+                    id = id,
+                    name = cleanName,
+                    regionName = offline?.regionName.orEmpty(),
+                    x = offline?.x ?: 128,
+                    y = offline?.y ?: 128,
+                    z = offline?.z ?: 25,
+                    assetId = assetId,
+                    startLocationUri = offline?.startLocationUri.orEmpty(),
+                    isFavorite = true,
+                )
+            }
+        }
+
+        for (cached in cachedFavorites) {
+            val offline = favoriteToOfflineItem(cached) ?: continue
+            if (offline.title.lowercase(Locale.ROOT) in seenFavNames) continue
+            val id = AppSearchIndexManager.deterministicLandmarkId(
+                assetId = null,
+                name = offline.title,
+                regionName = offline.regionName,
+                x = offline.x,
+                y = offline.y,
+                z = offline.z,
+            )
+            if (seenIds.add(id)) {
+                val _ = seenFavNames.add(offline.title.lowercase(Locale.ROOT))
+                out += LandmarkIndexEntry(
+                    id = id,
+                    name = offline.title,
+                    regionName = offline.regionName,
+                    x = offline.x,
+                    y = offline.y,
+                    z = offline.z,
+                    assetId = null,
+                    startLocationUri = offline.startLocationUri,
+                    isFavorite = true,
+                )
+            }
+        }
+
+        for (recent in recentTeleports) {
+            val offline = recentToOfflineItem(recent) ?: continue
+            val id = AppSearchIndexManager.deterministicLandmarkId(
+                assetId = null,
+                name = offline.title,
+                regionName = offline.regionName,
+                x = offline.x,
+                y = offline.y,
+                z = offline.z,
+            )
+            if (seenIds.add(id)) {
+                out += LandmarkIndexEntry(
+                    id = id,
+                    name = offline.title,
+                    regionName = offline.regionName,
+                    x = offline.x,
+                    y = offline.y,
+                    z = offline.z,
+                    assetId = null,
+                    startLocationUri = offline.startLocationUri,
+                    isFavorite = false,
+                )
+            }
+        }
+
+        return out
     }
 
     /**

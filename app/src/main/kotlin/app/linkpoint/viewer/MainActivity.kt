@@ -25,7 +25,6 @@ import android.view.MotionEvent
 import android.view.Window
 import android.widget.Toast
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
@@ -35,6 +34,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
@@ -69,7 +69,7 @@ class MainActivity :
         super.onCreate(savedInstanceState)
         // Leave the splash starting theme before any content is inflated.
         setTheme(R.style.Theme_Linkpoint)
-        enableEdgeToEdge()
+        enableTransparentEdgeToEdge()
         host = (application as app.linkpoint.viewer.LinkpointApp).host
         EventReminderStore.reconcileBootReceiverOnce(this)
         screenCaptureProtectionBridge = ScreenCaptureProtectionBridge(

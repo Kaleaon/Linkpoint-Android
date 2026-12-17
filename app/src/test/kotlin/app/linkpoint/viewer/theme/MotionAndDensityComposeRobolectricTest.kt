@@ -1,15 +1,22 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,11 +24,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -175,5 +189,275 @@ class MotionAndDensityComposeRobolectricTest {
         )
         assertTrue("Comfortable Large Type button height >= 48dp", comfortableBtnBounds.height >= 48.dp)
         assertTrue("Comfortable Large Type menu item height >= 48dp", comfortableMenuBounds.height >= 48.dp)
+    }
+
+    @Test
+    fun safeListItemSegmentedBarAndChipsScaleMonotonicallyAcrossDensityTiers() {
+        var activePack by mutableStateOf(
+            LayoutPacks.DEFAULT.copy(key = "density_test_compact", densityProfile = DensityProfile.COMPACT),
+        )
+        val entries = listOf(
+            SubViewEntry(id = "a", label = "All Nearby Residents Directory Overview", shortLabel = "All"),
+            SubViewEntry(id = "b", label = "Active Regional Visitors Directory", shortLabel = "Near"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    SafeListItem(
+                        leadingContent = { Box(Modifier.size(20.dp).testTag("list_leading")) },
+                        headlineContent = { Text("Headline", modifier = Modifier.testTag("list_headline")) },
+                        modifier = Modifier.testTag("safe_list_default"),
+                    )
+                    SafeListItem(
+                        leadingContent = { Box(Modifier.size(20.dp).testTag("list_override_leading")) },
+                        headlineContent = { Text("Override", modifier = Modifier.testTag("list_override_headline")) },
+                        horizontalPadding = 8.dp,
+                        itemSpacing = 4.dp,
+                        modifier = Modifier.testTag("safe_list_override"),
+                    )
+                    ThemedSegmentedSubViewBar(
+                        entries = entries,
+                        selectedId = "a",
+                        onSelect = {},
+                        scrollable = true,
+                        badgeCountProvider = { 99 },
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        selected = true,
+                        label = { Text("Filter") },
+                        modifier = Modifier.testTag("themed_filter_chip"),
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        label = { Text("Assist") },
+                        modifier = Modifier.testTag("themed_assist_chip"),
+                    )
+                    ThemedHudChip(
+                        label = "HUD",
+                        onClick = {},
+                        selected = true,
+                        modifier = Modifier.testTag("themed_hud_chip"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val compactListLead = composeRule.onNodeWithTag("list_leading").getUnclippedBoundsInRoot()
+        val compactListHead = composeRule.onNodeWithTag("list_headline").getUnclippedBoundsInRoot()
+        val compactOverrideLead = composeRule.onNodeWithTag("list_override_leading").getUnclippedBoundsInRoot()
+        val compactSegA = composeRule.onNodeWithTag("subview_tab_a").getUnclippedBoundsInRoot()
+        val compactSegB = composeRule.onNodeWithTag("subview_tab_b").getUnclippedBoundsInRoot()
+        val compactFilterChip = composeRule.onNodeWithTag("themed_filter_chip").getUnclippedBoundsInRoot()
+        val compactAssistChip = composeRule.onNodeWithTag("themed_assist_chip").getUnclippedBoundsInRoot()
+        val compactHudChip = composeRule.onNodeWithTag("themed_hud_chip").getUnclippedBoundsInRoot()
+
+        assertTrue("Compact SafeListItem height >= 48dp", composeRule.onNodeWithTag("safe_list_default").getUnclippedBoundsInRoot().height >= 48.dp)
+        assertTrue("Compact segmented tab height >= 48dp", compactSegA.height >= 48.dp)
+        assertTrue("Compact HudChip height >= 48dp", compactHudChip.height >= 48.dp)
+
+        // Switch to STANDARD
+        activePack = LayoutPacks.DEFAULT.copy(key = "density_test_standard", densityProfile = DensityProfile.STANDARD)
+        composeRule.waitForIdle()
+        val standardListLead = composeRule.onNodeWithTag("list_leading").getUnclippedBoundsInRoot()
+        val standardListHead = composeRule.onNodeWithTag("list_headline").getUnclippedBoundsInRoot()
+        val standardOverrideLead = composeRule.onNodeWithTag("list_override_leading").getUnclippedBoundsInRoot()
+        val standardSegA = composeRule.onNodeWithTag("subview_tab_a").getUnclippedBoundsInRoot()
+        val standardSegB = composeRule.onNodeWithTag("subview_tab_b").getUnclippedBoundsInRoot()
+        val standardFilterChip = composeRule.onNodeWithTag("themed_filter_chip").getUnclippedBoundsInRoot()
+        val standardAssistChip = composeRule.onNodeWithTag("themed_assist_chip").getUnclippedBoundsInRoot()
+        val standardHudChip = composeRule.onNodeWithTag("themed_hud_chip").getUnclippedBoundsInRoot()
+
+        assertTrue("Standard SafeListItem horizontal padding > compact", standardListLead.left > compactListLead.left)
+        assertTrue(
+            "Standard SafeListItem item spacing > compact",
+            (standardListHead.left - standardListLead.right) > (compactListHead.left - compactListLead.right),
+        )
+        assertEquals("SafeListItem caller override horizontalPadding preserved", compactOverrideLead.left, standardOverrideLead.left)
+        assertTrue(
+            "Standard segmented tab width (${standardSegA.width}) > compact (${compactSegA.width})",
+            standardSegA.width > compactSegA.width,
+        )
+        assertTrue(
+            "Standard segmented tab spacing (${standardSegB.left - standardSegA.right}) > compact (${compactSegB.left - compactSegA.right})",
+            (standardSegB.left - standardSegA.right) > (compactSegB.left - compactSegA.right),
+        )
+        assertTrue(
+            "Standard segmented outer padding (${standardSegA.left}) > compact (${compactSegA.left})",
+            standardSegA.left > compactSegA.left,
+        )
+        assertTrue("Standard FilterChip width > compact", standardFilterChip.width > compactFilterChip.width)
+        assertTrue("Standard AssistChip width > compact", standardAssistChip.width > compactAssistChip.width)
+        assertTrue("Standard HudChip width > compact", standardHudChip.width > compactHudChip.width)
+
+        // Switch to COMFORTABLE
+        activePack = LayoutPacks.DEFAULT.copy(key = "density_test_comfortable", densityProfile = DensityProfile.COMFORTABLE)
+        composeRule.waitForIdle()
+        val comfortableListLead = composeRule.onNodeWithTag("list_leading").getUnclippedBoundsInRoot()
+        val comfortableListHead = composeRule.onNodeWithTag("list_headline").getUnclippedBoundsInRoot()
+        val comfortableSegA = composeRule.onNodeWithTag("subview_tab_a").getUnclippedBoundsInRoot()
+        val comfortableSegB = composeRule.onNodeWithTag("subview_tab_b").getUnclippedBoundsInRoot()
+        val comfortableFilterChip = composeRule.onNodeWithTag("themed_filter_chip").getUnclippedBoundsInRoot()
+        val comfortableAssistChip = composeRule.onNodeWithTag("themed_assist_chip").getUnclippedBoundsInRoot()
+        val comfortableHudChip = composeRule.onNodeWithTag("themed_hud_chip").getUnclippedBoundsInRoot()
+
+        assertTrue("Comfortable SafeListItem horizontal padding > standard", comfortableListLead.left > standardListLead.left)
+        assertTrue(
+            "Comfortable SafeListItem item spacing > standard",
+            (comfortableListHead.left - comfortableListLead.right) > (standardListHead.left - standardListLead.right),
+        )
+        assertTrue("Comfortable segmented tab width > standard", comfortableSegA.width > standardSegA.width)
+        assertTrue(
+            "Comfortable segmented tab spacing > standard",
+            (comfortableSegB.left - comfortableSegA.right) > (standardSegB.left - standardSegA.right),
+        )
+        assertTrue("Comfortable segmented outer padding > standard", comfortableSegA.left > standardSegA.left)
+        assertTrue("Comfortable FilterChip width > standard", comfortableFilterChip.width > standardFilterChip.width)
+        assertTrue("Comfortable AssistChip width > standard", comfortableAssistChip.width > standardAssistChip.width)
+        assertTrue("Comfortable HudChip width > standard", comfortableHudChip.width > standardHudChip.width)
+    }
+
+    @Test
+    fun themedIconButtonPairsActiveSecondaryContainerWithOnSecondaryContainerAndRespectsOverrides() {
+        var expectedOnSecondary = Color.Unspecified
+        var observedActiveDefaultColor = Color.Unspecified
+        var observedToggleActiveColor = Color.Unspecified
+        var observedCustomColor = Color.Unspecified
+        val customTint = Color(0xFF12AB34)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                expectedOnSecondary = MaterialTheme.colorScheme.onSecondaryContainer
+                Column {
+                    ThemedIconButton(
+                        onClick = {},
+                        activeContainer = true,
+                        modifier = Modifier.testTag("icon_btn_active_default"),
+                    ) {
+                        observedActiveDefaultColor = LocalContentColor.current
+                        Text("A")
+                    }
+                    ThemedIconButton(
+                        onClick = {},
+                        checked = true,
+                        modifier = Modifier.testTag("icon_btn_toggle_active"),
+                    ) {
+                        observedToggleActiveColor = LocalContentColor.current
+                        Text("B")
+                    }
+                    ThemedIconButton(
+                        onClick = {},
+                        activeContainer = true,
+                        colors = IconButtonDefaults.iconButtonColors(contentColor = customTint),
+                        modifier = Modifier.testTag("icon_btn_active_custom"),
+                    ) {
+                        observedCustomColor = LocalContentColor.current
+                        Text("C")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(
+            "Active ThemedIconButton must pair secondaryContainer with onSecondaryContainer",
+            expectedOnSecondary,
+            observedActiveDefaultColor,
+        )
+        assertEquals(
+            "Checked ThemedIconButton must pair secondaryContainer with onSecondaryContainer",
+            expectedOnSecondary,
+            observedToggleActiveColor,
+        )
+        assertEquals(
+            "Explicit custom contentColor on active ThemedIconButton must be preserved",
+            customTint,
+            observedCustomColor,
+        )
+    }
+
+    @Test
+    fun disabledSharedPrimitivesDimContentAndRenderAcrossRetroSkins() {
+        var enabledSurfaceContentColor = Color.Unspecified
+        var disabledSurfaceContentColor = Color.Unspecified
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column {
+                    ThemedClickableSurface(
+                        onClick = {},
+                        enabled = true,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.testTag("surface_enabled"),
+                    ) {
+                        enabledSurfaceContentColor = LocalContentColor.current
+                        Text("Enabled")
+                    }
+                    ThemedClickableSurface(
+                        onClick = {},
+                        enabled = false,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.testTag("surface_disabled"),
+                    ) {
+                        disabledSurfaceContentColor = LocalContentColor.current
+                        Text("Disabled")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        enabled = false,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.testTag("outlined_disabled"),
+                    ) {
+                        Text("Outlined")
+                    }
+                    ThemedChip(
+                        onClick = {},
+                        selected = true,
+                        enabled = false,
+                        label = { Text("Disabled Filter") },
+                        modifier = Modifier.testTag("chip_disabled_selected"),
+                    )
+                    ThemedHudChip(
+                        label = "Disabled Active HUD",
+                        onClick = {},
+                        selected = true,
+                        enabled = false,
+                        modifier = Modifier.testTag("hud_chip_disabled_active"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Disabled ThemedClickableSurface content alpha (${disabledSurfaceContentColor.alpha}) must be < enabled (${enabledSurfaceContentColor.alpha})",
+            disabledSurfaceContentColor.alpha < enabledSurfaceContentColor.alpha,
+        )
+
+        // Verify retro skins with custom surface modifiers compose cleanly in disabled-active state
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.LIQUID_GLASS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.MAC_AQUA)) {
+            activePack = retroPack
+            composeRule.waitForIdle()
+            assertTrue(
+                "${retroPack.key} disabled-active HudChip height >= 48dp",
+                composeRule.onNodeWithTag("hud_chip_disabled_active").getUnclippedBoundsInRoot().height >= 48.dp,
+            )
+        }
     }
 }
