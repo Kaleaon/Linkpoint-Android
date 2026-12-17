@@ -525,6 +525,9 @@ class GpuTextures(
     /** Drop media textures idle longer than [ObjectMediaPlayback.MAX_INACTIVE_MS] (the viewer's 30 s rule). */
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
 
+    /** Force-evict all resident media textures on the render thread (e.g. explicit cache clear or grid switch). */
+    fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
+
     /** Flush all cached asset textures on the render thread while preserving active media textures. */
     fun flushCachedTextures() = coordinator.flushCachedTextures()
 

@@ -10196,9 +10196,17 @@ class WorldRenderer(
         pendingDeviceTier.request(tier)
     }
 
-    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+    override fun invalidateGpuCaches(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        flushMedia: Boolean,
+    ) {
         if (destroyed) return
-        pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
+        pendingGpuCacheFlush.request(
+            flushTextures = flushTextures,
+            flushGeometry = flushGeometry,
+            flushMedia = flushMedia,
+        )
     }
 
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
@@ -10361,6 +10369,9 @@ class WorldRenderer(
             gpuTextures.flushCachedTextures()
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, textureFetcherRef.maxDimension)
+        }
+        if (request.flushMedia) {
+            gpuTextures.clearMediaTextures()
         }
         if (request.flushGeometry) {
             staticInstancePool.destroyAll()
