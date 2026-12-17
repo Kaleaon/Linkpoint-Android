@@ -625,6 +625,14 @@
     <string name="settings_maturity_synced">계정 등급이 %1$s(으)로 동기화되었습니다.</string>
     <string name="settings_maturity_syncing">그리드와 계정 등급을 동기화하는 중…</string>
     <string name="settings_maturity_title">계정 등급</string>
+    <string name="settings_mcp_appfunctions_disabled_summary">비활성화됨 · Android 17 에이전트에 노출된 안전한 도구 %1$d개 중 0개.</string>
+    <string name="settings_mcp_appfunctions_enabled_summary">안전한 도구 %2$d개 중 %1$d개가 기기 내 에이전트와 동기화됨(포그라운드 HTTP 서버 불필요).</string>
+    <string name="settings_mcp_appfunctions_kill_switch_summary">긴급 킬 스위치로 일시 중지됨 · 도구 %1$d개 중 0개 활성화됨.</string>
+    <string name="settings_mcp_appfunctions_master_switch_summary">아래 도구별 권한을 사용하여 비파괴적 MCP 도구와 빠른 루틴을 Gemini 및 Android 17 시스템 에이전트에 노출합니다.</string>
+    <string name="settings_mcp_appfunctions_master_switch_title">기기 내 AppFunctions 사용</string>
+    <string name="settings_mcp_appfunctions_requires_api36">시스템 에이전트 검색에는 Android 16 이상(API 36+)이 필요하며, 권한은 동기화된 상태로 유지됩니다.</string>
+    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d개 도구 동기화됨</string>
+    <string name="settings_mcp_appfunctions_title">기기 내 AI 에이전트(AppFunctions)</string>
     <string name="settings_mcp_category_app_control">앱 제어 및 탐색</string>
     <string name="settings_mcp_category_creative">날씨 및 사진</string>
     <string name="settings_mcp_category_navigation">탐색 및 카메라</string>

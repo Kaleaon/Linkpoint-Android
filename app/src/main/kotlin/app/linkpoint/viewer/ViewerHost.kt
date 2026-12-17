@@ -180,6 +180,9 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.core.worlds.WorldSession
+import app.linkpoint.viewer.appfunctions.AppFunctionsSyncController
+import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
+import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.HeadTrackingHub
@@ -3360,6 +3363,13 @@ class ViewerHost(
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
     val mcpApprovalTimeoutMs: StateFlow<Long> = mcpPolicy.approvalTimeoutMs
+    val mcpAppFunctionsEnabled = MutableStateFlow(prefs.mcpAppFunctionsEnabled)
+    internal val appFunctionsSync = AppFunctionsSyncController(
+        backend = PlatformAppFunctionStateBackend(app),
+        initialMasterEnabled = prefs.mcpAppFunctionsEnabled,
+    )
+    val appFunctionsSyncState: StateFlow<AppFunctionsSyncSnapshot> =
+        appFunctionsSync.state
     val mcpAccessScope = MutableStateFlow(prefs.mcpAccessScope)
     val mcpLanEnabled = MutableStateFlow(
         prefs.mcpAccessScope == McpAccessScope.LAN || prefs.mcpAccessScope == McpAccessScope.REMOTE_PUBLIC,
@@ -3443,7 +3453,11 @@ class ViewerHost(
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
+        McpRuntime.quickRoutineRunner = quickRoutineRunner
+        McpRuntime.routinesProvider = { allRoutinesState.value }
+        McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
+        mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
         voiceEngine.setTelecomRouteSelector { deviceType ->
@@ -8754,6 +8768,8 @@ class ViewerHost(
     }
 
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
+
+    fun setAppFunctionsEnabled(enabled: Boolean) = mcpController.setAppFunctionsEnabled(enabled)
 
     fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)
 
