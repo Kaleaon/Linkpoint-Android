@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storage
@@ -180,6 +181,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -344,6 +346,12 @@ private enum class MoreScreen(
         labelRes = R.string.more_blocked_label,
         subtitleRes = R.string.more_blocked_subtitle,
         icon = Icons.Filled.Block,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    EXPERIENCES(
+        labelRes = R.string.more_experiences_label,
+        subtitleRes = R.string.more_experiences_subtitle,
+        icon = Icons.Filled.Security,
         section = MoreSection.WORLD_SOCIAL,
     ),
     ASSET_BLACKLIST(
@@ -570,10 +578,17 @@ fun MoreScreen(
                             )
                         }
 
+                        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> {
+                            Modifier.macAquaPinstripe()
+                        }
+
                         PreviewCardChrome.SWISS_HAIRLINE,
                         PreviewCardChrome.BRUTALIST_FRAME,
                         PreviewCardChrome.SKEUOMORPH_TACTILE,
                         PreviewCardChrome.CYBERPUNK_CHAMFER,
+                        PreviewCardChrome.LCARS_CAP,
+                        PreviewCardChrome.CRT_TERMINAL,
+                        PreviewCardChrome.METRO_FLAT,
                         PreviewCardChrome.STANDARD,
                         -> {
                             Modifier
@@ -588,11 +603,21 @@ fun MoreScreen(
                     PreviewCardChrome.BRUTALIST_FRAME,
                     PreviewCardChrome.SWISS_HAIRLINE,
                     PreviewCardChrome.CYBERPUNK_CHAMFER,
+                    PreviewCardChrome.CRT_TERMINAL,
                     -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 
-                    PreviewCardChrome.SKEUOMORPH_TACTILE -> BorderStroke(1.dp, cs.outlineVariant)
+                    PreviewCardChrome.LCARS_CAP -> BorderStroke(1.5.dp, look.cardAccentBarColor)
 
-                    else -> null
+                    PreviewCardChrome.SKEUOMORPH_TACTILE,
+                    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+                    -> BorderStroke(1.dp, cs.outlineVariant)
+
+                    PreviewCardChrome.LIQUID_GLASS,
+                    PreviewCardChrome.BEVEL_3D,
+                    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+                    PreviewCardChrome.METRO_FLAT,
+                    PreviewCardChrome.STANDARD,
+                    -> null
                 }
                 Surface(
                     shape = profileShape,
@@ -913,7 +938,7 @@ fun MoreScreen(
                                             val badgeLabel =
                                                 if (unreadNotifications > 99) "99+" else unreadNotifications.toString()
                                             Surface(
-                                                shape = CircleShape,
+                                                shape = LocalLinkpointLook.current.badgeShape,
                                                 color = cs.primaryContainer,
                                                 contentColor = cs.onPrimaryContainer,
                                                 modifier = Modifier.testTag("more_item_notices_badge"),
@@ -931,7 +956,7 @@ fun MoreScreen(
                                             val badgeLabel =
                                                 if (unreadGroupNotices > 99) "99+" else unreadGroupNotices.toString()
                                             Surface(
-                                                shape = CircleShape,
+                                                shape = LocalLinkpointLook.current.badgeShape,
                                                 color = cs.primaryContainer,
                                                 contentColor = cs.onPrimaryContainer,
                                                 modifier = Modifier.testTag("more_item_groups_badge"),
@@ -1053,6 +1078,8 @@ fun MoreScreen(
                 MoreScreen.SOUND -> SoundScreen(host)
 
                 MoreScreen.BLOCKED -> BlockedListScreen(host)
+
+                MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
 
                 MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 
