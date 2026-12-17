@@ -413,7 +413,7 @@ data class MemoryBudgetProfile(
         }
 
         private fun queryDeviceMemory(context: Context): Pair<Long, Boolean> = runCatching {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching (0L to false)
+            val am = context.getSystemService(ActivityManager::class.java) ?: return@runCatching (0L to false)
             val info = ActivityManager.MemoryInfo()
             am.getMemoryInfo(info)
             info.totalMem.coerceAtLeast(0L) to am.isLowRamDevice
