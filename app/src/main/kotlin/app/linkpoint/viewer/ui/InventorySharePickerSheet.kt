@@ -971,7 +971,8 @@ internal fun InventorySharePickerSheetContent(
                                         pendingTarget = InventoryTarget.Item(item)
                                     } else {
                                         inlineFeedback = AsyncActionFeedback.Error(
-                                            itemEval.blockedReason ?: shareFailedMsg,
+                                            itemEval.blockedReason?.let { context.getString(it.messageResId) }
+                                                ?: shareFailedMsg,
                                         )
                                     }
                                 },
