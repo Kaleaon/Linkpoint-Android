@@ -179,6 +179,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("glow_on", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_hover_text", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_avatar_nameplates", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("show_property_lines", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("show_land_owners", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("ban_line_mode", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("anti_aliasing_mode", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("ssao_quality", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("ssr_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -385,6 +388,8 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_OUTFIT_PINNED_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),

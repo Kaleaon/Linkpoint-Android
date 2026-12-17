@@ -87,14 +87,19 @@
     <string name="inventory_preview_sound_action">Прослушать звук</string>
     <string name="inventory_preview_sound_action_desc">Прослушать локально или воспроизвести в мире</string>
     <string name="inventory_preview_sound_sheet_title">Управление воспроизведением звука</string>
+    <string name="inventory_preview_status_asset_unavailable">Звук ещё не готов к воспроизведению</string>
+    <string name="inventory_preview_status_audio_focus_denied">Другое приложение использует аудио устройства</string>
     <string name="inventory_preview_status_disconnected">Подключитесь к региону для воспроизведения в мире</string>
     <string name="inventory_preview_status_load_failed">Не удалось загрузить звук</string>
     <string name="inventory_preview_status_loading_sound">Загрузка звука…</string>
+    <string name="inventory_preview_status_playback_failed">Не удалось воспроизвести звук локально</string>
     <string name="inventory_preview_status_playing_local_anim">Воспроизводится локально на аватаре</string>
     <string name="inventory_preview_status_playing_local_sound">Воспроизводится локально на устройстве</string>
     <string name="inventory_preview_status_playing_world_anim">Воспроизводится в мире</string>
     <string name="inventory_preview_status_playing_world_sound">Запущено в мире</string>
     <string name="inventory_preview_status_sound_muted">Звук отключён в настройках аудио</string>
+    <string name="inventory_preview_status_system_policy_blocked">Заблокировано беззвучным режимом или режимом «Не беспокоить»</string>
+    <string name="inventory_preview_status_voice_or_call_active">Недоступно во время активного голосового вызова</string>
     <string name="inventory_preview_stop">Остановить</string>
     <string name="mic_permission_recovery_cancel">Отмена</string>
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
@@ -669,11 +674,15 @@
     <string name="social_voice_action_join_spatial">Войти в пространственный голос</string>
     <string name="social_voice_action_leave">Выйти</string>
     <string name="social_voice_action_mute_mic">Выключить микрофон</string>
+    <string name="social_voice_action_resume_audio">Возобновить звук</string>
     <string name="social_voice_action_unmute_mic">Включить микрофон</string>
     <string name="social_voice_active_speakers_header">Активные собеседники (%1$d)</string>
     <string name="social_voice_aec_title">Эхоподавление (AEC)</string>
     <string name="social_voice_agc_title">Авторегулировка усиления (AGC)</string>
     <string name="social_voice_audio_output_title">Вывод звука</string>
+    <string name="social_voice_audio_paused_body">Другое приложение использует аудио. Нажмите «Возобновить звук», чтобы снова слышать собеседников.</string>
+    <string name="social_voice_audio_paused_state">Звук приостановлен другим приложением</string>
+    <string name="social_voice_audio_paused_title">Голосовой звук приостановлен</string>
     <string name="social_voice_audio_processing_title">Обработка звука</string>
     <string name="social_voice_call_accept">Принять</string>
     <string name="social_voice_call_decline">Отклонить</string>
@@ -742,6 +751,7 @@
     <string name="social_voice_ns_max">Макс.</string>
     <string name="social_voice_ns_med">Сред.</string>
     <string name="social_voice_ns_off">Выкл</string>
+    <string name="social_voice_pill_audio_paused">Звук на паузе</string>
     <string name="social_voice_pill_error">Ош. голоса</string>
     <string name="social_voice_pill_idle">Голос</string>
     <string name="social_voice_pill_joining">Подключение…</string>
@@ -762,6 +772,7 @@
     <string name="social_voice_ptt_tap_to_mute">Передача · Нажмите, чтобы заглушить</string>
     <string name="social_voice_ptt_tap_to_talk">Нажмите, чтобы говорить</string>
     <string name="social_voice_ptt_transmitting">Передача…</string>
+    <string name="social_voice_resume_audio_cd">Голосовой звук приостановлен другим приложением. Нажмите, чтобы возобновить звук.</string>
     <string name="social_voice_route_bluetooth">Bluetooth-гарнитура</string>
     <string name="social_voice_route_earpiece">Разговорный динамик</string>
     <string name="social_voice_route_speaker">Динамик</string>
@@ -794,6 +805,7 @@
         <item quantity="many">Пространственный голос подключён · %1$d активны</item>
         <item quantity="other">Пространственный голос подключён · %1$d активны</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Звук на паузе</string>
     <string name="social_voice_status_suffix_listen_only"> · Только прослушивание</string>
     <string name="social_voice_status_suffix_mod_muted"> · Заглушён модератором</string>
     <string name="social_voice_status_unavailable">Голос недоступен: %1$s</string>
