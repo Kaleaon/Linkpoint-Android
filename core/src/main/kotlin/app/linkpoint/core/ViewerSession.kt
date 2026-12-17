@@ -11310,7 +11310,7 @@ class ViewerSession(
                 }
 
                 RlvaEffect.ForceUnsit -> {
-                    standUpInternal()
+                    val _ = standUpInternal()
                 }
 
                 is RlvaEffect.ForceYaw -> {
@@ -11978,7 +11978,7 @@ class ViewerSession(
                         _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
                         return
                     }
-                    standUpInternal()
+                    val _ = standUpInternal()
                 }
                 pendingSitRequest = PendingSitRequest(
                     targetId = m.targetId,
@@ -12005,9 +12005,33 @@ class ViewerSession(
         confirmSit(m)
     }
 
+    private fun recordPreSitOriginLocked(self: SimObject?) {
+        val unparentedPos = if (self != null && self.parentId == 0L) {
+            scene.worldTransform(self)?.first
+        } else {
+            null
+        }
+        val pos: Vec3?
+        val regionHandle: Long
+        if (unparentedPos != null) {
+            pos = unparentedPos
+            regionHandle = currentRootRegionHandle()
+        } else if (lastUnparentedPosition != null) {
+            pos = lastUnparentedPosition
+            regionHandle = lastUnparentedRegionHandle.takeIf { it != 0L } ?: currentRootRegionHandle()
+        } else {
+            pos = self?.let { scene.worldTransform(it)?.first } ?: _agentPosition.value
+            regionHandle = currentRootRegionHandle()
+        }
+        if (pos != null && regionHandle != 0L) {
+            rlva.recordStandOrigin(regionHandle, pos.x, pos.y, pos.z)
+        }
+    }
+
     private fun confirmSit(response: Incoming.AvatarSitResponse) {
         val c = circuit ?: return
         synchronized(sitStateLock) {
+            recordPreSitOriginLocked(scene.findByFullId(agentId))
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
             stopAutoPilot()
@@ -12042,9 +12066,14 @@ class ViewerSession(
         return if (deadline == 0L) 1L else deadline
     }
 
-    private fun standUpInternal() {
+    private fun standUpInternal(): Boolean {
         lovense.onSafetyStop("Stand up")
-        synchronized(sitStateLock) {
+        val standTpEffect = synchronized(sitStateLock) {
+            val wasSeatedOnObject = wasObjectSeated ||
+                (_isSeated.value && !_isGroundSitting.value) ||
+                pendingSitTarget == PendingSitTarget.OBJECT ||
+                (scene.findByFullId(agentId)?.parentId?.let { it != 0L } == true)
+            wasObjectSeated = false
             cancelPendingSit(stopWalkToSitAutoPilot = true)
             pendingGroundSitAfterStand = false
             _sitCamera.value = null
@@ -12068,9 +12097,15 @@ class ViewerSession(
                     cur.copy(isSeated = false, isGroundSitting = false, isSwimming = nextSwimming)
                 }
             }
+            if (wasSeatedOnObject) rlva.consumeStandTeleportEffect() else null
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
+        if (standTpEffect != null) {
+            dispatchRlvaEffects(listOf(standTpEffect))
+            return true
+        }
+        return false
     }
 
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
@@ -12158,8 +12193,10 @@ class ViewerSession(
             return false
         }
         if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
-            standUpInternal()
-            pendingGroundSitAfterStand = true
+            val triggeredStandTeleport = standUpInternal()
+            if (!triggeredStandTeleport) {
+                pendingGroundSitAfterStand = true
+            }
             return true
         }
         beginGroundSitLatch()
@@ -12173,7 +12210,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
-        standUpInternal()
+        val _ = standUpInternal()
         return true
     }
 
@@ -28764,6 +28801,10 @@ class ViewerSession(
 
     @Volatile private var pendingGroundSitAfterStand = false
 
+    private var wasObjectSeated = false
+    private var lastUnparentedRegionHandle = 0L
+    private var lastUnparentedPosition: Vec3? = null
+
     @Volatile private var primaryFireHeld = false
 
     @Volatile private var primaryFireMouselook = false
@@ -28973,6 +29014,8 @@ class ViewerSession(
             pendingGroundSitAfterStand = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
+            lastUnparentedPosition = null
+            lastUnparentedRegionHandle = 0L
             if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
                 pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
                 pendingSitTarget = if (_isGroundSitting.value && _sitCamera.value == null) {
@@ -28984,6 +29027,8 @@ class ViewerSession(
                 pendingSitTarget = null
                 pendingSitUntilMs = 0L
                 if (clearSeatedState) {
+                    wasObjectSeated = false
+                    rlva.clearStandOrigin()
                     _sitCamera.value = null
                     _isSeated.value = false
                     _isGroundSitting.value = false
@@ -29428,6 +29473,7 @@ class ViewerSession(
             cancelPendingSit(stopWalkToSitAutoPilot = true)
         }
         var shouldStartGroundSit = false
+        var standTpEffect: RlvaEffect.ForceTeleport? = null
         val me = synchronized(sitStateLock) {
             val self = scene.findByFullId(selfId)
             val parented = self != null && self.parentId != 0L
@@ -29436,7 +29482,15 @@ class ViewerSession(
             val simGroundSitting = !parented && groundSitAnim
             val pending = pendingSitTarget
             val pendingExpectsSeated = pending == PendingSitTarget.OBJECT || pending == PendingSitTarget.GROUND
-            if (self == null && pendingExpectsSeated && now < pendingSitUntilMs) {
+            val inRegionCrossingGrace = self == null && pendingExpectsSeated && now < pendingSitUntilMs
+            val awaitingInitialObjectSit = pending == PendingSitTarget.OBJECT && now < pendingSitUntilMs && !parented
+            if (self != null && !parented) {
+                scene.worldTransform(self)?.first?.let { pos ->
+                    lastUnparentedPosition = pos
+                    lastUnparentedRegionHandle = currentRootRegionHandle()
+                }
+            }
+            if (inRegionCrossingGrace) {
                 // Keep seated state and sit camera intact while waiting for the destination
                 // simulator to stream our avatar object during a region crossing grace window.
             } else if (pending != null) {
@@ -29460,6 +29514,7 @@ class ViewerSession(
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
                 } else if (now >= pendingSitUntilMs) {
+                    val timedOutObjectSit = pending == PendingSitTarget.OBJECT && !wasObjectSeated && !parented
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     pendingGroundSitAfterStand = false
@@ -29467,6 +29522,9 @@ class ViewerSession(
                     sitOnGroundLatchUntilMs = 0L
                     if (!parented) {
                         _sitCamera.value = null
+                    }
+                    if (timedOutObjectSit) {
+                        rlva.clearStandOrigin()
                     }
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
@@ -29484,13 +29542,27 @@ class ViewerSession(
                 _isSeated.value = simSeated
                 _isGroundSitting.value = simGroundSitting
             }
+            if (parented) {
+                if (!wasObjectSeated) {
+                    recordPreSitOriginLocked(self)
+                    wasObjectSeated = true
+                }
+            } else if (!inRegionCrossingGrace && !awaitingInitialObjectSit && wasObjectSeated) {
+                wasObjectSeated = false
+                standTpEffect = rlva.consumeStandTeleportEffect()
+                if (standTpEffect != null) {
+                    pendingGroundSitAfterStand = false
+                }
+            }
             if (pendingGroundSitAfterStand && !simSeated) {
                 pendingGroundSitAfterStand = false
                 shouldStartGroundSit = true
             }
             self
         }
-        if (shouldStartGroundSit) {
+        if (standTpEffect != null) {
+            dispatchRlvaEffects(listOf(standTpEffect))
+        } else if (shouldStartGroundSit) {
             if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
                 beginGroundSitLatch()
             }
