@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,5 +95,42 @@ class ContactSetsContrastTest {
                 ColorContrast.contrastRatio(onLight, lightSurface) >= ColorContrast.WCAG_AA_TEXT,
             )
         }
+    }
+
+    @Test
+    fun retroOsBackgroundAndSurfaceMeetWcagAaTextContrastForAllPresets() {
+        val retroScheme = buildLinkpointColorScheme(Palettes.byKey("retro_os"))
+        for (argb in ContactSets.PALETTE_COLORS) {
+            val onBg = contrastSafeContactColor(
+                colorArgb = argb,
+                surface = retroScheme.background,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            val bgRatio = ColorContrast.contrastRatio(onBg, retroScheme.background)
+            assertTrue(
+                "Preset 0x${argb.toString(16)} on retro_os background had contrast $bgRatio < ${ColorContrast.WCAG_AA_TEXT}",
+                bgRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val onSurface = contrastSafeContactColor(
+                colorArgb = argb,
+                surface = retroScheme.surface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            val surfaceRatio = ColorContrast.contrastRatio(onSurface, retroScheme.surface)
+            assertTrue(
+                "Preset 0x${argb.toString(16)} on retro_os surface had contrast $surfaceRatio < ${ColorContrast.WCAG_AA_TEXT}",
+                surfaceRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun retroOsColorSchemeScrimRemainsDarkForBevelShadows() {
+        val retroScheme = buildLinkpointColorScheme(Palettes.byKey("retro_os"))
+        assertTrue(
+            "Expected MaterialTheme.colorScheme.scrim to remain dark on light themes for bevel3DFrame shadows, got luminance=${retroScheme.scrim.luminance()}",
+            retroScheme.scrim.luminance() < 0.05f,
+        )
     }
 }

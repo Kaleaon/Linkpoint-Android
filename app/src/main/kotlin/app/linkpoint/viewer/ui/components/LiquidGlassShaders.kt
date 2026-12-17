@@ -391,10 +391,11 @@ fun Modifier.bevel3DFrame(
     strokeWidth: Dp = 1.25.dp,
 ): Modifier = composed {
     val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
     val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)
-    val resolvedDarkEdge = darkEdge ?: lp.overlayScrim.copy(alpha = 0.58f)
+    val resolvedDarkEdge = darkEdge ?: cs.scrim.copy(alpha = 0.58f)
     val resolvedInnerLight = innerLight ?: lp.specularHighlight.copy(alpha = 0.34f)
-    val resolvedInnerDark = innerDark ?: lp.overlayScrim.copy(alpha = 0.28f)
+    val resolvedInnerDark = innerDark ?: cs.scrim.copy(alpha = 0.28f)
     drawWithContent {
         drawContent()
         val stroke = strokeWidth.toPx()

@@ -2431,8 +2431,11 @@ internal fun ConferenceConversationView(
                         val confCs = MaterialTheme.colorScheme
                         val cardSurface = when {
                             isKeywordMatch -> keywordAlertStyle.bubbleSurface
+
                             line.outgoing -> confCs.primaryContainer
-                            else -> confCs.surfaceContainer
+
+                            else -> LocalLinkpointLook.current.cardSurface.takeIf { it != Color.Transparent }
+                                ?: confCs.surface
                         }
                         val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
                             rememberContrastSafeContactColor(
@@ -4074,7 +4077,7 @@ internal fun TranscriptList(
                     !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> {
                         rememberContrastSafeContactColor(
                             colorArgb = senderSetInfo.colorArgb!!,
-                            surface = bubbleBg,
+                            surface = cs.background,
                         )
                     }
 
