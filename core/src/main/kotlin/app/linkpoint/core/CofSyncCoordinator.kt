@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
+import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.PartialBatchDeleteException
@@ -508,7 +509,8 @@ internal class CofSyncCoordinator(
                 false
             }
             if (loaded) return true
-            if (attempt < attempts && canFetchCof()) {
+            val nonRetryable = loadError is InventoryFetchException && !loadError.retryable
+            if (!nonRetryable && attempt < attempts && canFetchCof()) {
                 if (cofLoadRetryDelayMs > 0L) {
                     delay(cofLoadRetryDelayMs * attempt)
                 }
