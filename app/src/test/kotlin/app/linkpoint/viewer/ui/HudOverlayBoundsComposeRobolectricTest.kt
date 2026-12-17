@@ -167,6 +167,7 @@ class HudOverlayBoundsComposeRobolectricTest {
         val moreBounds = composeRule.onNodeWithTag("world_radial_more_actions").getUnclippedBoundsInRoot()
         assertTrue("More pill left (${moreBounds.left}) must clear safeLeft ($safeLeft)", moreBounds.left >= safeLeft - 1.dp)
         assertTrue("More pill top (${moreBounds.top}) must clear safeTop ($safeTop)", moreBounds.top >= safeTop - 1.dp)
+        assertTrue("More pill right (${moreBounds.right}) must clear safeRight", moreBounds.right <= viewportW - safeRight + 1.dp)
         assertTrue("More pill bottom (${moreBounds.bottom}) must clear safeBottom", moreBounds.bottom <= viewportH - safeBottom + 1.dp)
     }
 
@@ -204,6 +205,46 @@ class HudOverlayBoundsComposeRobolectricTest {
         val chipBounds = composeRule.onNodeWithTag("stylus_hover_label").getUnclippedBoundsInRoot()
         assertTrue("Stylus label left (${chipBounds.left}) must clear safeLeft ($safeLeft)", chipBounds.left >= safeLeft - 1.dp)
         assertTrue("Stylus label top (${chipBounds.top}) must clear safeTop ($safeTop)", chipBounds.top >= safeTop - 1.dp)
+        assertTrue("Stylus label right (${chipBounds.right}) must clear safeRight", chipBounds.right <= viewportW - safeRight + 1.dp)
+        assertTrue("Stylus label bottom (${chipBounds.bottom}) must clear safeBottom", chipBounds.bottom <= viewportH - safeBottom + 1.dp)
+    }
+
+    @Test
+    fun stylusHoverLongChipClampsInsideNarrowBottomRightSafeDrawingInsets() {
+        val viewportW = 240.dp
+        val viewportH = 320.dp
+        val safeLeft = 48.dp
+        val safeTop = 40.dp
+        val safeRight = 48.dp
+        val safeBottom = 64.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                Box(modifier = Modifier.size(viewportW, viewportH)) {
+                    StylusHoverReticleOverlay(
+                        hoverState = StylusHoverState(
+                            xPx = 10_000f,
+                            yPx = 10_000f,
+                            targetLabel = "Extremely Long Mesh Prim Name That Exceeds Narrow Safe Width",
+                            isHudTarget = true,
+                        ),
+                        visible = true,
+                        safeDrawingInsets = WindowInsets(
+                            left = safeLeft,
+                            top = safeTop,
+                            right = safeRight,
+                            bottom = safeBottom,
+                        ),
+                    )
+                }
+            }
+        }
+
+        val chipBounds = composeRule.onNodeWithTag("stylus_hover_label").getUnclippedBoundsInRoot()
+        assertTrue("Stylus label left (${chipBounds.left}) must clear safeLeft ($safeLeft)", chipBounds.left >= safeLeft - 1.dp)
+        assertTrue("Stylus label top (${chipBounds.top}) must clear safeTop ($safeTop)", chipBounds.top >= safeTop - 1.dp)
+        assertTrue("Stylus label right (${chipBounds.right}) must clear safeRight", chipBounds.right <= viewportW - safeRight + 1.dp)
+        assertTrue("Stylus label bottom (${chipBounds.bottom}) must clear safeBottom", chipBounds.bottom <= viewportH - safeBottom + 1.dp)
     }
 
     @Test

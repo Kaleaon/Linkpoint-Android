@@ -635,9 +635,9 @@ fun VirtualTouchJoystick(
 
 internal const val JOYSTICK_BASE_FILL_IDLE_ALPHA: Float = 0.80f
 internal const val JOYSTICK_BASE_FILL_PRESSED_ALPHA: Float = 0.88f
-internal const val JOYSTICK_RUN_GUIDE_IDLE_ALPHA: Float = 0.72f
-internal const val JOYSTICK_RUN_GUIDE_ACTIVE_ALPHA: Float = 0.90f
-internal const val JOYSTICK_DIRECTION_TICK_ALPHA: Float = 0.88f
+internal const val JOYSTICK_RUN_GUIDE_IDLE_ALPHA: Float = 1.0f
+internal const val JOYSTICK_RUN_GUIDE_ACTIVE_ALPHA: Float = 1.0f
+internal const val JOYSTICK_DIRECTION_TICK_ALPHA: Float = 1.0f
 
 /** Resolved high-contrast colors for [VirtualTouchJoystick] rings, halos, and direction ticks. */
 internal data class JoystickContrastColors(
@@ -683,14 +683,14 @@ internal fun resolveJoystickContrastColors(
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
         minRatio = ColorContrast.WCAG_AA_CHROME,
-    ).copy(alpha = 0.72f)
+    )
     val directionTick = colorScheme.onSurface.copy(alpha = JOYSTICK_DIRECTION_TICK_ALPHA)
     val tickHalo = ColorContrast.bestOnColor(
         container = colorScheme.onSurface,
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
         minRatio = ColorContrast.WCAG_AA_CHROME,
-    ).copy(alpha = 0.76f)
+    )
     return JoystickContrastColors(
         baseFill = baseFill,
         outerBorder = outerBorder,

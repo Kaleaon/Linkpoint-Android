@@ -34,31 +34,27 @@ class HudOverlayContrastAndSafeAreaTest {
         label: String,
         fg: Color,
         halo: Color,
+        baseFill: Color? = null,
         minRatio: Double = ColorContrast.WCAG_AA_CHROME,
     ) {
-        val fgOpaque = fg.copy(alpha = 1f)
-        val haloOpaque = halo.copy(alpha = 1f)
-        val fgVsHalo = ColorContrast.contrastRatio(fgOpaque, haloOpaque)
-        assertTrue(
-            "$label: fg vs halo contrast $fgVsHalo < $minRatio",
-            fgVsHalo >= minRatio,
-        )
-        val bestOverBlack = maxOf(
-            ColorContrast.contrastRatio(fgOpaque, Color.Black),
-            ColorContrast.contrastRatio(haloOpaque, Color.Black),
-        )
-        val bestOverWhite = maxOf(
-            ColorContrast.contrastRatio(fgOpaque, Color.White),
-            ColorContrast.contrastRatio(haloOpaque, Color.White),
-        )
-        assertTrue(
-            "$label: best contrast over black $bestOverBlack < $minRatio",
-            bestOverBlack >= minRatio,
-        )
-        assertTrue(
-            "$label: best contrast over white $bestOverWhite < $minRatio",
-            bestOverWhite >= minRatio,
-        )
+        for ((backdropName, backdrop) in listOf("black" to Color.Black, "white" to Color.White)) {
+            val underHalo = if (baseFill != null) compositeOver(baseFill, backdrop) else backdrop
+            val renderedHalo = compositeOver(halo, underHalo)
+            val renderedFg = compositeOver(fg, renderedHalo)
+            val fgVsHalo = ColorContrast.contrastRatio(renderedFg, renderedHalo)
+            assertTrue(
+                "$label over $backdropName: composited fg vs halo contrast $fgVsHalo < $minRatio",
+                fgVsHalo >= minRatio,
+            )
+            val bestOverBackdrop = maxOf(
+                ColorContrast.contrastRatio(renderedFg, backdrop),
+                ColorContrast.contrastRatio(renderedHalo, backdrop),
+            )
+            assertTrue(
+                "$label over $backdropName: best contrast over $backdropName $bestOverBackdrop < $minRatio",
+                bestOverBackdrop >= minRatio,
+            )
+        }
     }
 
     @Test
@@ -90,11 +86,11 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.baseFill.alpha >= JOYSTICK_BASE_FILL_IDLE_ALPHA - 0.005f,
                 )
                 assertTrue(
-                    "${palette.key}: runGuideRing alpha ${style.runGuideRing.alpha} should be >= 0.72f",
+                    "${palette.key}: runGuideRing alpha ${style.runGuideRing.alpha} should be >= 1.0f",
                     style.runGuideRing.alpha >= JOYSTICK_RUN_GUIDE_IDLE_ALPHA - 0.005f,
                 )
                 assertTrue(
-                    "${palette.key}: directionTick alpha ${style.directionTick.alpha} should be >= 0.88f",
+                    "${palette.key}: directionTick alpha ${style.directionTick.alpha} should be >= 1.0f",
                     style.directionTick.alpha >= JOYSTICK_DIRECTION_TICK_ALPHA - 0.005f,
                 )
                 assertDualLayerSceneContrast(
@@ -106,11 +102,13 @@ class HudOverlayContrastAndSafeAreaTest {
                     "${palette.key} joystick runGuide (pressed=$pressed, run=$runDetent)",
                     style.runGuideRing,
                     style.guideHalo,
+                    baseFill = style.baseFill,
                 )
                 assertDualLayerSceneContrast(
                     "${palette.key} joystick ticks (pressed=$pressed, run=$runDetent)",
                     style.directionTick,
                     style.tickHalo,
+                    baseFill = style.baseFill,
                 )
             }
         }

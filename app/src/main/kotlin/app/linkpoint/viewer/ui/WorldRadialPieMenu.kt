@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
@@ -54,6 +55,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -624,7 +626,6 @@ internal fun WorldRadialPieMenuContent(
         val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
         val sliceTargetPx = with(density) { RADIAL_PIE_SLICE_TARGET_DP.toPx() }
         val moreGapPx = with(density) { RADIAL_PIE_MORE_PILL_GAP_DP.toPx() }
-        val moreHeightPx = with(density) { RADIAL_PIE_MORE_PILL_HEIGHT_DP.toPx() }
         val edgePadPx = with(density) { 8.dp.toPx() }
 
         // Full-bleed dark neutral dimming scrim keeping the 3D scene crisp in both light and dark themes
@@ -878,20 +879,9 @@ internal fun WorldRadialPieMenuContent(
         // Compact "More Actions" escalation pill directly below the radial ring (flips above if near bottom safe edge)
         val minMoreLeftPx = safeLeftPx + edgePadPx
         val minMoreTopPx = safeTopPx + edgePadPx
+        val maxMoreRightPx = viewportWidthPx - safeRightPx - edgePadPx
         val maxMoreBottomPx = viewportHeightPx - safeBottomPx - edgePadPx
-        val belowPillTopPx = centerYPx + outerRadiusPx + moreGapPx
-        val abovePillTopPx = centerYPx - outerRadiusPx - moreGapPx - moreHeightPx
-        val morePillTopPx = if (belowPillTopPx + moreHeightPx <= maxMoreBottomPx) {
-            belowPillTopPx.coerceAtLeast(minMoreTopPx)
-        } else {
-            abovePillTopPx.coerceAtLeast(minMoreTopPx)
-        }
-        val estimatedPillHalfWidthPx = with(density) { 80.dp.toPx() }
-        val morePillLeftPx = (centerXPx - estimatedPillHalfWidthPx)
-            .coerceIn(
-                minMoreLeftPx,
-                (viewportWidthPx - safeRightPx - estimatedPillHalfWidthPx * 2f - edgePadPx).coerceAtLeast(minMoreLeftPx),
-            )
+        val safeAvailableWidthDp = with(density) { (maxMoreRightPx - minMoreLeftPx).coerceAtLeast(0f).toDp() }
 
         ThemedClickableSurface(
             onClick = onMoreActions,
@@ -901,10 +891,31 @@ internal fun WorldRadialPieMenuContent(
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
             shadowElevation = 6.dp,
             modifier = Modifier
-                .offset { IntOffset(morePillLeftPx.roundToInt(), morePillTopPx.roundToInt()) }
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val pillW = placeable.width.toFloat()
+                    val pillH = placeable.height.toFloat()
+                    val belowPillTopPx = centerYPx + outerRadiusPx + moreGapPx
+                    val abovePillTopPx = centerYPx - outerRadiusPx - moreGapPx - pillH
+                    val maxMoreTopPx = (maxMoreBottomPx - pillH).coerceAtLeast(minMoreTopPx)
+                    val morePillTopPx = if (belowPillTopPx + pillH <= maxMoreBottomPx) {
+                        belowPillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
+                    } else {
+                        abovePillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
+                    }
+                    val maxMoreLeftPx = (maxMoreRightPx - pillW).coerceAtLeast(minMoreLeftPx)
+                    val morePillLeftPx = (centerXPx - pillW * 0.5f).coerceIn(minMoreLeftPx, maxMoreLeftPx)
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(morePillLeftPx.roundToInt(), morePillTopPx.roundToInt())
+                    }
+                }
                 .scale(effectiveScale)
                 .alpha(effectiveAlpha)
-                .defaultMinSize(minWidth = 160.dp, minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP)
+                .widthIn(max = safeAvailableWidthDp)
+                .defaultMinSize(
+                    minWidth = minOf(160.dp, safeAvailableWidthDp),
+                    minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP,
+                )
                 .semantics(mergeDescendants = true) {
                     contentDescription = moreActionsLabel
                     role = Role.Button
@@ -921,6 +932,8 @@ internal fun WorldRadialPieMenuContent(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Icon(
                     imageVector = Icons.Filled.ExpandMore,

@@ -1131,7 +1131,8 @@ fun WorldScreen(
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
-    val bottomHudHeightPxState = remember { mutableIntStateOf(0) }
+    val liveCaptionHeightPxState = remember { mutableIntStateOf(0) }
+    val chatInputBarHeightPxState = remember { mutableIntStateOf(0) }
     var topEndHudWidthPx by remember { mutableIntStateOf(0) }
     var topBannerHeightPx by remember { mutableIntStateOf(0) }
     var movementPadHeightPx by remember { mutableIntStateOf(0) }
@@ -3146,9 +3147,19 @@ fun WorldScreen(
                     topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
                 )
                 val chatBarVisible = !zenMode && pick == null
+                val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+                val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+                val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+                val measuredBottomHudHeight = if (persistentBottomChromeVisible) {
+                    val interItemSpacing = if (liveCaptionHeightPx > 0 && chatInputBarHeightPx > 0) 4.dp else 0.dp
+                    with(density) { (liveCaptionHeightPx + chatInputBarHeightPx).toDp() } +
+                        interItemSpacing + 12.dp + extraHudPadBottom
+                } else {
+                    0.dp
+                }
                 val hudBottomClearance = computeHudBottomClearance(
-                    measuredBottomHudHeight = with(density) { bottomHudHeightPxState.intValue.toDp() },
-                    bottomColumnVisible = chatBarVisible || bottomHudHeightPxState.intValue > 0,
+                    measuredBottomHudHeight = measuredBottomHudHeight,
+                    bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
                     extraBottomPadding = extraHudPadBottom,
                 )
                 val anyBottomSheetExpanded = camControlsExpanded ||
@@ -5801,15 +5812,11 @@ fun WorldScreen(
                 val showBottomChatColumn = (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) ||
                     showLiveCaptionsOverlay
                 if (showBottomChatColumn) {
-                    DisposableEffect(Unit) {
-                        onDispose { bottomHudHeightPxState.intValue = 0 }
-                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .onSizeChanged { bottomHudHeightPxState.intValue = it.height }
                             .padding(
                                 start = 8.dp + extraHudPadH,
                                 end = 8.dp + extraHudPadH,
@@ -5819,12 +5826,20 @@ fun WorldScreen(
                             .widthIn(max = 680.dp),
                     ) {
                         if (showLiveCaptionsOverlay) {
+                            DisposableEffect(Unit) {
+                                onDispose { liveCaptionHeightPxState.intValue = 0 }
+                            }
                             VoiceLiveCaptionOverlay(
                                 host = host,
-                                modifier = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                modifier = Modifier
+                                    .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
+                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                             )
                         }
                         if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
+                            DisposableEffect(Unit) {
+                                onDispose { chatInputBarHeightPxState.intValue = 0 }
+                            }
                             WorldChatBar(
                                 host = host,
                                 focusRequester = worldChatFocusRequester,
@@ -5847,6 +5862,7 @@ fun WorldScreen(
                                 onFeedExpandedChange = { expanded ->
                                     applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
                                 },
+                                onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 modifier = Modifier
                                     .then(
                                         if (chatMiniFeedExpanded) {

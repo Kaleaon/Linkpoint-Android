@@ -5,9 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -24,7 +25,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -143,23 +143,14 @@ internal fun StylusHoverReticleOverlay(
         if (label != null) {
             val horizontalOffsetPx = with(density) { 18.dp.toPx() }
             val verticalOffsetPx = with(density) { 36.dp.toPx() }
-            val estimatedChipWidthPx = with(density) { 200.dp.toPx() }
-            val estimatedChipHeightPx = with(density) { 28.dp.toPx() }
             val marginPx = with(density) { 8.dp.toPx() }
+            val safeWidthPx = (maxWidthPx - safeLeftPx - safeRightPx - marginPx * 2f).coerceAtLeast(0f)
+            val safeWidthDp = with(density) { safeWidthPx.toDp() }
+            val maxChipWidthDp = minOf(200.dp, safeWidthDp)
             val minChipX = safeLeftPx + marginPx
-            val maxChipX = (maxWidthPx - safeRightPx - estimatedChipWidthPx - marginPx).coerceAtLeast(minChipX)
             val minChipY = safeTopPx + marginPx
-            val maxChipY = (maxHeightPx - safeBottomPx - estimatedChipHeightPx - marginPx).coerceAtLeast(minChipY)
-            val chipX = if (cx + horizontalOffsetPx + estimatedChipWidthPx > maxWidthPx - safeRightPx - marginPx) {
-                (cx - estimatedChipWidthPx).coerceIn(minChipX, maxChipX)
-            } else {
-                (cx + horizontalOffsetPx).coerceIn(minChipX, maxChipX)
-            }
-            val chipY = if (cy - verticalOffsetPx < minChipY) {
-                (cy + horizontalOffsetPx).coerceIn(minChipY, maxChipY)
-            } else {
-                (cy - verticalOffsetPx).coerceIn(minChipY, maxChipY)
-            }
+            val maxRightEdgePx = maxWidthPx - safeRightPx - marginPx
+            val maxBottomEdgePx = maxHeightPx - safeBottomPx - marginPx
 
             Surface(
                 shape = look.chipShape,
@@ -168,7 +159,27 @@ internal fun StylusHoverReticleOverlay(
                 border = BorderStroke(1.dp, reticleColor.copy(alpha = 0.85f)),
                 shadowElevation = 4.dp,
                 modifier = Modifier
-                    .offset { IntOffset(chipX.roundToInt(), chipY.roundToInt()) }
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val chipW = placeable.width.toFloat()
+                        val chipH = placeable.height.toFloat()
+                        val maxChipX = (maxRightEdgePx - chipW).coerceAtLeast(minChipX)
+                        val maxChipY = (maxBottomEdgePx - chipH).coerceAtLeast(minChipY)
+                        val chipX = if (cx + horizontalOffsetPx + chipW > maxRightEdgePx) {
+                            (cx - horizontalOffsetPx - chipW).coerceIn(minChipX, maxChipX)
+                        } else {
+                            (cx + horizontalOffsetPx).coerceIn(minChipX, maxChipX)
+                        }
+                        val chipY = if (cy - verticalOffsetPx < minChipY) {
+                            (cy + horizontalOffsetPx).coerceIn(minChipY, maxChipY)
+                        } else {
+                            (cy - verticalOffsetPx).coerceIn(minChipY, maxChipY)
+                        }
+                        layout(placeable.width, placeable.height) {
+                            placeable.place(chipX.roundToInt(), chipY.roundToInt())
+                        }
+                    }
+                    .widthIn(max = maxChipWidthDp)
                     // Transient hover label: keep it out of the TalkBack tree
                     // while preserving the testTag for UI layout tests.
                     .clearAndSetSemantics {
