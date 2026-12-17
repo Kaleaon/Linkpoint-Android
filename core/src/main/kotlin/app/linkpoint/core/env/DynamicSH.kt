@@ -3,6 +3,7 @@ package app.linkpoint.core.env
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -550,7 +551,11 @@ object DynamicSH {
         return fp
     }
 
-    private fun quantize(value: Float, step: Float): Long = if (step <= 0f) 0L else Math.round(value / step).toLong()
+    private fun quantize(value: Float, step: Float): Long {
+        if (step <= 0f) return 0L
+        val scaled = value / step
+        return if (scaled.isNaN()) 0L else scaled.roundToInt().toLong()
+    }
 
     /**
      * Irradiance in one direction from pre-scaled SH coefficients, evaluated directly with

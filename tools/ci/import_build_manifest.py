@@ -21,6 +21,7 @@ IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
     "app/src/debug/",
     "core/src/main/",
     "gradle/",
+    "materials/",
 )
 
 IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
@@ -35,6 +36,19 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
         "gradlew",
         "gradlew.bat",
         "settings.gradle.kts",
+        "tools/ci/filament_matc.sha256",
+        "tools/ci/setup_filament_matc.sh",
+        "tools/compile_materials.sh",
+    }
+)
+
+IMPORT_BUILD_EXCLUDED_PREFIXES: tuple[str, ...] = (
+    "app/src/main/design-tokens/",
+)
+
+IMPORT_BUILD_EXCLUDED_EXACT_FILES: frozenset[str] = frozenset(
+    {
+        "materials/README.md",
     }
 )
 
@@ -55,6 +69,10 @@ def normalize_rel_path(path: str) -> str:
 def is_import_build_path(rel_path: str) -> bool:
     """Return True if rel_path belongs to the canonical minimal import-build file set."""
     normalized = normalize_rel_path(rel_path)
+    if normalized in IMPORT_BUILD_EXCLUDED_EXACT_FILES:
+        return False
+    if normalized.startswith(IMPORT_BUILD_EXCLUDED_PREFIXES):
+        return False
     if normalized in IMPORT_BUILD_EXACT_FILES:
         return True
     return normalized.startswith(IMPORT_BUILD_PREFIXES)

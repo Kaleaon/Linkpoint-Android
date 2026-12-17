@@ -520,18 +520,23 @@ fun ChatScreen(host: ViewerHost) {
                                 scope = scope,
                             )
                         } else {
-                            val ok = host.session.shareInventoryItem(
-                                shareAction.item.id,
-                                shareAction.recipientId,
-                                shareAction.recipientName,
-                            ) != Messages.NULL_UUID
+                            val outcome = CockpitDropRouter.executeConfirmedShare(
+                                successMessage = shareAction.label,
+                                shareFailedMessage = shareFailedMsg,
+                            ) {
+                                host.session.shareInventoryItem(
+                                    shareAction.item.id,
+                                    shareAction.recipientId,
+                                    shareAction.recipientName,
+                                )
+                            }
                             host.reportInventoryShareFeedback(
                                 recipientId = shareAction.recipientId,
-                                message = if (ok) shareAction.label else shareFailedMsg,
-                                isError = !ok,
+                                message = outcome.message,
+                                isError = outcome.isError,
                             )
                             dragDropState.showChatDropFeedback(
-                                message = if (ok) shareAction.label else shareFailedMsg,
+                                message = outcome.message,
                                 chatSnackbarHost = chatSnackbarHost,
                                 scope = scope,
                             )
@@ -2425,13 +2430,25 @@ internal fun ConferenceConversationView(
                             null
                         }
                         val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
-                        val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
-                            Color(resolvedSenderSet.colorArgb!!)
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
                         val isKeywordMatch = remember(line.id, line.text, line.outgoing, keywordMatcher) {
                             !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
+                        }
+                        val confCs = MaterialTheme.colorScheme
+                        val cardSurface = when {
+                            isKeywordMatch -> keywordAlertStyle.bubbleSurface
+
+                            line.outgoing -> confCs.primaryContainer
+
+                            else -> LocalLinkpointLook.current.cardSurface.takeIf { it != Color.Transparent }
+                                ?: confCs.surface
+                        }
+                        val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
+                            rememberContrastSafeContactColor(
+                                colorArgb = resolvedSenderSet.colorArgb!!,
+                                surface = cardSurface,
+                            )
+                        } else {
+                            confCs.primary
                         }
                         ThemedCard(
                             modifier = Modifier
@@ -2540,7 +2557,9 @@ internal fun ConferenceConversationView(
 
     if (showRoster) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val participants = remember(conference.participantIds, conference.participantNames, knownNames) {
+        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val defaultLocale = Locale.getDefault()
+        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, defaultLocale) {
             conference.participantIds
                 .map { pid ->
                     val resolved = conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
@@ -2548,7 +2567,10 @@ internal fun ConferenceConversationView(
                         ?: "—"
                     pid to resolved
                 }
-                .sortedBy { it.second.lowercase(Locale.ROOT) }
+                .sortedWith(
+                    compareBy<Pair<UUID, String>, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.second }
+                        .thenBy { it.first },
+                )
         }
         ThemedBottomSheet(
             onDismissRequest = { showRoster = false },
@@ -3751,7 +3773,18 @@ internal fun GroupRosterStateCollector(
     val nearby by nearbyFlow.collectAsState()
     val contacts by contactsFlow.collectAsState()
     val knownNames = knownNamesFlow?.collectAsState()?.value.orEmpty()
-    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId, liveParticipants, knownNames) {
+    val defaultLocale = Locale.getDefault()
+    val rosterParticipants = remember(
+        lines,
+        friends,
+        nearby,
+        contacts,
+        mutedIds,
+        selfId,
+        liveParticipants,
+        knownNames,
+        defaultLocale,
+    ) {
         buildGroupRosterParticipants(
             lines = lines,
             friends = friends,
@@ -3761,6 +3794,7 @@ internal fun GroupRosterStateCollector(
             selfId = selfId,
             liveParticipants = liveParticipants,
             knownNames = knownNames,
+            locale = defaultLocale,
         )
     }
     content(rosterParticipants)
@@ -4045,10 +4079,19 @@ internal fun TranscriptList(
                 }
                 val effectiveSenderHeader = senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
                 val senderColor = when {
-                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> Color(senderSetInfo.colorArgb!!)
+                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> {
+                        rememberContrastSafeContactColor(
+                            colorArgb = senderSetInfo.colorArgb!!,
+                            surface = cs.background,
+                        )
+                    }
+
                     msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.90f)
+
                     msg.isHistorical -> cs.onSurfaceVariant
+
                     msg.outgoing -> cs.primary
+
                     else -> cs.onSurface
                 }
                 val bodyColor = when {
@@ -4612,100 +4655,6 @@ private fun Composer(
                     Icon(Icons.AutoMirrored.Filled.Send, "Send")
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun GroupMuteSnoozeHeaderChip(
-    activeRule: GroupSilenceRule?,
-    nowMs: Long,
-    onSilence: (GroupSilenceDuration) -> Unit,
-    onUnmute: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val label = when (activeRule) {
-        null -> stringResource(R.string.group_mute_chip_label)
-
-        GroupSilenceRule.Indefinite -> stringResource(R.string.group_mute_status_indefinite)
-
-        GroupSilenceRule.UntilRelog -> stringResource(R.string.group_mute_status_until_relog)
-
-        is GroupSilenceRule.SnoozedUntil -> {
-            val mins = GroupChatSilenceState.remainingMinutes(activeRule.expiresAtMs, nowMs)
-            pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
-        }
-    }
-    val chipCd = stringResource(R.string.group_mute_chip_cd)
-    Box(modifier = modifier) {
-        ThemedHudChip(
-            label = label,
-            icon = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
-            active = activeRule != null,
-            contentDescription = "$chipCd, $label",
-            stateDescription = label,
-            onClick = { menuExpanded = true },
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("group_mute_snooze_chip"),
-        )
-        ThemedDropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            if (activeRule != null) {
-                ThemedDropdownMenuItem(
-                    text = { Text(stringResource(R.string.group_mute_option_unmute)) },
-                    onClick = {
-                        menuExpanded = false
-                        onUnmute()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_mute_option_unmute"),
-                )
-            }
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_15m)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_15m"),
-            )
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_1h)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.ONE_HOUR)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_1h"),
-            )
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.UNTIL_RELOG)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_until_relog"),
-            )
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
-                onClick = {
-                    menuExpanded = false
-                    onSilence(GroupSilenceDuration.INDEFINITE)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("group_mute_option_indefinite"),
-            )
         }
     }
 }

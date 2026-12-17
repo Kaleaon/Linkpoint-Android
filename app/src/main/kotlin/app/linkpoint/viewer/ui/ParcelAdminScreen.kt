@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +102,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -323,6 +325,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val saving = savingAction != null
     var pendingReturnType by remember { mutableStateOf<Long?>(null) }
     var pendingReturnSelectedIds by remember { mutableStateOf<List<UUID>?>(null) }
+    var pendingBanTarget by remember { mutableStateOf<PendingParcelBanTarget?>(null) }
 
     var landToolMode by remember { mutableStateOf(ParcelLandToolMode.PARCEL_BOUNDS) }
     var terraformAction by remember { mutableStateOf(TerraformAction.FLATTEN) }
@@ -1613,12 +1616,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             friends = friends,
                             knownNames = knownNames,
                             allowedList = allowedList,
-                            bannedList = bannedList,
                             canManage = canManage,
                             onSelectResident = { suggestion ->
                                 selectedResident = suggestion
                                 residentSearchError = null
                                 addUuidError = null
+                            },
+                            onRequestBan = { suggestion ->
+                                pendingBanTarget = PendingParcelBanTarget(
+                                    agentId = suggestion.agentId,
+                                    displayName = suggestion.name,
+                                    entryName = suggestion.name,
+                                    clearManualInputs = false,
+                                )
                             },
                             onAccessMutationResult = { succeeded, message ->
                                 if (succeeded) {
@@ -1756,26 +1766,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     addUuidError = validation.uuidError
                                     val uid = validation.agentId
                                     if (uid != null) {
-                                        if (host.session.updateParcelAccessList(
-                                                true,
-                                                (
-                                                    bannedList +
-                                                        ParcelAccessEntry(uid, name = selectedResident?.name.orEmpty())
-                                                    ).distinctBy { it.agentId },
-                                            )
-                                        ) {
-                                            addUuidText = ""
-                                            selectedResident = null
-                                            retryAction = null
-                                            actionFeedback =
-                                                AsyncActionFeedback.Success("Requested adding resident to Ban list.")
-                                        } else {
-                                            retryAction = null
-                                            actionFeedback =
-                                                AsyncActionFeedback.Error(
-                                                    ctx.getString(R.string.settings_parcel_admin_not_authorized),
-                                                )
-                                        }
+                                        val displayName =
+                                            selectedResident?.name?.takeIf { it.isNotBlank() }
+                                                ?: knownNames[uid]?.takeIf { it.isNotBlank() }
+                                                ?: uid.toString()
+                                        pendingBanTarget = PendingParcelBanTarget(
+                                            agentId = uid,
+                                            displayName = displayName,
+                                            entryName = selectedResident?.name.orEmpty(),
+                                            clearManualInputs = true,
+                                        )
                                     }
                                 },
                                 enabled = canManage,
@@ -1816,8 +1816,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                         for (entry in bannedList) {
                             val entryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            val expiryLabel = formatParcelBanRemainingDuration(ctx, entry.time)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = expiryLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("parcel_ban_expiry_${entry.agentId}"),
+                                )
                                 ThemedEntityIconButton(
                                     actionLabel = "Unban",
                                     entityName = entryLabel,
@@ -1955,6 +1966,48 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
             }
         }
+    }
+
+    val banTargetToConfirm = pendingBanTarget
+    if (banTargetToConfirm != null) {
+        ParcelBanDurationDialog(
+            residentName = banTargetToConfirm.displayName,
+            onDismiss = { pendingBanTarget = null },
+            onConfirm = { expiryEpochSeconds ->
+                pendingBanTarget = null
+                val updated = upsertParcelBanEntry(
+                    existing = bannedList,
+                    agentId = banTargetToConfirm.agentId,
+                    expiryEpochSeconds = expiryEpochSeconds,
+                    name = banTargetToConfirm.entryName,
+                )
+                if (host.session.updateParcelAccessList(true, updated)) {
+                    if (banTargetToConfirm.clearManualInputs) {
+                        addUuidText = ""
+                        selectedResident = null
+                    } else if (selectedResident?.agentId == banTargetToConfirm.agentId) {
+                        selectedResident = null
+                    }
+                    residentSearchError = null
+                    addUuidError = null
+                    retryAction = null
+                    actionFeedback =
+                        AsyncActionFeedback.Success(
+                            if (banTargetToConfirm.clearManualInputs) {
+                                "Requested adding resident to Ban list."
+                            } else {
+                                "Requested adding ${banTargetToConfirm.displayName} to Ban list."
+                            },
+                        )
+                } else {
+                    retryAction = null
+                    actionFeedback =
+                        AsyncActionFeedback.Error(
+                            ctx.getString(R.string.settings_parcel_admin_not_authorized),
+                        )
+                }
+            },
+        )
     }
 
     val returnTypeToConfirm = pendingReturnType
@@ -2754,11 +2807,12 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // 256m x 256m interactive 2D parcel grid canvas
+        val lp = LocalLinkpoint.current
         val selfColor = cs.primary.copy(alpha = 0.28f)
         val groupColor = cs.tertiary.copy(alpha = 0.28f)
         val otherColor = cs.secondary.copy(alpha = 0.24f)
-        val forSaleColor = Color(0xFFFFC107).copy(alpha = 0.30f)
-        val auctionColor = Color(0xFF9C27B0).copy(alpha = 0.30f)
+        val forSaleColor = lp.warn.copy(alpha = 0.30f)
+        val auctionColor = lp.info.copy(alpha = 0.30f)
         val borderColor = cs.onSurface.copy(alpha = 0.85f)
         val gridLineColor = cs.outlineVariant.copy(alpha = 0.35f)
         val selectionFill = cs.primary.copy(alpha = 0.35f)
@@ -3303,9 +3357,9 @@ private fun ParcelAccessResidentSuggestions(
     friends: List<Friend>,
     knownNames: Map<UUID, String>,
     allowedList: List<ParcelAccessEntry>,
-    bannedList: List<ParcelAccessEntry>,
     canManage: Boolean,
     onSelectResident: (ResidentSuggestion) -> Unit,
+    onRequestBan: (ResidentSuggestion) -> Unit,
     onAccessMutationResult: (succeeded: Boolean, message: String) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -3328,6 +3382,7 @@ private fun ParcelAccessResidentSuggestions(
                 selfId = host.session.selfId,
             ).take(8)
         }
+    val suggestionDensityTokens = LocalLinkpointLook.current.densityTokens
     for (suggestion in suggestions) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3335,11 +3390,16 @@ private fun ParcelAccessResidentSuggestions(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column(
-                Modifier
+                modifier = Modifier
                     .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
                     .clickable(role = Role.Button) {
                         onSelectResident(suggestion)
-                    }.testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+                    }
+                    .padding(vertical = suggestionDensityTokens.rowVerticalPadding)
+                    .testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
                 Text(
@@ -3367,20 +3427,7 @@ private fun ParcelAccessResidentSuggestions(
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
             ThemedButton(
-                onClick = {
-                    if (host.session.updateParcelAccessList(
-                            true,
-                            (
-                                bannedList +
-                                    ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                ).distinctBy { it.agentId },
-                        )
-                    ) {
-                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Ban list.")
-                    } else {
-                        onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
-                    }
-                },
+                onClick = { onRequestBan(suggestion) },
                 enabled = canManage,
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }

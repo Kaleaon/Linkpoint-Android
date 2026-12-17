@@ -6,6 +6,9 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.ThermalPressure
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Closed-loop adaptive frame-time governor targeting 60 FPS (or 30 FPS when Battery Saver is active)
@@ -93,6 +96,9 @@ class AdaptiveFrameGovernor(
     @Volatile
     private var activeDeviceTier: DeviceTier = deviceTier
 
+    @Volatile
+    private var latestThermalPressure: ThermalPressure = ThermalPressure.NONE
+
     private val initialTier: BudgetTier
         get() = if (activeDeviceTier == DeviceTier.CONSTRAINED) {
             BudgetTier.BALANCED
@@ -110,6 +116,7 @@ class AdaptiveFrameGovernor(
 
     fun reset() {
         val startTier = initialTier
+        latestThermalPressure = ThermalPressure.NONE
         currentTier = startTier
         emaFrameMs = 16.0f
         overloadedFrames = 0
@@ -146,6 +153,7 @@ class AdaptiveFrameGovernor(
         gpuOverloaded: Boolean = false,
         frameSkipped: Boolean = false,
     ): BudgetSnapshot {
+        latestThermalPressure = thermalPressure
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetMs = 1000f / safeTargetFps
         if (!frameSkipped && frameDurationNanos in 1L..250_000_000L) {
@@ -249,40 +257,44 @@ class AdaptiveFrameGovernor(
             secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
         )
 
-        BudgetTier.BALANCED -> BudgetSnapshot(
-            tier = tier,
-            emaFrameTimeMs = emaMs,
-            targetFrameTimeMs = targetMs,
-            uploadTimeBudgetNs = 1_800_000L,
-            maxUploadsPerFrame = 4,
-            maxPreloadUploadsPerFrame = 2,
-            maxUploadBytesPerFrame = 2L * 1024L * 1024L,
-            maxCreatePerSync = 14,
-            lodScaleMultiplier = 0.84f,
-            maxParticles = 768,
-            particleStepDivisor = 2,
-            distantDiscardBoost = 1,
-            preferCompactOpaqueRgb565 = activeDeviceTier == DeviceTier.CONSTRAINED,
-            predictivePreloadsAllowed = true,
-            dynamicResMaxScale = 0.90f,
-            dynamicResMinScale = 0.60f,
-            drawDistanceScale = 0.80f,
-            sunCascadeReduction = 1,
-            allowSpotShadows = false,
-            allowWaterRefraction = false,
-            allowLocalProbeCapture = false,
-            allowPlanarMirrors = false,
-            localLightScale = 0.5f,
-            allowProjectorPrefetch = true,
-            weatherDropScale = 0.5f,
-            weatherShelterCheckIntervalScale = 2.0f,
-            allowOptionalPostFx = true,
-            allowDynamicIblRebuilds = true,
-            flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
-            allowSecondaryMaterialMaps = true,
-            secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
-            secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
-        )
+        BudgetTier.BALANCED -> {
+            val allowPredictivePreloads =
+                activeDeviceTier != DeviceTier.CONSTRAINED && latestThermalPressure == ThermalPressure.NONE
+            BudgetSnapshot(
+                tier = tier,
+                emaFrameTimeMs = emaMs,
+                targetFrameTimeMs = targetMs,
+                uploadTimeBudgetNs = 1_800_000L,
+                maxUploadsPerFrame = 4,
+                maxPreloadUploadsPerFrame = if (allowPredictivePreloads) 2 else 0,
+                maxUploadBytesPerFrame = 2L * 1024L * 1024L,
+                maxCreatePerSync = 14,
+                lodScaleMultiplier = 0.84f,
+                maxParticles = 768,
+                particleStepDivisor = 2,
+                distantDiscardBoost = 1,
+                preferCompactOpaqueRgb565 = activeDeviceTier == DeviceTier.CONSTRAINED,
+                predictivePreloadsAllowed = allowPredictivePreloads,
+                dynamicResMaxScale = 0.90f,
+                dynamicResMinScale = 0.60f,
+                drawDistanceScale = 0.80f,
+                sunCascadeReduction = 1,
+                allowSpotShadows = false,
+                allowWaterRefraction = false,
+                allowLocalProbeCapture = false,
+                allowPlanarMirrors = false,
+                localLightScale = 0.5f,
+                allowProjectorPrefetch = true,
+                weatherDropScale = 0.5f,
+                weatherShelterCheckIntervalScale = 2.0f,
+                allowOptionalPostFx = true,
+                allowDynamicIblRebuilds = true,
+                flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
+                allowSecondaryMaterialMaps = true,
+                secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
+                secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
+            )
+        }
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
             tier = tier,
@@ -326,26 +338,71 @@ class AdaptiveFrameGovernor(
         const val RELAX_RATIO = 0.78f
         const val DEFAULT_STEP_DOWN_FRAMES = 10
         const val DEFAULT_STEP_UP_FRAMES = 45
+        private const val INTEGER_DIVISOR_EPSILON = 0.05f
 
         /**
-         * Combines main-thread CPU [workNanos] with the wall-clock [presentedIntervalNanos] between
-         * consecutive accepted frames. On-target V-Sync intervals within pacing tolerance return
-         * [workNanos] so V-Sync idle wait does not block recovery; missed V-Sync deadlines return
-         * `maxOf(workNanos, presentedIntervalNanos)` so GPU stalls drive governor step-down.
+         * Returns the maximum healthy presented-frame interval (nanoseconds) before flagging a
+         * missed V-Sync deadline.
+         *
+         * When [targetFps] is an integer divisor of [displayRefreshHz] (or [displayRefreshHz] is
+         * unspecified / at or below [targetFps]), returns `targetIntervalNanos +
+         * FRAME_PACING_TOLERANCE_NS`. For non-divisor caps (such as 24 FPS or 45 FPS on a 60 Hz
+         * panel), expands the threshold to `ceil(displayRefreshHz / targetFps)` display refresh
+         * periods plus [AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS] so healthy Choreographer
+         * pulldown beats (e.g., 33.3 ms / 50.0 ms at 24 FPS on 60 Hz) do not trigger false misses.
+         */
+        fun presentedDeadlineThresholdNanos(
+            targetFps: Float,
+            displayRefreshHz: Float = 0f,
+        ): Long {
+            val safeTargetFps = targetFps.coerceIn(24f, 144f)
+            val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
+            val toleranceNanos = AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
+            if (!displayRefreshHz.isFinite() || displayRefreshHz <= 0f) {
+                return targetIntervalNanos + toleranceNanos
+            }
+            val safeRefreshHz = AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)
+            if (safeRefreshHz <= safeTargetFps + 0.5f) {
+                return targetIntervalNanos + toleranceNanos
+            }
+            val ratio = safeRefreshHz / safeTargetFps
+            val nearestDivisor = ratio.roundToInt()
+            if (abs(ratio - nearestDivisor) <= INTEGER_DIVISOR_EPSILON) {
+                return targetIntervalNanos + toleranceNanos
+            }
+            val maxPulldownVsyncs = ceil(ratio.toDouble()).toLong().coerceAtLeast(1L)
+            val maxPulldownIntervalNanos = (maxPulldownVsyncs * 1_000_000_000.0 / safeRefreshHz).toLong()
+            return maxOf(targetIntervalNanos, maxPulldownIntervalNanos) + toleranceNanos
+        }
+
+        /**
+         * Combines main-thread CPU [workNanos], swap-buffer GPU backpressure [gpuWaitNanos] (when
+         * [swapInterval] `<= 1`), and the wall-clock [presentedIntervalNanos] between consecutive
+         * accepted frames. On-target V-Sync intervals within [presentedDeadlineThresholdNanos]
+         * return `workNanos + countedGpuWaitNanos` so V-Sync idle wait does not block recovery;
+         * missed V-Sync deadlines return `maxOf(measuredWorkNanos, presentedIntervalNanos)` so GPU
+         * stalls drive governor step-down.
          */
         fun effectiveFrameDurationNanos(
             workNanos: Long,
             presentedIntervalNanos: Long,
             targetFps: Float,
+            gpuWaitNanos: Long = 0L,
+            displayRefreshHz: Float = 0f,
+            swapInterval: Int = 1,
         ): Long {
             val safeWork = workNanos.coerceAtLeast(0L)
-            if (presentedIntervalNanos <= 0L) return safeWork
-            val safeTargetFps = targetFps.coerceIn(24f, 144f)
-            val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
-            return if (presentedIntervalNanos > targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS) {
-                maxOf(safeWork, presentedIntervalNanos)
+            val countedGpuWait = if (swapInterval <= 1) gpuWaitNanos.coerceAtLeast(0L) else 0L
+            val measuredWorkNanos = safeWork + countedGpuWait
+            if (presentedIntervalNanos <= 0L) return measuredWorkNanos
+            val deadlineThresholdNanos = presentedDeadlineThresholdNanos(
+                targetFps = targetFps,
+                displayRefreshHz = displayRefreshHz,
+            )
+            return if (presentedIntervalNanos > deadlineThresholdNanos) {
+                maxOf(measuredWorkNanos, presentedIntervalNanos)
             } else {
-                safeWork
+                measuredWorkNanos
             }
         }
     }

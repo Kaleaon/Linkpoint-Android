@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">تم شراء %1$s مقابل %2$s</string>
+    <string name="commerce_area_search_buy_price">شراء %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">شراء "%1$s" (%2$s) مقابل %3$s؟</string>
+    <string name="commerce_area_search_confirm_buy_title">شراء %1$s؟</string>
+    <string name="commerce_area_search_filter_max_price">الحد الأقصى L$</string>
+    <string name="commerce_area_search_filter_min_price">الحد الأدنى L$</string>
+    <string name="commerce_area_search_filter_sale_header">البيع</string>
+    <string name="commerce_area_search_sale_badge">للبيع · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">تحويل .dae ← glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">(أ) تحويل الهندسة المحتوية على (كولادا XML)، والأوضاع العادية، والأشعة فوق البنفسجية، والمواد إلى ثنائي glTF 2.0 (glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>
@@ -91,9 +99,9 @@
     <string name="commerce_inv_texture_preview_cd">معاينة نسيج %1$s</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s بايت UTF-8</string>
+    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d بايت</string>
     <string name="commerce_inventory_shopping_too_close">إغلاق</string>
-    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">جهاز تسجيل الملاحظات (UTF-8)</string>
+    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">محتوى بطاقة الملاحظات</string>
     <string name="commerce_inventory_shopping_too_notecard_title">عنوان المذكرة</string>
     <string name="commerce_inventory_shopping_too_retry">إعادة المحاولة</string>
     <string name="commerce_inventory_shopping_too_saving">إنقاذ…</string>
@@ -133,8 +141,18 @@
     <string name="commerce_mesh_upload_inventory_item_name">اسم المخزون</string>
     <string name="commerce_mesh_upload_next_owner_permissions">الرخصة التالية:</string>
     <string name="commerce_mesh_upload_photo_picker">منتقي الصور</string>
+    <string name="commerce_notecard_body_too_large">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايت.</string>
+    <string name="commerce_notecard_create_action">إنشاء</string>
     <string name="commerce_notecard_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_notecard_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
+    <string name="commerce_notecard_edit_title">تعديل: %1$s</string>
+    <string name="commerce_notecard_loading_label">جارٍ تحميل بطاقة الملاحظات…</string>
+    <string name="commerce_notecard_new_title">بطاقة ملاحظات جديدة</string>
+    <string name="commerce_notecard_ready_to_create">جاهز للإنشاء</string>
+    <string name="commerce_notecard_save_action">حفظ</string>
+    <string name="commerce_notecard_save_failed">تعذر حفظ بطاقة الملاحظات.</string>
+    <string name="commerce_notecard_saving_label">جارٍ حفظ بطاقة الملاحظات…</string>
+    <string name="commerce_notecard_unsaved_changes">تغييرات غير محفوظة</string>
     <string name="commerce_object_buy_cancel">إلغاء</string>
     <string name="commerce_object_buy_close_preview">عملية الشراء الجاهزة</string>
     <string name="commerce_object_buy_confirm">تأكيد شراء %1$s</string>

@@ -25,6 +25,15 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
+    private fun resolveWidgetsDir(): File {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/widgets"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/widgets"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer/widgets directory from ${File(".").absolutePath}")
+    }
+
     private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
         .filter { it.isFile && it.extension == "kt" }
         .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
@@ -32,16 +41,13 @@ class UiSemanticTokenGuardrailTest {
         .toList()
 
     /**
-     * Low-level procedural artwork/logo shaders and skin-primitive components that legitimately
-     * define specular gradient cores or default bevel/gel parameters.
+     * Low-level procedural artwork/logo shaders that legitimately define specular gradient cores.
      */
     private val rawBlackWhiteExemptFiles = setOf(
         "crystal/CrystalLoader.kt",
         "crystal/LinkpointCrystal.kt",
         "crystal/TeleportCrystalHero.kt",
         "logo/LinkpointLogo.kt",
-        "components/LiquidGlassShaders.kt",
-        "components/ThemedToolChrome.kt",
     )
 
     /**
@@ -49,7 +55,6 @@ class UiSemanticTokenGuardrailTest {
      * live inside explicit per-`NavChrome` shell or skin definitions.
      */
     private val packBranchedShapeExemptFiles = setOf(
-        "MoreScreens.kt",
         "SettingsThemeStyle.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
@@ -63,6 +68,8 @@ class UiSemanticTokenGuardrailTest {
     private val legacyUnshapedModalExemptFiles = emptySet<String>()
 
     private val rawBlackWhiteRegex = Regex("""\bColor\.(White|Black)\b""")
+    private val rawHexColorRegex = Regex("""\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)""")
+    private val inlineColorExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-color:\s*\S+""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
     private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
     private val cornerLargeClampRegex = Regex("""\bcornerLarge\.coerceAtLeast\b""")
@@ -72,9 +79,11 @@ class UiSemanticTokenGuardrailTest {
     private val rawDialogCallRegex = Regex("""(?<![A-Za-z0-9_])Dialog\s*\(""")
     private val rawDropdownMenuCallRegex = Regex("""(?<![A-Za-z0-9_])(?:Exposed)?DropdownMenu\s*\(""")
     private val circleShapeRegex = Regex("""\bCircleShape\b""")
+    private val circleShapeGuardedControlRegex = Regex(
+        """(?<![A-Za-z0-9_])(ThemedButton|ThemedClickableSurface|ThemedEntityIconButton|Surface)\s*\(""",
+    )
     private val roundedCornerShapeCallRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val smallShapeOverrideRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\.small\b""")
-    private val navChromeRegex = Regex("""\bNavChrome\.""")
     private val rawNavigationBarsPaddingRegex = Regex("""\.navigationBarsPadding\s*\(""")
     private val redundantSheetInsetRegex = Regex("""\.(navigationBarsPadding|imePadding)\s*\(""")
     private val themedBottomSheetCallRegex = Regex("""\bThemedBottomSheet\s*\(""")
@@ -94,9 +103,6 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDropdownMenuExemptFiles = setOf(
         "components/ThemedControls.kt",
-        // Temporary exemption while active coding task afa2c944 replaces WorldScreen.kt's worn
-        // HUD dropdown with WornHudPanel.
-        "WorldScreen.kt",
     )
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
@@ -177,27 +183,113 @@ class UiSemanticTokenGuardrailTest {
         return topLevel.toString()
     }
 
+    private fun extractCallArgs(
+        lines: List<String>,
+        startLine: Int,
+        startCol: Int,
+        maxLines: Int = 60,
+    ): String {
+        val args = StringBuilder()
+        var parenDepth = 0
+        var braceDepth = 0
+        var started = false
+        var lineIdx = startLine
+        var col = startCol
+        loop@ while (lineIdx < lines.size && lineIdx < startLine + maxLines) {
+            val cur = lines[lineIdx]
+            while (col < cur.length) {
+                val ch = cur[col]
+                when (ch) {
+                    '(' -> {
+                        parenDepth++
+                        started = true
+                        if (parenDepth > 1 && braceDepth == 0) args.append(ch)
+                    }
+
+                    ')' -> {
+                        parenDepth--
+                        if (started && parenDepth == 0) break@loop
+                        if (started && braceDepth == 0) args.append(ch)
+                    }
+
+                    '{' -> braceDepth++
+
+                    '}' -> if (braceDepth > 0) braceDepth--
+
+                    else -> {
+                        if (started && parenDepth >= 1 && braceDepth == 0) {
+                            args.append(ch)
+                        }
+                    }
+                }
+                col++
+            }
+            if (started && parenDepth >= 1 && braceDepth == 0) {
+                args.append(' ')
+            }
+            lineIdx++
+            col = 0
+        }
+        return args.toString()
+    }
+
+    private fun findHardcodedColorViolations(
+        relPath: String,
+        lines: List<String>,
+        allowFileExemption: Boolean = true,
+    ): List<String> {
+        if (allowFileExemption && relPath in rawBlackWhiteExemptFiles) return emptyList()
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (inlineColorExemptionRegex.find(line) != null) return@forEachIndexed
+            if (rawBlackWhiteRegex.find(line) != null || rawHexColorRegex.find(line) != null) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
     @Test
     fun noUiScreenIntroducesRawColorWhiteOrColorBlackLiterals() {
         val uiDir = resolveUiDir()
+        val widgetsDir = resolveWidgetsDir()
         val violations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath in rawBlackWhiteExemptFiles) continue
-            readSourceLines(file).forEachIndexed { idx, line ->
-                val trimmed = line.trim()
-                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                if (rawBlackWhiteRegex.find(line) != null) {
-                    violations += "$relPath:${idx + 1}: $trimmed"
-                }
-            }
+            violations += findHardcodedColorViolations(relPath, readSourceLines(file), allowFileExemption = true)
+        }
+        for ((relPath, file) in listUiKotlinFiles(widgetsDir)) {
+            violations += findHardcodedColorViolations(
+                relPath = "widgets/$relPath",
+                lines = readSourceLines(file),
+                allowFileExemption = false,
+            )
         }
 
         assertTrue(
-            "Found forbidden raw Color.White / Color.Black literals under viewer/ui/ " +
-                "(use MaterialTheme.colorScheme or LocalLinkpoint.current tokens instead):\n" +
+            "Found forbidden raw Color.White / Color.Black / Color(0x...) literals under viewer/ui/ or viewer/widgets/ " +
+                "(use MaterialTheme.colorScheme, LocalLinkpoint.current, or day/night ColorProvider tokens instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hardcodedColorGuardrailRejectsUnexemptedLiteralsAndAllowsDocumentedLineExemption() {
+        val sampleLines = listOf(
+            "val a = Color.White",
+            "val b = Color.Black.copy(alpha = 0.5f)",
+            "val c = Color(0xFF123456)",
+            "val d = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color:",
+            "val e = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR quiet zone",
+            "// Color(0xFF000000) in comment",
+        )
+        val violations = findHardcodedColorViolations("SampleScreen.kt", sampleLines, allowFileExemption = false)
+        assertTrue(
+            "Expected exactly 4 unexempted violations (lines 1-4), got: $violations",
+            violations.size == 4,
         )
     }
 
@@ -243,11 +335,6 @@ class UiSemanticTokenGuardrailTest {
                 }
 
                 if (literalDpRegex.find(snippet) != null) {
-                    // WorldChatBar.kt has legitimate pack-branched NavChrome geometry; allow only
-                    // expressions whose opening line directly branches on NavChrome.
-                    if (relPath == "WorldChatBar.kt" && navChromeRegex.find(trimmed) != null) {
-                        return@forEachIndexed
-                    }
                     violations += "$relPath:${idx + 1}: $trimmed"
                 }
             }
@@ -414,6 +501,45 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Found forbidden CircleShape inside ThemedIconButton or ThemedFilledTonalIconButton " +
                 "(use LocalLinkpointLook.current.buttonShape instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noThemedControlOrSurfaceUsesAdHocCircleShape() {
+        val uiDir = resolveUiDir()
+        // Legitimate circular non-control visual markers: map pins (MapScreen.kt) and circular
+        // radar markers (PeopleScreens.kt).
+        val circularClickableSurfaceAllowlist = setOf("MapScreen.kt")
+        val circularSurfaceAllowlist = setOf("MapScreen.kt", "PeopleScreens.kt")
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val lines = readSourceLines(file)
+            lines.forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                val match = circleShapeGuardedControlRegex.find(line) ?: return@forEachIndexed
+                val controlName = match.groupValues[1]
+                val callArgs = extractCallArgs(lines, idx, match.range.first)
+                if (circleShapeRegex.find(callArgs) == null) return@forEachIndexed
+
+                val isAllowed = when (controlName) {
+                    "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
+                    "Surface" -> relPath in circularSurfaceAllowlist
+                    else -> false
+                }
+                if (!isAllowed) {
+                    violations += "$relPath:${idx + 1} ($controlName CircleShape): $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden ad-hoc CircleShape arguments or modifiers on ThemedButton, " +
+                "ThemedClickableSurface, ThemedEntityIconButton, or Surface " +
+                "(use LocalLinkpointLook.current.buttonShape or badgeShape instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

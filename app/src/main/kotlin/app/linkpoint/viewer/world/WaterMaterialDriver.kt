@@ -54,6 +54,11 @@ data class WaterSurfaceParams(
     val volumetricLighting: Boolean = false,
     val displacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
     val displacerTarget: DisplacerCut,
+    val snellStrength: Float = 0f,
+    val meniscusFactor: Float = 0f,
+    val skyZenithR: Float = 0f,
+    val skyZenithG: Float = 0f,
+    val skyZenithB: Float = 0f,
 )
 
 /**
@@ -70,6 +75,7 @@ class WaterMaterialDriver(
     private val gpuTextures: GpuTextures,
     initialEnvironmentMap: Texture? = null,
     initialRefractionMap: Texture? = null,
+    initialRefractionDepthMap: Texture? = null,
 ) {
     /** Above-water surface material instance (`materials/water.mat`). */
     val waterMi: MaterialInstance = materials.water.createInstance()
@@ -95,6 +101,14 @@ class WaterMaterialDriver(
     /** Refraction texture currently bound to `uRefractionMap` (identity-gated). */
     private var appliedRefractionMap: Texture? = null
 
+    /** Sampleable refraction depth texture currently bound to `uRefractionDepthMap` (identity-gated). */
+    private var appliedRefractionDepthMap: Texture? = null
+
+    /** Local interactive ripple slope texture currently bound to `uRippleMap` (identity-gated). */
+    private var appliedRippleMap: Texture? = null
+    private var rippleMapActive: Boolean = false
+    private var appliedMeniscusFactor: Float = -1f
+
     init {
         // Wave tables from the web renderer (WATER_WAVES in sky.ts).
         waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
@@ -115,7 +129,9 @@ class WaterMaterialDriver(
         waterMi.setParameter("uUseEnvironmentMap", 0f)
         // Screen-space refraction: white placeholder + analytic path until the first bind lands.
         waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
+        waterMi.setParameter("uRefractionDepthMap", materials.white, materials.shadowMapSampler)
         waterMi.setParameter("uUseRefraction", 0f)
+        waterMi.setParameter("uUseRefractionDepth", 0f)
         waterMi.setParameter("uRefractionOffset", 0f)
         waterMi.setParameter("uRefractionEta", 0f)
         waterMi.setParameter("uRefractionDispersion", 0f)
@@ -126,11 +142,19 @@ class WaterMaterialDriver(
         waterMi.setParameter("uTurbulence", 0f)
         waterMi.setParameter("uCaustics", 0f)
         waterMi.setParameter("uDisplacerCount", 0f)
+        waterMi.setParameter("uRippleMap", materials.white, materials.clampLinearSampler)
+        waterMi.setParameter("uRippleBounds", 0f, 0f, 0f, 0f)
+        waterMi.setParameter("uUseRippleMap", 0f)
+        waterMi.setParameter("uMeniscusFactor", 0f)
         underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
         underwaterMi.setParameter("uVolumetric", 0f)
+        underwaterMi.setParameter("uSnellStrength", 0f)
+        underwaterMi.setParameter("uMeniscusFactor", 0f)
+        underwaterMi.setParameter("uSkyZenithColor", 0f, 0f, 0f)
+        appliedMeniscusFactor = 0f
         // Seed active cubemap and refraction textures for instances created mid-session.
         bindEnvironmentMap(initialEnvironmentMap)
-        bindRefractionMap(initialRefractionMap)
+        bindRefractionMap(initialRefractionMap, initialRefractionDepthMap)
     }
 
     /**
@@ -150,20 +174,81 @@ class WaterMaterialDriver(
     }
 
     /**
-     * Identity-gated screen-space refraction texture bind (`uRefractionMap` + `uUseRefraction`).
-     * Always binds with [Materials.clampLinearSampler] so non-mipmapped offscreen targets
-     * never sample mipmaps or wrap across screen edges.
+     * Identity-gated screen-space refraction color and depth texture bind
+     * (`uRefractionMap` + `uUseRefraction`, `uRefractionDepthMap` + `uUseRefractionDepth`).
+     * Always binds color with [Materials.clampLinearSampler] and depth with
+     * [Materials.shadowMapSampler] (`NEAREST` + `CLAMP_TO_EDGE` for OpenGL ES 3.0 / Vulkan
+     * `DEPTH24` compatibility). Passing a `null` color texture unbinds both color and depth.
      */
-    fun bindRefractionMap(texture: Texture?) {
-        val bind = resolveEnvironmentMapBind(texture, appliedRefractionMap)
-        if (!bind.changed) return
-        if (bind.texture != null) {
-            waterMi.setParameter("uRefractionMap", bind.texture, materials.clampLinearSampler)
-        } else {
-            waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
+    fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
+        val bind = resolveRefractionTextureBind(
+            requestedColor = texture,
+            appliedColor = appliedRefractionMap,
+            requestedDepth = depthTexture,
+            appliedDepth = appliedRefractionDepthMap,
+        )
+        if (bind.colorChanged) {
+            if (bind.colorTexture != null) {
+                waterMi.setParameter("uRefractionMap", bind.colorTexture, materials.clampLinearSampler)
+            } else {
+                waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
+            }
+            waterMi.setParameter("uUseRefraction", if (bind.useRefraction) 1f else 0f)
+            appliedRefractionMap = bind.colorTexture
         }
-        waterMi.setParameter("uUseRefraction", if (bind.useEnvironmentMap) 1f else 0f)
-        appliedRefractionMap = texture
+        if (bind.depthChanged) {
+            if (bind.depthTexture != null) {
+                waterMi.setParameter("uRefractionDepthMap", bind.depthTexture, materials.shadowMapSampler)
+            } else {
+                waterMi.setParameter("uRefractionDepthMap", materials.white, materials.shadowMapSampler)
+            }
+            waterMi.setParameter("uUseRefractionDepth", if (bind.useRefractionDepth) 1f else 0f)
+            appliedRefractionDepthMap = bind.depthTexture
+        }
+    }
+
+    /**
+     * Binds or unbinds the local interactive 2D ripple slope texture (`uRippleMap`, `uRippleBounds`,
+     * `uUseRippleMap`). Passing `null` or non-positive [strength]/[invWorldSize] restores the white
+     * placeholder and disables the shader fetch with zero cost.
+     */
+    fun bindRippleField(
+        texture: Texture?,
+        centerX: Float,
+        centerY: Float,
+        invWorldSize: Float,
+        strength: Float,
+    ) {
+        val enable = texture != null && strength > 0.001f && invWorldSize > 0f
+        if (enable) {
+            if (appliedRippleMap !== texture) {
+                waterMi.setParameter("uRippleMap", texture, materials.clampLinearSampler)
+                appliedRippleMap = texture
+            }
+            waterMi.setParameter("uRippleBounds", centerX, centerY, invWorldSize, strength)
+            if (!rippleMapActive) {
+                waterMi.setParameter("uUseRippleMap", 1f)
+                rippleMapActive = true
+            }
+        } else {
+            if (appliedRippleMap != null) {
+                waterMi.setParameter("uRippleMap", materials.white, materials.clampLinearSampler)
+                appliedRippleMap = null
+            }
+            if (rippleMapActive) {
+                waterMi.setParameter("uUseRippleMap", 0f)
+                rippleMapActive = false
+            }
+        }
+    }
+
+    /** Updates the smooth waterline meniscus factor on both `water.mat` and `underwater.mat`. */
+    fun setMeniscusFactor(meniscusFactor: Float) {
+        val clamped = meniscusFactor.coerceIn(0f, 1f)
+        if (kotlin.math.abs(clamped - appliedMeniscusFactor) < 1e-4f) return
+        appliedMeniscusFactor = clamped
+        waterMi.setParameter("uMeniscusFactor", clamped)
+        underwaterMi.setParameter("uMeniscusFactor", clamped)
     }
 
     /**
@@ -197,7 +282,6 @@ class WaterMaterialDriver(
         val am1 = am[1].toFloat()
         val am2 = am[2].toFloat()
         waterMi.setParameter("uSurfaceAmbient", am0, am1, am2)
-        waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         waterMi.setParameter("uTime", params.timeSeconds)
         waterMi.setParameter("uPixelAngle", params.pixelAngle)
         waterMi.setParameter("uWaterHeight", params.waterHeight)
@@ -234,7 +318,7 @@ class WaterMaterialDriver(
         waterMi.setParameter("uRefractionDispersion", refraction.dispersion)
         waterMi.setParameter("uRefractionDepth", refraction.depthMeters)
 
-        // All 9 underwater.mat uniforms ride every sync so the swap never shows stale values.
+        // All 8 underwater.mat uniforms ride every sync so the swap never shows stale values.
         underwaterMi.setParameter("uFogColor", params.fogColorR, params.fogColorG, params.fogColorB)
         underwaterMi.setParameter(
             "uFogDensity",
@@ -242,11 +326,13 @@ class WaterMaterialDriver(
         )
         underwaterMi.setParameter("uFogKS", WaterFog.waterFogKS(st.lightDirection[2]).toFloat())
         underwaterMi.setParameter("uWaterHeight", params.waterHeight)
-        underwaterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         underwaterMi.setParameter("uSurfaceAmbient", am0, am1, am2)
         underwaterMi.setParameter("uLightColor", lc0, lc1, lc2)
         underwaterMi.setParameter("uLightDir", ld0, ld1, ld2)
         underwaterMi.setParameter("uVolumetric", if (params.volumetricLighting) 1f else 0f)
+        underwaterMi.setParameter("uSnellStrength", params.snellStrength.coerceIn(0f, 1f))
+        underwaterMi.setParameter("uSkyZenithColor", params.skyZenithR, params.skyZenithG, params.skyZenithB)
+        setMeniscusFactor(params.meniscusFactor)
 
         if (wantUnderwater != frameState.underwaterApplied) {
             swapMaterialInstance(entity, wantUnderwater)
@@ -264,10 +350,11 @@ class WaterMaterialDriver(
     }
 
     /**
-     * Lightweight per-frame uniform tick: updates `uCameraPos` and `uTime` on
-     * [waterMi], updates `uCameraPos` on [underwaterMi], refreshes refraction
-     * uniforms when the camera crosses the water plane, and swaps [entity]
-     * between [waterMi] and [underwaterMi] when [wantUnderwater] changes.
+     * Lightweight per-frame uniform tick: updates `uTime` on [waterMi],
+     * refreshes refraction uniforms when the camera crosses the water plane,
+     * and swaps [entity] between [waterMi] and [underwaterMi] when
+     * [wantUnderwater] changes. Camera position is read per-view in the shaders
+     * via Filament's `getWorldCameraPosition()`.
      * Safely no-ops before the first [update] call and allocates nothing on the heap.
      */
     fun updateFrame(
@@ -276,21 +363,17 @@ class WaterMaterialDriver(
         timeSeconds: Float,
         waterHeight: Float = frameState.waterHeight,
         wantUnderwater: Boolean,
+        meniscusFactor: Float = 0f,
     ) {
         if (!frameState.hasParams) return
+        setMeniscusFactor(meniscusFactor)
         frameState.applyFrame(
-            cameraX = camera[0],
-            cameraY = camera[1],
             cameraZ = camera[2],
             timeSeconds = timeSeconds,
             waterHeight = waterHeight,
             wantUnderwater = wantUnderwater,
-            onWaterUniforms = { camX, camY, camZ, time ->
-                waterMi.setParameter("uCameraPos", camX, camY, camZ)
+            onWaterUniforms = { time ->
                 waterMi.setParameter("uTime", time)
-            },
-            onUnderwaterCameraPos = { camX, camY, camZ ->
-                underwaterMi.setParameter("uCameraPos", camX, camY, camZ)
             },
             onWaterHeightChanged = { resolvedHeight ->
                 waterMi.setParameter("uWaterHeight", resolvedHeight)
@@ -397,6 +480,44 @@ class WaterMaterialDriver(
     }
 }
 
+internal data class RefractionBindDecision<T : Any>(
+    val colorChanged: Boolean,
+    val colorTexture: T?,
+    val useRefraction: Boolean,
+    val depthChanged: Boolean,
+    val depthTexture: T?,
+    val useRefractionDepth: Boolean,
+)
+
+internal fun <T : Any> resolveEffectiveRefractionDepthTexture(
+    colorTexture: T?,
+    depthTexture: T?,
+): T? = if (colorTexture != null) depthTexture else null
+
+/**
+ * Pure-Kotlin identity-gated resolver for coupled refraction color and depth texture binds.
+ * Whenever [requestedColor] is `null`, the effective depth texture is forced to `null` so
+ * unbinding refraction color always unbinds `uRefractionDepthMap` cleanly as well.
+ */
+internal fun <T : Any> resolveRefractionTextureBind(
+    requestedColor: T?,
+    appliedColor: T?,
+    requestedDepth: T?,
+    appliedDepth: T?,
+): RefractionBindDecision<T> {
+    val colorBind = resolveEnvironmentMapBind(requestedColor, appliedColor)
+    val effectiveDepth = resolveEffectiveRefractionDepthTexture(requestedColor, requestedDepth)
+    val depthBind = resolveEnvironmentMapBind(effectiveDepth, appliedDepth)
+    return RefractionBindDecision(
+        colorChanged = colorBind.changed,
+        colorTexture = requestedColor,
+        useRefraction = requestedColor != null,
+        depthChanged = depthBind.changed,
+        depthTexture = effectiveDepth,
+        useRefractionDepth = effectiveDepth != null,
+    )
+}
+
 internal fun <T : Any> rebindWaterNormalMapSlots(
     normalMapTex: T?,
     normalMap2Tex: T?,
@@ -412,7 +533,7 @@ internal fun <T : Any> rebindWaterNormalMapSlots(
 /**
  * Pure-Kotlin per-frame animation state for [WaterMaterialDriver]: caches the
  * latest 1 Hz refraction parameters and water level, drives allocation-free
- * per-frame `uCameraPos`/`uTime` updates, refreshes refraction uniforms only
+ * per-frame `uTime` updates, refreshes refraction uniforms only
  * when the camera crosses the water plane, and tracks the active material
  * variant (`water.mat` vs `underwater.mat`).
  */
@@ -456,21 +577,17 @@ internal class WaterFrameAnimationState {
     }
 
     inline fun applyFrame(
-        cameraX: Float,
-        cameraY: Float,
         cameraZ: Float,
         timeSeconds: Float,
         waterHeight: Float = this.waterHeight,
         wantUnderwater: Boolean,
-        onWaterUniforms: (camX: Float, camY: Float, camZ: Float, timeSeconds: Float) -> Unit,
-        onUnderwaterCameraPos: (camX: Float, camY: Float, camZ: Float) -> Unit,
+        onWaterUniforms: (timeSeconds: Float) -> Unit,
         onWaterHeightChanged: (waterHeight: Float) -> Unit = {},
         onRefractionChanged: (offsetScale: Float, eta: Float, dispersion: Float, depthMeters: Float) -> Unit,
         onSwapMaterial: (underwater: Boolean) -> Unit,
     ) {
         if (!hasParams) return
-        onWaterUniforms(cameraX, cameraY, cameraZ, timeSeconds)
-        onUnderwaterCameraPos(cameraX, cameraY, cameraZ)
+        onWaterUniforms(timeSeconds)
         if (waterHeight != this.waterHeight) {
             this.waterHeight = waterHeight
             onWaterHeightChanged(waterHeight)

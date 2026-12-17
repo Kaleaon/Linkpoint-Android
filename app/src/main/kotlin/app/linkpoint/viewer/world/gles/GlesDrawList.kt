@@ -51,7 +51,7 @@ data class GlesDrawItem<T>(
     val isRigged: Boolean = false,
     val boneMatrices: FloatArray? = null,
     val boneCount: Int = 0,
-    val distSq: Float = 0f,
+    var distSq: Float = 0f,
     /** Groups rigged faces sharing the same avatar/animesh skeleton so BoneUniforms UBO uploads once. */
     val skeletonGroupKey: Long = 0L,
     /** True when this face uses the ES 3.0 PBR linear path (explicit glTF 2.0 PBR or legacy dielectric PBR). */
@@ -96,6 +96,16 @@ data class GlesDrawItem<T>(
     val baseRotation: Float = 0f,
     /** World-space bounding sphere radius in meters (`POSITIVE_INFINITY` = bounds unknown). */
     val worldBoundingRadius: Float = Float.POSITIVE_INFINITY,
+    /** True when this draw item renders an avatar loading/reveal Fresnel silhouette shell. */
+    val isSilhouette: Boolean = false,
+    /** World-space Z sweep height for feet-up reveal (`-1e6f` while loading). */
+    val silhouetteRevealHeight: Float = -1_000_000f,
+    /** True when Battery Saver, CONSERVE tier, or Simple Silhouette mode requires flat translucent fallback. */
+    val silhouetteLightweight: Boolean = false,
+    /** Subtle breathing pulse phase in radians while loading. */
+    val silhouettePulsePhase: Float = 0f,
+    /** Small outward normal push in meters during reveal sweep to prevent Z-fighting. */
+    val silhouetteNormalOffset: Float = 0f,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -178,6 +188,7 @@ object GlesDrawListPlanner {
 
     /** Resolve the shader program for a draw item while preserving PBR/emissive fullbright faces. */
     fun <T> resolveProgramId(item: GlesDrawItem<T>): GlesShaderProgramId = when {
+        item.isSilhouette -> GlesShaderProgramId.AVATAR_SILHOUETTE
         item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
         item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
         else -> GlesShaderProgramId.PRIM_LIT
@@ -185,6 +196,7 @@ object GlesDrawListPlanner {
 
     /** Resolve the diagnostic shader path label aligned with [resolveProgramId] and [requiresLitFullbright]. */
     fun <T> resolveShaderPathLabel(item: GlesDrawItem<T>): String = when (resolveProgramId(item)) {
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> GlesShaderProgramId.AVATAR_SILHOUETTE.programName
         GlesShaderProgramId.RIGGED_MESH -> GlesShaderProgramId.RIGGED_MESH.programName
         GlesShaderProgramId.PRIM_UNLIT -> GlesShaderProgramId.PRIM_UNLIT.programName
         else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName
@@ -224,20 +236,20 @@ object GlesDrawListPlanner {
         Comparator<GlesDrawItem<*>> { a, b ->
             var cmp = a.isRigged.compareTo(b.isRigged)
             if (cmp != 0) return@Comparator cmp
-            cmp = java.lang.Long.compare(a.skeletonGroupKey, b.skeletonGroupKey)
+            cmp = a.skeletonGroupKey.compareTo(b.skeletonGroupKey)
             if (cmp != 0) return@Comparator cmp
             cmp = (a.alphaCutoff > 0f).compareTo(b.alphaCutoff > 0f)
             if (cmp != 0) return@Comparator cmp
             cmp = a.fullbright.compareTo(b.fullbright)
             if (cmp != 0) return@Comparator cmp
-            cmp = java.lang.Float.compare(a.distSq, b.distSq)
+            cmp = a.distSq.compareTo(b.distSq)
             if (cmp != 0) return@Comparator cmp
-            Integer.compare(a.textureGlId, b.textureGlId)
+            a.textureGlId.compareTo(b.textureGlId)
         }
 
     private val TRANSPARENT_COMPARATOR =
         Comparator<GlesDrawItem<*>> { a, b ->
-            java.lang.Float.compare(b.distSq, a.distSq)
+            b.distSq.compareTo(a.distSq)
         }
 
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
@@ -255,6 +267,14 @@ object GlesDrawListPlanner {
         opaque.sortWith(OPAQUE_COMPARATOR)
         transparent.sortWith(TRANSPARENT_COMPARATOR)
         return GlesDrawListBuckets(opaque = opaque, transparent = transparent)
+    }
+
+    internal fun <T> sortOpaqueInPlace(items: MutableList<GlesDrawItem<T>>) {
+        items.sortWith(OPAQUE_COMPARATOR)
+    }
+
+    internal fun <T> sortTransparentInPlace(items: MutableList<GlesDrawItem<T>>) {
+        items.sortWith(TRANSPARENT_COMPARATOR)
     }
 
     fun selectNearestLights(
@@ -276,7 +296,7 @@ object GlesDrawListPlanner {
             // Prefer lights closer to the camera and larger in radius.
             val score = distSq / (light.radius * light.radius).coerceAtLeast(1f)
             val count = selected.size
-            if (count == limit && java.lang.Float.compare(score, scores[count - 1]) >= 0) {
+            if (count == limit && score.compareTo(scores[count - 1]) >= 0) {
                 continue
             }
             var pos =
@@ -286,7 +306,7 @@ object GlesDrawListPlanner {
                 } else {
                     count - 1
                 }
-            while (pos > 0 && java.lang.Float.compare(score, scores[pos - 1]) < 0) {
+            while (pos > 0 && score.compareTo(scores[pos - 1]) < 0) {
                 scores[pos] = scores[pos - 1]
                 selected[pos] = selected[pos - 1]
                 pos--
@@ -433,11 +453,19 @@ fun <T> rebindOrClearDrawItemsTexture(
 }
 
 /**
- * Retained dirty-invalidated draw-list cache that skips redundant per-frame `GlesDrawItem`
- * reconstruction & sorting whenever scene state, textures, and camera cell haven't changed.
+ * Retained dirty-invalidated draw-list cache that decouples cheap in-place camera-distance
+ * re-sorting from full `GlesDrawItem` reconstruction:
+ * - Fine tier ([cameraCellMeters], default 0.5 m): updates `distSq` and re-sorts transparent
+ *   faces back-to-front in place without invoking `builder`.
+ * - Medium tier ([opaqueResortDistanceMeters], default 4.0 m): updates `distSq` and re-sorts
+ *   opaque faces front-to-back (early-Z) in place without invoking `builder`.
+ * - Coarse tier ([fullRebuildDistanceMeters], default 8.0 m): triggers a full `builder` rebuild
+ *   to refresh distance-based texture LOD and secondary material map bindings.
  */
 class RetainedGlesDrawCache<T>(
     private val cameraCellMeters: Float = DEFAULT_CAMERA_CELL_METERS,
+    private val opaqueResortDistanceMeters: Float = DEFAULT_OPAQUE_RESORT_METERS,
+    private val fullRebuildDistanceMeters: Float = DEFAULT_FULL_REBUILD_METERS,
 ) {
     private var cachedBuckets: GlesDrawListBuckets<T>? = null
     private var cachedOpaque: MutableList<GlesDrawItem<T>>? = null
@@ -448,17 +476,33 @@ class RetainedGlesDrawCache<T>(
     private var lastCamCellX: Int = Int.MIN_VALUE
     private var lastCamCellY: Int = Int.MIN_VALUE
     private var lastCamCellZ: Int = Int.MIN_VALUE
+    private var lastOpaqueSortCamX: Float = Float.NaN
+    private var lastOpaqueSortCamY: Float = Float.NaN
+    private var lastOpaqueSortCamZ: Float = Float.NaN
+    private var lastRebuildCamX: Float = Float.NaN
+    private var lastRebuildCamY: Float = Float.NaN
+    private var lastRebuildCamZ: Float = Float.NaN
     private var dirty: Boolean = true
+    private var transparentResortPending: Boolean = false
     private var building: Boolean = false
     private var invalidatedDuringBuild: Boolean = false
 
     var reuseHits: Long = 0L
+        private set
+    var distanceResortHits: Long = 0L
+        private set
+    var transparentResortCount: Long = 0L
+        private set
+    var opaqueResortCount: Long = 0L
         private set
     var rebuildCount: Long = 0L
         private set
 
     internal val isDirty: Boolean
         get() = dirty
+
+    internal val isTransparentSortDirty: Boolean
+        get() = transparentResortPending
 
     internal fun isTextureReferenced(glId: Int): Boolean = referencedTextureIds.contains(glId)
 
@@ -467,6 +511,14 @@ class RetainedGlesDrawCache<T>(
         if (building) {
             invalidatedDuringBuild = true
         }
+    }
+
+    /**
+     * Marks cached transparent draw items as needing an in-place distance update and back-to-front
+     * re-sort on the next [getOrRebuild] call without triggering a full draw-list rebuild.
+     */
+    fun invalidateTransparentSort() {
+        transparentResortPending = true
     }
 
     /**
@@ -527,10 +579,23 @@ class RetainedGlesDrawCache<T>(
         hasPendingTextures: Boolean,
         builder: () -> List<GlesDrawItem<T>>,
     ): GlesDrawListBuckets<T> {
-        val cellSize = cameraCellMeters.coerceAtLeast(0.1f)
+        val cellSize =
+            if (cameraCellMeters.isFinite()) cameraCellMeters.coerceAtLeast(0.1f) else DEFAULT_CAMERA_CELL_METERS
         val cx = kotlin.math.floor((camX / cellSize).toDouble()).toInt()
         val cy = kotlin.math.floor((camY / cellSize).toDouble()).toInt()
         val cz = kotlin.math.floor((camZ / cellSize).toDouble()).toInt()
+
+        val coarseThreshold =
+            if (fullRebuildDistanceMeters.isFinite()) {
+                fullRebuildDistanceMeters.coerceAtLeast(0.1f)
+            } else {
+                DEFAULT_FULL_REBUILD_METERS
+            }
+        val coarseThresholdSq = coarseThreshold * coarseThreshold
+        val rebuildDx = camX - lastRebuildCamX
+        val rebuildDy = camY - lastRebuildCamY
+        val rebuildDz = camZ - lastRebuildCamZ
+        val rebuildDistSq = rebuildDx * rebuildDx + rebuildDy * rebuildDy + rebuildDz * rebuildDz
 
         val existing = cachedBuckets
         if (!dirty &&
@@ -538,11 +603,55 @@ class RetainedGlesDrawCache<T>(
             !hasPendingTextures &&
             sceneVersion == lastSceneVersion &&
             glowOn == lastGlowOn &&
-            cx == lastCamCellX &&
-            cy == lastCamCellY &&
-            cz == lastCamCellZ
+            rebuildDistSq < coarseThresholdSq
         ) {
-            reuseHits++
+            val fineCellChanged = cx != lastCamCellX || cy != lastCamCellY || cz != lastCamCellZ
+            val opaqueThreshold =
+                if (opaqueResortDistanceMeters.isFinite()) {
+                    opaqueResortDistanceMeters.coerceAtLeast(0.1f)
+                } else {
+                    DEFAULT_OPAQUE_RESORT_METERS
+                }
+            val opaqueThresholdSq = opaqueThreshold * opaqueThreshold
+            val opaqueDx = camX - lastOpaqueSortCamX
+            val opaqueDy = camY - lastOpaqueSortCamY
+            val opaqueDz = camZ - lastOpaqueSortCamZ
+            val opaqueDistSq = opaqueDx * opaqueDx + opaqueDy * opaqueDy + opaqueDz * opaqueDz
+            val mediumThresholdReached = !(opaqueDistSq < opaqueThresholdSq)
+
+            var resorted = false
+            val transparent = cachedTransparent
+            if (fineCellChanged || transparentResortPending) {
+                if (transparent != null && transparent.isNotEmpty()) {
+                    updateDistancesInPlace(transparent, camX, camY, camZ)
+                    GlesDrawListPlanner.sortTransparentInPlace(transparent)
+                    transparentResortCount++
+                    resorted = true
+                }
+                lastCamCellX = cx
+                lastCamCellY = cy
+                lastCamCellZ = cz
+                transparentResortPending = false
+            }
+
+            if (mediumThresholdReached) {
+                val opaque = cachedOpaque
+                if (opaque != null && opaque.isNotEmpty()) {
+                    updateDistancesInPlace(opaque, camX, camY, camZ)
+                    GlesDrawListPlanner.sortOpaqueInPlace(opaque)
+                    opaqueResortCount++
+                    resorted = true
+                }
+                lastOpaqueSortCamX = camX
+                lastOpaqueSortCamY = camY
+                lastOpaqueSortCamZ = camZ
+            }
+
+            if (resorted) {
+                distanceResortHits++
+            } else {
+                reuseHits++
+            }
             return existing
         }
 
@@ -564,8 +673,15 @@ class RetainedGlesDrawCache<T>(
         lastCamCellX = cx
         lastCamCellY = cy
         lastCamCellZ = cz
+        lastOpaqueSortCamX = camX
+        lastOpaqueSortCamY = camY
+        lastOpaqueSortCamZ = camZ
+        lastRebuildCamX = camX
+        lastRebuildCamY = camY
+        lastRebuildCamZ = camZ
         dirty = hasPendingTextures || invalidatedDuringBuild
         invalidatedDuringBuild = false
+        transparentResortPending = false
         rebuildCount++
         return planned
     }
@@ -579,8 +695,33 @@ class RetainedGlesDrawCache<T>(
         lastCamCellX = Int.MIN_VALUE
         lastCamCellY = Int.MIN_VALUE
         lastCamCellZ = Int.MIN_VALUE
+        lastOpaqueSortCamX = Float.NaN
+        lastOpaqueSortCamY = Float.NaN
+        lastOpaqueSortCamZ = Float.NaN
+        lastRebuildCamX = Float.NaN
+        lastRebuildCamY = Float.NaN
+        lastRebuildCamZ = Float.NaN
         dirty = true
+        transparentResortPending = false
         invalidatedDuringBuild = false
+    }
+
+    private fun updateDistancesInPlace(
+        items: MutableList<GlesDrawItem<T>>,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+    ) {
+        for (i in items.indices) {
+            val item = items[i]
+            val m = item.modelMatrix
+            if (m.size >= 16) {
+                val dx = m[12] - camX
+                val dy = m[13] - camY
+                val dz = m[14] - camZ
+                item.distSq = dx * dx + dy * dy + dz * dz
+            }
+        }
     }
 
     private fun rebuildReferencedTextureIds(buckets: GlesDrawListBuckets<T>) {
@@ -609,5 +750,7 @@ class RetainedGlesDrawCache<T>(
 
     companion object {
         const val DEFAULT_CAMERA_CELL_METERS = 0.5f
+        const val DEFAULT_OPAQUE_RESORT_METERS = 4.0f
+        const val DEFAULT_FULL_REBUILD_METERS = 8.0f
     }
 }

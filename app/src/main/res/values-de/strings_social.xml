@@ -184,6 +184,19 @@
         <item quantity="other">%1$d ungelesene Benachrichtigungen</item>
     </plurals>
     <string name="notif_world_alert_fallback">Weltwarnung</string>
+    <string name="outfits_attachment_actions_cd">Anhang-Optionen</string>
+    <string name="outfits_worn_attachment_attach_to">Anhängen an…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">An einen anderen Körper- oder HUD-Punkt verschieben</string>
+    <string name="outfits_worn_attachment_edit">Im Bau-Studio bearbeiten</string>
+    <string name="outfits_worn_attachment_edit_desc">In der 3D-Weltansicht öffnen, um Position und Größe anzupassen</string>
+    <string name="outfits_worn_attachment_find_original_desc">Quellobjekt im Inventar anzeigen</string>
+    <string name="outfits_worn_attachment_scene_unavailable">Anhang ist in der aktuellen Szene noch nicht geladen.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">Getragen an %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">Vom Avatar abnehmen</string>
+    <string name="outfits_worn_attachment_touch">Berühren</string>
+    <string name="outfits_worn_attachment_touch_desc">Anhang-Skripte oder Größenmenü auslösen</string>
+    <string name="outfits_worn_attachment_touch_failed">%1$s konnte nicht berührt werden.</string>
+    <string name="outfits_worn_attachment_touched">%1$s berührt.</string>
     <string name="radar_action_derender">Ausblenden</string>
     <string name="radar_action_estate_ban">Estate-Sperre</string>
     <string name="radar_action_freeze">Einfrieren</string>
@@ -866,6 +879,7 @@
     <string name="social_voice_resume_audio_cd">Sprachaudio durch eine andere App pausiert. Tippen zum Fortsetzen.</string>
     <string name="social_voice_route_bluetooth">Bluetooth-Headset</string>
     <string name="social_voice_route_earpiece">Hörmuschel</string>
+    <string name="social_voice_route_hearing_aid">Hörgerät</string>
     <string name="social_voice_route_speaker">Lautsprecher</string>
     <string name="social_voice_route_usb_headset">USB-Headset</string>
     <string name="social_voice_route_wired_headset">Kabel-Headset</string>

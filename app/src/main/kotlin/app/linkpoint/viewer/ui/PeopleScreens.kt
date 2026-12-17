@@ -106,7 +106,6 @@ import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
-import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -1516,8 +1515,15 @@ fun FriendsScreen(host: ViewerHost) {
                                                     }
                                                     val markerColor = when {
                                                         blocked -> cs.error
-                                                        resolvedSet.colorArgb != null -> Color(resolvedSet.colorArgb!!)
+
+                                                        resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
+                                                            colorArgb = resolvedSet.colorArgb!!,
+                                                            surface = cs.surfaceContainerHigh,
+                                                            minRatio = ColorContrast.WCAG_AA_CHROME,
+                                                        )
+
                                                         f.online == true -> LocalLinkpoint.current.ok
+
                                                         else -> cs.outlineVariant
                                                     }
                                                     RadarMarkerIcon(
@@ -1797,8 +1803,30 @@ internal fun RadarScreenContent(
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmEstateBanTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var pendingParcelBanTarget by remember { mutableStateOf<PendingParcelBanTarget?>(null) }
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
+    pendingParcelBanTarget?.let { target ->
+        ParcelBanDurationDialog(
+            residentName = target.displayName,
+            onDismiss = { pendingParcelBanTarget = null },
+            onConfirm = { expiryEpochSeconds ->
+                pendingParcelBanTarget = null
+                val _ = runConnectedSessionAction(host.session) {
+                    val updated = upsertParcelBanEntry(
+                        existing = parcelBannedList,
+                        agentId = target.agentId,
+                        expiryEpochSeconds = expiryEpochSeconds,
+                        name = target.entryName,
+                    )
+                    val _ = host.session.updateParcelAccessList(
+                        isBanList = true,
+                        entries = updated,
+                    )
+                }
+            },
+        )
+    }
     confirmEstateBanTarget?.let { (targetId, targetName) ->
         ConfirmDestructiveDialog(
             title = stringResource(R.string.radar_estate_ban_confirm_title),
@@ -2531,7 +2559,13 @@ internal fun RadarScreenContent(
                                 when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
                                     RadarMarkerKind.FRIEND -> {
                                         val setColor = ContactSets.resolve(contactSetState, a.id, isBlocked = false)
-                                            .colorArgb?.let { Color(it) }
+                                            .colorArgb?.let {
+                                                contrastSafeContactColor(
+                                                    colorArgb = it,
+                                                    surface = radarSurfaceColor,
+                                                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                                                )
+                                            }
                                         friendHaloPath.reset()
                                         friendHaloPath.moveTo(p.x, p.y - 10f)
                                         friendHaloPath.lineTo(p.x + 10f, p.y)
@@ -3537,7 +3571,13 @@ internal fun RadarScreenContent(
                         val bandColor = bandColorFor(band)
                         val markerTint = when {
                             blocked -> cs.error
-                            resolvedSet.colorArgb != null -> Color(resolvedSet.colorArgb!!)
+
+                            resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
+                                colorArgb = resolvedSet.colorArgb!!,
+                                surface = cs.surfaceContainerHigh,
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+
                             else -> bandColor
                         }
                         val bearing = RadarElevationLogic.computeCompassBearing(
@@ -4044,14 +4084,11 @@ internal fun RadarScreenContent(
                                                         "resident",
                                                     ),
                                                     onClick = {
-                                                        val _ = runConnectedSessionAction(host.session) {
-                                                            val updated = (parcelBannedList.filterNot { it.agentId == a.id }) +
-                                                                ParcelAccessEntry(a.id, name = a.name.orEmpty())
-                                                            val _ = host.session.updateParcelAccessList(
-                                                                isBanList = true,
-                                                                entries = updated,
-                                                            )
-                                                        }
+                                                        pendingParcelBanTarget = PendingParcelBanTarget(
+                                                            agentId = a.id,
+                                                            displayName = residentDisplayName,
+                                                            entryName = a.name.orEmpty(),
+                                                        )
                                                     },
                                                     modifier = Modifier.testTag("radar_action_ban"),
                                                 )

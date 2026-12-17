@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -73,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -97,6 +97,13 @@ internal fun BodyShapeStudioContent(
     modifier: Modifier = Modifier,
     compactHeader: Boolean = false,
     onOpenLivePreview: (() -> Unit)? = null,
+    saveAndSyncShapeAction: suspend (ByteArray, Boolean, String?) -> Boolean = { params, saveAsNew, newShapeName ->
+        host.session.saveAndSyncShape(
+            visualParams = params,
+            saveAsNew = saveAsNew,
+            newShapeName = newShapeName,
+        )
+    },
 ) {
     val selfId = host.session.selfId
     val ctx = LocalContext.current
@@ -112,8 +119,6 @@ internal fun BodyShapeStudioContent(
     val isConnected = connState == ConnectionState.CONNECTED
     val isSyncInProgress = syncState.isActive
     val editorState by host.appearanceDraft.state.collectAsState()
-    val canUndoShape by host.appearanceDraft.canUndo.collectAsState()
-    val canRedoShape by host.appearanceDraft.canRedo.collectAsState()
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -246,10 +251,10 @@ internal fun BodyShapeStudioContent(
                 disconnectedError = disconnectedMessage,
             ) {
                 syncedOk =
-                    host.session.saveAndSyncShape(
-                        visualParams = padVisualParams(host.appearanceDraft.state.value.params),
-                        saveAsNew = saveAsNew,
-                        newShapeName = newShapeName,
+                    saveAndSyncShapeAction(
+                        padVisualParams(host.appearanceDraft.state.value.params),
+                        saveAsNew,
+                        newShapeName,
                     )
                 syncedOk
             }
@@ -258,7 +263,9 @@ internal fun BodyShapeStudioContent(
                 host.appearanceDraft.onSyncFinishedWithError()
             } else if (!syncedOk) {
                 val failedMessage = (host.session.appearanceSyncState.value as? AppearanceSyncState.Failed)?.message
-                syncError = failedMessage?.takeIf { it.isNotBlank() } ?: "Could not save body shape."
+                syncError =
+                    failedMessage?.takeIf { it.isNotBlank() }
+                        ?: ctx.getString(R.string.settings_outfits_appearance_shape_save_failed)
                 host.appearanceDraft.onSyncFinishedWithError()
             }
         }
@@ -316,6 +323,7 @@ internal fun BodyShapeStudioContent(
                             onRevert = ::handleRevert,
                             onResetNeutral = ::handleResetNeutral,
                             onSyncToGrid = ::handleSyncToGrid,
+                            onSaveAsNew = { showSaveAsDialog = true },
                         )
                         BodyShapeStatusBanner(
                             hydrated = editorState.hydrated,
@@ -331,16 +339,8 @@ internal fun BodyShapeStudioContent(
                     ThemedToolPanel(
                         title = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
                         subtitle = stringResource(R.string.settings_outfits_appearance_live_shape_subtitle),
-                        headerActions = {
-                            ThemedUndoRedoHeaderActions(
-                                canUndo = canUndoShape && !isSyncInProgress,
-                                canRedo = canRedoShape && !isSyncInProgress,
-                                onUndo = ::handleUndo,
-                                onRedo = ::handleRedo,
-                                undoTestTag = "shape_undo_button",
-                                redoTestTag = "shape_redo_button",
-                            )
-                            if (onOpenLivePreview != null) {
+                        headerActions = if (onOpenLivePreview != null) {
+                            {
                                 ThemedHudChip(
                                     label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
                                     icon = Icons.Filled.ViewInAr,
@@ -351,6 +351,8 @@ internal fun BodyShapeStudioContent(
                                         .testTag("shape_open_live_preview"),
                                 )
                             }
+                        } else {
+                            null
                         },
                     ) {
                         BodyShapeHistoryBar(
@@ -367,6 +369,7 @@ internal fun BodyShapeStudioContent(
                             onRevert = ::handleRevert,
                             onResetNeutral = ::handleResetNeutral,
                             onSyncToGrid = ::handleSyncToGrid,
+                            onSaveAsNew = { showSaveAsDialog = true },
                         )
                         BodyShapeStatusBanner(
                             hydrated = editorState.hydrated,
@@ -491,7 +494,10 @@ internal fun BodyShapeStudioContent(
                             } else {
                                 null
                             },
-                            enabled = editorState.hydrated,
+                            enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                                hydrated = editorState.hydrated,
+                                isSyncInProgress = isSyncInProgress,
+                            ),
                             precisionStep = 0.01f,
                             defaultValue = spec.defaultNormalized,
                             allowDirectInput = true,
@@ -651,62 +657,99 @@ private fun BodyShapeActionRow(
     onRevert: () -> Unit,
     onResetNeutral: () -> Unit,
     onSyncToGrid: () -> Unit,
+    onSaveAsNew: () -> Unit,
 ) {
-    Row(
+    val canPersist = editorState.hydrated && isConnected && !isSyncInProgress
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ThemedButton(
-            onClick = onRevert,
-            variant = ThemedButtonVariant.OUTLINED,
-            enabled = editorState.canRevert && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("shape_revert"),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.settings_outfits_appearance_revert),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ThemedButton(
-            onClick = onResetNeutral,
-            variant = ThemedButtonVariant.OUTLINED,
-            enabled = editorState.hydrated && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("shape_reset_defaults"),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_outfits_appearance_reset_neutral),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ThemedButton(
-            onClick = onSyncToGrid,
-            enabled = editorState.hydrated && isConnected && !isSyncInProgress,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("shape_sync_grid"),
-        ) {
-            if (isSyncInProgress) {
-                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-            } else {
-                Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+            ThemedButton(
+                onClick = onRevert,
+                variant = ThemedButtonVariant.OUTLINED,
+                enabled = editorState.canRevert && !isSyncInProgress,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shape_revert"),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_revert),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = stringResource(R.string.settings_outfits_appearance_sync_to_grid),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ThemedButton(
+                onClick = onResetNeutral,
+                variant = ThemedButtonVariant.OUTLINED,
+                enabled = editorState.hydrated && !isSyncInProgress,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shape_reset_defaults"),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_reset_neutral),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedButton(
+                onClick = onSyncToGrid,
+                enabled = canPersist,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shape_sync_grid"),
+            ) {
+                if (isSyncInProgress) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                } else {
+                    Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_sync_to_grid),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onSaveAsNew,
+                variant = ThemedButtonVariant.OUTLINED,
+                enabled = canPersist,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shape_save_as_new"),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_save_as_new_shape),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -731,7 +774,11 @@ private fun BodyShapeStatusBanner(
                 .testTag("shape_hydrating_status")
                 .linkpointPoliteStatus(hydratingText, mergeDescendants = true),
         ) {
-            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+            CrystalLoader(
+                modifier = Modifier.size(16.dp),
+                variant = CrystalLoaderVariant.Inline,
+                bounded = true,
+            )
             Text(
                 text = hydratingText,
                 style = MaterialTheme.typography.labelMedium,
@@ -766,6 +813,7 @@ private fun BodyShapeStatusBanner(
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
                         variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
                     )
                     Text(
                         text = progressText,
@@ -927,9 +975,6 @@ fun BodyShapeStudioSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val selfId = host.session.selfId
-    val editorState by host.appearanceDraft.state.collectAsState()
-    val canUndoShape by host.appearanceDraft.canUndo.collectAsState()
-    val canRedoShape by host.appearanceDraft.canRedo.collectAsState()
     val syncState by host.session.appearanceSyncState.collectAsState()
     var localExpanded by rememberSaveable { mutableStateOf(true) }
     val expanded = collapsedOverride?.let { !it } ?: localExpanded
@@ -942,9 +987,15 @@ fun BodyShapeStudioSheet(
     }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val requestClose = {
+        // Read live state at click time, not the composition snapshot:
+        // the discard guard must reflect the draft as it stands when
+        // the resident taps close, even if a recomposition is pending.
         when {
-            syncState.isActive -> Unit
-            editorState.hasDirtyLayerInSlot(WearableType.SHAPE) -> showDiscardConfirm = true
+            host.session.appearanceSyncState.value.isActive -> Unit
+
+            host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) ->
+                showDiscardConfirm = true
+
             else -> onClose()
         }
     }
@@ -965,24 +1016,9 @@ fun BodyShapeStudioSheet(
         onClose = requestClose,
         closeTestTag = "shape_sheet_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
+        closeEnabled = !syncState.isActive,
         showBody = expanded,
         headerActions = {
-            ThemedUndoRedoHeaderActions(
-                canUndo = canUndoShape && !syncState.isActive,
-                canRedo = canRedoShape && !syncState.isActive,
-                onUndo = {
-                    host.appearanceDraft.undo()?.let { restored ->
-                        applyShapePreviewToScene(host, selfId, restored.previewParams)
-                    }
-                },
-                onRedo = {
-                    host.appearanceDraft.redo()?.let { restored ->
-                        applyShapePreviewToScene(host, selfId, restored.previewParams)
-                    }
-                },
-                undoTestTag = "shape_sheet_undo_button",
-                redoTestTag = "shape_sheet_redo_button",
-            )
             ThemedIconButton(
                 onClick = toggleExpanded,
                 modifier = Modifier

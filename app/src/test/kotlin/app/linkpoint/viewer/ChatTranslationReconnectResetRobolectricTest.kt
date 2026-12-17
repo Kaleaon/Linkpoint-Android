@@ -34,6 +34,9 @@ import org.robolectric.annotation.Config
 class ChatTranslationReconnectResetRobolectricTest {
 
     private class StubTranslationEngine : ChatTranslationEngine {
+        var clearCacheCalls = 0
+        var releaseTranslatorsCalls = 0
+
         override suspend fun identifyLanguage(text: String): String = "es"
 
         override suspend fun isModelDownloaded(languageCode: String): Boolean = true
@@ -59,15 +62,23 @@ class ChatTranslationReconnectResetRobolectricTest {
 
         override suspend fun deleteModel(languageCode: String): Result<Unit> = Result.success(Unit)
 
-        override fun clearCache() = Unit
+        override fun clearCache() {
+            clearCacheCalls++
+        }
+
+        override fun releaseTranslators() {
+            releaseTranslatorsCalls++
+        }
 
         override fun close() = Unit
     }
 
-    private fun installStubEngine(controller: ChatTranslationController) {
+    private fun installStubEngine(controller: ChatTranslationController): StubTranslationEngine {
+        val stub = StubTranslationEngine()
         val field = ChatTranslationController::class.java.getDeclaredField("engine")
         field.isAccessible = true
-        field.set(controller, StubTranslationEngine())
+        field.set(controller, stub)
+        return stub
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -100,7 +111,7 @@ class ChatTranslationReconnectResetRobolectricTest {
     fun cancelLoginResetsChatTranslationSessionState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        installStubEngine(host.chatTranslationController)
+        val stub = installStubEngine(host.chatTranslationController)
 
         seedTranslationState(host.chatTranslationController, messageId = 101L)
         val epochBefore = host.chatTranslationController.sessionEpoch.value
@@ -110,13 +121,15 @@ class ChatTranslationReconnectResetRobolectricTest {
         assertEquals(epochBefore + 1L, host.chatTranslationController.sessionEpoch.value)
         assertTrue(host.chatTranslationController.messageStates.value.isEmpty())
         assertTrue(host.chatTranslationController.conversationDetectedLanguages.value.isEmpty())
+        assertEquals(1, stub.clearCacheCalls)
+        assertEquals(1, stub.releaseTranslatorsCalls)
     }
 
     @Test
     fun kickedDisconnectNoticeResetsChatTranslationSessionState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        installStubEngine(host.chatTranslationController)
+        val stub = installStubEngine(host.chatTranslationController)
 
         seedTranslationState(host.chatTranslationController, messageId = 102L)
         val epochBefore = host.chatTranslationController.sessionEpoch.value
@@ -131,13 +144,15 @@ class ChatTranslationReconnectResetRobolectricTest {
 
         assertTrue(host.chatTranslationController.messageStates.value.isEmpty())
         assertTrue(host.chatTranslationController.conversationDetectedLanguages.value.isEmpty())
+        assertEquals(1, stub.clearCacheCalls)
+        assertEquals(1, stub.releaseTranslatorsCalls)
     }
 
     @Test
     fun disablingAutoReconnectWhileDisconnectedResetsChatTranslationSessionState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        installStubEngine(host.chatTranslationController)
+        val stub = installStubEngine(host.chatTranslationController)
         assertEquals(ConnectionState.DISCONNECTED, host.session.state.value)
 
         seedTranslationState(host.chatTranslationController, messageId = 103L)
@@ -148,14 +163,17 @@ class ChatTranslationReconnectResetRobolectricTest {
         assertEquals(epochBefore + 1L, host.chatTranslationController.sessionEpoch.value)
         assertTrue(host.chatTranslationController.messageStates.value.isEmpty())
         assertTrue(host.chatTranslationController.conversationDetectedLanguages.value.isEmpty())
+        assertEquals(1, stub.clearCacheCalls)
+        assertEquals(1, stub.releaseTranslatorsCalls)
     }
 
     @Test
     fun terminalAutoReconnectCallbacksResetChatTranslationSessionState() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
+            val stub = StubTranslationEngine()
             val controller = ChatTranslationController(
-                engine = StubTranslationEngine(),
+                engine = stub,
                 scope = scope,
                 targetLanguageProvider = { "en" },
                 wifiOnlyProvider = { true },
@@ -219,6 +237,8 @@ class ChatTranslationReconnectResetRobolectricTest {
             withTimeout(5_000L) { exhausted.await() }
             assertEquals(epochBeforeExhausted + 1L, controller.sessionEpoch.value)
             assertTrue(controller.messageStates.value.isEmpty())
+            assertEquals(3, stub.clearCacheCalls)
+            assertEquals(3, stub.releaseTranslatorsCalls)
         } finally {
             scope.cancel()
         }

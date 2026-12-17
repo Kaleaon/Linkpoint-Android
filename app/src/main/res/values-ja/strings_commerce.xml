@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">%1$s を %2$s で購入しました</string>
+    <string name="commerce_area_search_buy_price">%1$s で購入</string>
+    <string name="commerce_area_search_confirm_buy_message">「%1$s」(%2$s) を %3$s で購入しますか？</string>
+    <string name="commerce_area_search_confirm_buy_title">%1$s を購入しますか？</string>
+    <string name="commerce_area_search_filter_max_price">最高 L$</string>
+    <string name="commerce_area_search_filter_min_price">最低 L$</string>
+    <string name="commerce_area_search_filter_sale_header">販売</string>
+    <string name="commerce_area_search_sale_badge">販売中 · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">変換 .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Collada XMLの幾何学、ノーマル、UV、材料をバイナリglTF 2.0(.glb)に変換する…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">メッシュ対応(%1$sトライ)</string>
@@ -91,9 +99,9 @@
     <string name="commerce_inv_texture_preview_cd">%1$s のテクスチャプレビュー</string>
     <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_inventory_properties_discard_title">未保存の変更を破棄しますか？</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s バイト UTF-8</string>
+    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d バイト</string>
     <string name="commerce_inventory_shopping_too_close">閉じる</string>
-    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">ノートカードボディ(UTF-8)</string>
+    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">ノートカード本文</string>
     <string name="commerce_inventory_shopping_too_notecard_title">ノートカードのタイトル</string>
     <string name="commerce_inventory_shopping_too_retry">再試行</string>
     <string name="commerce_inventory_shopping_too_saving">保存…</string>
@@ -133,8 +141,18 @@
     <string name="commerce_mesh_upload_inventory_item_name">在庫項目名</string>
     <string name="commerce_mesh_upload_next_owner_permissions">次-所有者の許可</string>
     <string name="commerce_mesh_upload_photo_picker">フォトピッカー</string>
+    <string name="commerce_notecard_body_too_large">ノートカードが上限 %1$d バイトを %2$d バイト超えています。</string>
+    <string name="commerce_notecard_create_action">作成</string>
     <string name="commerce_notecard_discard_body">「%1$s」への編集はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_notecard_discard_title">未保存の変更を破棄しますか？</string>
+    <string name="commerce_notecard_edit_title">編集: %1$s</string>
+    <string name="commerce_notecard_loading_label">ノートカードを読み込み中…</string>
+    <string name="commerce_notecard_new_title">新しいノートカード</string>
+    <string name="commerce_notecard_ready_to_create">作成できます</string>
+    <string name="commerce_notecard_save_action">保存</string>
+    <string name="commerce_notecard_save_failed">ノートカードの保存に失敗しました。</string>
+    <string name="commerce_notecard_saving_label">ノートカードを保存中…</string>
+    <string name="commerce_notecard_unsaved_changes">未保存の変更</string>
     <string name="commerce_object_buy_cancel">キャンセル</string>
     <string name="commerce_object_buy_close_preview">購入プレビューを閉じる</string>
     <string name="commerce_object_buy_confirm">%1$sを購入することを確認します</string>

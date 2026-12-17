@@ -110,10 +110,10 @@ object MeshUploadEncoder {
         val header = LlsdBinary.encode(headerMap)
         val out = ByteArray(header.size + offset)
         var cursor = 0
-        System.arraycopy(header, 0, out, cursor, header.size)
+        header.copyInto(out, destinationOffset = cursor, startIndex = 0, endIndex = header.size)
         cursor += header.size
         for ((_, block) in blocks) {
-            System.arraycopy(block, 0, out, cursor, block.size)
+            block.copyInto(out, destinationOffset = cursor, startIndex = 0, endIndex = block.size)
             cursor += block.size
         }
 

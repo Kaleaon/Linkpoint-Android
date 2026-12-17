@@ -90,6 +90,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -129,6 +130,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.security.findActivity
@@ -495,7 +497,7 @@ private fun Main(
 
                 // Presented in branded TeleportModalSheet
                 is ViewerNotice.Disconnected -> snack.showSnackbar(
-                    context.getString(R.string.shell_root_disconnected_reason, n.reason),
+                    context.getString(R.string.shell_root_disconnected_reason, n.typedReason.formatLocalized(context)),
                 )
 
                 is ViewerNotice.Error -> {
@@ -504,7 +506,7 @@ private fun Main(
                             localizedTeleportFailureNotice(
                                 context = context,
                                 reasonCode = n.reasonCode,
-                                fallbackText = n.text,
+                                fallbackText = n.typedReason.formatLocalized(context),
                             ),
                         )
                     }
@@ -1233,6 +1235,12 @@ private fun Main(
                         destination = resolved.destination
                         splitPaneTab = resolved.splitPaneTab
                     }
+                    val layoutState by host.layoutState.collectAsState()
+                    val activeLayout = LocalLinkpointLayout.current
+                    val packGeometry =
+                        remember(layoutState.packKey, activeLayout.key) {
+                            LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
+                        }
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -1251,6 +1259,7 @@ private fun Main(
                             dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                             layout = LocalLinkpointLayout.current,
                             look = LocalLinkpointLook.current,
+                            packGeometry = packGeometry,
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
@@ -1323,6 +1332,7 @@ private fun Main(
                 )
             }
             ExternalTeleportConfirmDialog(host)
+            ExternalLocalRegionPairingDialog(host)
             CrossGridReminderTeleportConfirmDialog(host)
             UriChatCommandConfirmDialog(host)
             UriGroupInspectorDialog(host)
@@ -1692,6 +1702,29 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
             }
         }
     }
+}
+
+@Composable
+private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
+    val pending by host.pendingLocalRegionPairing.collectAsState()
+    val payload = pending ?: return
+    val scope = rememberCoroutineScope()
+    app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog(
+        payload = payload,
+        onConfirm = {
+            host.dismissLocalRegionPairing()
+            scope.launch {
+                try {
+                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: "Local Region")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort custom grid save; user can still add manually from LoginScreen.
+                }
+            }
+        },
+        onDismiss = host::dismissLocalRegionPairing,
+    )
 }
 
 @Composable
@@ -2698,20 +2731,28 @@ private fun PolishedGlassShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             NavigationRail(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
-                modifier = Modifier.testTag("shell_polished_rail"),
+                modifier = Modifier
+                    .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
+                    .testTag("shell_polished_rail"),
             ) {
                 Column(
                     modifier =
                     Modifier
                         .verticalScroll(rememberScrollState())
                         .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
+                    verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 6.dp)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height((spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)))
@@ -2748,7 +2789,7 @@ private fun PolishedGlassShell(
                     }
                 }
             }
-            VerticalDivider(color = cs.outlineVariant)
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
         }
         ShellScaffoldFrame(
             state = state,
@@ -2801,12 +2842,14 @@ private fun PolishedGlassShell(
                         modifier =
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(min = dockBarHeight)
                             .testTag("shell_polished_dock"),
                         shape = MaterialTheme.shapes.large,
                         color = cs.surfaceContainerHigh,
                         contentColor = cs.onSurface,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
-                        tonalElevation = 4.dp,
+                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant.copy(alpha = 0.7f)),
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -2875,17 +2918,24 @@ private fun TerminalWireframeShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = 124.dp,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
                 Modifier
                     .fillMaxHeight()
                     .background(cs.surface)
+                    .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_terminal_rail"),
                 contentPadding = PaddingValues((spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
-                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(2.dp, 8.dp)),
             ) {
                 Text(
                     stringResource(R.string.shell_root_nav),
@@ -2904,14 +2954,14 @@ private fun TerminalWireframeShell(
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(navShape)
-                            .border(1.dp, if (active) cs.primary else cs.outlineVariant, navShape)
+                            .border(chromeRuleWidth, if (active) cs.primary else cs.outlineVariant, navShape)
                             .background(if (active) cs.primaryContainer else cs.surface, navShape)
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             )
-                            .shellChatDropTarget(state, dest, MaterialTheme.shapes.small)
+                            .shellChatDropTarget(state, dest, navShape)
                             .padding(horizontal = 8.dp, vertical = 8.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2935,7 +2985,7 @@ private fun TerminalWireframeShell(
                     }
                 }
             }
-            VerticalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.5f))
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
         }
 
         ShellScaffoldFrame(
@@ -2960,7 +3010,7 @@ private fun TerminalWireframeShell(
                         titleStyle = MaterialTheme.typography.titleSmall,
                         titleColor = cs.primary,
                     )
-                    HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                 }
             },
             bottomBar = {
@@ -2968,11 +3018,13 @@ private fun TerminalWireframeShell(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = dockBarHeight)
                         .background(cs.surface)
+                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
                         .safeBottomBarPadding()
                         .testTag("shell_terminal_bar"),
                 ) {
-                    HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -3055,8 +3107,14 @@ private fun LcarsSplitFrameShell(
     val cs = MaterialTheme.colorScheme
     val layout = state.layout
     val look = state.look
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth, fallback = 0.dp)
+    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val imeVisible = rememberImeVisible()
-    val spineWidth = rememberAdaptiveRailWidth(114.dp)
+    val spineWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
@@ -3462,7 +3520,7 @@ private fun LcarsSplitFrameShell(
                         }
                     }
 
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(panelGap))
                 }
 
                 // Main content viewport nestled inside the LCARS elbow (or full-width on compact)
@@ -3479,6 +3537,9 @@ private fun LcarsSplitFrameShell(
                     },
                     color = cs.surface,
                     contentColor = cs.onSurface,
+                    border = chromeBorder,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
                 ) {
                     content()
                 }
@@ -3487,9 +3548,13 @@ private fun LcarsSplitFrameShell(
             if (!state.isWide && !imeVisible) {
                 Surface(
                     color = cs.surface,
+                    border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = dockBarHeight)
                         .testTag("shell_lcars_bar"),
                 ) {
                     AdaptiveCompactNavBar(
@@ -3562,20 +3627,27 @@ private fun MetroPivotShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = 136.dp,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
                 Modifier
                     .fillMaxHeight()
                     .background(cs.background)
+                    .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_metro_rail"),
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
                     vertical = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
                 ),
-                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(2.dp, 8.dp)),
             ) {
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
@@ -3619,7 +3691,7 @@ private fun MetroPivotShell(
                     }
                 }
             }
-            VerticalDivider(thickness = 1.dp, color = cs.outlineVariant.copy(alpha = 0.4f))
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.4f))
         }
 
         ShellScaffoldFrame(
@@ -3726,7 +3798,9 @@ private fun MetroPivotShell(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = dockBarHeight)
                         .background(cs.surfaceContainerLow)
+                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
                         .safeBottomBarPadding()
                         .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
                         .testTag("shell_metro_appbar"),
@@ -3764,6 +3838,12 @@ private fun RuleAndRailShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
 
     Row(
         modifier =
@@ -3774,14 +3854,15 @@ private fun RuleAndRailShell(
     ) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = 92.dp,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
                 Modifier
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
+                    .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_rule_rail_rail"),
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp)),
-                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 6.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(10.dp))
@@ -3850,7 +3931,7 @@ private fun RuleAndRailShell(
                 }
             }
 
-            VerticalDivider(thickness = 1.dp, color = cs.outlineVariant)
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
         }
 
         ShellScaffoldFrame(
@@ -3869,9 +3950,9 @@ private fun RuleAndRailShell(
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
                     // Signature double hairline architectural rule
-                    HorizontalDivider(thickness = 1.dp, color = cs.primary)
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
                     Spacer(Modifier.height(2.dp))
-                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+                    HorizontalDivider(thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp), color = cs.outlineVariant)
                 }
             },
             bottomBar = {
@@ -3879,13 +3960,15 @@ private fun RuleAndRailShell(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = dockBarHeight)
                         .background(cs.surfaceContainerLow)
+                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
                         .safeBottomBarPadding()
                         .testTag("shell_rule_rail_bar"),
                 ) {
-                    HorizontalDivider(thickness = 1.dp, color = cs.primary)
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
                     Spacer(Modifier.height(2.dp))
-                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+                    HorizontalDivider(thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp), color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -3958,20 +4041,27 @@ private fun PressEditorialShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = 116.dp,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
                 Modifier
                     .fillMaxHeight()
                     .background(cs.background)
+                    .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_press_rail"),
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
                     vertical = spacingUnit.coerceIn(8.dp, 14.dp),
                 ),
-                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(0.dp, 6.dp)),
             ) {
                 Text(
                     stringResource(R.string.shell_root_contents),
@@ -4015,10 +4105,10 @@ private fun PressEditorialShell(
                         )
                         ShellTabBadge(count = badgeCount, destination = dest, active = active)
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+                    HorizontalDivider(thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp), color = cs.outlineVariant)
                 }
             }
-            VerticalDivider(thickness = 1.dp, color = cs.outlineVariant)
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
         }
 
         ShellScaffoldFrame(
@@ -4036,13 +4126,13 @@ private fun PressEditorialShell(
                         titleStyle = MaterialTheme.typography.titleLarge,
                     )
                     HorizontalDivider(
-                        thickness = 1.5.dp,
+                        thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
                         color = cs.onBackground.copy(alpha = 0.75f),
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
                     Spacer(Modifier.height(2.dp))
                     HorizontalDivider(
-                        thickness = 0.5.dp,
+                        thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
                         color = cs.outlineVariant,
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
@@ -4053,11 +4143,13 @@ private fun PressEditorialShell(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = dockBarHeight)
                         .background(cs.surface)
+                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
                         .safeBottomBarPadding()
                         .testTag("shell_press_bar"),
                 ) {
-                    HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -4127,10 +4219,16 @@ private fun OrbitalHudShell(
     val capsuleShape = navShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = 88.dp,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
                 Modifier
                     .fillMaxHeight()
@@ -4140,7 +4238,7 @@ private fun OrbitalHudShell(
                     horizontal = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
                     vertical = spacingUnit.coerceIn(8.dp, 12.dp),
                 ),
-                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.75f).coerceIn(4.dp, 10.dp)),
+                verticalArrangement = Arrangement.spacedBy(panelGap.coerceIn(4.dp, 10.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -4195,7 +4293,7 @@ private fun OrbitalHudShell(
                     }
                 }
             }
-            VerticalDivider(color = cs.primary.copy(alpha = 0.25f))
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
         }
 
         ShellScaffoldFrame(
@@ -4205,14 +4303,15 @@ private fun OrbitalHudShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = capsuleShape,
                         color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
-                        tonalElevation = 4.dp,
+                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.4f)),
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
                     ) {
                         ShellHeaderRow(
                             state = state,
@@ -4246,11 +4345,13 @@ private fun OrbitalHudShell(
                         modifier =
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(min = dockBarHeight)
                             .testTag("shell_orbital_dock"),
                         shape = capsuleShape,
                         color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
-                        tonalElevation = 6.dp,
+                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.45f)),
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -4316,20 +4417,27 @@ private fun CompactDockShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 0.75.dp)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = 68.dp,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
                 Modifier
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
+                    .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_compact_rail"),
                 contentPadding = PaddingValues(
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
                     horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
                 ),
-                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(2.dp, 6.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 for (dest in NavDestination.ALL_ITEMS) {
@@ -4348,7 +4456,7 @@ private fun CompactDockShell(
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             )
-                            .shellChatDropTarget(state, dest, MaterialTheme.shapes.small)
+                            .shellChatDropTarget(state, dest, navShape)
                             .padding(vertical = 6.dp, horizontal = 2.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -4373,7 +4481,7 @@ private fun CompactDockShell(
                     }
                 }
             }
-            VerticalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
         }
 
         ShellScaffoldFrame(
@@ -4390,7 +4498,7 @@ private fun CompactDockShell(
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
-                    HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
                 }
             },
             bottomBar = {
@@ -4398,11 +4506,13 @@ private fun CompactDockShell(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = dockBarHeight)
                         .background(cs.surfaceContainerLow)
+                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
                         .safeBottomBarPadding()
                         .testTag("shell_compact_bar"),
                 ) {
-                    HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),

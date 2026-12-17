@@ -14,6 +14,8 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import java.util.Locale
 import java.util.UUID
 
 enum class LayerManagerCategory(val label: String) {
@@ -508,6 +510,7 @@ object BomLayerManagerLogic {
         filterSlot: WearableType? = null,
         category: LayerManagerCategory = LayerManagerCategory.ALL,
         query: String = "",
+        locale: Locale = Locale.getDefault(),
     ): List<InventoryWardrobeCandidate> {
         val cofId = inv.currentOutfitFolderId()
         val normalizedQuery = query.trim()
@@ -530,6 +533,7 @@ object BomLayerManagerLogic {
 
                 val resolved = inv.resolveItem(item)
                 if (inv.isLibraryItem(resolved)) continue
+                if (inv.isItemOrTargetInTrash(item, resolved)) continue
                 val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { "Unnamed item" }
                 if (normalizedQuery.isNotEmpty() &&
                     !resolvedName.contains(normalizedQuery, ignoreCase = true) &&
@@ -560,7 +564,8 @@ object BomLayerManagerLogic {
         return out.sortedWith(
             compareBy<InventoryWardrobeCandidate> { if (it.isAlreadyWorn) 1 else 0 }
                 .thenBy { it.wearableType?.code ?: 99 }
-                .thenBy { it.resolvedName.lowercase() },
+                .thenBy(LocaleFormatters.stringComparator(locale = locale)) { it.resolvedName }
+                .thenBy { it.targetItemId },
         )
     }
 

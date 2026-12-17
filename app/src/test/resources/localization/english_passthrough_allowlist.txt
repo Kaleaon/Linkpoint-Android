@@ -36,6 +36,7 @@ string:settings_cellular_data_saver_budget_mb
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
 string:settings_estate_top_objects_caption
+string:settings_graphics_badge_vulkan_below_1_2
 string:settings_keyword_alerts_preview_sender
 string:settings_parcel_bounds_zoom_level
 string:settings_security_threshold_preset_amount
@@ -62,9 +63,16 @@ string:world_area_search_range_512m
 string:world_build_studio_f
 string:world_gesture_editor_step_numbered_label
 string:world_gesture_editor_wait_combined_template
+string:world_lsl_script_editor_lang_lsl2
+string:world_lsl_script_editor_lang_mono
+string:world_lsl_script_editor_lang_slua
 string:world_lsl_script_editor_lsl2
 string:world_lsl_script_editor_match_case_short
 string:world_lsl_script_editor_mono
+string:world_lsl_script_editor_slua
+string:world_lsl_script_editor_target_lsl2
+string:world_lsl_script_editor_target_mono
+string:world_lsl_script_editor_target_slua
 string:world_map_coord_x
 string:world_map_coord_y
 string:world_map_coord_z
@@ -115,6 +123,7 @@ string:world_world_objs_fps_mb
 
 [values-pt-rBR]
 string:chat_link_clipboard_link_label
+string:commerce_inventory_shopping_too_bytes_utf_8
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:inventory_properties_sale_original
@@ -204,6 +213,10 @@ string:social_people_hub_tab_contacts
 string:social_people_message
 string:tab_inventory_rail
 string:tab_transactions
+string:upload_kind_animation_folder
+string:upload_kind_animation_short
+string:upload_kind_image_folder
+string:upload_kind_image_short
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
 string:world_build_studio_pbr_alpha_opaque

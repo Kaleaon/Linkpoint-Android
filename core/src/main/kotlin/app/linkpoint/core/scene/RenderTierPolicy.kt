@@ -48,6 +48,10 @@ data class RenderTierPolicy(
     val maxLitMaskedMaterialInstances: Int,
     /** Maximum cached transparent lit `MaterialInstance` slots in `Materials`. */
     val maxLitBlendMaterialInstances: Int,
+    /** Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted on this tier. */
+    val allowLitBlend: Boolean = true,
+    /** Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is permitted on this tier. */
+    val allowTwoPassBlend: Boolean = true,
     /** Square pixel dimension for Filament PBR terrain normal/MR `SAMPLER_2D_ARRAY` textures. */
     val terrainPbrArrayDimension: Int = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
     /** Maximum cached CPU-side PBR terrain normal/MR slice `ByteArray` entries in `TerrainPbrSliceCache`. */
@@ -108,6 +112,53 @@ data class RenderTierPolicy(
         return scaled.coerceAtLeast(floorDim).coerceAtMost(safeMax)
     }
 
+    /**
+     * Returns whether the Filament material identified by [name] is enabled on this tier.
+     *
+     * On [DeviceTier.CONSTRAINED], optional post-FX (`aurora_sky`, `god_rays`), local reflection
+     * probe GGX prefiltering (`probe_ggx_prefilter`), and dedicated planar mirrors (`prim_mirror`)
+     * are disabled, while `beacon`, `weather_precip`, and core world materials remain enabled.
+     */
+    fun isMaterialEnabled(name: String): Boolean = when (name) {
+        MATERIAL_AURORA_SKY,
+        MATERIAL_GOD_RAYS,
+        -> !capOptionalPostFx
+
+        MATERIAL_PROBE_GGX_PREFILTER -> allowLocalProbeCapture
+
+        MATERIAL_PRIM_MIRROR -> allowPlanarMirrors
+
+        else -> true
+    }
+
+    /**
+     * Returns the ordered subset of [optionalNames] enabled on this tier.
+     */
+    fun filterOptionalMaterialNames(optionalNames: List<String>): List<String> = optionalNames.filter(::isMaterialEnabled)
+
+    /**
+     * Returns the ordered subset of [materialNames] eligible for background shader variant warmup
+     * on this tier, omitting disabled tier materials and skipping two-pass blend variants when
+     * [allowTwoPassBlend] is `false`.
+     */
+    fun filterWarmupMaterialNames(
+        materialNames: List<String>,
+        allowTwoPassBlend: Boolean = true,
+    ): List<String> = materialNames.filter { name ->
+        isMaterialEnabled(name) && (allowTwoPassBlend || !isTwoPassBlendMaterial(name))
+    }
+
+    /**
+     * Returns the ordered subset of [candidateNames] that are enabled on this tier and not yet
+     * present in [loadedNames]. Used when upgrading to a higher [DeviceTier] at runtime.
+     */
+    fun missingEnabledMaterials(
+        candidateNames: List<String>,
+        loadedNames: Set<String>,
+    ): List<String> = candidateNames.filter { name ->
+        isMaterialEnabled(name) && name !in loadedNames
+    }
+
     companion object {
         const val CONSTRAINED_DYNAMIC_RES_MAX_SCALE: Float = 0.80f
         const val CONSTRAINED_DYNAMIC_RES_MIN_SCALE: Float = 0.55f
@@ -153,6 +204,15 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_CATEGORY_BEACONS: Int = 16
         const val STANDARD_MAX_CATEGORY_BEACONS: Int = BeaconClassifier.DEFAULT_MAX_BEACONS
 
+        const val MATERIAL_AURORA_SKY: String = "aurora_sky"
+        const val MATERIAL_GOD_RAYS: String = "god_rays"
+        const val MATERIAL_PROBE_GGX_PREFILTER: String = "probe_ggx_prefilter"
+        const val MATERIAL_PRIM_MIRROR: String = "prim_mirror"
+        const val MATERIAL_PRIM_BLEND_2PASS: String = "prim_blend_2pass"
+        const val MATERIAL_PRIM_LIT_BLEND_2PASS: String = "prim_lit_blend_2pass"
+
+        fun isTwoPassBlendMaterial(name: String): Boolean = name == MATERIAL_PRIM_BLEND_2PASS || name == MATERIAL_PRIM_LIT_BLEND_2PASS
+
         val CONSTRAINED: RenderTierPolicy = RenderTierPolicy(
             tier = DeviceTier.CONSTRAINED,
             dynamicResMaxScale = CONSTRAINED_DYNAMIC_RES_MAX_SCALE,
@@ -171,6 +231,8 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = CONSTRAINED_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = CONSTRAINED_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = CONSTRAINED_MAX_LIT_BLEND_INSTANCES,
+            allowLitBlend = false,
+            allowTwoPassBlend = false,
             terrainPbrArrayDimension = CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
@@ -190,7 +252,7 @@ data class RenderTierPolicy(
             dithering = FilamentDithering.TEMPORAL,
             maxSunShadowCascades = STANDARD_MAX_SUN_CASCADES,
             maxShadowMapSize = STANDARD_MAX_SHADOW_MAP_SIZE,
-            maxShadowType = FilamentShadowType.PCSS,
+            maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.HIGH,
             allowWaterRefraction = true,
             allowHeavyPostAndAa = true,
@@ -199,6 +261,8 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = STANDARD_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = STANDARD_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = STANDARD_MAX_LIT_BLEND_INSTANCES,
+            allowLitBlend = true,
+            allowTwoPassBlend = true,
             terrainPbrArrayDimension = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
@@ -211,6 +275,7 @@ data class RenderTierPolicy(
 
         val HIGH_END: RenderTierPolicy = STANDARD.copy(
             tier = DeviceTier.HIGH_END,
+            maxShadowType = FilamentShadowType.PCSS,
             maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
         )
 

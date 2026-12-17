@@ -591,4 +591,11 @@ class DynamicSHTest {
         assertEquals(0f, sh[1], 1e-6f)
         assertEquals(0f, sh[2], 1e-6f)
     }
+
+    @Test fun fingerprintHandlesNaNLikeMathRound() {
+        val zeroSh = FloatArray(DynamicSH.SH_COEFFS) { 0f }
+        val nanSh = FloatArray(DynamicSH.SH_COEFFS) { if (it % 3 == 0) Float.NaN else 0f }
+        val expected = DynamicSH.fingerprint(zeroSh, 0f)
+        assertEquals(expected, DynamicSH.fingerprint(nanSh, Float.NaN))
+    }
 }

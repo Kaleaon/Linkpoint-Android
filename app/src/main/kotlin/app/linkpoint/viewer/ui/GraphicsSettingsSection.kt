@@ -202,6 +202,7 @@ internal fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
     GraphicsCapabilityBadgeKey.FILAMENT_ONLY -> stringResource(R.string.settings_graphics_badge_filament_only)
     GraphicsCapabilityBadgeKey.BATTERY_SAVER -> stringResource(R.string.settings_graphics_badge_battery_saver)
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(R.string.settings_graphics_badge_constrained_tier)
+    GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2 -> stringResource(R.string.settings_graphics_badge_vulkan_below_1_2)
 }
 
 @Composable
@@ -290,6 +291,7 @@ internal fun GraphicsSettingsPanel(
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     val ssaoQuality by host.ssaoQuality.collectAsState()
     val ssrEnabled by host.ssrEnabled.collectAsState()
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsState()
     val bounceLightLevel by host.bounceLightLevel.collectAsState()
     val adaptiveExposure by host.adaptiveExposure.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
@@ -315,13 +317,15 @@ internal fun GraphicsSettingsPanel(
     val xrIpdMm by host.xrIpdMm.collectAsState()
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
+    val deviceTier by host.deviceTierState.collectAsState()
     val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
-    val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry) {
+    val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry, deviceTier) {
         AdaptiveVSyncController().resolve(
             mode = vsyncMode,
             displayRefreshHz = displayTelemetry.refreshRateHz,
             power = displayTelemetry.powerState,
             userFrameRateCap = frameRateCap,
+            deviceTier = deviceTier,
         )
     }
 
@@ -329,7 +333,6 @@ internal fun GraphicsSettingsPanel(
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
 
-    val deviceTier by host.deviceTierState.collectAsState()
     val deviceHardwareProfile by host.deviceHardwareProfile.collectAsState()
     val controlCap = remember(renderBackendStatus, deviceTier, batterySaver) {
         resolveGraphicsControlCapabilities(
@@ -796,6 +799,31 @@ internal fun GraphicsSettingsPanel(
                         }
                     }
                 }
+                val pbrBadgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel()
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_graphics_pbr_materials_title),
+                    summary = when (controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled)) {
+                        PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> stringResource(
+                            R.string.settings_graphics_pbr_materials_summary_vulkan_below_1_2,
+                            renderBackendStatus.vulkanCapability.versionLabel,
+                        )
+
+                        PbrMaterialsSummaryKey.ENABLED -> stringResource(
+                            R.string.settings_graphics_pbr_materials_summary_on,
+                        )
+
+                        PbrMaterialsSummaryKey.DISABLED -> stringResource(
+                            R.string.settings_graphics_pbr_materials_summary_off,
+                        )
+                    },
+                    checked = controlCap.effectivePbrMaterialsChecked(pbrMaterialsEnabled),
+                    enabled = controlCap.pbrMaterialsControlEnabled,
+                    onCheckedChange = { host.setPbrMaterialsEnabled(it) },
+                    titleAccessory = pbrBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
+                    modifier = Modifier.testTag("settings_pbr_materials_toggle"),
+                )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedLabeledSlider(
                     label = "Draw Distance",
@@ -925,6 +953,10 @@ internal fun GraphicsSettingsPanel(
                     checked = auroraSettings.progressiveAvatarStreaming,
                     onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
                     modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
+                )
+                AvatarLoadingSilhouetteSection(
+                    selectedMode = auroraSettings.avatarLoadingSilhouetteMode,
+                    onSelectMode = host::setAuroraAvatarLoadingSilhouetteMode,
                 )
             }
 
@@ -1201,7 +1233,7 @@ internal fun GraphicsSettingsPanel(
                 }
                 ThemedLabeledSlider(
                     label = "Atmospheric Fog Density",
-                    summary = "Scales height-aware atmospheric haze and directional sun inscatter",
+                    summary = "Scales atmospheric distance haze (plus height falloff and sun inscatter on GLES)",
                     value = auroraSettings.fogDensityMultiplier,
                     onValueChange = host::setAuroraFogDensityMultiplier,
                     valueRange = 0f..2f,
@@ -1352,6 +1384,58 @@ internal fun GraphicsSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_save_preset_input"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AvatarLoadingSilhouetteSection(
+    selectedMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode,
+    onSelectMode: (app.linkpoint.core.env.AvatarLoadingSilhouetteMode) -> Unit,
+) {
+    val layout = LocalLinkpointLayout.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = SettingsThemeStyle.formatTitle(
+                stringResource(R.string.settings_graphics_avatar_silhouette_title),
+                layout,
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ThemedRadioRow(
+                title = stringResource(R.string.settings_graphics_avatar_silhouette_fresnel_title),
+                summary = stringResource(R.string.settings_graphics_avatar_silhouette_fresnel_summary),
+                selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL) },
+                modifier = Modifier.testTag(
+                    "settings_avatar_silhouette_${app.linkpoint.core.env.AvatarLoadingSilhouetteMode.FRESNEL_REVEAL.prefKey}",
+                ),
+            )
+            ThemedRadioRow(
+                title = stringResource(R.string.settings_graphics_avatar_silhouette_simple_title),
+                summary = stringResource(R.string.settings_graphics_avatar_silhouette_simple_summary),
+                selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE,
+                onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE) },
+                modifier = Modifier.testTag(
+                    "settings_avatar_silhouette_${app.linkpoint.core.env.AvatarLoadingSilhouetteMode.SIMPLE_SILHOUETTE.prefKey}",
+                ),
+            )
+            ThemedRadioRow(
+                title = stringResource(R.string.settings_graphics_avatar_silhouette_off_title),
+                summary = stringResource(R.string.settings_graphics_avatar_silhouette_off_summary),
+                selected = selectedMode == app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF,
+                onClick = { onSelectMode(app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF) },
+                modifier = Modifier.testTag(
+                    "settings_avatar_silhouette_${app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF.prefKey}",
+                ),
             )
         }
     }

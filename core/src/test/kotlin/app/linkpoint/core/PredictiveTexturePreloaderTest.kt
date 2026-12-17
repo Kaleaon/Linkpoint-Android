@@ -918,7 +918,7 @@ class PredictiveTexturePreloaderTest {
         assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, hintsById[litDefaultTex])
         assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, hintsById[pbrBaseTex])
         assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, hintsById[pbrEmissiveTex])
-        assertEquals(PredictiveTextureUsageHint.LINEAR_COLOR, hintsById[fullbrightFaceTex])
+        assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, hintsById[fullbrightFaceTex])
         assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[pbrNormalTex])
         assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[pbrMrTex])
         assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[pbrOccTex])
@@ -927,8 +927,8 @@ class PredictiveTexturePreloaderTest {
         assertFalse(hintsById[bakedHead]!!.wantsLinear)
         assertTrue(hintsById[bakedHead]!!.allowCompactRgb565)
 
-        assertFalse(hintsById[fullbrightFaceTex]!!.wantsSrgb)
-        assertTrue(hintsById[fullbrightFaceTex]!!.wantsLinear)
+        assertTrue(hintsById[fullbrightFaceTex]!!.wantsSrgb)
+        assertFalse(hintsById[fullbrightFaceTex]!!.wantsLinear)
         assertTrue(hintsById[fullbrightFaceTex]!!.allowCompactRgb565)
 
         assertFalse(hintsById[pbrNormalTex]!!.wantsSrgb)
@@ -994,7 +994,7 @@ class PredictiveTexturePreloaderTest {
 
         val cfHint = hintsById[sharedColorAndFullbright]!!
         assertTrue("Merged lit+fullbright must keep SRGB", cfHint.wantsSrgb)
-        assertTrue("Merged lit+fullbright must keep LINEAR", cfHint.wantsLinear)
+        assertFalse("Merged lit+fullbright must not request duplicate LINEAR", cfHint.wantsLinear)
         assertTrue("Merged lit+fullbright keeps RGB565 allowed", cfHint.allowCompactRgb565)
 
         val lnHint = hintsById[sharedLitAndNormal]!!
@@ -1004,7 +1004,7 @@ class PredictiveTexturePreloaderTest {
         assertFalse("Merged lit+normal linear slot must keep RGB565 disabled", lnHint.allowCompactRgb565ForLinear)
 
         val fmHint = hintsById[sharedFullbrightAndMr]!!
-        assertFalse("Merged fullbright+metallicRoughness should not add SRGB", fmHint.wantsSrgb)
+        assertTrue("Merged fullbright+metallicRoughness must keep SRGB", fmHint.wantsSrgb)
         assertTrue("Merged fullbright+metallicRoughness must keep LINEAR", fmHint.wantsLinear)
         assertFalse("Merged fullbright+metallicRoughness must not relax disabled RGB565", fmHint.allowCompactRgb565)
     }

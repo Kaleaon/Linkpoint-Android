@@ -11,9 +11,12 @@ import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -553,6 +556,91 @@ object WorldRenderOptimization {
     )
 
     /**
+     * Exact immutable key of fields consumed by Filament's `ColorGrading.Builder`.
+     *
+     * Excludes bloom, Depth of Field, and view-level post flags so non-grading edits never trigger
+     * a synchronous 3D LUT rebuild on the render thread.
+     */
+    data class ColorGradingBuildKey(
+        val toneMapper: ToneMapperCurve,
+        val exposureEv: Float,
+        val contrast: Float,
+        val saturation: Float,
+        val temperature: Float,
+        val tint: Float,
+        val shadowsBalance: Float,
+        val midtonesBalance: Float,
+        val highlightsBalance: Float,
+        val lutQuality: ColorGradingLutQuality,
+        val wideColorGamutEnabled: Boolean,
+    ) {
+        /**
+         * Returns `true` when all color-grading look parameters match [other], ignoring LUT
+         * precision and display gamut mapping.
+         */
+        fun hasSameGradingInputs(other: ColorGradingBuildKey): Boolean = toneMapper == other.toneMapper &&
+            exposureEv == other.exposureEv &&
+            contrast == other.contrast &&
+            saturation == other.saturation &&
+            temperature == other.temperature &&
+            tint == other.tint &&
+            shadowsBalance == other.shadowsBalance &&
+            midtonesBalance == other.midtonesBalance &&
+            highlightsBalance == other.highlightsBalance
+    }
+
+    /** Settle delay before promoting an interactive `HIGH` 32³ LUT edit to `ULTRA` 64³. */
+    const val COLOR_GRADING_ULTRA_SETTLE_WINDOW_NANOS: Long = 200_000_000L
+
+    fun buildColorGradingKey(
+        grade: ResolvedCinematicGrade,
+        lutQuality: ColorGradingLutQuality,
+        wideColorGamutEnabled: Boolean,
+    ): ColorGradingBuildKey = ColorGradingBuildKey(
+        toneMapper = grade.toneMapper,
+        exposureEv = grade.exposureEv,
+        contrast = grade.contrast,
+        saturation = grade.saturation,
+        temperature = grade.temperature,
+        tint = grade.tint,
+        shadowsBalance = grade.shadowsBalance,
+        midtonesBalance = grade.midtonesBalance,
+        highlightsBalance = grade.highlightsBalance,
+        lutQuality = lutQuality,
+        wideColorGamutEnabled = wideColorGamutEnabled,
+    )
+
+    /**
+     * Cap interactive color-grading drags to [ColorGradingLutQuality.HIGH] (32³) while inputs are
+     * changing frame-to-frame, promoting to [ColorGradingLutQuality.ULTRA] (64³) once inputs remain
+     * stable past [settleWindowNanos].
+     *
+     * - First-frame initialization (`!hasAppliedColorGrading`) builds immediately at
+     *   [requestedLutQuality] without waiting for the settle window.
+     * - Never promotes [ColorGradingLutQuality.MEDIUM] or [ColorGradingLutQuality.HIGH].
+     */
+    fun resolveInteractiveColorGradingLutQuality(
+        requestedLutQuality: ColorGradingLutQuality,
+        hasAppliedColorGrading: Boolean,
+        nowNanos: Long,
+        lastGradingInputChangeNanos: Long?,
+        settleWindowNanos: Long = COLOR_GRADING_ULTRA_SETTLE_WINDOW_NANOS,
+    ): ColorGradingLutQuality {
+        if (requestedLutQuality != ColorGradingLutQuality.ULTRA) {
+            return requestedLutQuality
+        }
+        if (!hasAppliedColorGrading || lastGradingInputChangeNanos == null) {
+            return ColorGradingLutQuality.ULTRA
+        }
+        val elapsedNanos = nowNanos - lastGradingInputChangeNanos
+        return if (elapsedNanos < 0L || elapsedNanos >= settleWindowNanos) {
+            ColorGradingLutQuality.ULTRA
+        } else {
+            ColorGradingLutQuality.HIGH
+        }
+    }
+
+    /**
      * Resolve Filament `ColorGrading.Builder` LUT precision and Display P3 wide-color-gamut output.
      *
      * - Falls back to [ColorGradingLutQuality.MEDIUM] and [DisplayOutputColorSpace.SRGB] whenever
@@ -644,8 +732,10 @@ object WorldRenderOptimization {
 
     /**
      * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
-     * [preset], Battery Saver toggle, and thermal headroom/throttling state:
-     * - Battery Saver or thermal throttling drops anisotropy to `0f`.
+     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
+     * [conserveMode], and [gpuOverloaded] load policy:
+     * - Battery Saver, thermal throttling, [DeviceTier.CONSTRAINED], [conserveMode], or
+     *   [gpuOverloaded] drops anisotropy to `0f`.
      * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
      * - Otherwise returns [GraphicsPreset.anisotropyLevel] clamped to `0f..8f`.
      */
@@ -654,8 +744,18 @@ object WorldRenderOptimization {
         batterySaverEnabled: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        conserveMode: Boolean = false,
+        gpuOverloaded: Boolean = false,
     ): Float {
-        if (batterySaverEnabled || thermalThrottling || thermalTier == ThermalHeadroomTier.THROTTLED) {
+        if (
+            batterySaverEnabled ||
+            thermalThrottling ||
+            thermalTier == ThermalHeadroomTier.THROTTLED ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+            conserveMode ||
+            gpuOverloaded
+        ) {
             return MIN_ANISOTROPY_LEVEL
         }
         val base = clampAnisotropyLevel(preset.anisotropyLevel)
@@ -1381,26 +1481,282 @@ object WorldRenderOptimization {
 
     const val SHADER_PATH_PRIM_BLEND = "prim_blend"
     const val SHADER_PATH_PRIM_LIT_BLEND = "prim_lit_blend"
+    const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
+    const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
 
     /**
-     * Whether [path] is a Filament alpha-blended shader path, including the unlit Highlight
-     * Transparent diagnostic shader `"prim_blend_highlight"`.
+     * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted
+     * under the current power, frame-budget, and device-tier policy. Falls back to unlit
+     * `prim_blend` when Battery Saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE], or a
+     * constrained [RenderTierPolicy] (`!tierPolicy.allowLitBlend`) is active.
+     */
+    fun isLitBlendAllowed(
+        batterySaverActive: Boolean,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier,
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+    ): Boolean = !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        tierPolicy.allowLitBlend
+
+    /**
+     * Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is
+     * permitted under the current power, frame-budget, device-tier, and thermal-pressure policy.
+     * Falls back to single-pass blend materials when Battery Saver,
+     * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], `!tierPolicy.allowTwoPassBlend`, or
+     * elevated/throttling [thermalPressure] is active.
+     */
+    fun isTwoPassBlendAllowed(
+        batterySaverActive: Boolean,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier,
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        thermalPressure: ThermalPressure = ThermalPressure.NONE,
+    ): Boolean = !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        tierPolicy.allowTwoPassBlend &&
+        thermalPressure == ThermalPressure.NONE
+
+    /**
+     * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
+     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`) and the unlit Highlight Transparent
+     * diagnostic shader (`prim_blend_highlight`).
      */
     fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
         path == SHADER_PATH_PRIM_LIT_BLEND ||
+        path == SHADER_PATH_PRIM_BLEND_2PASS ||
+        path == SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
         path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
 
     /**
-     * Whether a Battery Saver / budget-tier `allowLitBlend` transition should trigger a material
-     * rebind for a face currently bound with [appliedShaderPath]. Faces already using the unlit
-     * `"prim_blend_highlight"` path do not depend on `allowLitBlend`.
+     * Partitioning plan for a multi-face Filament renderable.
+     *
+     * - All-opaque/masked objects keep a single primary entity at [FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD]
+     *   with [WaterRenderLayers.CASTER_LAYER_VALUES].
+     * - All-blend objects keep a single primary entity at [FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES]
+     *   with [WaterRenderLayers.NON_CASTER_LAYER_VALUES].
+     * - Mixed-face world objects split into an opaque/masked primary entity at
+     *   [FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD] (`CASTER_LAYER_VALUES`) and a companion
+     *   blended entity at [FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES]
+     *   (`NON_CASTER_LAYER_VALUES`).
+     * - HUD prims are never split and keep `waterLayerMaskValues == null`.
+     */
+    data class SplitRenderablePlan(
+        val primaryFaceIndices: IntArray,
+        val blendFaceIndices: IntArray,
+        val isMixed: Boolean,
+        val primaryPriority: Int,
+        val primaryWaterLayerMaskValues: Int?,
+        val blendPriority: Int?,
+        val blendWaterLayerMaskValues: Int?,
+    ) {
+        fun matchesPartition(primary: IntArray, blend: IntArray): Boolean = primaryFaceIndices.contentEquals(primary) &&
+            blendFaceIndices.contentEquals(blend)
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is SplitRenderablePlan) return false
+            return primaryFaceIndices.contentEquals(other.primaryFaceIndices) &&
+                blendFaceIndices.contentEquals(other.blendFaceIndices) &&
+                isMixed == other.isMixed &&
+                primaryPriority == other.primaryPriority &&
+                primaryWaterLayerMaskValues == other.primaryWaterLayerMaskValues &&
+                blendPriority == other.blendPriority &&
+                blendWaterLayerMaskValues == other.blendWaterLayerMaskValues
+        }
+
+        override fun hashCode(): Int {
+            var result = primaryFaceIndices.contentHashCode()
+            result = 31 * result + blendFaceIndices.contentHashCode()
+            result = 31 * result + isMixed.hashCode()
+            result = 31 * result + primaryPriority
+            result = 31 * result + (primaryWaterLayerMaskValues ?: 0)
+            result = 31 * result + (blendPriority ?: 0)
+            result = 31 * result + (blendWaterLayerMaskValues ?: 0)
+            return result
+        }
+    }
+
+    /**
+     * Resolve how an entity's faces should be partitioned across its primary renderable and
+     * optional companion blended renderable.
+     */
+    fun resolveSplitRenderablePlan(
+        shaderPaths: Array<String>,
+        isMirror: Boolean = false,
+        hud: Boolean = false,
+    ): SplitRenderablePlan {
+        if (hud) {
+            return SplitRenderablePlan(
+                primaryFaceIndices = IntArray(shaderPaths.size) { it },
+                blendFaceIndices = IntArray(0),
+                isMixed = false,
+                primaryPriority = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
+                primaryWaterLayerMaskValues = null,
+                blendPriority = null,
+                blendWaterLayerMaskValues = null,
+            )
+        }
+        var blendCount = 0
+        for (path in shaderPaths) {
+            if (isBlendShaderPath(path)) blendCount++
+        }
+        val opaqueCount = shaderPaths.size - blendCount
+        return when {
+            opaqueCount > 0 && blendCount > 0 -> {
+                val opaqueIndices = IntArray(opaqueCount)
+                val blendIndices = IntArray(blendCount)
+                var oIdx = 0
+                var bIdx = 0
+                for (i in shaderPaths.indices) {
+                    if (isBlendShaderPath(shaderPaths[i])) {
+                        blendIndices[bIdx++] = i
+                    } else {
+                        opaqueIndices[oIdx++] = i
+                    }
+                }
+                SplitRenderablePlan(
+                    primaryFaceIndices = opaqueIndices,
+                    blendFaceIndices = blendIndices,
+                    isMixed = true,
+                    primaryPriority = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
+                    primaryWaterLayerMaskValues = if (isMirror) null else WaterRenderLayers.CASTER_LAYER_VALUES,
+                    blendPriority = FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES,
+                    blendWaterLayerMaskValues = WaterRenderLayers.NON_CASTER_LAYER_VALUES,
+                )
+            }
+
+            blendCount > 0 -> SplitRenderablePlan(
+                primaryFaceIndices = IntArray(shaderPaths.size) { it },
+                blendFaceIndices = IntArray(0),
+                isMixed = false,
+                primaryPriority = FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES,
+                primaryWaterLayerMaskValues = if (isMirror) null else WaterRenderLayers.NON_CASTER_LAYER_VALUES,
+                blendPriority = null,
+                blendWaterLayerMaskValues = null,
+            )
+
+            else -> SplitRenderablePlan(
+                primaryFaceIndices = IntArray(shaderPaths.size) { it },
+                blendFaceIndices = IntArray(0),
+                isMixed = false,
+                primaryPriority = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
+                primaryWaterLayerMaskValues = if (isMirror) null else WaterRenderLayers.CASTER_LAYER_VALUES,
+                blendPriority = null,
+                blendWaterLayerMaskValues = null,
+            )
+        }
+    }
+
+    /**
+     * Pure-Kotlin lifecycle synchronizer shared by `WorldRenderer`, `AvatarRenderer`, and JVM
+     * lifecycle tests so primary and companion blended entities stay in lockstep across
+     * repartitioning, transforms, visibility, GPU skinning, shadow flags, AABBs, and teardown.
+     */
+    object SplitRenderableLifecycle {
+        data class SyncResult(
+            val blendEntity: Int,
+            val primaryFaceIndices: IntArray,
+            val blendFaceIndices: IntArray,
+            val rebuilt: Boolean,
+        )
+
+        /**
+         * Synchronize primary and companion blended entities for a dynamic `Drawn` object against
+         * [plan]. Rebuilds renderable components only when the face partition changes; otherwise
+         * updates priority and water-reflection layer masks in place.
+         */
+        fun syncDrawnSplit(
+            primaryEntity: Int,
+            currentBlendEntity: Int,
+            currentPrimaryFaceIndices: IntArray,
+            currentBlendFaceIndices: IntArray,
+            plan: SplitRenderablePlan,
+            hiddenInScene: Boolean,
+            createCompanionEntity: () -> Int,
+            destroyCompanionEntity: (Int) -> Unit,
+            rebuildRenderable: (entity: Int, faceIndices: IntArray, priority: Int, waterLayerMaskValues: Int?, addToScene: Boolean) -> Unit,
+            updatePriorityAndLayer: (entity: Int, priority: Int, waterLayerMaskValues: Int?) -> Unit,
+            applyCompanionTransform: (Int) -> Unit,
+            syncSkinningBones: (Int) -> Unit,
+        ): SyncResult {
+            val partitionChanged = !plan.matchesPartition(currentPrimaryFaceIndices, currentBlendFaceIndices) ||
+                (plan.isMixed && currentBlendEntity == 0) ||
+                (!plan.isMixed && currentBlendEntity != 0)
+            if (!partitionChanged) {
+                updatePriorityAndLayer(primaryEntity, plan.primaryPriority, plan.primaryWaterLayerMaskValues)
+                if (currentBlendEntity != 0 && plan.blendPriority != null) {
+                    updatePriorityAndLayer(currentBlendEntity, plan.blendPriority, plan.blendWaterLayerMaskValues)
+                }
+                return SyncResult(
+                    blendEntity = currentBlendEntity,
+                    primaryFaceIndices = currentPrimaryFaceIndices,
+                    blendFaceIndices = currentBlendFaceIndices,
+                    rebuilt = false,
+                )
+            }
+            var nextBlendEntity = currentBlendEntity
+            if (!plan.isMixed && nextBlendEntity != 0) {
+                destroyCompanionEntity(nextBlendEntity)
+                nextBlendEntity = 0
+            }
+            rebuildRenderable(
+                primaryEntity,
+                plan.primaryFaceIndices,
+                plan.primaryPriority,
+                plan.primaryWaterLayerMaskValues,
+                !hiddenInScene,
+            )
+            syncSkinningBones(primaryEntity)
+            if (plan.isMixed) {
+                if (nextBlendEntity == 0) {
+                    nextBlendEntity = createCompanionEntity()
+                    applyCompanionTransform(nextBlendEntity)
+                }
+                rebuildRenderable(
+                    nextBlendEntity,
+                    plan.blendFaceIndices,
+                    plan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES,
+                    plan.blendWaterLayerMaskValues,
+                    !hiddenInScene,
+                )
+                syncSkinningBones(nextBlendEntity)
+            }
+            return SyncResult(
+                blendEntity = nextBlendEntity,
+                primaryFaceIndices = plan.primaryFaceIndices,
+                blendFaceIndices = plan.blendFaceIndices,
+                rebuilt = true,
+            )
+        }
+
+        fun forEachEntity(primaryEntity: Int, blendEntity: Int, action: (Int) -> Unit) {
+            if (primaryEntity != 0) action(primaryEntity)
+            if (blendEntity != 0) action(blendEntity)
+        }
+
+        fun destroyEntities(
+            primaryEntity: Int,
+            blendEntity: Int,
+            destroyEntity: (Int) -> Unit,
+        ) {
+            if (blendEntity != 0) destroyEntity(blendEntity)
+            if (primaryEntity != 0) destroyEntity(primaryEntity)
+        }
+    }
+
+    /**
+     * Whether a Battery Saver / budget-tier / device-tier / thermal-pressure `allowLitBlend` or
+     * `allowTwoPassBlend` transition should trigger a material rebind for a face currently bound
+     * with [appliedShaderPath]. Faces already using the unlit `"prim_blend_highlight"` path do not
+     * depend on `allowLitBlend` or `allowTwoPassBlend`.
      */
     fun shouldRebindForBlendTierChange(
         appliedLitBlendAllowed: Boolean,
         allowLitBlend: Boolean,
         appliedShaderPath: String,
-    ): Boolean = appliedLitBlendAllowed != allowLitBlend &&
+        appliedTwoPassBlendAllowed: Boolean = true,
+        allowTwoPassBlend: Boolean = appliedTwoPassBlendAllowed,
+    ): Boolean = (appliedLitBlendAllowed != allowLitBlend || appliedTwoPassBlendAllowed != allowTwoPassBlend) &&
         appliedShaderPath != SHADER_PATH_PRIM_BLEND_HIGHLIGHT &&
         isBlendShaderPath(appliedShaderPath)
 
@@ -1551,6 +1907,8 @@ object WorldRenderOptimization {
         appliedHighlightTransparent: Boolean,
         appliedLitBlendAllowed: Boolean,
         allowLitBlend: Boolean,
+        appliedTwoPassBlendAllowed: Boolean = true,
+        allowTwoPassBlend: Boolean = appliedTwoPassBlendAllowed,
     ): EarlyRefreshFaceGuard {
         val wantEarlyHighlight = highlightTransparent && (
             staticHidden ||
@@ -1562,6 +1920,8 @@ object WorldRenderOptimization {
             appliedLitBlendAllowed = appliedLitBlendAllowed,
             allowLitBlend = allowLitBlend,
             appliedShaderPath = appliedShaderPath,
+            appliedTwoPassBlendAllowed = appliedTwoPassBlendAllowed,
+            allowTwoPassBlend = allowTwoPassBlend,
         )
         return EarlyRefreshFaceGuard(
             wantEarlyHighlight = wantEarlyHighlight,

@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarGroupEntry
@@ -52,6 +53,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
+import kotlin.math.PI
 
 /** Maximum bytes accepted for a single `ParcelOverlay` chunk payload (clamps malformed/varregion packets). */
 private const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
@@ -837,11 +839,11 @@ object Messages {
 
     /** Wrap an angle to [-pi, pi] so the quaternion's implied w (cos of half the angle) is never negative. */
     fun wrapAngle(a: Float): Float {
-        val twoPi = (2.0 * Math.PI).toFloat()
+        val twoPi = (2.0 * PI).toFloat()
         var x = a % twoPi
-        if (x > Math.PI) {
+        if (x > PI) {
             x -= twoPi
-        } else if (x < -Math.PI) {
+        } else if (x < -PI) {
             x += twoPi
         }
         return x
@@ -1168,6 +1170,12 @@ object Messages {
         return ParsedGroupNotice(fromAgentId, subject, body, false, null, null)
     }
 
+    /**
+     * Encode an **inbound** simulator display bucket for `IM_GROUP_NOTICE`
+     * (`[U8 hasInv][U8 assetType][UUID groupId][itemName\0]`).
+     *
+     * Use [encodeOutboundGroupNoticeBucket] for client-to-simulator group notice sends.
+     */
     fun encodeGroupNoticeBucket(groupId: UUID, hasAttachment: Boolean = false, assetType: Int = 0, itemName: String = ""): ByteArray {
         val w = WireWriter().u8(if (hasAttachment) 1 else 0).u8(assetType and 0xFF).uuid(groupId)
         if (hasAttachment && itemName.isNotEmpty()) {
@@ -1176,6 +1184,25 @@ object Messages {
             w.u8(0)
         }
         return w.toByteArray()
+    }
+
+    /**
+     * Encode the **outbound** `IM_GROUP_NOTICE` (`dialog = 32`) binary bucket sent to the simulator.
+     *
+     * Serializes `item_id` and `owner_id` as UTF-8 LLSD XML when an attachment is provided, or
+     * returns an empty [ByteArray] when [itemId] is null.
+     */
+    fun encodeOutboundGroupNoticeBucket(itemId: UUID? = null, ownerId: UUID? = null): ByteArray {
+        if (itemId == null) return ByteArray(0)
+        val resolvedOwnerId = requireNotNull(ownerId) { "ownerId is required when attaching an inventory item" }
+        val xml =
+            Llsd.toXml(
+                linkedMapOf(
+                    "item_id" to itemId,
+                    "owner_id" to resolvedOwnerId,
+                ),
+            )
+        return xml.toByteArray(Charsets.UTF_8)
     }
 
     private val INVITE_COLON_GROUP = Regex("""invited you to join (?:(?:a|the)\s+)?group:\s*\r?\n\s*([^\r\n]+)""", RegexOption.IGNORE_CASE)
@@ -1662,30 +1689,26 @@ object Messages {
     ): Outgoing {
         val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
         val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
-        val effectiveCrc = if (crc32 != 0L) {
-            crc32 and 0xFFFFFFFFL
-        } else {
-            InventoryItem.computeCrc32(
-                itemId = itemId,
-                parentId = folderId,
-                creatorId = effectiveCreatorId,
-                ownerId = effectiveOwnerId,
-                lastOwnerId = lastOwnerId,
-                groupId = itemGroupId,
-                baseMask = baseMask,
-                ownerMask = ownerMask,
-                everyoneMask = everyoneMask,
-                groupMask = groupMask,
-                nextOwnerMask = nextOwnerMask,
-                assetId = assetId,
-                assetType = assetType,
-                invType = invType,
-                flags = flags,
-                salePrice = salePrice,
-                saleType = saleType,
-                creationDate = creationDate,
-            )
-        }
+        val effectiveCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = effectiveCreatorId,
+            ownerId = effectiveOwnerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
         return Outgoing(
             Msg.RezObject,
             agentData(agentId, sessionId)
@@ -3199,30 +3222,26 @@ object Messages {
     ): Outgoing {
         val effectiveCreator = if (item.creatorId == NULL_UUID) agentId else item.creatorId
         val effectiveOwner = if (item.ownerId == NULL_UUID) agentId else item.ownerId
-        val crc = if (effectiveCreator != item.creatorId || effectiveOwner != item.ownerId) {
-            InventoryItem.computeCrc32(
-                itemId = item.id,
-                parentId = item.parentId,
-                creatorId = effectiveCreator,
-                ownerId = effectiveOwner,
-                lastOwnerId = item.lastOwnerId,
-                groupId = item.groupId,
-                baseMask = item.baseMask,
-                ownerMask = item.ownerMask,
-                everyoneMask = item.everyoneMask,
-                groupMask = item.groupMask,
-                nextOwnerMask = item.nextOwnerMask,
-                assetId = item.assetId ?: NULL_UUID,
-                assetType = item.assetType,
-                invType = item.invType,
-                flags = item.flags,
-                salePrice = item.salePrice,
-                saleType = item.saleType,
-                creationDate = item.creationDate,
-            )
-        } else {
-            item.effectiveCrc32
-        }
+        val crc = InventoryItem.computeCrc32(
+            itemId = item.id,
+            parentId = item.parentId,
+            creatorId = effectiveCreator,
+            ownerId = effectiveOwner,
+            lastOwnerId = item.lastOwnerId,
+            groupId = item.groupId,
+            baseMask = item.baseMask,
+            ownerMask = item.ownerMask,
+            everyoneMask = item.everyoneMask,
+            groupMask = item.groupMask,
+            nextOwnerMask = item.nextOwnerMask,
+            assetId = item.assetId ?: NULL_UUID,
+            assetType = item.assetType,
+            invType = item.invType,
+            flags = item.flags,
+            salePrice = item.salePrice,
+            saleType = item.saleType,
+            creationDate = item.creationDate,
+        )
         val w = agentData(agentId, sessionId)
             // UpdateData
             .u32(localId)
@@ -5589,6 +5608,8 @@ object Messages {
                 success = r.bool(),
             )
 
+            // ScriptRunningReply (Low 245): fixed SL UDP wire layout (ObjectID, ItemID, Running, Mono).
+            // SLua scripts report Mono=false on the wire; ViewerSession preserves SLUA target state.
             Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
                 objectId = r.uuid(),
                 itemId = r.uuid(),

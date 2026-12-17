@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">Se compró %1$s por %2$s</string>
+    <string name="commerce_area_search_buy_price">Comprar %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">¿Comprar \"%1$s\" (%2$s) por %3$s?</string>
+    <string name="commerce_area_search_confirm_buy_title">¿Comprar %1$s?</string>
+    <string name="commerce_area_search_filter_max_price">Máx. L$</string>
+    <string name="commerce_area_search_filter_min_price">Mín. L$</string>
+    <string name="commerce_area_search_filter_sale_header">Venta</string>
+    <string name="commerce_area_search_sale_badge">En venta · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convertir .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Convertir geometrías XML de Collada, normales, UV y materiales en binario glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Mesh listo (%1$s tris)</string>
@@ -91,9 +99,9 @@
     <string name="commerce_inv_texture_preview_cd">Vista previa de textura de %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Tus cambios de propiedades para \"%1$s\" aún no se guardaron. Si cierras ahora, se descartarán.</string>
     <string name="commerce_inventory_properties_discard_title">¿Descartar cambios sin guardar?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s bytes UTF-8</string>
+    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d bytes</string>
     <string name="commerce_inventory_shopping_too_close">Cerrar</string>
-    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Cuerpo de tarjeta de notas (UTF-8)</string>
+    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Contenido de la nota</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Título de la nota</string>
     <string name="commerce_inventory_shopping_too_retry">Reintentar</string>
     <string name="commerce_inventory_shopping_too_saving">Salvando…</string>
@@ -133,8 +141,18 @@
     <string name="commerce_mesh_upload_inventory_item_name">Nombre del artículo del inventario</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Permisos de Next-Owner</string>
     <string name="commerce_mesh_upload_photo_picker">Selector de fotos</string>
+    <string name="commerce_notecard_body_too_large">La nota supera el límite de %1$d bytes por %2$d bytes.</string>
+    <string name="commerce_notecard_create_action">Crear</string>
     <string name="commerce_notecard_discard_body">Tus ediciones en \"%1$s\" aún no se guardaron. Si cierras ahora, se descartarán.</string>
     <string name="commerce_notecard_discard_title">¿Descartar cambios sin guardar?</string>
+    <string name="commerce_notecard_edit_title">Editar: %1$s</string>
+    <string name="commerce_notecard_loading_label">Cargando nota…</string>
+    <string name="commerce_notecard_new_title">Nueva nota</string>
+    <string name="commerce_notecard_ready_to_create">Listo para crear</string>
+    <string name="commerce_notecard_save_action">Guardar</string>
+    <string name="commerce_notecard_save_failed">No se pudo guardar la nota.</string>
+    <string name="commerce_notecard_saving_label">Guardando nota…</string>
+    <string name="commerce_notecard_unsaved_changes">Cambios sin guardar</string>
     <string name="commerce_object_buy_cancel">Cancelar</string>
     <string name="commerce_object_buy_close_preview">Cerrar la vista previa de compra</string>
     <string name="commerce_object_buy_confirm">Confirmar Comprar %1$s</string>

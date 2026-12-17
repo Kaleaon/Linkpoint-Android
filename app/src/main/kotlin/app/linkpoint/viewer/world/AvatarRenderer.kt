@@ -26,6 +26,7 @@ internal class AvatarRenderer(
     private val sharedPool: SharedRenderResourcePool? = null,
 ) {
     private val coordinator = SharedAvatarPoseCoordinator(animFetcher)
+    private val boneStaging = SharedBoneStagingBuffer()
 
     var maxAvatarComplexity: Int
         get() = coordinator.maxAvatarComplexity
@@ -306,6 +307,113 @@ internal class AvatarRenderer(
 
             else -> AvatarRig.computePose(fallbackScaleZ)
         }
+
+        fun resolveActiveSkin(
+            isSystemAvatar: Boolean,
+            riggedSkin: LlMesh.MeshSkin?,
+        ): LlMesh.MeshSkin? = when {
+            riggedSkin != null -> riggedSkin
+            isSystemAvatar -> AvatarBodyMesh.SKIN
+            else -> null
+        }
+
+        fun resolveActivePose(
+            coordinator: SharedAvatarPoseCoordinator,
+            isSystemAvatar: Boolean,
+            isAnimesh: Boolean,
+            objectLocalId: Long,
+            animeshRootLocalId: Long?,
+            ownerAvatarLocalId: Long?,
+            fallbackScaleZ: Float,
+        ): AvatarPose = when {
+            isSystemAvatar -> {
+                val avatarId = ownerAvatarLocalId ?: objectLocalId
+                coordinator.poseFor(avatarId) ?: AvatarRig.computePose(fallbackScaleZ)
+            }
+
+            isAnimesh ->
+                resolveRiggedPose(
+                    coordinator = coordinator,
+                    ownerLocalId = animeshRootLocalId ?: objectLocalId,
+                    isAnimesh = true,
+                    fallbackScaleZ = fallbackScaleZ,
+                )
+
+            else ->
+                resolveRiggedPose(
+                    coordinator = coordinator,
+                    ownerLocalId = ownerAvatarLocalId,
+                    isAnimesh = false,
+                    fallbackScaleZ = fallbackScaleZ,
+                )
+        }
+
+        internal inline fun uploadResolvedBonesToEntity(
+            coordinator: SharedAvatarPoseCoordinator,
+            staging: SharedBoneStagingBuffer,
+            isGpuSkinned: Boolean,
+            boneCount: Int,
+            isSystemAvatar: Boolean,
+            isAnimesh: Boolean,
+            riggedSkin: LlMesh.MeshSkin?,
+            objectLocalId: Long,
+            animeshRootLocalId: Long?,
+            ownerAvatarLocalId: Long?,
+            fallbackScaleZ: Float,
+            upload: (ByteBuffer, Int) -> Unit,
+        ): Boolean {
+            if (!isGpuSkinned || boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return false
+            val skin = resolveActiveSkin(isSystemAvatar = isSystemAvatar, riggedSkin = riggedSkin) ?: return false
+            val pose = resolveActivePose(
+                coordinator = coordinator,
+                isSystemAvatar = isSystemAvatar,
+                isAnimesh = isAnimesh,
+                objectLocalId = objectLocalId,
+                animeshRootLocalId = animeshRootLocalId,
+                ownerAvatarLocalId = ownerAvatarLocalId,
+                fallbackScaleZ = fallbackScaleZ,
+            )
+            val buf = staging.stage(boneCount) { scratch ->
+                coordinator.flattenBonePalette(skin, pose, scratch)
+            } ?: return false
+            upload(buf, boneCount)
+            return true
+        }
+    }
+
+    /**
+     * Resolves the active skin and pose for a GPU-skinned [drawn] entity (system avatar body,
+     * rigged attachment, or Animesh) and uploads bone matrices to a single target Filament [entity].
+     *
+     * Used by [WorldRenderer.syncDrawnSplitRenderables] when a primary or companion split renderable
+     * is created or rebuilt so the entity renders posed on its first frame.
+     */
+    fun uploadBonesToEntity(
+        entity: Int,
+        drawn: WorldRenderer.Drawn,
+        isSystemAvatar: Boolean,
+        objectLocalId: Long,
+        fallbackScaleZ: Float,
+        rm: RenderableManager,
+    ) {
+        if (!drawn.isGpuSkinned || drawn.boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return
+        val ri = rm.getInstance(entity)
+        if (ri == 0) return
+        val _ = uploadResolvedBonesToEntity(
+            coordinator = coordinator,
+            staging = boneStaging,
+            isGpuSkinned = drawn.isGpuSkinned,
+            boneCount = drawn.boneCount,
+            isSystemAvatar = isSystemAvatar,
+            isAnimesh = drawn.isAnimesh,
+            riggedSkin = drawn.riggedSkin,
+            objectLocalId = objectLocalId,
+            animeshRootLocalId = drawn.animeshRootLocalId,
+            ownerAvatarLocalId = drawn.ownerAvatarLocalId,
+            fallbackScaleZ = fallbackScaleZ,
+        ) { buf, count ->
+            rm.setBonesAsMatrices(ri, buf, count, 0)
+        }
     }
 
     private fun uploadBonePalette(
@@ -315,17 +423,20 @@ internal class AvatarRenderer(
         rm: RenderableManager,
     ) {
         val boneCount = drawn.boneCount
-        if (boneCount <= 0) return
+        if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return
         val ri = rm.getInstance(drawn.entity)
         if (ri == 0) return
-        val scratch = coordinator.flattenBonePalette(skin, pose, drawn.boneScratch)
-        drawn.boneScratch = scratch
-        val buf = drawn.boneBuffer?.takeIf { it.capacity() >= boneCount * 64 }
-            ?: ByteBuffer.allocateDirect(boneCount * 64).order(ByteOrder.nativeOrder()).also { drawn.boneBuffer = it }
-        buf.clear()
-        buf.asFloatBuffer().put(scratch, 0, boneCount * 16)
-        buf.limit(boneCount * 64)
+        val buf = boneStaging.stage(boneCount) { scratch ->
+            coordinator.flattenBonePalette(skin, pose, scratch)
+        } ?: return
         rm.setBonesAsMatrices(ri, buf, boneCount, 0)
+        if (drawn.blendEntity != 0) {
+            val blendRi = rm.getInstance(drawn.blendEntity)
+            if (blendRi != 0) {
+                buf.rewind()
+                rm.setBonesAsMatrices(blendRi, buf, boneCount, 0)
+            }
+        }
     }
 
     /** Update an existing system avatar body's GPU bone palette or CPU vertex buffers if its pose moved. */
@@ -410,19 +521,20 @@ internal class AvatarRenderer(
             any = true
         }
         if (any) {
-            val ri = rm.getInstance(drawn.entity)
-            if (ri != 0) {
-                rm.setAxisAlignedBoundingBox(
-                    ri,
-                    Box(
-                        (minX + maxX) / 2f,
-                        (minY + maxY) / 2f,
-                        (minZ + maxZ) / 2f,
-                        ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
-                        ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
-                        ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
-                    ),
-                )
+            val box = Box(
+                (minX + maxX) / 2f,
+                (minY + maxY) / 2f,
+                (minZ + maxZ) / 2f,
+                ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
+                ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
+                ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
+            )
+            drawn.localBoundingBox = box
+            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+                val ri = rm.getInstance(ent)
+                if (ri != 0) {
+                    rm.setAxisAlignedBoundingBox(ri, box)
+                }
             }
         }
     }
@@ -476,5 +588,58 @@ internal class AvatarRenderer(
         nowNanos: Long,
     ): SharedAvatarPoseCoordinator.OwnerTransformCache.Entry? = cache.resolve(ownerLocalId, scene, coordinator, nowNanos)
 
-    fun clear() = coordinator.clear()
+    /** Release the shared bone upload staging buffers; they are reallocated lazily on the next upload. */
+    fun trimBoneStagingBuffers() {
+        boneStaging.clear()
+    }
+
+    fun clear() {
+        boneStaging.clear()
+        coordinator.clear()
+    }
+}
+
+/**
+ * Single reusable render-thread staging pair (`FloatArray` + off-heap direct `ByteBuffer`) for
+ * synchronous Filament `RenderableManager.setBonesAsMatrices` uploads.
+ *
+ * Grows lazily up to [MAX_GPU_BONES] (255 joints = 16,320 B heap + 16,320 B direct native =
+ * 31.875 KiB total) and releases both references on [clear] (aggressive memory trim / teardown).
+ *
+ * Render-thread only; intentionally unsynchronized.
+ */
+internal class SharedBoneStagingBuffer {
+    internal var scratch: FloatArray? = null
+        private set
+    internal var directBuffer: ByteBuffer? = null
+        private set
+
+    inline fun stage(
+        boneCount: Int,
+        flatten: (FloatArray?) -> FloatArray,
+    ): ByteBuffer? {
+        if (boneCount !in 1..MAX_GPU_BONES) return null
+        val flat = flatten(scratch)
+        scratch = flat
+        val neededFloats = boneCount * FLOATS_PER_BONE
+        if (flat.size < neededFloats) return null
+        val neededBytes = boneCount * BYTES_PER_BONE
+        val buf = directBuffer?.takeIf { it.capacity() >= neededBytes }
+            ?: ByteBuffer.allocateDirect(neededBytes).order(ByteOrder.nativeOrder()).also { directBuffer = it }
+        buf.clear()
+        buf.asFloatBuffer().put(flat, 0, neededFloats)
+        buf.limit(neededBytes)
+        return buf
+    }
+
+    fun clear() {
+        scratch = null
+        directBuffer = null
+    }
+
+    companion object {
+        const val MAX_GPU_BONES: Int = 255
+        const val FLOATS_PER_BONE: Int = 16
+        const val BYTES_PER_BONE: Int = FLOATS_PER_BONE * Float.SIZE_BYTES
+    }
 }

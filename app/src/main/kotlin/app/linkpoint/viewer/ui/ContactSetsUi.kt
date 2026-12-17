@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -74,6 +75,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -85,7 +87,39 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.Locale
 import java.util.UUID
+
+/**
+ * Pure-JVM contrast-safe color resolver for a [ContactSet] ARGB swatch on [surface].
+ *
+ * Sanitizes [colorArgb] via [ContactSets.sanitizeColorArgb] and adjusts lightness via
+ * [ColorContrast.ensureMinContrast] so the hue stays recognizable while meeting [minRatio]
+ * (defaults to WCAG AA 4.5:1 for text labels; pass [ColorContrast.WCAG_AA_CHROME] for
+ * non-text graphical markers such as radar diamonds).
+ */
+internal fun contrastSafeContactColor(
+    colorArgb: Long,
+    surface: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = ColorContrast.ensureMinContrast(
+    fg = Color(ContactSets.sanitizeColorArgb(colorArgb)),
+    bg = surface,
+    minRatio = minRatio,
+)
+
+/**
+ * Composable memoized wrapper around [contrastSafeContactColor] for Contact Set sender labels
+ * and markers across light, dark, and custom Linkpoint palettes.
+ */
+@Composable
+internal fun rememberContrastSafeContactColor(
+    colorArgb: Long,
+    surface: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = remember(colorArgb, surface, minRatio) {
+    contrastSafeContactColor(colorArgb = colorArgb, surface = surface, minRatio = minRatio)
+}
 
 /**
  * Compact color-coded badge pill for a [ContactSet].
@@ -796,8 +830,13 @@ internal fun ContactSetsManagerContent(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    val sortedFriends = remember(friends) {
-                        friends.sortedBy { (it.name ?: "~").lowercase() }
+                    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                    val defaultLocale = Locale.getDefault()
+                    val sortedFriends = remember(friends, activeLocaleTags, defaultLocale) {
+                        friends.sortedWith(
+                            compareBy<Friend, String?>(LocaleFormatters.nullableBlankLastComparator(locale = defaultLocale)) { it.name }
+                                .thenBy { it.id },
+                        )
                     }
                     LazyColumn(
                         modifier = Modifier

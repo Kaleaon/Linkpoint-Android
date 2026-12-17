@@ -159,6 +159,8 @@ internal object LoginRecoveryUiLogic {
         passwordUrl(grid) != null
 
     fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean = ui is LoginUi.Failed && helpUrl(grid) != null
+
+    fun shouldShowAlreadyLoggedInRetry(ui: LoginUi): Boolean = ui is LoginUi.Failed && ui.code == "already_logged_in"
 }
 
 internal enum class StartSelectionKind {

@@ -58,11 +58,23 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "app/src/debug/",
                 "core/src/main/",
                 "gradle/",
+                "materials/",
             ),
+        )
+        self.assertEqual(
+            manifest.IMPORT_BUILD_EXCLUDED_PREFIXES,
+            ("app/src/main/design-tokens/",),
+        )
+        self.assertEqual(
+            manifest.IMPORT_BUILD_EXCLUDED_EXACT_FILES,
+            frozenset({"materials/README.md"}),
         )
         self.assertIn(".gitattributes", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("LICENSE", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn(".gitignore", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("tools/compile_materials.sh", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("tools/ci/filament_matc.sha256", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("tools/ci/setup_filament_matc.sh", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertNotIn("mockgrid/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertNotIn(".editorconfig", manifest.IMPORT_BUILD_EXACT_FILES)
 
@@ -86,6 +98,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             "app/src/debug/AndroidManifest.xml",
             "core/src/main/kotlin/Core.kt",
             "gradle/libs.versions.toml",
+            "materials/prim.mat",
+            "materials/include/atmosphere.glsl",
             ".gitattributes",
             ".gitignore",
             "LICENSE",
@@ -96,10 +110,18 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             "gradlew",
             "gradlew.bat",
             "settings.gradle.kts",
+            "tools/compile_materials.sh",
+            "tools/ci/filament_matc.sha256",
+            "tools/ci/setup_filament_matc.sh",
             "./LICENSE",
             r"app\src\main\res\values\strings.xml",
         ]
         excluded = [
+            "app/src/main/design-tokens/canonical-tokens.json",
+            "app/src/main/design-tokens/skin-contracts.v1.json",
+            "materials/README.md",
+            "./materials/README.md",
+            r"app\src\main\design-tokens\canonical-tokens.json",
             "mockgrid/build.gradle.kts",
             ".editorconfig",
             "app/src/test/kotlin/AppTest.kt",
@@ -127,8 +149,16 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 ".editorconfig",
                 "mockgrid/build.gradle.kts",
                 "app/src/main/kotlin/App.kt",
+                "app/src/main/design-tokens/canonical-tokens.json",
+                "app/src/main/design-tokens/skin-contracts.v1.json",
                 "app/src/main/build/generated.kt",
                 "gradle/libs.versions.toml",
+                "materials/prim.mat",
+                "materials/README.md",
+                "tools/compile_materials.sh",
+                "tools/ci/filament_matc.sha256",
+                "tools/ci/setup_filament_matc.sh",
+                "tools/ci/import_build_manifest.py",
                 "docs/guide.md",
             ],
         )
@@ -141,6 +171,10 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "LICENSE",
                 "app/src/main/kotlin/App.kt",
                 "gradle/libs.versions.toml",
+                "materials/prim.mat",
+                "tools/ci/filament_matc.sha256",
+                "tools/ci/setup_filament_matc.sh",
+                "tools/compile_materials.sh",
             ],
         )
 
@@ -154,6 +188,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 ".editorconfig",
                 "mockgrid/build.gradle.kts",
                 "app/src/main/kotlin/First.kt",
+                "app/src/main/design-tokens/canonical-tokens.json",
+                "materials/README.md",
             ],
         )
         self._git(repo, "add", ".")

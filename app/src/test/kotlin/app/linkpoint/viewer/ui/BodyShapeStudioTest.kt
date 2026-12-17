@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -11,7 +13,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
@@ -37,9 +42,11 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -1008,58 +1015,82 @@ class BodyShapeStudioTest {
         )
 
         var showStudio by mutableStateOf(true)
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                if (showStudio) {
-                    BodyShapeStudioContent(host = host)
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showStudio) {
+                        BodyShapeStudioContent(host = host)
+                    }
                 }
             }
+            composeRule.waitForIdle()
+            assertFalse("worldInput.textInputFocused must start false", host.worldInput.textInputFocused)
+
+            // Tap value chip for Height -> inline numeric field appears and focuses.
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+            val valueChip = composeRule.onNodeWithTag(valueChipTag)
+            val _ = valueChip.assertHeightIsAtLeast(48.dp)
+            val _ = valueChip.assertWidthIsAtLeast(48.dp)
+
+            // Disable autoAdvance while the focused inline numeric text field is mounted so its
+            // cursor-blink animation cannot cause Compose waitForIdle() to hang for 60s.
+            composeRule.mainClock.autoAdvance = false
+            val _ = valueChip.performClick()
+            settleComposeFrame()
+
+            val numericField = composeRule.onNodeWithTag("shape_numeric_input_${heightSpec.id}")
+            val _ = numericField.assertIsDisplayed()
+            val _ = numericField.assertHeightIsAtLeast(48.dp)
+            assertTrue(
+                "Focusing inline numeric field must set worldInput.textInputFocused = true",
+                host.worldInput.textInputFocused,
+            )
+
+            // Enter 75 and commit with IME Done -> params updates and focus clears.
+            numericField.performTextReplacement("75")
+            settleComposeFrame()
+            numericField.performImeAction()
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val expectedByte = (0.75f * 255f).roundToInt().toByte()
+            assertEquals(expectedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+            assertFalse(
+                "Dismissing inline numeric field on IME Done must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+
+            // Re-open inline numeric field, then dispose the whole composable -> focus clears on dispose.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag("shape_value_chip_${heightSpec.id}").performClick()
+            settleComposeFrame()
+            assertTrue(host.worldInput.textInputFocused)
+
+            composeRule.runOnUiThread {
+                showStudio = false
+            }
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            assertFalse(
+                "Disposing focused inline numeric field must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
-        composeRule.waitForIdle()
-        assertFalse("worldInput.textInputFocused must start false", host.worldInput.textInputFocused)
-
-        // Tap value chip for Height -> inline numeric field appears and focuses.
-        val valueChipTag = "shape_value_chip_${heightSpec.id}"
-        val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
-        val valueChip = composeRule.onNodeWithTag(valueChipTag)
-        val _ = valueChip.assertHeightIsAtLeast(48.dp)
-        val _ = valueChip.assertWidthIsAtLeast(48.dp)
-        val _ = valueChip.performClick()
-        composeRule.waitForIdle()
-
-        val numericField = composeRule.onNodeWithTag("shape_numeric_input_${heightSpec.id}")
-        val _ = numericField.assertIsDisplayed()
-        val _ = numericField.assertHeightIsAtLeast(48.dp)
-        assertTrue(
-            "Focusing inline numeric field must set worldInput.textInputFocused = true",
-            host.worldInput.textInputFocused,
-        )
-
-        // Enter 75 and commit with IME Done -> params updates and focus clears.
-        numericField.performTextReplacement("75")
-        numericField.performImeAction()
-        composeRule.waitForIdle()
-
-        val expectedByte = (0.75f * 255f).roundToInt().toByte()
-        assertEquals(expectedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
-        assertFalse(
-            "Dismissing inline numeric field on IME Done must clear worldInput.textInputFocused",
-            host.worldInput.textInputFocused,
-        )
-
-        // Re-open inline numeric field, then dispose the whole composable -> focus clears on dispose.
-        val _ = composeRule.onNodeWithTag("shape_value_chip_${heightSpec.id}").performClick()
-        composeRule.waitForIdle()
-        assertTrue(host.worldInput.textInputFocused)
-
-        composeRule.runOnUiThread {
-            showStudio = false
-        }
-        composeRule.waitForIdle()
-        assertFalse(
-            "Disposing focused inline numeric field must clear worldInput.textInputFocused",
-            host.worldInput.textInputFocused,
-        )
     }
 
     @Test
@@ -2714,6 +2745,576 @@ class BodyShapeStudioTest {
             setSessionStateFlow(host.session, "_wornWearables", previousWorn)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeSaveAsCopyReconcilesDraftAndSelectionEvenWhenBakeFails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shapeItemId = UUID.fromString("ffffffff-1111-4111-8111-111111111101")
+        val shirtLayer0Id = UUID.fromString("ffffffff-1111-4111-8111-111111111102")
+        val shirtLayer1Id = UUID.fromString("ffffffff-1111-4111-8111-111111111103")
+        val copiedShirtId = UUID.fromString("ffffffff-1111-4111-8111-111111111104")
+        val shirtTexId = UUID.fromString("ffffffff-1111-4111-8111-111111111105")
+        val copiedWorn = WornWearable(
+            wearableType = WearableType.SHIRT,
+            itemId = copiedShirtId,
+            assetId = UUID.randomUUID(),
+            name = "Base Tee (Copy)",
+        )
+        val initialWornMap = mapOf(
+            WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, shapeItemId, UUID.randomUUID(), "My Shape")),
+            WearableType.SHIRT to listOf(
+                WornWearable(WearableType.SHIRT, shirtLayer0Id, UUID.randomUUID(), "Base Tee"),
+                WornWearable(WearableType.SHIRT, shirtLayer1Id, UUID.randomUUID(), "Over Shirt"),
+            ),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", initialWornMap)
+            // Seed a stale Failed state beforehand to verify clearAppearanceSyncStatus runs before save.
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Failed("Stale sync failure"),
+            )
+
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseShirt0 = LLWearable.createDefault(WearableType.SHIRT, "Base Tee")
+            val baseShirt1 = LLWearable.createDefault(WearableType.SHIRT, "Over Shirt")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt0, shirtLayer0Id)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt1, shirtLayer1Id)
+            val editedShirt0 = baseShirt0.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
+            val editedShirt1 = baseShirt1.withTexture(
+                AvatarTextureSlots.UPPER_SHIRT,
+                UUID.fromString("ffffffff-1111-4111-8111-111111111106"),
+            )
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                editedShirt0,
+                host.appearanceDraft.state.value.params,
+                shirtLayer0Id,
+            )
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                editedShirt1,
+                host.appearanceDraft.state.value.params,
+                shirtLayer1Id,
+            )
+
+            var syncStateBeforeCopyAction: AppearanceSyncState? = null
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        saveWearableAsCopyAction = { _, _, _, _, _ ->
+                            syncStateBeforeCopyAction = host.session.appearanceSyncState.value
+                            // Mirror ViewerSession.saveWearableAsCopy: fail SSA bake while still returning newWorn.
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed("Bake timed out", retryable = true),
+                            )
+                            copiedWorn
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_layer_shirt_0").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Stale sync status must be cleared before saveWearableAsCopyAction runs",
+                AppearanceSyncState.Idle,
+                syncStateBeforeCopyAction,
+            )
+
+            val afterCopy = host.appearanceDraft.state.value
+            assertFalse("Replaced item dirty flag must be cleared on bake failure", afterCopy.isSlotDirty(WearableType.SHIRT, shirtLayer0Id))
+            assertFalse("Newly worn copy must be clean after save", afterCopy.isSlotDirty(WearableType.SHIRT, copiedShirtId))
+            assertEquals("Base Tee (Copy)", afterCopy.activeWearableFor(WearableType.SHIRT, copiedShirtId)?.name)
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText("Bake timed out", substring = true)[0].assertIsDisplayed()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeCopySaveAndTexturePickRespectOfflineAndBusyGuards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shirtItemId = UUID.fromString("ffffffff-2222-4222-8222-222222222201")
+        val shirtTexId = UUID.fromString("ffffffff-2222-4222-8222-222222222202")
+        val wornMap = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Test Shirt")),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", wornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
+            // Keep SHIRT loaded + dirty so offline Robolectric does not replace the draft via fetchWornWearable.
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                baseShirt.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId),
+                host.appearanceDraft.state.value.params,
+                shirtItemId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Switch to SHIRT while connected and idle: Save As Copy and texture Pick are enabled.
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled()
+
+            val pickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_SHIRT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(pickTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(pickTag).assertIsEnabled()
+
+            // Active Uploading sync disables texture Pick button.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Uploading("Saving wearable"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag(pickTag).assertIsNotEnabled()
+
+            // Returning to Idle re-enables texture Pick button.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(pickTag).assertIsEnabled()
+
+            // Scroll back to Save As Copy, open dialog, and verify disconnecting disables confirm & copy buttons.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_save_as_copy"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsEnabled()
+
+            setSessionStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsNotEnabled()
+
+            val _ = composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsNotEnabled()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSlidersDisableDuringActiveSyncAndReEnableWhenIdle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val sliderTag = "shape_slider_${heightSpec.id}"
+
+        val previousState = host.session.state.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(sliderTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(sliderTag).assertIsEnabled()
+
+            // Active Baking sync disables BodyShapeStudio sliders.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Baking("Baking appearance"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag(sliderTag).assertIsNotEnabled()
+
+            // Returning to Idle re-enables sliders.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(sliderTag).assertIsEnabled()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioContentRendersSingleUndoAndRedoControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = baseline,
+                    revision = 1L,
+                ),
+            )
+            val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("shape_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_redo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_sheet_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_sheet_redo_button").assertDoesNotExist()
+            val _ = composeRule.onAllNodesWithTag("shape_undo").assertCountEquals(1)
+            val _ = composeRule.onAllNodesWithTag("shape_redo").assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_undo))
+                .assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_redo))
+                .assertCountEquals(1)
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSheetRendersSingleUndoRedoAndRunsHandlers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = baseline,
+                    revision = 1L,
+                ),
+            )
+            val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
+            val editedByte = host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT]
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioSheet(host = host, onClose = {})
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("shape_sheet_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_sheet_redo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shape_redo_button").assertDoesNotExist()
+            val _ = composeRule.onAllNodesWithTag("shape_undo").assertCountEquals(1)
+            val _ = composeRule.onAllNodesWithTag("shape_redo").assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_undo))
+                .assertCountEquals(1)
+            val _ = composeRule
+                .onAllNodesWithText(app.getString(R.string.settings_outfits_appearance_redo))
+                .assertCountEquals(1)
+
+            // Tapping Undo in BodyShapeHistoryBar runs handleUndo() and updates localStatus.
+            val _ = composeRule.onNodeWithTag("shape_undo").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(100.toByte(), host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+            val _ = composeRule
+                .onNodeWithText(app.getString(R.string.settings_outfits_appearance_undid_edit))
+                .assertExists()
+
+            // Tapping Redo in BodyShapeHistoryBar runs handleRedo() and updates localStatus.
+            val _ = composeRule.onNodeWithTag("shape_redo").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(editedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
+            val _ = composeRule
+                .onNodeWithText(app.getString(R.string.settings_outfits_appearance_redid_edit))
+                .assertExists()
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSaveAsNewOpensDialogAndRespectsGuards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+
+        val previousState = host.session.state.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Unhydrated and disconnected -> Save as New Shape exists with >= 48dp target and is disabled.
+            val saveAsNode = composeRule.onNodeWithTag("shape_save_as_new")
+            val _ = saveAsNode.assertExists()
+            val _ = saveAsNode.assertHeightIsAtLeast(48.dp)
+            val _ = saveAsNode.assertIsNotEnabled()
+
+            // Hydrated but disconnected -> still disabled.
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsNotEnabled()
+
+            // Hydrated and connected while idle -> enabled.
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled()
+
+            // Active sync -> disabled.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Uploading("Saving shape"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsNotEnabled()
+
+            // Returning to Idle re-enables Save as New Shape and tapping opens SaveShapeAsDialog.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("save_shape_name_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("save_shape_confirm").assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSheetDisablesCloseButtonDuringActiveSync() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+
+        val previousSync = host.session.appearanceSyncState.value
+        var closeCount = 0
+        var closeAudioCount = 0
+        try {
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(
+                        LocalModalTransitionCloseAudio provides { closeAudioCount += 1 },
+                    ) {
+                        BodyShapeStudioSheet(
+                            host = host,
+                            onClose = { closeCount += 1 },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Idle -> close button is enabled.
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled()
+
+            // Active Uploading sync -> close button is disabled and ignores clicks + skips close audio.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Uploading("Saving shape"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("Disabled close button must not invoke onClose", 0, closeCount)
+            assertEquals("Disabled close button must not emit modal close audio", 0, closeAudioCount)
+
+            // Active Baking sync -> close button remains disabled.
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Baking("Baking shape"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsNotEnabled()
+
+            // Returning to Idle re-enables close button and allows closing.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, closeCount)
+            assertEquals(1, closeAudioCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioBlankSyncFailureUsesLocalizedFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+
+        val previousState = host.session.state.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(
+                        host = host,
+                        saveAndSyncShapeAction = { _, _, _ ->
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed("   "),
+                            )
+                            false
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shape_sync_grid").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            val expectedFallback = app.getString(R.string.settings_outfits_appearance_shape_save_failed)
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(expectedFallback).assertIsDisplayed()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
         }
     }
 }

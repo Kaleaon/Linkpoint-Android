@@ -94,6 +94,7 @@ class MobileMaterialCompilerParityTest {
             "prim_lit.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
             "prim_lit_mask.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
             "prim_lit_blend.mat" to MaterialBuilder.BlendingMode.ADD,
+            "prim_lit_blend_2pass.mat" to MaterialBuilder.BlendingMode.ADD,
             "terrain.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
             "prim_mirror.mat" to MaterialBuilder.BlendingMode.ADD,
         )

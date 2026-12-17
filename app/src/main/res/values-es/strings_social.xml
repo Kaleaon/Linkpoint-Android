@@ -194,6 +194,19 @@
         <item quantity="other">%1$d notificaciones sin leer</item>
     </plurals>
     <string name="notif_world_alert_fallback">Alerta del mundo</string>
+    <string name="outfits_attachment_actions_cd">Opciones del accesorio</string>
+    <string name="outfits_worn_attachment_attach_to">Anexar a…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">Mover a otro punto de anexo del cuerpo o HUD</string>
+    <string name="outfits_worn_attachment_edit">Editar en Build Studio</string>
+    <string name="outfits_worn_attachment_edit_desc">Abrir en la vista 3D del mundo para ajustar posición y escala</string>
+    <string name="outfits_worn_attachment_find_original_desc">Mostrar el elemento original en el inventario</string>
+    <string name="outfits_worn_attachment_scene_unavailable">El accesorio aún no se ha cargado en la escena actual.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">Puesto en %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">Quitar del avatar</string>
+    <string name="outfits_worn_attachment_touch">Tocar</string>
+    <string name="outfits_worn_attachment_touch_desc">Activar scripts del accesorio o menú de tamaño</string>
+    <string name="outfits_worn_attachment_touch_failed">No se pudo tocar %1$s.</string>
+    <string name="outfits_worn_attachment_touched">Se tocó %1$s.</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Bloquear de la finca</string>
     <string name="radar_action_freeze">Congelar</string>
@@ -888,6 +901,7 @@
     <string name="social_voice_resume_audio_cd">Audio de voz pausado por otra aplicación. Toca para reanudar el audio de voz.</string>
     <string name="social_voice_route_bluetooth">Auriculares Bluetooth</string>
     <string name="social_voice_route_earpiece">Auricular</string>
+    <string name="social_voice_route_hearing_aid">Audífono</string>
     <string name="social_voice_route_speaker">Altavoz</string>
     <string name="social_voice_route_usb_headset">Auriculares USB</string>
     <string name="social_voice_route_wired_headset">Auriculares con cable</string>

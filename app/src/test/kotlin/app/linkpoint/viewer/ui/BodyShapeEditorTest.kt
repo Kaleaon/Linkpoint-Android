@@ -709,4 +709,167 @@ class BodyShapeEditorTest {
         assertEquals(1, afterDiscard.redoStack.size)
         assertFalse(afterDiscard.comparingBaseline)
     }
+
+    @Test
+    fun copySaveTextureAndBodyShapeSliderPredicatesGateConnectionAndBusyState() {
+        // Save As Copy button: requires connection, not loading/saving/syncing, and SHAPE or active wearable.
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = true,
+                selectedSlot = WearableType.SHIRT,
+                hasActiveWearable = true,
+                loading = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = true,
+                selectedSlot = WearableType.SHAPE,
+                hasActiveWearable = false,
+                loading = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = false,
+                selectedSlot = WearableType.SHIRT,
+                hasActiveWearable = true,
+                loading = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = false,
+                selectedSlot = WearableType.SHAPE,
+                hasActiveWearable = true,
+                loading = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = true,
+                selectedSlot = WearableType.SHIRT,
+                hasActiveWearable = false,
+                loading = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = true,
+                selectedSlot = WearableType.SHIRT,
+                hasActiveWearable = true,
+                loading = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = true,
+                selectedSlot = WearableType.SHIRT,
+                hasActiveWearable = true,
+                loading = false,
+                saving = true,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableAsCopy(
+                isConnected = true,
+                selectedSlot = WearableType.SHIRT,
+                hasActiveWearable = true,
+                loading = false,
+                saving = false,
+                syncActive = true,
+            ),
+        )
+
+        // Save As Copy dialog confirm button: requires connection, active wearable, and not saving/syncing.
+        assertTrue(
+            BodyShapeEditorLogic.canConfirmWearableCopySave(
+                isConnected = true,
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canConfirmWearableCopySave(
+                isConnected = false,
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canConfirmWearableCopySave(
+                isConnected = true,
+                hasActiveWearable = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canConfirmWearableCopySave(
+                isConnected = true,
+                hasActiveWearable = true,
+                saving = true,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canConfirmWearableCopySave(
+                isConnected = true,
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = true,
+            ),
+        )
+
+        // Texture editing controls: require active wearable and not saving/syncing.
+        assertTrue(
+            BodyShapeEditorLogic.canEditWearableTextures(
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canEditWearableTextures(
+                hasActiveWearable = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canEditWearableTextures(
+                hasActiveWearable = true,
+                saving = true,
+                syncActive = false,
+            ),
+        )
+        assertFalse(
+            BodyShapeEditorLogic.canEditWearableTextures(
+                hasActiveWearable = true,
+                saving = false,
+                syncActive = true,
+            ),
+        )
+
+        // BodyShapeStudio sliders: require hydrated state and no active sync.
+        assertTrue(BodyShapeEditorLogic.canEditBodyShapeSliders(hydrated = true, isSyncInProgress = false))
+        assertFalse(BodyShapeEditorLogic.canEditBodyShapeSliders(hydrated = false, isSyncInProgress = false))
+        assertFalse(BodyShapeEditorLogic.canEditBodyShapeSliders(hydrated = true, isSyncInProgress = true))
+        assertFalse(BodyShapeEditorLogic.canEditBodyShapeSliders(hydrated = false, isSyncInProgress = true))
+    }
 }

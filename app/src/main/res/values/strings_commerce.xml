@@ -1,4 +1,12 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="commerce_area_search_bulk_status_purchased">Purchased %1$s for %2$s</string>
+    <string name="commerce_area_search_buy_price">Buy %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">Buy \"%1$s\" (%2$s) for %3$s?</string>
+    <string name="commerce_area_search_confirm_buy_title">Buy %1$s?</string>
+    <string name="commerce_area_search_filter_max_price">Max L$</string>
+    <string name="commerce_area_search_filter_min_price">Min L$</string>
+    <string name="commerce_area_search_filter_sale_header">Sale</string>
+    <string name="commerce_area_search_sale_badge">For Sale · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convert .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Converting Collada XML geometries, normals, UVs, and materials to binary glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Mesh ready (%1$s tris)</string>
@@ -90,9 +98,9 @@
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s bytes UTF-8</string>
+    <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>
     <string name="commerce_inventory_shopping_too_close">Close</string>
-    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notecard body (UTF-8)</string>
+    <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notecard body</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Notecard title</string>
     <string name="commerce_inventory_shopping_too_retry">Retry</string>
     <string name="commerce_inventory_shopping_too_saving">Saving…</string>
@@ -132,8 +140,18 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner Permissions</string>
     <string name="commerce_mesh_upload_photo_picker">Photo Picker</string>
+    <string name="commerce_notecard_body_too_large" tools:ignore="PluralsCandidate">Notecard exceeds the %1$d-byte limit by %2$d bytes.</string>
+    <string name="commerce_notecard_create_action">Create</string>
     <string name="commerce_notecard_discard_body">Your edits to \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_notecard_discard_title">Discard unsaved changes?</string>
+    <string name="commerce_notecard_edit_title">Edit: %1$s</string>
+    <string name="commerce_notecard_loading_label">Loading notecard…</string>
+    <string name="commerce_notecard_new_title">New Notecard</string>
+    <string name="commerce_notecard_ready_to_create">Ready to create</string>
+    <string name="commerce_notecard_save_action">Save</string>
+    <string name="commerce_notecard_save_failed">Failed to save notecard.</string>
+    <string name="commerce_notecard_saving_label">Saving notecard…</string>
+    <string name="commerce_notecard_unsaved_changes">Unsaved changes</string>
     <string name="commerce_object_buy_cancel">Cancel</string>
     <string name="commerce_object_buy_close_preview">Close purchase preview</string>
     <string name="commerce_object_buy_confirm">Confirm Buy %1$s</string>
