@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.HorizontalDivider
@@ -31,10 +37,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.BodyLandmark3D
+import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
+import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PosePreset
+import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -55,7 +68,13 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
+import app.linkpoint.viewer.ui.poser.PoserPublishActions
+import app.linkpoint.viewer.ui.poser.PoserPublishDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /**
  * Black Dragon–inspired **Avatar Poser Studio** drawer docked inside the 3D World viewport.
@@ -70,6 +89,10 @@ fun PoserDrawer(
     embeddedInSheet: Boolean = false,
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
+    publishActionsOverride: PoserPublishActions? = null,
+    hasCameraHardwareOverride: Boolean? = null,
+    cameraPermissionGrantedOverride: Boolean? = null,
+    photoPoseDetectorOverride: (suspend (Uri) -> Result<Map<BodyLandmarkType, BodyLandmark3D>>)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -153,6 +176,18 @@ fun PoserDrawer(
                 checked = poseState.mirrorSymmetry,
                 onCheckedChange = { host.setAvatarPoserMirror(it) },
                 modifier = Modifier.testTag("poser_mirror_switch"),
+            )
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            PoserPublishAndCaptureSection(
+                host = host,
+                hasActiveBones = poseState.activeBoneCount > 0,
+                suggestedName = saveName.ifBlank { poseState.activePresetName ?: "Custom Pose" },
+                suggestedFileBaseName = saveName.ifBlank { poseState.activePresetName ?: "custom_pose" },
+                publishActionsOverride = publishActionsOverride,
+                hasCameraHardwareOverride = hasCameraHardwareOverride,
+                cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
+                photoPoseDetectorOverride = photoPoseDetectorOverride,
             )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -360,6 +395,181 @@ fun PoserDrawer(
             },
             onDismiss = { pendingDeletePreset = null },
             confirmTestTag = "poser_delete_preset_confirm",
+        )
+    }
+}
+
+@Composable
+private fun PoserPublishAndCaptureSection(
+    host: ViewerHost,
+    hasActiveBones: Boolean,
+    suggestedName: String,
+    suggestedFileBaseName: String,
+    publishActionsOverride: PoserPublishActions?,
+    hasCameraHardwareOverride: Boolean?,
+    cameraPermissionGrantedOverride: Boolean?,
+    photoPoseDetectorOverride: (suspend (Uri) -> Result<Map<BodyLandmarkType, BodyLandmark3D>>)?,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snack = LocalSnackbarHostState.current
+
+    val showPublishDialog = remember { mutableStateOf(false) }
+    val showCaptureDialog = remember { mutableStateOf(false) }
+    val pendingExportAnim = remember { mutableStateOf<CompiledPoseAnim?>(null) }
+
+    val exportAnimLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val compiled = pendingExportAnim.value
+        pendingExportAnim.value = null
+        if (uri == null || compiled == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val writeResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(compiled.animBytes)
+                    } ?: error("Could not open destination document for writing.")
+                }
+            }
+            if (snack != null) {
+                val msg = writeResult.fold(
+                    onSuccess = { ctx.getString(R.string.world_poser_export_success, compiled.jointCount) },
+                    onFailure = { err ->
+                        ctx.getString(R.string.world_poser_export_failed, err.message ?: "I/O error")
+                    },
+                )
+                val _ = snack.showSnackbar(msg)
+            }
+        }
+    }
+
+    val publishActions = publishActionsOverride ?: remember(host) {
+        object : PoserPublishActions {
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+
+            override suspend fun requestAnimationUploadQuote(
+                name: String,
+                description: String,
+            ): AssetUploadQuote = host.requestPoseAnimationUploadQuote(name, description)
+
+            override suspend fun uploadAnimationAsset(
+                name: String,
+                animBytes: ByteArray,
+                description: String,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult = host.uploadPoseAnimationAsset(name, animBytes, description, quote)
+
+            override fun finishPublish(assetId: UUID, playInWorld: Boolean) {
+                host.finishPublishedPoseUpload(assetId, playInWorld)
+            }
+        }
+    }
+
+    ThemedSectionTitle(stringResource(R.string.world_poser_section_publish_capture))
+    ThemedFlowActionRow(
+        horizontalSpacing = 8.dp,
+    ) {
+        ThemedButton(
+            onClick = { showCaptureDialog.value = true },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_capture_pose_button"),
+        ) {
+            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.world_poser_capture_pose_action))
+        }
+        ThemedButton(
+            onClick = { showPublishDialog.value = true },
+            enabled = hasActiveBones,
+            variant = ThemedButtonVariant.PRIMARY,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_publish_anim_button"),
+        ) {
+            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.world_poser_publish_anim_action))
+        }
+        ThemedButton(
+            onClick = {
+                val compiled = runCatching {
+                    host.compileCurrentPoseAnim(PoseAnimExportOptions())
+                }.getOrElse { err ->
+                    if (snack != null) {
+                        scope.launch {
+                            val _ = snack.showSnackbar(
+                                ctx.getString(
+                                    R.string.world_poser_export_failed,
+                                    err.message ?: ctx.getString(R.string.world_poser_invalid_pose),
+                                ),
+                            )
+                        }
+                    }
+                    return@ThemedButton
+                }
+                pendingExportAnim.value = compiled
+                val baseName = suggestedFileBaseName
+                    .trim()
+                    .replace(Regex("[^A-Za-z0-9_-]+"), "_")
+                    .trim('_')
+                    .ifBlank { "custom_pose" }
+                exportAnimLauncher.launch("$baseName.anim")
+            },
+            enabled = hasActiveBones,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_export_anim_button"),
+        ) {
+            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.world_poser_export_anim_action))
+        }
+    }
+
+    if (showPublishDialog.value) {
+        PoserPublishDialog(
+            initialName = suggestedName,
+            actions = publishActions,
+            onDismiss = { showPublishDialog.value = false },
+            onPublished = { uploadedName, _, playedInWorld ->
+                showPublishDialog.value = false
+                if (snack != null) {
+                    val msg = if (playedInWorld) {
+                        ctx.getString(R.string.world_poser_publish_success_playing, uploadedName)
+                    } else {
+                        ctx.getString(R.string.world_poser_publish_success, uploadedName)
+                    }
+                    scope.launch { val _ = snack.showSnackbar(msg) }
+                }
+            },
+        )
+    }
+
+    if (showCaptureDialog.value) {
+        PoseCaptureDialog(
+            onLandmarksCaptured = { landmarks, mirrorCamera ->
+                val result = host.applyCapturedPoseLandmarks(
+                    landmarks = landmarks,
+                    options = PoseRetargetOptions(mirrorCamera = mirrorCamera),
+                )
+                showCaptureDialog.value = false
+                if (snack != null) {
+                    val msg = if (result.updatedBones.isNotEmpty()) {
+                        ctx.getString(R.string.world_poser_capture_success, result.updatedBones.size)
+                    } else {
+                        ctx.getString(R.string.world_poser_capture_no_pose)
+                    }
+                    scope.launch { val _ = snack.showSnackbar(msg) }
+                }
+            },
+            onDismiss = { showCaptureDialog.value = false },
+            hasCameraHardwareOverride = hasCameraHardwareOverride,
+            cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
+            photoPoseDetector = photoPoseDetectorOverride,
         )
     }
 }

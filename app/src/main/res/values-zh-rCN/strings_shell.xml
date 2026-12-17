@@ -20,6 +20,9 @@
         <item quantity="other">%1$d临时</item>
     </plurals>
     <string name="blacklist_type_all">各类</string>
+    <string name="custom_grid_nearby_heading">附近的网格</string>
+    <string name="custom_grid_nearby_item_cd">选择位于 %2$s 的附近网格 %1$s</string>
+    <string name="custom_grid_nearby_scanning">正在搜索 Wi-Fi 网络…</string>
     <string name="dest_grid_console_clear">清点</string>
     <string name="dest_grid_console_cleared_notice">清除控制台遥测日志</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -304,6 +307,7 @@
     <string name="qr_action_close">关闭二维码面板</string>
     <string name="qr_action_scan">扫描二维码</string>
     <string name="qr_action_show">显示二维码</string>
+    <string name="qr_action_write_nfc">写入 NFC 标签</string>
     <string name="qr_code_content_description">%1$s 的二维码</string>
     <string name="qr_copied_notice">已复制！</string>
     <string name="qr_copy_client_config">复制客户端配置</string>
@@ -318,6 +322,14 @@
     <string name="qr_mcp_secrets_warning_body">任何扫描此二维码的人都将获得您的 MCP 持有者令牌（以及启用时的中继令牌），并可控制此会话。显示密钥期间将阻止截屏。</string>
     <string name="qr_mcp_secrets_warning_confirm">包含令牌</string>
     <string name="qr_mcp_secrets_warning_title">是否在二维码中包含密钥令牌？</string>
+    <string name="qr_nfc_error_disabled">NFC 已关闭。请在设备设置中启用 NFC。</string>
+    <string name="qr_nfc_error_failed">无法写入 NFC 标签：%1$s</string>
+    <string name="qr_nfc_error_invalid_payload">无法将此配对数据写入 NFC 标签。</string>
+    <string name="qr_nfc_error_not_writable">此 NFC 标签为只读或不支持 NDEF。</string>
+    <string name="qr_nfc_error_too_small">NFC 标签容量不足（需要 %1$d 字节，可用 %2$d 字节）。</string>
+    <string name="qr_nfc_waiting_body">请将可写入的 NFC 标签靠近设备背面。</string>
+    <string name="qr_nfc_waiting_title">准备写入 NFC 标签</string>
+    <string name="qr_nfc_write_success">已写入 NFC 标签。</string>
     <string name="qr_places_share_current_cd">显示当前位置的二维码</string>
     <string name="qr_places_share_item_cd">显示 %1$s 的二维码</string>
     <string name="qr_scan_confirm_apply">填充详情</string>
@@ -618,6 +630,8 @@
     <string name="shell_login_aero_glass_grid_access">Aero Glass —— 网格访问</string>
     <string name="shell_login_agree_tos_checkbox">我同意所登录网格的服务条款</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 或 secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">上一台设备可能仍在关闭会话。请稍候片刻或在原设备上退出，然后重试登录。</string>
+    <string name="shell_login_already_logged_in_retry">重试登录</string>
     <string name="shell_login_avatar_name">神通名称</string>
     <string name="shell_login_back_cd">返回</string>
     <string name="shell_login_before_logging_in_read_the">在登录之前,请阅读%1$s在其网站上公布的《服务条款》。</string>
@@ -654,6 +668,9 @@
     <string name="shell_login_grid">网格</string>
     <string name="shell_login_grid_authentication_terminal">//全球资源数据库</string>
     <string name="shell_login_grid_label_optional">网格标签( 可选)</string>
+    <string name="shell_login_handoff_banner_local">接力已就绪 — 登录时将先请求此 Wi-Fi 网络上的另一台设备平稳退出。</string>
+    <string name="shell_login_handoff_banner_region">正在继续接力到 %1$s（%2$s 标签页）。</string>
+    <string name="shell_login_handoff_banner_tab">正在继续接力（%1$s 标签页）。</string>
     <string name="shell_login_hide_password_cd">隐藏密码</string>
     <string name="shell_login_home">内容</string>
     <string name="shell_login_invalid_uri_error">请输入有效的 http:// 或 https:// 登录 URI</string>

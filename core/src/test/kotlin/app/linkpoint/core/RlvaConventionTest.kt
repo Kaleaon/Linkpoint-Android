@@ -396,4 +396,66 @@ class RlvaConventionTest {
             }
         }
     }
+
+    @Test
+    fun `canShowHud and canTouchHud enforce showhud, touchhud, touchall, per-HUD exceptions, and restoration`() {
+        val controllerA = UUID.randomUUID()
+        val controllerB = UUID.randomUUID()
+        val hudAlpha = UUID.randomUUID()
+        val hudBeta = UUID.randomUUID()
+
+        // Disabled RLVa always permits HUD display and touch
+        val disabledEngine = RlvaEngine(enabled = false)
+        assertTrue(disabledEngine.processCommand(controllerA, "Collar", "@showhud=n,touchhud=n").isEmpty())
+        assertTrue(disabledEngine.canShowHud())
+        assertTrue(disabledEngine.canTouchHud())
+        assertTrue(disabledEngine.canTouchHud(hudAlpha))
+
+        val engine = RlvaEngine(enabled = true)
+        assertTrue(engine.canShowHud())
+        assertTrue(engine.canTouchHud())
+        assertTrue(engine.canTouchHud(hudAlpha))
+
+        // @showhud=n blocks both visibility and touch (even with a @touchhud:<uuid>=add exception)
+        assertTrue(engine.processCommand(controllerA, "Blindfold", "@showhud=n").isEmpty())
+        assertTrue(engine.processCommand(controllerB, "Helper", "@touchhud:$hudAlpha=add").isEmpty())
+        assertFalse(engine.canShowHud())
+        assertFalse(engine.canTouchHud())
+        assertFalse(engine.canTouchHud(hudAlpha))
+        assertFalse(engine.canTouchHud(hudBeta))
+
+        // Lifting @showhud=y restores visibility and touch immediately
+        assertTrue(engine.processCommand(controllerA, "Blindfold", "@showhud=y").isEmpty())
+        assertTrue(engine.canShowHud())
+        assertTrue(engine.canTouchHud())
+        assertTrue(engine.canTouchHud(hudAlpha))
+
+        // @touchhud=n keeps HUDs visible, blocks locked HUDs, and honors @touchhud:<uuid>=add exception
+        assertTrue(engine.processCommand(controllerA, "Cuffs", "@touchhud=n").isEmpty())
+        assertTrue(engine.canShowHud())
+        assertFalse(engine.canTouchHud())
+        assertTrue("Expected @touchhud:<uuid>=add exception to allow hudAlpha", engine.canTouchHud(hudAlpha))
+        assertFalse("Expected non-excepted hudBeta to remain locked", engine.canTouchHud(hudBeta))
+
+        // Removing the exception locks hudAlpha too
+        assertTrue(engine.processCommand(controllerB, "Helper", "@touchhud:$hudAlpha=rem").isEmpty())
+        assertFalse(engine.canTouchHud(hudAlpha))
+
+        // @clear restores touchhud
+        assertTrue(engine.processCommand(controllerA, "Cuffs", "@clear").isEmpty())
+        assertTrue(engine.canTouchHud())
+        assertTrue(engine.canTouchHud(hudAlpha))
+
+        // @touchall=n also blocks HUD touch unless excepted by @touchhud:<uuid>=add
+        assertTrue(engine.processCommand(controllerA, "Lock", "@touchall=n").isEmpty())
+        assertTrue(engine.canShowHud())
+        assertFalse(engine.canTouchHud(hudAlpha))
+        assertTrue(engine.processCommand(controllerB, "Helper", "@touchhud:$hudAlpha=add").isEmpty())
+        assertTrue(engine.canTouchHud(hudAlpha))
+        assertFalse(engine.canTouchHud(hudBeta))
+
+        // releaseObject clears the controller's restrictions
+        engine.releaseObject(controllerA)
+        assertTrue(engine.canTouchHud(hudBeta))
+    }
 }

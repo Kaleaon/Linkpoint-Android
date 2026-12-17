@@ -755,7 +755,7 @@ internal fun hudSurfaceColors(
     )
     val refBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
-        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black
+        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
         else -> style.containerColor.copy(alpha = 1f)
@@ -1246,8 +1246,8 @@ internal fun hudChipColors(
     }
     return when (navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
-            val fg = ColorContrast.ensureMinContrast(accent, Color.Black, ColorContrast.WCAG_AA_TEXT)
-            fg to Color.Black
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.background
         }
 
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
@@ -1303,6 +1303,36 @@ internal fun hudChipBorderColor(
     else -> if (active) accent else colorScheme.outlineVariant
 }
 
+/**
+ * Resolves a WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for floating 3D HUD icon buttons
+ * (such as [WorldZenToggleButton]) built on [hudChipBorderColor], ensuring reliable edge
+ * separation against both [colorScheme.surface] and matching bright/dark 3D scene backdrops.
+ */
+internal fun resolveHudFloatingButtonBorderColor(
+    active: Boolean,
+    accent: Color,
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+): Color {
+    val baseBorder = hudChipBorderColor(
+        active = active,
+        accent = accent,
+        navChrome = navChrome,
+        colorScheme = colorScheme,
+    )
+    val matchingExtremeBackdrop = if (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5) {
+        Color.White
+    } else {
+        Color.Black
+    }
+    return ColorContrast.ensureMinContrastAgainstBoth(
+        fg = baseBorder,
+        bg1 = colorScheme.surface,
+        bg2 = matchingExtremeBackdrop,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 @Composable
 fun ThemedHudChip(
@@ -1346,7 +1376,7 @@ fun ThemedHudChip(
     val bg = when {
         isActive -> baseBg
         pack.navChrome == NavChrome.LIQUID_GLASS -> Color.Transparent
-        resolvedLook.look.card == CardStyle.CAP -> Color.Black.copy(alpha = 0.85f)
+        resolvedLook.look.card == CardStyle.CAP -> cs.background.copy(alpha = 0.85f)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
     val chipBorderColor = hudChipBorderColor(

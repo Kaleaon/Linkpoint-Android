@@ -2624,7 +2624,17 @@ fun BuildStudioSheet(
             host = host,
             objectId = objId,
             scriptItem = openScript,
-            canModify = openScript.canModify,
+            canModify = ObjectPermissionsLogic.canModifyTaskItem(
+                inspectInfo = inspectInfo,
+                item = openScript,
+                agentId = session.selfId,
+                activeGroupId = activeGroupId,
+            ),
+            canControlScript = ObjectPermissionsLogic.canControlTaskScripts(
+                inspectInfo = inspectInfo,
+                agentId = session.selfId,
+                activeGroupId = activeGroupId,
+            ),
             onDismiss = { editingScript = null },
         )
     }
@@ -3826,7 +3836,7 @@ internal fun BuildStudioContentsTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = canMutateContents,
                         onClick = { pendingBulkScriptAction = BulkScriptAction.RESET_ALL },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_reset_all"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -3839,19 +3849,27 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_reset_all))
                     }
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = canMutateContents,
                         onClick = {
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { onStatus(it, true) },
-                                ) {
-                                    for (script in scriptItems) {
-                                        session.setScriptRunning(objId, script.itemId, running = true)
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else {
+                                try {
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { onStatus(it, true) },
+                                        ) {
+                                            for (script in scriptItems) {
+                                                session.setScriptRunning(objId, script.itemId, running = true)
+                                            }
+                                        }
+                                    ) {
+                                        onStatus(runAllStatusMsg, false)
                                     }
+                                } catch (e: IllegalArgumentException) {
+                                    onStatus(e.message ?: readOnlyMsg, true)
                                 }
-                            ) {
-                                onStatus(runAllStatusMsg, false)
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_run_all"),
@@ -3865,7 +3883,7 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_run_all))
                     }
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = canMutateContents,
                         onClick = { pendingBulkScriptAction = BulkScriptAction.STOP_ALL },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_stop_all"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -4113,24 +4131,38 @@ internal fun BuildStudioContentsTab(
                             if (item.isScript) {
                                 val isStatusKnown = runStatus != null
                                 val isScriptRunning = runStatus?.running == true
+                                val canEditScript = ObjectPermissionsLogic.canModifyTaskItem(
+                                    inspectInfo = inspectInfo,
+                                    item = item,
+                                    agentId = session.selfId,
+                                    activeGroupId = activeGroupId,
+                                )
                                 ThemedIconButton(
-                                    enabled = isConnected && objId != null && isStatusKnown,
+                                    enabled = canMutateContents && objId != null && isStatusKnown,
                                     onClick = {
                                         if (!isStatusKnown) return@ThemedIconButton
+                                        if (!canModify) {
+                                            onStatus(readOnlyMsg, true)
+                                            return@ThemedIconButton
+                                        }
                                         val targetObjectId = objId ?: return@ThemedIconButton
                                         val nextRunning = !isScriptRunning
-                                        if (runConnectedSessionAction(
-                                                session = session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { onStatus(it, true) },
+                                        try {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { onStatus(it, true) },
+                                                ) {
+                                                    session.setScriptRunning(targetObjectId, item.itemId, nextRunning)
+                                                }
                                             ) {
-                                                session.setScriptRunning(targetObjectId, item.itemId, nextRunning)
+                                                onStatus(
+                                                    if (nextRunning) scriptStartedMsg else scriptStoppedMsg,
+                                                    false,
+                                                )
                                             }
-                                        ) {
-                                            onStatus(
-                                                if (nextRunning) scriptStartedMsg else scriptStoppedMsg,
-                                                false,
-                                            )
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(e.message ?: readOnlyMsg, true)
                                         }
                                     },
                                     modifier =
@@ -4159,18 +4191,26 @@ internal fun BuildStudioContentsTab(
                                     )
                                 }
                                 ThemedIconButton(
-                                    enabled = isConnected && objId != null,
+                                    enabled = canMutateContents && objId != null,
                                     onClick = {
+                                        if (!canModify) {
+                                            onStatus(readOnlyMsg, true)
+                                            return@ThemedIconButton
+                                        }
                                         val targetObjectId = objId ?: return@ThemedIconButton
-                                        if (runConnectedSessionAction(
-                                                session = session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { onStatus(it, true) },
+                                        try {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { onStatus(it, true) },
+                                                ) {
+                                                    session.resetScript(targetObjectId, item.itemId)
+                                                }
                                             ) {
-                                                session.resetScript(targetObjectId, item.itemId)
+                                                onStatus(scriptResetMsg, false)
                                             }
-                                        ) {
-                                            onStatus(scriptResetMsg, false)
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(e.message ?: readOnlyMsg, true)
                                         }
                                     },
                                     modifier =
@@ -4197,7 +4237,7 @@ internal fun BuildStudioContentsTab(
                                 ) {
                                     Text(
                                         stringResource(
-                                            if (item.canModify) {
+                                            if (canEditScript) {
                                                 R.string.world_build_studio_edit
                                             } else {
                                                 R.string.world_build_studio_inspect
@@ -4342,20 +4382,28 @@ internal fun BuildStudioContentsTab(
             confirmLabel = confirmLabel,
             onConfirm = {
                 pendingBulkScriptAction = null
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        for (script in scriptItems) {
-                            when (bulkAction) {
-                                BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
-                                BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                for (script in scriptItems) {
+                                    when (bulkAction) {
+                                        BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
+                                        BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+                                    }
+                                }
                             }
+                        ) {
+                            onStatus(statusMsg, false)
                         }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
                     }
-                ) {
-                    onStatus(statusMsg, false)
                 }
             },
             onDismiss = { pendingBulkScriptAction = null },

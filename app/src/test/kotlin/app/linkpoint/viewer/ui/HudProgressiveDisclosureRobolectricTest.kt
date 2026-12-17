@@ -462,4 +462,88 @@ class HudProgressiveDisclosureRobolectricTest {
         assertEquals(listOf(hudB), reconciled)
         assertTrue(reconcileDetachedSessionHuds(emptyList(), listOf(reattachedA)).isEmpty())
     }
+
+    @Test
+    fun wornHudPanelDisablesRestrictedControlsAndShowsRlvaNotice() {
+        val hudAlpha = HudOption(
+            localId = 201L,
+            fullId = UUID.fromString("11111111-1111-4111-8111-111111111111"),
+            pointId = 31,
+            pointName = "HUD Center 2",
+            label = "Locked HUD",
+        )
+        var showAllClicks = 0
+        var hideAllClicks = 0
+        var toggleClicks = 0
+        var mediaClicks = 0
+        var adjustClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = listOf(hudAlpha),
+                    visibleHudIds = listOf(201L),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { true },
+                    statusMessage = null,
+                    statusIsError = false,
+                    canShowHuds = false,
+                    canTouchHud = { false },
+                    rlvaRestrictionNotice = "RLVa restriction active: worn HUDs are hidden (@showhud=n).",
+                    onShowAll = { showAllClicks++ },
+                    onHideAll = { hideAllClicks++ },
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = { toggleClicks++ },
+                    onOpenHudMedia = { mediaClicks++ },
+                    onAdjustHud = { adjustClicks++ },
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_rlva_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_hud_show_all").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_hud_hide_all").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_hud_toggle_201").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_hud_media_201").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_hud_adjust_201").performScrollTo().assertIsNotEnabled()
+        assertEquals(0, showAllClicks)
+        assertEquals(0, hideAllClicks)
+        assertEquals(0, toggleClicks)
+        assertEquals(0, mediaClicks)
+        assertEquals(0, adjustClicks)
+    }
+
+    @Test
+    fun rlvaAuditSheetSurfacesHudHiddenAndTouchLockedFlags() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val controller = UUID.randomUUID()
+        try {
+            host.setRlvaEnabled(true)
+            val _ = host.session.rlva.processCommand(controller, "HUD Controller", "@showhud=n,touchhud=n")
+            host.session.setRlvaEnabled(true)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RlvaAuditSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+
+            val summary = composeRule.onNodeWithTag("rlva_active_guards_summary").assertIsDisplayed()
+            val _ = summary.assertTextContains("HUDs hidden", substring = true)
+            val _ = summary.assertTextContains("HUD touch locked", substring = true)
+        } finally {
+            host.session.rlva.clearAll()
+            host.setRlvaEnabled(false)
+        }
+    }
 }

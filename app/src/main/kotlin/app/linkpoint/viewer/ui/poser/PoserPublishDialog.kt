@@ -1,0 +1,417 @@
+package app.linkpoint.viewer.ui.poser
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.PoseAnimExportOptions
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.AssetUploadLogic
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/** Hand pose presets supported by Second Life `.anim` v1.0 headers (`handPose`). */
+data class HandPoseOption(
+    val id: Int,
+    val label: String,
+)
+
+// Canonical Second Life LLHandMotion::eHandPose enum IDs for .anim v1.0 headers.
+private const val HAND_POSE_SPREAD = 0
+private const val HAND_POSE_RELAXED = 1
+private const val HAND_POSE_POINT_BOTH = 2
+private const val HAND_POSE_FIST = 3
+private const val HAND_POSE_PEACE_R = 12
+private const val HAND_POSE_PALM_R = 13
+
+val POSER_HAND_POSE_OPTIONS: List<HandPoseOption> = listOf(
+    HandPoseOption(HAND_POSE_RELAXED, "Relaxed"),
+    HandPoseOption(HAND_POSE_SPREAD, "Spread"),
+    HandPoseOption(HAND_POSE_FIST, "Fist"),
+    HandPoseOption(HAND_POSE_POINT_BOTH, "Point"),
+    HandPoseOption(HAND_POSE_PEACE_R, "Peace"),
+    HandPoseOption(HAND_POSE_PALM_R, "Open Palm"),
+)
+
+/**
+ * Injectable backend actions for [PoserPublishDialog], delegating to [app.linkpoint.viewer.ViewerHost]
+ * and [app.linkpoint.core.ViewerSession] in production and fakes in Robolectric tests.
+ */
+interface PoserPublishActions {
+    fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim
+
+    suspend fun requestAnimationUploadQuote(
+        name: String,
+        description: String,
+    ): AssetUploadQuote
+
+    suspend fun uploadAnimationAsset(
+        name: String,
+        animBytes: ByteArray,
+        description: String,
+        quote: AssetUploadQuote,
+    ): UploadedAssetResult
+
+    fun finishPublish(
+        assetId: UUID,
+        playInWorld: Boolean,
+    )
+}
+
+private sealed interface PublishDialogStep {
+    data object Configure : PublishDialogStep
+    data object Quoting : PublishDialogStep
+    data class ConfirmFee(
+        val compiled: CompiledPoseAnim,
+        val quote: AssetUploadQuote,
+        val cleanName: String,
+        val description: String,
+    ) : PublishDialogStep
+    data class Uploading(val quote: AssetUploadQuote) : PublishDialogStep
+}
+
+/**
+ * Two-step Poser Studio animation publish dialog:
+ * 1. Configure `.anim` v1.0 options (name, priority 0..6, loop, ease-in/out, hand pose, play-in-world).
+ * 2. Request server L$ fee quote via `requestAnimationUploadQuote` and require explicit user
+ *    confirmation before invoking `uploadAnimationAsset` (never auto-spends Linden Dollars).
+ */
+@Composable
+fun PoserPublishDialog(
+    initialName: String,
+    actions: PoserPublishActions,
+    onDismiss: () -> Unit,
+    onPublished: (name: String, result: UploadedAssetResult, playedInWorld: Boolean) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+
+    val animNameState = remember(initialName) { mutableStateOf(initialName.ifBlank { "Custom Pose" }.take(63)) }
+    val priorityState = remember { mutableIntStateOf(4) }
+    val loopState = remember { mutableStateOf(true) }
+    val easeInState = remember { mutableFloatStateOf(0.3f) }
+    val easeOutState = remember { mutableFloatStateOf(0.3f) }
+    val handPoseState = remember { mutableIntStateOf(HAND_POSE_RELAXED) }
+    val playAfterUploadState = remember { mutableStateOf(true) }
+    val stepState = remember { mutableStateOf<PublishDialogStep>(PublishDialogStep.Configure) }
+    val errorMessageState = remember { mutableStateOf<String?>(null) }
+
+    val currentStep = stepState.value
+    val title = when (currentStep) {
+        is PublishDialogStep.ConfirmFee -> stringResource(R.string.world_poser_publish_confirm_title)
+        else -> stringResource(R.string.world_poser_publish_dialog_title)
+    }
+
+    ThemedDialog(
+        title = title,
+        onDismissRequest = {
+            if (currentStep !is PublishDialogStep.Uploading) onDismiss()
+        },
+        confirmButton = {
+            when (currentStep) {
+                PublishDialogStep.Configure -> {
+                    ThemedButton(
+                        onClick = {
+                            val cleanName = animNameState.value.trim().ifBlank { "Custom Pose" }.take(63)
+                            val desc = "Created in Linkpoint Poser Studio"
+                            val options = PoseAnimExportOptions(
+                                priority = priorityState.intValue,
+                                loop = loopState.value,
+                                easeInSec = easeInState.floatValue,
+                                easeOutSec = easeOutState.floatValue,
+                                handPose = handPoseState.intValue,
+                            )
+                            errorMessageState.value = null
+                            val compiled = runCatching { actions.compilePose(options) }.getOrElse { err ->
+                                errorMessageState.value = err.message ?: "Failed to compile .anim payload."
+                                return@ThemedButton
+                            }
+                            stepState.value = PublishDialogStep.Quoting
+                            scope.launch {
+                                try {
+                                    val quote = actions.requestAnimationUploadQuote(cleanName, desc)
+                                    stepState.value = PublishDialogStep.ConfirmFee(
+                                        compiled = compiled,
+                                        quote = quote,
+                                        cleanName = cleanName,
+                                        description = desc,
+                                    )
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (err: Exception) {
+                                    stepState.value = PublishDialogStep.Configure
+                                    errorMessageState.value = err.message ?: "Could not obtain upload fee quote from grid."
+                                }
+                            }
+                        },
+                        enabled = animNameState.value.isNotBlank(),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("poser_publish_request_quote_button"),
+                    ) {
+                        Text(stringResource(R.string.world_poser_publish_request_quote))
+                    }
+                }
+
+                is PublishDialogStep.ConfirmFee -> {
+                    val feeText = AssetUploadLogic.formatLindenOrPlaceholder(currentStep.quote.uploadPrice)
+                    ThemedButton(
+                        onClick = {
+                            errorMessageState.value = null
+                            stepState.value = PublishDialogStep.Uploading(currentStep.quote)
+                            val playAfter = playAfterUploadState.value
+                            scope.launch {
+                                try {
+                                    val uploaded = actions.uploadAnimationAsset(
+                                        name = currentStep.cleanName,
+                                        animBytes = currentStep.compiled.animBytes,
+                                        description = currentStep.description,
+                                        quote = currentStep.quote,
+                                    )
+                                    actions.finishPublish(uploaded.assetId, playAfter)
+                                    onPublished(currentStep.cleanName, uploaded, playAfter)
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (err: Exception) {
+                                    stepState.value = PublishDialogStep.Configure
+                                    errorMessageState.value = err.message ?: "Animation upload failed."
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("poser_publish_confirm_upload_button"),
+                    ) {
+                        Text(stringResource(R.string.world_poser_publish_confirm_action, feeText))
+                    }
+                }
+
+                PublishDialogStep.Quoting, is PublishDialogStep.Uploading -> {}
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = {
+                    if (currentStep is PublishDialogStep.ConfirmFee) {
+                        stepState.value = PublishDialogStep.Configure
+                    } else if (currentStep !is PublishDialogStep.Uploading) {
+                        onDismiss()
+                    }
+                },
+                enabled = currentStep !is PublishDialogStep.Uploading,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("poser_publish_cancel_button"),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("poser_publish_dialog_body"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (currentStep) {
+                PublishDialogStep.Configure -> {
+                    ThemedTextField(
+                        value = animNameState.value,
+                        onValueChange = { animNameState.value = it.take(63) },
+                        label = { Text(stringResource(R.string.world_poser_publish_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("poser_publish_name_input"),
+                    )
+
+                    Text(
+                        text = stringResource(R.string.world_poser_publish_priority_label),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        for (p in 0..6) {
+                            ThemedChip(
+                                selected = priorityState.intValue == p,
+                                onClick = { priorityState.intValue = p },
+                                label = { Text(stringResource(R.string.world_poser_publish_priority_chip, p)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("poser_publish_priority_$p"),
+                            )
+                        }
+                    }
+
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_poser_publish_loop_title),
+                        summary = stringResource(R.string.world_poser_publish_loop_summary),
+                        checked = loopState.value,
+                        onCheckedChange = { loopState.value = it },
+                        modifier = Modifier.testTag("poser_publish_loop_switch"),
+                    )
+
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.world_poser_publish_ease_in_label),
+                        value = easeInState.floatValue,
+                        onValueChange = { easeInState.floatValue = it },
+                        valueRange = 0f..2f,
+                        valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 1)}s" },
+                        precisionStep = 0.1f,
+                        defaultValue = 0.3f,
+                        testTagPrefix = "poser_publish_ease_in",
+                        sliderModifier = Modifier.testTag("poser_publish_ease_in_slider"),
+                    )
+
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.world_poser_publish_ease_out_label),
+                        value = easeOutState.floatValue,
+                        onValueChange = { easeOutState.floatValue = it },
+                        valueRange = 0f..2f,
+                        valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 1)}s" },
+                        precisionStep = 0.1f,
+                        defaultValue = 0.3f,
+                        testTagPrefix = "poser_publish_ease_out",
+                        sliderModifier = Modifier.testTag("poser_publish_ease_out_slider"),
+                    )
+
+                    Text(
+                        text = stringResource(R.string.world_poser_publish_hand_pose_label),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        for (opt in POSER_HAND_POSE_OPTIONS) {
+                            ThemedChip(
+                                selected = handPoseState.intValue == opt.id,
+                                onClick = { handPoseState.intValue = opt.id },
+                                label = { Text(opt.label) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("poser_publish_hand_pose_${opt.id}"),
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_poser_publish_play_after_title),
+                        summary = stringResource(R.string.world_poser_publish_play_after_summary),
+                        checked = playAfterUploadState.value,
+                        onCheckedChange = { playAfterUploadState.value = it },
+                        modifier = Modifier.testTag("poser_publish_play_after_switch"),
+                    )
+                }
+
+                PublishDialogStep.Quoting -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("poser_publish_quoting_indicator"),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = stringResource(R.string.world_poser_publish_quoting),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+
+                is PublishDialogStep.ConfirmFee -> {
+                    val feeText = AssetUploadLogic.formatLindenOrPlaceholder(currentStep.quote.uploadPrice)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("poser_publish_fee_confirm_section"),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.world_poser_publish_confirm_body,
+                                currentStep.cleanName,
+                                feeText,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.testTag("poser_publish_quoted_fee_text"),
+                        )
+                        val loopModeLabel = stringResource(
+                            if (currentStep.compiled.loop) {
+                                R.string.world_poser_publish_looping
+                            } else {
+                                R.string.world_poser_publish_one_shot
+                            },
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.world_poser_publish_anim_summary,
+                                currentStep.compiled.jointCount,
+                                currentStep.compiled.priority,
+                                loopModeLabel,
+                                currentStep.compiled.animBytes.size,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                is PublishDialogStep.Uploading -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("poser_publish_uploading_indicator"),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = stringResource(R.string.world_poser_publish_uploading),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+
+            errorMessageState.value?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("poser_publish_error_text"),
+                )
+            }
+        }
+    }
+}

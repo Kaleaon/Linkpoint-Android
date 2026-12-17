@@ -64,6 +64,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -1228,6 +1229,78 @@ fun PhototoolsDrawer(
                                     modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
                                 )
                             }
+                        }
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.world_phototools_studio_light_title),
+                            summary = stringResource(R.string.world_phototools_studio_light_summary),
+                            checked = cinematicLook.studioLight.enabled,
+                            onCheckedChange = {
+                                host.updateCinematicLook(
+                                    cinematicLook.copy(
+                                        studioLight = cinematicLook.studioLight.copy(enabled = it),
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.testTag("phototools_studio_light"),
+                        )
+                        if (cinematicLook.studioLight.enabled) {
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = 6.dp,
+                            ) {
+                                for (placement in StudioLightPlacement.entries) {
+                                    ThemedChip(
+                                        selected = cinematicLook.studioLight.placement == placement,
+                                        onClick = {
+                                            host.updateCinematicLook(
+                                                cinematicLook.copy(
+                                                    studioLight = cinematicLook.studioLight.copy(
+                                                        placement = placement,
+                                                    ),
+                                                ),
+                                            )
+                                        },
+                                        label = { Text(placement.label) },
+                                        modifier = Modifier.testTag(
+                                            "phototools_studio_light_${placement.name.lowercase()}",
+                                        ),
+                                    )
+                                }
+                            }
+                            ThemedLabeledSlider(
+                                label = stringResource(R.string.world_phototools_studio_light_intensity),
+                                value = cinematicLook.studioLight.intensityCandela,
+                                onValueChange = {
+                                    host.updateCinematicLook(
+                                        cinematicLook.copy(
+                                            studioLight = cinematicLook.studioLight.copy(
+                                                intensityCandela = it,
+                                            ),
+                                        ),
+                                    )
+                                },
+                                valueRange = 0f..240f,
+                                valueFormatter = { v -> "%.0f cd".format(v) },
+                                sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
+                            )
+                            ThemedLabeledSlider(
+                                label = stringResource(
+                                    R.string.world_phototools_studio_light_color_temperature,
+                                ),
+                                value = cinematicLook.studioLight.colorTemperatureKelvin,
+                                onValueChange = {
+                                    host.updateCinematicLook(
+                                        cinematicLook.copy(
+                                            studioLight = cinematicLook.studioLight.copy(
+                                                colorTemperatureKelvin = it,
+                                            ),
+                                        ),
+                                    )
+                                },
+                                valueRange = 2200f..7500f,
+                                valueFormatter = { v -> "%.0f K".format(v) },
+                                sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
+                            )
                         }
                     }
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))

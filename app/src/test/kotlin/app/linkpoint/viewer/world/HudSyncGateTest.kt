@@ -75,6 +75,7 @@ class HudSyncGateTest {
         val hudState: MultiHudState,
         val resolvedMaterials: MutableSet<UUID> = HashSet(),
         val incompleteHudIds: MutableSet<Long> = HashSet(),
+        var visibleIdsProvider: () -> List<Long> = { hudState.visibleHudIds },
     ) {
         val gate = HudSyncGate()
         val slots = LinkedHashMap<Long, SimulatedHudSlot>()
@@ -103,7 +104,7 @@ class HudSyncGateTest {
             mediaFrameCreated: Boolean = false,
             allowStreamPoll: Boolean = false,
         ) {
-            val visibleIds = hudState.visibleHudIds
+            val visibleIds = visibleIdsProvider()
             val hudStateRevision = hudState.stateRevision
             if (visibleIds.isEmpty()) {
                 if (slots.isNotEmpty()) {
@@ -129,21 +130,22 @@ class HudSyncGateTest {
                 }
             }
 
-            if (!gate.shouldRunSync(
-                    structuralVersion = structuralVersion,
-                    hudStateRevision = hudStateRevision,
-                    aspect = aspect,
-                    mediaFrameCreated = mediaFrameCreated,
-                    allowStreamPoll = allowStreamPoll,
-                    motionOverflow = motionOverflow,
-                    anyMotionHit = anyMotionHit,
-                )
-            ) {
+            val visibleIdsChanged = visibleIds != gate.lastVisibleIds
+            val shouldSync = gate.shouldRunSync(
+                structuralVersion = structuralVersion,
+                hudStateRevision = hudStateRevision,
+                aspect = aspect,
+                mediaFrameCreated = mediaFrameCreated,
+                allowStreamPoll = allowStreamPoll,
+                motionOverflow = motionOverflow,
+                anyMotionHit = anyMotionHit,
+            )
+            if (!shouldSync && !visibleIdsChanged) {
                 return
             }
 
-            var snapshotsDirty = gate.hudStateChanged && visibleIds != gate.lastVisibleIds
-            if (gate.hudStateChanged || gate.structuralChanged) {
+            var snapshotsDirty = visibleIdsChanged
+            if (gate.hudStateChanged || gate.structuralChanged || visibleIdsChanged) {
                 val visibleSet = visibleIds.toHashSet()
                 val iter = slots.entries.iterator()
                 while (iter.hasNext()) {
@@ -808,6 +810,56 @@ class HudSyncGateTest {
     }
 
     @Test
+    fun `restoring visibleIds after idle-empty without bumping revisions triggers resync`() {
+        val scene = SceneStore()
+        buildHudLinkset(scene, rootLocalId = 7000L, childCount = 2)
+        val hudState = MultiHudState().apply { reconcileWornHuds(listOf(7000L)) }
+        var canShowHud = true
+        val harness = HudSyncHarness(
+            scene = scene,
+            hudState = hudState,
+            visibleIdsProvider = { if (canShowHud) hudState.visibleHudIds else emptyList() },
+        )
+
+        // Initial build
+        harness.sync(structuralVersion = 1L)
+        assertEquals(1, harness.slots.size)
+        assertEquals(listOf(7000L), harness.gate.lastVisibleIds)
+        harness.counters.reset()
+
+        // @showhud=n hides HUDs without mutating MultiHudState.stateRevision or structuralVersion
+        val revisionBefore = hudState.stateRevision
+        canShowHud = false
+        harness.sync(structuralVersion = 1L)
+        assertTrue(harness.slots.isEmpty())
+        assertTrue(harness.gate.lastVisibleIds.isEmpty())
+        assertEquals(revisionBefore, hudState.stateRevision)
+        assertEquals(1, harness.counters.snapshotPublishes)
+        harness.counters.reset()
+
+        // Lifting @showhud=n restores effectiveVisibleHudIds with identical revisions -> must rebuild slots
+        canShowHud = true
+        harness.sync(structuralVersion = 1L)
+        assertEquals(1, harness.slots.size)
+        assertTrue(harness.slots.containsKey(7000L))
+        assertEquals(listOf(7000L), harness.gate.lastVisibleIds)
+        assertEquals(1, harness.counters.membersWalks)
+        assertEquals(1, harness.counters.rebuilds)
+        assertEquals(1, harness.counters.setTransformCalls)
+        assertEquals(3, harness.counters.refreshTextureCalls)
+        assertEquals(1, harness.counters.snapshotPublishes)
+        harness.counters.reset()
+
+        // Subsequent steady-state frame returns to O(1) zero-work fast path
+        harness.sync(structuralVersion = 1L)
+        assertEquals(0, harness.counters.membersWalks)
+        assertEquals(0, harness.counters.rebuilds)
+        assertEquals(0, harness.counters.setTransformCalls)
+        assertEquals(0, harness.counters.refreshTextureCalls)
+        assertEquals(0, harness.counters.snapshotPublishes)
+    }
+
+    @Test
     fun `regression guard verifies WorldRenderer passes dirty state to HudRenderer and HudRenderer keeps O(1) early return`() {
         val worldSrc = readWorldFile("WorldRenderer.kt")
         val hudSrc = readWorldFile("HudRenderer.kt")
@@ -826,7 +878,7 @@ class HudSyncGateTest {
         )
         assertTrue(
             "HudRenderer.sync must gate on syncGate.shouldRunSync(...) for steady-state O(1) early return",
-            hudSrc.contains("if (!syncGate.shouldRunSync(") &&
+            hudSrc.contains("syncGate.shouldRunSync(") &&
                 hudSrc.contains("syncGate.shouldInspectSlotStructure(") &&
                 hudSrc.contains("syncGate.shouldRefreshSlotTextures(") &&
                 hudSrc.contains("slot.layoutState.updateIfNeeded("),

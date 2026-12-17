@@ -110,18 +110,43 @@ dependencies {
     }
 }
 
-val coreTestMaxParallelForks =
+fun resolveMaxTestForks(
+    moduleProp: String,
+    defaultCap: Int = 2,
+): Int {
+    val raw =
+        providers.gradleProperty(moduleProp).orNull
+            ?: providers.gradleProperty("linkpoint.maxTestForks").orNull
+    if (raw != null) {
+        val trimmed = raw.trim()
+        val parsed =
+            trimmed.toIntOrNull()
+                ?: throw org.gradle.api.GradleException(
+                    "Invalid integer value '$raw' for $moduleProp / linkpoint.maxTestForks.",
+                )
+        if (parsed < 1) {
+            throw org.gradle.api.GradleException(
+                "$moduleProp / linkpoint.maxTestForks must be >= 1, got $parsed.",
+            )
+        }
+        return parsed
+    }
+    return (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, defaultCap)
+}
+
+val coreTestMaxParallelForks = resolveMaxTestForks("linkpoint.coreTestMaxParallelForks")
+val coreTestMaxHeapSize =
     providers
-        .gradleProperty("linkpoint.coreTestMaxParallelForks")
-        .map(String::toInt)
+        .gradleProperty("linkpoint.coreTestMaxHeapSize")
         .orNull
-        ?.coerceAtLeast(1)
-        ?: (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: "1024m"
 
 tasks.test {
     enabled = hasUnitTestSources
     useJUnit()
-    maxHeapSize = "1536m"
+    maxHeapSize = coreTestMaxHeapSize
     maxParallelForks = coreTestMaxParallelForks
     timeout.set(Duration.ofMinutes(5))
     testLogging {
