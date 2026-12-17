@@ -2,6 +2,8 @@
 
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -16,6 +18,45 @@ import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
+
+/**
+ * Per-[DeviceTier] capacity limits for Filament [ParticleBatch] allocations.
+ */
+internal data class FilamentParticleBufferLimits(
+    val batchCapacity: Int,
+    val maxBatches: Int,
+) {
+    /** Combined GPU VB/IB + 3-slot [DirectVertexBufferRing] bytes per allocated [ParticleBatch]. */
+    val estimatedBytesPerBatch: Int
+        get() {
+            val vertexBytes = batchCapacity * ParticleBatch.VERTICES_PER_QUAD * ParticleBatch.VERTEX_STRIDE_BYTES
+            val indexBytes = batchCapacity * ParticleBatch.INDICES_PER_QUAD * ParticleBatch.INDEX_BYTES
+            val ringBytes = vertexBytes * DirectVertexBufferRing.DEFAULT_SLOT_COUNT
+            return vertexBytes + indexBytes + ringBytes
+        }
+
+    /** Peak combined GPU + direct native bytes if all [maxBatches] slots are resident simultaneously. */
+    val estimatedPeakBytes: Int
+        get() = estimatedBytesPerBatch * maxBatches
+}
+
+/**
+ * Scales Filament [ParticleBatch] per-batch quad capacity and maximum concurrent batch count from
+ * [DeviceTierDefaults.maxParticles], keeping every batch within the global particle ceiling on
+ * [DeviceTier.CONSTRAINED] while preserving existing [DeviceTier.HIGH_END] ceilings.
+ */
+internal fun resolveFilamentParticleBufferLimits(deviceTier: DeviceTier): FilamentParticleBufferLimits {
+    val maxParticles = DeviceTierDefaults.forTier(deviceTier).maxParticles
+    val batchCapacity = maxParticles.coerceIn(1, ParticleBatch.DEFAULT_CAPACITY)
+    val highEndMaxParticles = DeviceTierDefaults.HIGH_END.maxParticles.coerceAtLeast(1)
+    val maxBatches =
+        ((maxParticles * ParticleBatch.HIGH_END_MAX_BATCHES) / highEndMaxParticles)
+            .coerceIn(ParticleBatch.MIN_BATCHES, ParticleBatch.HIGH_END_MAX_BATCHES)
+    return FilamentParticleBufferLimits(
+        batchCapacity = batchCapacity,
+        maxBatches = maxBatches,
+    )
+}
 
 /**
  * Rotates CPU vertex writes across a fixed ring of persistent native-order direct [ByteBuffer]
@@ -63,24 +104,32 @@ class ParticleBatch(
     private val engine: Engine,
     private val scene: Scene,
     material: MaterialInstance,
-    private val capacity: Int = 512,
+    private val capacity: Int = DEFAULT_CAPACITY,
 ) {
-    private val stride = 12 + 4 + 8 // position, RGBA8, uv
-    private val vb: VertexBuffer = VertexBuffer.Builder().bufferCount(1).vertexCount(capacity * 4)
-        .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
-        .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.UBYTE4, 12, stride)
-        .normalized(VertexBuffer.VertexAttribute.COLOR)
-        .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 16, stride)
-        .build(engine)
-    private val ib: IndexBuffer = IndexBuffer.Builder().indexCount(capacity * 6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-    private val entity = EntityManager.get().create()
-    private val dataRing = DirectVertexBufferRing(capacity * 4 * stride)
+    private val stride = VERTEX_STRIDE_BYTES // position, RGBA8, uv
+    private val vb: VertexBuffer
+    private val ib: IndexBuffer
+    private val entity: Int
+    private val dataRing: DirectVertexBufferRing
     private val rm get() = engine.renderableManager
 
     init {
-        val idx = ByteBuffer.allocateDirect(capacity * 6 * 2).order(ByteOrder.nativeOrder())
+        require(capacity in 1..MAX_UNSIGNED_SHORT_QUADS) {
+            "ParticleBatch capacity must be in 1..$MAX_UNSIGNED_SHORT_QUADS (was $capacity)"
+        }
+        vb = VertexBuffer.Builder().bufferCount(1).vertexCount(capacity * VERTICES_PER_QUAD)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
+            .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.UBYTE4, 12, stride)
+            .normalized(VertexBuffer.VertexAttribute.COLOR)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 16, stride)
+            .build(engine)
+        ib = IndexBuffer.Builder().indexCount(capacity * INDICES_PER_QUAD).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        entity = EntityManager.get().create()
+        dataRing = DirectVertexBufferRing(capacity * VERTICES_PER_QUAD * stride)
+
+        val idx = ByteBuffer.allocateDirect(capacity * INDICES_PER_QUAD * INDEX_BYTES).order(ByteOrder.nativeOrder())
         for (q in 0 until capacity) {
-            val b = q * 4
+            val b = q * VERTICES_PER_QUAD
             for (i in intArrayOf(b, b + 1, b + 2, b, b + 2, b + 3)) idx.putShort(i.toShort())
         }
         idx.flip()
@@ -168,5 +217,16 @@ class ParticleBatch(
         EntityManager.get().destroy(entity)
         engine.destroyVertexBuffer(vb)
         engine.destroyIndexBuffer(ib)
+    }
+
+    companion object {
+        const val DEFAULT_CAPACITY: Int = 512
+        const val MIN_BATCHES: Int = 4
+        const val HIGH_END_MAX_BATCHES: Int = 12
+        const val VERTEX_STRIDE_BYTES: Int = 12 + 4 + 8
+        const val VERTICES_PER_QUAD: Int = 4
+        const val INDICES_PER_QUAD: Int = 6
+        const val INDEX_BYTES: Int = 2
+        const val MAX_UNSIGNED_SHORT_QUADS: Int = 65_535 / VERTICES_PER_QUAD
     }
 }
