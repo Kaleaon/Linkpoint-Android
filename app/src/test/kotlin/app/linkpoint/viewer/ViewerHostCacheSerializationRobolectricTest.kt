@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.WebViewProfileBackend
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -341,6 +342,72 @@ class ViewerHostCacheSerializationRobolectricTest {
             switchOnIoBlocking(host, Grid.AGNI)
             assertArrayEquals(agniPayload, host.caches.textures.get("tex_agni_keep"))
             assertEquals(1, host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).size)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun refreshCacheOverviewSerializesBehindActiveClearAndPublishesPostClearTotals() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val agniPayload = "agni-refresh-serialization-bytes".toByteArray()
+            seedGridData(host, Grid.AGNI, "tex_agni_refresh", agniPayload)
+            backend.profiles.add("grid_agni")
+            backend.clearedProfiles.clear()
+
+            host.refreshCacheOverview()
+            val initialRefreshJob = requireNotNull(host.lastCacheOverviewRefreshJob)
+            runBlocking { withTimeout(10_000L) { initialRefreshJob.join() } }
+            val preClearTexturesBytes = host.cacheOverview.value.buckets
+                .first { it.bucket == CacheBucket.TEXTURES }
+                .bytesUsed
+            assertTrue(
+                "Pre-clear cacheOverview must include seeded AGNI texture bytes",
+                preClearTexturesBytes >= agniPayload.size.toLong(),
+            )
+
+            // Pause clearAllCaches while it holds gridCacheMutex and trigger refreshCacheOverview concurrently.
+            val (clearEntered, releaseClear) = backend.armPauseOnClearProfile("grid_agni")
+            host.clearAllCaches()
+            assertTrue(
+                "clearAllCaches must enter clearProfileData for grid_agni",
+                clearEntered.await(10, TimeUnit.SECONDS),
+            )
+
+            host.refreshCacheOverview()
+            val concurrentRefreshJob = requireNotNull(host.lastCacheOverviewRefreshJob)
+            assertFalse(
+                "refreshCacheOverview must wait on gridCacheMutex while clearAllCaches holds it",
+                concurrentRefreshJob.isCompleted,
+            )
+
+            releaseClear.countDown()
+            runBlocking { withTimeout(10_000L) { concurrentRefreshJob.join() } }
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            val postClearOverview = host.cacheOverview.value
+            val postClearTexturesBytes = postClearOverview.buckets
+                .first { it.bucket == CacheBucket.TEXTURES }
+                .bytesUsed
+            assertEquals(
+                "Post-clear cacheOverview must report 0 bytes in TEXTURES bucket",
+                0L,
+                postClearTexturesBytes,
+            )
+            assertEquals(
+                "Post-clear cacheOverview activeGridBytesUsed must match caches.overview()",
+                host.caches.overview().activeGridBytesUsed,
+                postClearOverview.activeGridBytesUsed,
+            )
+            assertNull("Seeded AGNI texture must be cleared from disk", host.caches.textures.get("tex_agni_refresh"))
         } finally {
             host.webViewStorage.backend = originalBackend
         }
@@ -1533,6 +1600,114 @@ class ViewerHostCacheSerializationRobolectricTest {
             host.setAutoReconnect(originalAutoReconnect)
             host.unmuteGroup(groupId)
             host.parcelAudio.resetMeteredAudioOverride()
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun cacheClearsPurgeOutfitMetadataAndRefreshLookbookState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Jane Resident")
+        val aditiScope = host.prefs.canonicalAccountScope(Grid.ADITI.key, "Jane Resident")
+        val agniOutfitId = UUID.randomUUID()
+        val aditiOutfitId = UUID.randomUUID()
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            awaitIdleBlocking(host)
+
+            host.prefs.saveCachedOutfitMetadata(
+                agniScope,
+                listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look", 5)),
+            )
+            host.prefs.savePinnedOutfitIds(agniScope, setOf(agniOutfitId))
+            host.prefs.saveCachedOutfitMetadata(
+                aditiScope,
+                listOf(CachedOutfitMetadata(aditiOutfitId, "Aditi Look", 3)),
+            )
+            host.prefs.savePinnedOutfitIds(aditiScope, setOf(aditiOutfitId))
+
+            // 1. Clearing an inactive grid purges only that grid's cached outfit metadata and bumps revision.
+            val beforeInactive = host.outfitThumbnailRevision.value
+            host.clearGridCache(Grid.ADITI.key)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertTrue(
+                "clearGridCache(inactive) must increment outfitThumbnailRevision",
+                host.outfitThumbnailRevision.value > beforeInactive,
+            )
+            assertTrue(
+                "clearGridCache(inactive) must purge inactive grid outfit metadata",
+                host.prefs.loadCachedOutfitMetadata(aditiScope).isEmpty(),
+            )
+            assertEquals(
+                "clearGridCache(inactive) must preserve inactive grid pinned outfits",
+                setOf(aditiOutfitId),
+                host.prefs.loadPinnedOutfitIds(aditiScope),
+            )
+            assertEquals(
+                "clearGridCache(inactive) must leave active grid outfit metadata intact",
+                1,
+                host.prefs.loadCachedOutfitMetadata(agniScope).size,
+            )
+
+            // 2. Clearing the active grid purges active grid outfit metadata and bumps revision.
+            val beforeActive = host.outfitThumbnailRevision.value
+            host.clearAllCaches()
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertTrue(
+                "clearAllCaches() must increment outfitThumbnailRevision",
+                host.outfitThumbnailRevision.value > beforeActive,
+            )
+            assertTrue(
+                "clearAllCaches() must purge active grid outfit metadata",
+                host.prefs.loadCachedOutfitMetadata(agniScope).isEmpty(),
+            )
+            assertEquals(
+                "clearAllCaches() must preserve active grid pinned outfits",
+                setOf(agniOutfitId),
+                host.prefs.loadPinnedOutfitIds(agniScope),
+            )
+
+            // 3. Clearing all grid caches purges outfit metadata across all grids and bumps revision.
+            host.prefs.saveCachedOutfitMetadata(
+                agniScope,
+                listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look 2", 4)),
+            )
+            host.prefs.saveCachedOutfitMetadata(
+                aditiScope,
+                listOf(CachedOutfitMetadata(aditiOutfitId, "Aditi Look 2", 2)),
+            )
+            val beforeAll = host.outfitThumbnailRevision.value
+            host.clearAllGridCaches()
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertTrue(
+                "clearAllGridCaches() must increment outfitThumbnailRevision",
+                host.outfitThumbnailRevision.value > beforeAll,
+            )
+            assertTrue(
+                "clearAllGridCaches() must purge Agni outfit metadata",
+                host.prefs.loadCachedOutfitMetadata(agniScope).isEmpty(),
+            )
+            assertTrue(
+                "clearAllGridCaches() must purge Aditi outfit metadata",
+                host.prefs.loadCachedOutfitMetadata(aditiScope).isEmpty(),
+            )
+            assertEquals(setOf(agniOutfitId), host.prefs.loadPinnedOutfitIds(agniScope))
+            assertEquals(setOf(aditiOutfitId), host.prefs.loadPinnedOutfitIds(aditiScope))
+        } finally {
+            host.prefs.clearCachedOutfitMetadata(agniScope)
+            host.prefs.clearCachedOutfitMetadata(aditiScope)
+            host.prefs.clearPinnedOutfitIds(agniScope)
+            host.prefs.clearPinnedOutfitIds(aditiScope)
+            host.webViewStorage.backend = originalBackend
         }
     }
 }
