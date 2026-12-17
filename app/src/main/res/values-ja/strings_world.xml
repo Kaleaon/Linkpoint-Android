@@ -1306,9 +1306,11 @@
     <string name="world_sound_explorer_blacklisted">ブロック済み</string>
     <string name="world_sound_explorer_category_avatar">アバター</string>
     <string name="world_sound_explorer_category_object">オブジェクト</string>
+    <string name="world_sound_explorer_collapse_details">詳細を折りたたむ</string>
     <string name="world_sound_explorer_copy_uuid">サウンドUUIDをコピー</string>
     <string name="world_sound_explorer_empty">このリージョンでは最近のサウンドは記録されていません。</string>
     <string name="world_sound_explorer_empty_filtered">現在のフィルターに一致するサウンドはありません。</string>
+    <string name="world_sound_explorer_expand_details">詳細を展開</string>
     <string name="world_sound_explorer_filter_all">すべて</string>
     <string name="world_sound_explorer_filter_avatars">アバター</string>
     <string name="world_sound_explorer_filter_objects">オブジェクト</string>

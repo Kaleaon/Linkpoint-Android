@@ -1386,9 +1386,11 @@
     <string name="world_sound_explorer_blacklisted">محظور</string>
     <string name="world_sound_explorer_category_avatar">أفاتار</string>
     <string name="world_sound_explorer_category_object">عنصر</string>
+    <string name="world_sound_explorer_collapse_details">طي التفاصيل</string>
     <string name="world_sound_explorer_copy_uuid">نسخ UUID الصوت</string>
     <string name="world_sound_explorer_empty">لم يتم تسجيل أصوات حديثة في هذه المنطقة.</string>
     <string name="world_sound_explorer_empty_filtered">لا توجد أصوات تطابق الفلتر الحالي.</string>
+    <string name="world_sound_explorer_expand_details">توسيع التفاصيل</string>
     <string name="world_sound_explorer_filter_all">الكل</string>
     <string name="world_sound_explorer_filter_avatars">الأفاتارات</string>
     <string name="world_sound_explorer_filter_objects">العناصر</string>

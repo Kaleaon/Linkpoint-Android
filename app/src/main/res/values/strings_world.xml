@@ -1323,9 +1323,11 @@
     <string name="world_sound_explorer_blacklisted">Blacklisted</string>
     <string name="world_sound_explorer_category_avatar">Avatar</string>
     <string name="world_sound_explorer_category_object">Object</string>
+    <string name="world_sound_explorer_collapse_details">Collapse details</string>
     <string name="world_sound_explorer_copy_uuid">Copy Sound UUID</string>
     <string name="world_sound_explorer_empty">No recent sounds recorded in this region.</string>
     <string name="world_sound_explorer_empty_filtered">No sounds match the current filter.</string>
+    <string name="world_sound_explorer_expand_details">Expand details</string>
     <string name="world_sound_explorer_filter_all">All</string>
     <string name="world_sound_explorer_filter_avatars">Avatars</string>
     <string name="world_sound_explorer_filter_objects">Objects</string>

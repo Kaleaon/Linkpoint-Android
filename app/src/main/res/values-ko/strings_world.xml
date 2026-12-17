@@ -1306,9 +1306,11 @@
     <string name="world_sound_explorer_blacklisted">차단됨</string>
     <string name="world_sound_explorer_category_avatar">아바타</string>
     <string name="world_sound_explorer_category_object">오브젝트</string>
+    <string name="world_sound_explorer_collapse_details">세부 정보 접기</string>
     <string name="world_sound_explorer_copy_uuid">소리 UUID 복사</string>
     <string name="world_sound_explorer_empty">이 지역에서 최근 기록된 소리가 없습니다.</string>
     <string name="world_sound_explorer_empty_filtered">현재 필터와 일치하는 소리가 없습니다.</string>
+    <string name="world_sound_explorer_expand_details">세부 정보 펼치기</string>
     <string name="world_sound_explorer_filter_all">전체</string>
     <string name="world_sound_explorer_filter_avatars">아바타</string>
     <string name="world_sound_explorer_filter_objects">오브젝트</string>

@@ -1322,9 +1322,11 @@
     <string name="world_sound_explorer_blacklisted">Gesperrt</string>
     <string name="world_sound_explorer_category_avatar">Avatar</string>
     <string name="world_sound_explorer_category_object">Objekt</string>
+    <string name="world_sound_explorer_collapse_details">Details einklappen</string>
     <string name="world_sound_explorer_copy_uuid">Ton-UUID kopieren</string>
     <string name="world_sound_explorer_empty">Keine aktuellen Töne in dieser Region aufgezeichnet.</string>
     <string name="world_sound_explorer_empty_filtered">Keine Töne entsprechen dem aktuellen Filter.</string>
+    <string name="world_sound_explorer_expand_details">Details ausklappen</string>
     <string name="world_sound_explorer_filter_all">Alle</string>
     <string name="world_sound_explorer_filter_avatars">Avatare</string>
     <string name="world_sound_explorer_filter_objects">Objekte</string>
