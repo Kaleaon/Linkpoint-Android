@@ -265,6 +265,88 @@ class SessionAlwaysRunSyncTest {
     }
 
     @Test
+    fun preRebindPacketDrainedDuringReconnectingDoesNotRecoverOrFlushSetAlwaysRun() = runBlocking {
+        FakeSim("StalePacketReconnectSim").use { sim ->
+            val fakeMono = AtomicLong(1_000L)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                monotonicClock = fakeMono::get,
+                reconnectProbeMs = 200L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                val clientsBefore = sim.distinctClients
+                sim.silent = true
+                val handoverJob = scope.launch { session.probeOrReconnectAfterHandover() }
+                val _ = sim.awaitState(what = "handover probe client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBefore + 1 }
+                }
+                fakeMono.addAndGet(250L)
+                val _ = session.state.awaitState(what = "RECONNECTING") { it == ConnectionState.RECONNECTING }
+                val _ = sim.awaitState(what = "handover retry client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBefore + 2 }
+                }
+
+                session.setAlwaysRun(true)
+                assertTrue(session.alwaysRun.value)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                // Simulate a stale pre-rebind packet drained from Circuit.messages while
+                // lastReceivedOnCurrentSocketAt == 0L: onMessage() processes it, but it must NOT
+                // transition the session back to CONNECTED or flush SetAlwaysRun(true).
+                val staleBody = app.linkpoint.core.net.WireWriter()
+                    .str1("StaleSender")
+                    .uuid(UUID.randomUUID())
+                    .uuid(UUID.randomUUID())
+                    .u8(1)
+                    .u8(1)
+                    .u8(1)
+                    .vec3(0f, 0f, 0f)
+                    .str2("stale-pre-rebind-packet")
+                    .toByteArray()
+                assertTrue(
+                    session.emitStaleCircuitMessageForTesting(
+                        app.linkpoint.core.net.Received(Msg.ChatFromSimulator, staleBody),
+                    ),
+                )
+                val _ = session.chat.awaitStateValue(what = "stale pre-rebind chat processed") { lines ->
+                    lines.firstOrNull { it.text == "stale-pre-rebind-packet" }
+                }
+                assertEquals(
+                    "Stale pre-rebind packet must not transition RECONNECTING to CONNECTED",
+                    ConnectionState.RECONNECTING,
+                    session.state.value,
+                )
+                assertEquals(
+                    "Stale pre-rebind packet must not flush SetAlwaysRun while RECONNECTING",
+                    emptyList<Boolean>(),
+                    alwaysRunFlags(sim),
+                )
+
+                // Once a genuine packet arrives on the rebound socket, recovery completes and flushes SetAlwaysRun(true).
+                sim.silent = false
+                sim.inject(Messages.completePingCheck(0))
+                handoverJob.join()
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val flushedFlags = sim.awaitState(what = "SetAlwaysRun(true) after rebound socket reply") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                assertEquals(listOf(true), flushedFlags)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun rlvaAlwaysRunAndTempRunLocksClearActiveRunBlockInputsAndMakeAutopilotWalk() = runBlocking {
         FakeSim("RlvaRunSim").use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

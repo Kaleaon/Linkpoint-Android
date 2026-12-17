@@ -121,6 +121,8 @@ class Circuit @JvmOverloads constructor(
     private val _messages = MutableSharedFlow<Received>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: SharedFlow<Received> = _messages
 
+    internal fun emitMessageWithoutCurrentSocketStampForTesting(rx: Received): Boolean = _messages.tryEmit(rx)
+
     /** Reliable messages that never got an ack after all resends (their message numbers). */
     private val _lost = MutableSharedFlow<Int>(extraBufferCapacity = 16)
     val lost: SharedFlow<Int> = _lost

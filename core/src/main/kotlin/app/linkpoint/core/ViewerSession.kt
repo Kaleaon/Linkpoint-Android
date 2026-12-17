@@ -4393,7 +4393,11 @@ class ViewerSession(
         addCircuitJob(
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 fresh.messages.collect { rx ->
-                    if (_state.value == ConnectionState.RECONNECTING) {
+                    if (
+                        _state.value == ConnectionState.RECONNECTING &&
+                        circuit === fresh &&
+                        fresh.lastReceivedOnCurrentSocketAt != 0L
+                    ) {
                         _state.value = ConnectionState.CONNECTED
                         errorRecoveryManager?.clearActiveError()
                         syncAgentPauseOnConnected()
@@ -4619,7 +4623,11 @@ class ViewerSession(
             listOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     previous.messages.collect { rx ->
-                        if (_state.value == ConnectionState.RECONNECTING) {
+                        if (
+                            _state.value == ConnectionState.RECONNECTING &&
+                            circuit === previous &&
+                            previous.lastReceivedOnCurrentSocketAt != 0L
+                        ) {
                             _state.value = ConnectionState.CONNECTED
                             errorRecoveryManager?.clearActiveError()
                             syncAgentPauseOnConnected()
@@ -4735,6 +4743,8 @@ class ViewerSession(
         transportRecoveryCoordinator.reset()
         _state.value = ConnectionState.RECONNECTING
     }
+
+    internal fun emitStaleCircuitMessageForTesting(rx: Received): Boolean = circuit?.emitMessageWithoutCurrentSocketStampForTesting(rx) == true
 
     private suspend fun executeTransportRecoveryCycle(
         trigger: TransportRecoveryTrigger,
