@@ -3195,6 +3195,9 @@ class ViewerHost(
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Inbound `linkpoint://pair/local-region?...` invite (e.g. via NFC tap) awaiting confirmation. */
+    val pendingLocalRegionPairing = MutableStateFlow<app.linkpoint.core.tools.PairingPayload.LocalRegion?>(null)
+
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
 
@@ -6541,6 +6544,10 @@ class ViewerHost(
                 openWebLinkCaution(record)
             }
 
+            override fun onLocalRegionPairing(payload: app.linkpoint.core.tools.PairingPayload.LocalRegion) {
+                pendingLocalRegionPairing.value = payload
+            }
+
             override fun onRecordBreadcrumb(category: String, message: String) {
                 bugReporter.recordBreadcrumb(category, message)
             }
@@ -6552,6 +6559,16 @@ class ViewerHost(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /**
+     * Handles an incoming `ACTION_NDEF_DISCOVERED` NFC intent containing a `PairingPayloadCodec`
+     * URI record (`linkpoint://pair/...` or SLURL) via [ViewerUriRouter].
+     */
+    fun handleNdefIntent(intent: Intent): Boolean = uriRouter.routeNdefIntent(intent, sourceLabel = null)
+
+    fun dismissLocalRegionPairing() {
+        pendingLocalRegionPairing.value = null
+    }
 
     /**
      * Routes a teleport SLURL originating from a scheduled event reminder. If [reminderGridScope]
