@@ -543,13 +543,18 @@ class ExperiencePermissionTest {
                 val ignorePrompt = s.experiencePermissions.awaitStateValue(what = "ignore experience prompt") { queue ->
                     queue.firstOrNull { it.experienceId == expIgnore }
                 }
+                val ignoreNotif = s.notifications.awaitStateValue(what = "ignore experience notification") { list ->
+                    list.firstOrNull {
+                        it.kind == NotificationKind.EXPERIENCE_PERMISSION &&
+                            it.referenceId == s.experiencePermissionRefId(ignorePrompt)
+                    }
+                }
+                assertEquals(NotificationStatus.UNREAD, ignoreNotif.status)
                 val okIgnore = s.answerExperiencePermission(ignorePrompt, ExperiencePermissionDecision.IGNORE)
                 assertTrue(okIgnore.isSuccess)
                 assertEquals(postsBeforeIgnore, updatePosts.size)
                 assertFalse(s.experiencePermissions.value.any { it.experienceId == expIgnore })
-                val dismissedIgnore = s.notifications.value.first {
-                    it.referenceId == s.experiencePermissionRefId(ignorePrompt)
-                }
+                val dismissedIgnore = s.notifications.value.first { it.id == ignoreNotif.id }
                 assertEquals(NotificationStatus.DISMISSED, dismissedIgnore.status)
                 assertEquals("Ignored", dismissedIgnore.resolutionSummary)
 
@@ -786,6 +791,9 @@ class ExperiencePermissionTest {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
 
                 // 1. Lazy sync: AgentExperiences must NOT be fetched at login.
+                val _ = s.capabilitiesSettled.awaitStateValue(what = "capabilities settled") { settled ->
+                    settled.takeIf { it }
+                }
                 val initial = s.agentExperiences.awaitStateValue(what = "experience caps available") {
                     it.takeIf { st -> st.capabilitiesAvailable && st.canManage }
                 }
