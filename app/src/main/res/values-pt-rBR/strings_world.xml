@@ -1331,6 +1331,7 @@
     <string name="world_phototools_studio_light_placement_key">Principal</string>
     <string name="world_phototools_studio_light_placement_overhead">Superior</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato apenas local — nunca enviada à grade</string>
+    <string name="world_phototools_studio_light_thermal_cap">A proteção térmica está limitando a luz de estúdio a %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Luz de estúdio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato e fundo de estúdio</string>
     <string name="world_phototools_sun_azimuth">Azimute solar</string>
