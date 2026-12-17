@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import com.google.android.filament.Camera
@@ -89,6 +90,7 @@ class HudRenderer(
     private val hudCameraEntity = EntityManager.get().create()
     private val hudCamera: Camera = engine.createCamera(hudCameraEntity)
     private val slots = LinkedHashMap<Long, HudSlot>()
+    private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
     private var aspect = 1f
 
     val hasPendingHudAssets: Boolean get() = syncGate.hasPendingHudAssets
@@ -333,26 +335,33 @@ class HudRenderer(
         for (slot in slots.values) {
             val animIds = slot.texAnimMemberIds
             if (animIds.isEmpty()) continue
-            for (idx in animIds.indices) {
-                val localId = animIds[idx]
-                val d = slot.members[localId] ?: continue
-                val o = session.scene.get(localId) ?: continue
-                val anim = o.textureAnim ?: continue
-                if (!anim.isEnabled) continue
-                val inst = rm.getInstance(d.entity)
-                if (inst == 0) continue
-                for (i in d.faces.indices) {
-                    val faceIdx = d.faces[i].faceIndex
-                    if (!anim.appliesToFace(faceIdx)) continue
-                    val baseApp = d.apps.getOrNull(i) ?: DEFAULT_APPEARANCE
-                    val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
-                    val mi = rm.getMaterialInstanceAt(inst, i)
-                    val _ = runCatching {
-                        mi.setParameter("uUvXform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
-                        mi.setParameter("uRotation", animated.rotation)
+            val _ = FilamentTextureAnimStepper.step(
+                texAnimDrawnIds = animIds,
+                drawn = slot.members,
+                scene = session.scene,
+                elapsedSeconds = elapsedSeconds,
+                frustumCuller = null,
+                uvScratch = texAnimUvScratch,
+                defaultAppearance = DEFAULT_APPEARANCE,
+                faceCountOf = { it.faces.size },
+                faceIndexOf = { d, faceSlot -> d.faces[faceSlot].faceIndex },
+                appearanceOf = { d, faceSlot -> d.apps.getOrNull(faceSlot) },
+                worldCenterPosOf = { it.worldCenterPos },
+                worldHalfExtentsOf = { it.worldHalfExtents },
+                ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+                applyFaceUv = { d, faceSlot, repeatU, repeatV, offsetU, offsetV, rotation ->
+                    val inst = rm.getInstance(d.entity)
+                    if (inst == 0) {
+                        false
+                    } else {
+                        val mi = rm.getMaterialInstanceAt(inst, faceSlot)
+                        runCatching {
+                            mi.setParameter("uUvXform", repeatU, repeatV, offsetU, offsetV)
+                            mi.setParameter("uRotation", rotation)
+                        }.isSuccess
                     }
-                }
-            }
+                },
+            )
         }
     }
 
