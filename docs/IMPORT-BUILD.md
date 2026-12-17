@@ -4,7 +4,7 @@
 
 To keep external importers working cleanly and keep app build work minimal without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches mirrored from `main`:
 
-- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (~895 files, canonical allowlist in `tools/ci/import_build_manifest.py`).
+- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (~853 files, canonical allowlist and exclusions in `tools/ci/import_build_manifest.py`).
 - **`tests-only`**: all separated test suites, `testFixtures`, `liveTest`, `benchmarkTest`, `mockgrid`, and `test-vectors`, plus a deterministic `SYNC_MANIFEST.json` recording the exact `main` source SHA.
 
 Both branches are explicitly protected from pruning in `.github/workflows/branch-hygiene.yml`, `.github/rulesets/sync-branches-protection.json`, and `tools/ci/prune_merged_branches.py`.
@@ -16,7 +16,8 @@ Point any <1,000-file workspace importer at the **`import-build`** branch of `Ka
 ### What is included vs. excluded
 Selection is defined in one canonical allowlist (`tools/ci/import_build_manifest.py`):
 
-- **Included (`<= 999` files):** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
+- **Included (`<= 999` files):** `app/src/main/` (excluding `app/src/main/design-tokens/`), `app/src/debug/`, `core/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers, excluding `materials/README.md`), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
+- **Explicit manifest exclusions (`IMPORT_BUILD_EXCLUDED_PREFIXES` / `IMPORT_BUILD_EXCLUDED_EXACT_FILES`):** `app/src/main/design-tokens/` (design-token generator/parity tasks are disabled in `import-build`) and `materials/README.md` (documentation not used by `matc`).
 - **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `core/src/settingsTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
 
 ### Lean builds (toolsets & checks separated from app build)
@@ -55,6 +56,30 @@ python3 tools/ci/export_sync_branches.py \
 ```
 
 This writes `/tmp/linkpoint-sync/import-build` and `/tmp/linkpoint-sync/tests-only` (including `SYNC_MANIFEST.json`), prints per-directory file-count breakdowns, verifies all required Gradle build files are present, and fails if `import-build` exceeds 999 files.
+
+### Consolidated vendored OpenJPEG (`app/src/main/cpp/third_party/openjpeg/`)
+To preserve `import-build` file-budget headroom without introducing unverified external native binaries, OpenJPEG 2.5.3 is vendored as four files:
+
+- `app/src/main/cpp/third_party/openjpeg/openjp2_amalgam.c` (deterministic amalgamation of all 22 OpenJPEG C translation units and internal headers)
+- `app/src/main/cpp/third_party/openjpeg/openjpeg.h` (public OpenJPEG header)
+- `app/src/main/cpp/third_party/openjpeg/opj_config.h` (pinned version configuration header)
+- `app/src/main/cpp/third_party/openjpeg/LICENSE` (OpenJPEG BSD-2-Clause license)
+
+To regenerate or upgrade OpenJPEG reproducibly from an upstream release archive (for example, `openjpeg-2.5.x`):
+
+```sh
+python3 tools/j2k/amalgamate_openjpeg.py \
+  --source-dir /path/to/openjpeg-2.5.x/src/lib/openjp2 \
+  --license /path/to/openjpeg-2.5.x/LICENSE \
+  --version 2.5.x \
+  --output-dir app/src/main/cpp/third_party/openjpeg
+
+./gradlew :app:testNativeJ2k --dependency-verification=strict
+./gradlew :app:assembleDebug :app:assembleRelease --dependency-verification=strict
+python3 tools/ci/verify_apk_native_alignment.py app/build/outputs/apk/release/app-release.apk
+```
+
+`tools/j2k/amalgamate_openjpeg.py` lives under `tools/j2k/` (excluded from `import-build`), records the SHA-256 manifest of all upstream input files in the header of `openjp2_amalgam.c`, isolates file-local `static` symbols and macros across translation units, and preserves `LICENSE`.
 
 ## Automated Mirroring Task (`sync-branches.yml`)
 

@@ -1371,4 +1371,355 @@ class AppAudioFocusCoordinatorTest {
         assertTrue(coordinator.isRingtoneFocusActive)
         assertEquals(1, bridge.ringtoneRequestCount)
     }
+
+    @Test
+    fun setTelecomVoiceActivePreemptionOrderNotifiesListenersBeforeAbandoningBridgeTokens() {
+        // Active ringtone -> listener notified before ringtone token is abandoned.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(Any()) { change ->
+                    bridge.callLog += "ringtoneListener:$change"
+                },
+            )
+            bridge.callLog.clear()
+
+            coordinator.setTelecomVoiceActive(true)
+            assertTrue(coordinator.isTelecomVoiceActive)
+            assertFalse(coordinator.isRingtoneFocusActive)
+            assertEquals(
+                listOf(
+                    "ringtoneListener:${AudioManager.AUDIOFOCUS_LOSS_TRANSIENT}",
+                    "abandonRingtone",
+                ),
+                bridge.callLog,
+            )
+        }
+
+        // Active tone preview -> listener notified before tone preview token is abandoned.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(Any()) { change ->
+                    bridge.callLog += "tonePreviewListener:$change"
+                },
+            )
+            bridge.callLog.clear()
+
+            coordinator.setTelecomVoiceActive(true)
+            assertTrue(coordinator.isTelecomVoiceActive)
+            assertFalse(coordinator.isTonePreviewFocusActive)
+            assertEquals(
+                listOf(
+                    "tonePreviewListener:${AudioManager.AUDIOFOCUS_LOSS_TRANSIENT}",
+                    "abandonTonePreview",
+                ),
+                bridge.callLog,
+            )
+        }
+
+        // Active external UI chime -> abandoned cleanly.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertTrue(coordinator.acquireUiChimeLease() != null)
+            bridge.callLog.clear()
+
+            coordinator.setTelecomVoiceActive(true)
+            assertFalse(coordinator.isUiChimeFocusHeld)
+            assertEquals(listOf("abandonUiChime"), bridge.callLog)
+        }
+
+        // Active media -> abandoned and ducked.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            bridge.callLog.clear()
+
+            coordinator.setTelecomVoiceActive(true)
+            assertFalse(coordinator.isMediaFocusHeld)
+            assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+            assertEquals(listOf("abandonMedia"), bridge.callLog)
+        }
+
+        // Active non-telecom voice -> previous voice token abandoned.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestVoiceFocus(Any()) {},
+            )
+            bridge.callLog.clear()
+
+            coordinator.setTelecomVoiceActive(true)
+            assertTrue(coordinator.isTelecomVoiceActive)
+            assertEquals(listOf("abandonVoice"), bridge.callLog)
+        }
+    }
+
+    @Test
+    fun requestVoiceFocusPreemptionOrderNotifiesListenersBeforeAbandoningAndRequesting() {
+        // Active ringtone -> listener notified, ringtone abandoned, then voice requested.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(Any()) { change ->
+                    bridge.callLog += "ringtoneListener:$change"
+                },
+            )
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestVoiceFocus(Any()) {},
+            )
+            assertEquals(
+                listOf(
+                    "ringtoneListener:${AudioManager.AUDIOFOCUS_LOSS_TRANSIENT}",
+                    "abandonRingtone",
+                    "requestVoice",
+                ),
+                bridge.callLog,
+            )
+        }
+
+        // Active tone preview -> listener notified, tone preview abandoned, then voice requested.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(Any()) { change ->
+                    bridge.callLog += "tonePreviewListener:$change"
+                },
+            )
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestVoiceFocus(Any()) {},
+            )
+            assertEquals(
+                listOf(
+                    "tonePreviewListener:${AudioManager.AUDIOFOCUS_LOSS_TRANSIENT}",
+                    "abandonTonePreview",
+                    "requestVoice",
+                ),
+                bridge.callLog,
+            )
+        }
+
+        // Active external UI chime -> abandoned before voice request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertTrue(coordinator.acquireUiChimeLease() != null)
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestVoiceFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonUiChime", "requestVoice"), bridge.callLog)
+        }
+
+        // Active media -> abandoned before voice request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestVoiceFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonMedia", "requestVoice"), bridge.callLog)
+        }
+    }
+
+    @Test
+    fun requestRingtoneFocusPreemptionOrderNotifiesTonePreviewBeforeAbandoningAndRequesting() {
+        // Active tone preview -> listener notified, tone preview abandoned, then ringtone requested.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(Any()) { change ->
+                    bridge.callLog += "tonePreviewListener:$change"
+                },
+            )
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(Any()) {},
+            )
+            assertEquals(
+                listOf(
+                    "tonePreviewListener:${AudioManager.AUDIOFOCUS_LOSS_TRANSIENT}",
+                    "abandonTonePreview",
+                    "requestRingtone",
+                ),
+                bridge.callLog,
+            )
+        }
+
+        // Active external UI chime -> abandoned before ringtone request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertTrue(coordinator.acquireUiChimeLease() != null)
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonUiChime", "requestRingtone"), bridge.callLog)
+        }
+
+        // Active media -> abandoned before ringtone request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonMedia", "requestRingtone"), bridge.callLog)
+        }
+
+        // Replacing prior ringtone owner -> prior ringtone abandoned before new ringtone request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(Any()) {},
+            )
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonRingtone", "requestRingtone"), bridge.callLog)
+        }
+    }
+
+    @Test
+    fun requestTonePreviewFocusPreemptionOrderPreservesSameOwnerGuardAndAbandonOrder() {
+        // Parked ringtone -> abandoned before tone preview request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            val ringtoneOwner = Any()
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestRingtoneFocus(ringtoneOwner) { change ->
+                    if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                        coordinator.abandonRingtoneFocus(ringtoneOwner, transientExternalLoss = true)
+                    }
+                },
+            )
+            bridge.dispatchRingtoneFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonRingtone", "requestTonePreview"), bridge.callLog)
+        }
+
+        // Active external UI chime -> abandoned before tone preview request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertTrue(coordinator.acquireUiChimeLease() != null)
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonUiChime", "requestTonePreview"), bridge.callLog)
+        }
+
+        // Active media -> abandoned before tone preview request.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(Any()) {},
+            )
+            assertEquals(listOf("abandonMedia", "requestTonePreview"), bridge.callLog)
+        }
+
+        // Different tone preview owner -> notifies prior listener before abandoning prior token and requesting new one.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            val owner1 = Any()
+            val owner2 = Any()
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(owner1) { change ->
+                    bridge.callLog += "tonePreviewListener:$change"
+                },
+            )
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(owner2) {},
+            )
+            assertEquals(
+                listOf(
+                    "tonePreviewListener:${AudioManager.AUDIOFOCUS_LOSS_TRANSIENT}",
+                    "abandonTonePreview",
+                    "requestTonePreview",
+                ),
+                bridge.callLog,
+            )
+        }
+
+        // Same tone preview owner -> does not self-notify, still abandons prior token before requesting new one.
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            val owner = Any()
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(owner) { change ->
+                    bridge.callLog += "tonePreviewListener:$change"
+                },
+            )
+            bridge.callLog.clear()
+
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestTonePreviewFocus(owner) {},
+            )
+            assertEquals(listOf("abandonTonePreview", "requestTonePreview"), bridge.callLog)
+        }
+    }
 }

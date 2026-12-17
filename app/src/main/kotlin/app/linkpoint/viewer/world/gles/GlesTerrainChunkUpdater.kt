@@ -102,13 +102,13 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         val strideChanged = hasBuiltAnyChunk && effectiveStep != appliedStep
         val versionRebuild = throttle.shouldRebuild(h, nowNanos)
         val n = Heightmap.SIZE
-        val needsCompositionUpload = !hasUploadedComposition || compositionParamsChanged(n, info, gridX, gridY)
+        val compUploadNeeded = !hasUploadedComposition || compositionParamsChanged(n, info, gridX, gridY)
 
         val strideAllowed =
             strideChanged &&
                 (versionRebuild || nowNanos - lastStrideRebuildNanos >= TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS)
 
-        if (!versionRebuild && !strideAllowed && !needsCompositionUpload && pendingDirtyCount == 0) {
+        if (!versionRebuild && !strideAllowed && !compUploadNeeded && pendingDirtyCount == 0) {
             return 0
         }
 
@@ -117,8 +117,8 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                 val (snapHeights, dirtyPatches) = h.snapshotHeightsAndConsumeDirty()
                 latestHeights = snapHeights
                 if (!hasBuiltAnyChunk) {
-                    // On initial build (or after context loss / destroy), queue all loaded patches
-                    // even if only a subset arrived since the last dirty-patch consumption.
+                    // Initial attach or post-reset rebuild: ensure every currently loaded patch is built
+                    // even if another renderer consumed earlier dirty flags or only a single new patch arrived.
                     val patchesPerEdge = Heightmap.PATCHES_PER_EDGE
                     for (py in 0 until patchesPerEdge) {
                         for (px in 0 until patchesPerEdge) {
@@ -142,7 +142,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                 snapHeights
             } else {
                 val snapHeights =
-                    if (strideAllowed || needsCompositionUpload || latestHeights == null) {
+                    if (strideAllowed || compUploadNeeded || latestHeights == null) {
                         h.snapshotHeights().also { latestHeights = it }
                     } else {
                         latestHeights ?: h.snapshotHeights().also { latestHeights = it }
@@ -150,7 +150,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                 if (strideAllowed) {
                     markAllBuiltChunksDirty()
                 }
-                if (needsCompositionUpload) {
+                if (compUploadNeeded) {
                     updateCompositionTexture(
                         heights = snapHeights,
                         size = n,

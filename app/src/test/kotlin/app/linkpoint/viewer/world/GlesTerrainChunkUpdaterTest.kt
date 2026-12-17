@@ -43,7 +43,7 @@ class GlesTerrainChunkUpdaterTest {
         val updatedChunks = mutableListOf<Int>()
         val uploadedChunks = mutableListOf<Int>()
         val compositionUploads = mutableListOf<CompositionUploadRecord>()
-        var failCompositionUploads = false
+        var compositionUploadSucceeds = true
         var totalVerticesUploaded = 0
         var totalVertexBytesUploaded = 0L
 
@@ -102,7 +102,7 @@ class GlesTerrainChunkUpdaterTest {
                     fullUpload = fullUpload,
                     bytes = bytes.copyOf(rect.sampleCount),
                 )
-            return !failCompositionUploads
+            return compositionUploadSucceeds
         }
 
         fun resetFrameCounters() {
@@ -370,16 +370,9 @@ class GlesTerrainChunkUpdaterTest {
     }
 
     @Test
-    fun initialAttachAndContextLossWithSingleDirtyPatchBuildAllLoadedChunks() {
+    fun failedSubRectCompositionUploadResetsStateAndRetriesFullUploadOnNextFrame() {
         val h = populateFullHeightmap()
         val info = testTerrainInfo()
-        // Simulate an earlier renderer consuming all 256 dirty patches, then 1 patch arriving
-        // before a new GLES updater attaches (e.g., Filament-to-GLES fallback).
-        h.consumeDirtyPatches()
-        h.put(TerrainPatch(5, 6, FloatArray(256) { 42f }))
-        assertTrue(h.isPatchDirty(5, 6))
-        assertFalse(h.isPatchDirty(0, 0))
-
         val sink = RecordingTerrainSink()
         val updater =
             GlesTerrainChunkUpdater(
@@ -389,69 +382,32 @@ class GlesTerrainChunkUpdaterTest {
                 defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
             )
 
-        val initialRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L)
-        assertEquals(
-            "Initial attach with 1 dirty patch must still build all 64 loaded chunks",
-            TerrainChunkGrid.CHUNK_COUNT,
-            initialRebuilt,
-        )
-        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
-        assertEquals(0, updater.pendingChunkCount)
-
-        // Simulate EGL context loss followed by a single incoming patch before the first rebuild.
-        updater.handleContextLost()
-        h.put(TerrainPatch(1, 2, FloatArray(256) { 38f }))
-        assertTrue(h.isPatchDirty(1, 2))
-        assertFalse(h.isPatchDirty(15, 15))
-
-        val contextLostRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_000_000_000L)
-        assertEquals(
-            "Context-loss rebuild with 1 dirty patch must still build all 64 loaded chunks",
-            TerrainChunkGrid.CHUNK_COUNT,
-            contextLostRebuilt,
-        )
-        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
-        assertEquals(0, updater.pendingChunkCount)
-    }
-
-    @Test
-    fun failedInitialCompositionUploadRetriesCleanlyOnNextFrame() {
-        val h = populateFullHeightmap()
-        val info = testTerrainInfo()
-        val sink = RecordingTerrainSink().apply { failCompositionUploads = true }
-        val updater =
-            GlesTerrainChunkUpdater(
-                sink = sink,
-                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
-                defaultStep = TerrainLodPolicy.STEP_FULL,
-                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
-            )
-
-        // Frame 1: initial full composition upload fails; chunks still build, but composition must stay pending.
+        // Frame 1: initial full composition upload succeeds.
         assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
         assertEquals(1, sink.compositionUploads.size)
         assertTrue(sink.compositionUploads.single().fullUpload)
 
-        // Frame 2: sink recovers; even without a heightmap version bump, updater must retry full composition upload.
+        // Frame 2: single-patch sub-rect upload fails; updater must reset hasUploadedComposition so next frame retries.
         sink.resetFrameCounters()
-        sink.failCompositionUploads = false
-        assertEquals(0, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 16_666_667L))
-        assertEquals("Failed initial composition upload must retry on the next frame", 1, sink.compositionUploads.size)
-        assertTrue("Retry must perform a full composition upload", sink.compositionUploads.single().fullUpload)
-        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
-
-        // Frame 3: once succeeded, subsequent idle frames must not re-upload composition.
-        sink.resetFrameCounters()
-        assertEquals(0, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 33_333_334L))
-        assertEquals(0, sink.compositionUploads.size)
-
-        // Frame 4: subsequent single-patch edit must now use a partial 16x16 sub-rect upload.
+        sink.compositionUploadSucceeds = false
         h.put(TerrainPatch(5, 6, FloatArray(256) { 44f }))
         val rebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_000_000_000L)
         assertTrue(rebuilt in 1..4)
         assertEquals(1, sink.compositionUploads.size)
         assertFalse(sink.compositionUploads.single().fullUpload)
-        assertEquals(TerrainComposition.DirtyRect(5 * 16, 6 * 16, 16, 16), sink.compositionUploads.single().rect)
+
+        // Frame 3: sink recovers; even without a heightmap version bump, updater retries a full composition upload.
+        sink.resetFrameCounters()
+        sink.compositionUploadSucceeds = true
+        assertEquals(0, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_016_666_667L))
+        assertEquals("Failed sub-rect composition upload must retry on the next frame", 1, sink.compositionUploads.size)
+        assertTrue("Retry must perform a full composition upload", sink.compositionUploads.single().fullUpload)
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        // Frame 4: once recovered, subsequent idle frames must not re-upload composition.
+        sink.resetFrameCounters()
+        assertEquals(0, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_033_333_334L))
+        assertEquals(0, sink.compositionUploads.size)
     }
 
     @Test
@@ -567,5 +523,105 @@ class GlesTerrainChunkUpdaterTest {
             fullVertBytes / chunkVertBytes >= 15L,
         )
         assertEquals(256, chunkCompBytes)
+    }
+
+    @Test
+    fun initialAttachAndContextLossWithSingleConcurrentlyDirtyPatchStillBuildAllLoadedChunks() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        // Simulate another renderer (e.g. Filament) consuming all dirty patches before fallback.
+        val consumed = h.consumeDirtyPatches()
+        assertTrue(consumed.any { it })
+
+        // A single new patch arrives right before GLES initial attach.
+        h.put(TerrainPatch(5, 6, FloatArray(256) { 42f }))
+
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 0L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        val initialRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L)
+        assertEquals(
+            "Initial attach with a single concurrently dirty patch must still build all 64 loaded chunks",
+            TerrainChunkGrid.CHUNK_COUNT,
+            initialRebuilt,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+
+        // Simulate EGL context loss followed by a single new patch arriving before recovery update.
+        updater.handleContextLost()
+        assertFalse(updater.isReady)
+        assertEquals(0, updater.activeChunkCount)
+        h.put(TerrainPatch(1, 2, FloatArray(256) { 38f }))
+
+        val recoveredRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 1_000_000_000L)
+        assertEquals(
+            "Post-handleContextLost() with a single concurrently dirty patch must still build all 64 loaded chunks",
+            TerrainChunkGrid.CHUNK_COUNT,
+            recoveredRebuilt,
+        )
+        assertTrue(updater.isReady)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+    }
+
+    @Test
+    fun failedInitialCompositionUploadDoesNotRecordParamsAndRetriesFullUpload() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink().apply { compositionUploadSucceeds = false }
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 0L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        // First update: composition upload fails (returns false).
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(sink.compositionUploads.single().fullUpload)
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        // Subsequent update with a single dirty patch while upload still fails must still request fullUpload = true.
+        sink.resetFrameCounters()
+        h.put(TerrainPatch(5, 6, FloatArray(256) { 44f }))
+        val dirtyRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 1_000_000_000L)
+        assertTrue(dirtyRebuilt in 1..4)
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(
+            "Retry after failed initial upload must still request fullUpload = true",
+            sink.compositionUploads.single().fullUpload,
+        )
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        // Subsequent update without any new patch retries fullUpload = true and succeeds once sink recovers.
+        sink.resetFrameCounters()
+        sink.compositionUploadSucceeds = true
+        assertEquals(0, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_000_000_000L))
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(
+            "Retry without a new patch after failed upload must request fullUpload = true",
+            sink.compositionUploads.single().fullUpload,
+        )
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        // Once the full upload succeeded and params were recorded, a single patch edit uses sub-rect upload.
+        sink.resetFrameCounters()
+        h.put(TerrainPatch(3, 4, FloatArray(256) { 46f }))
+        val subRectRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 3_000_000_000L)
+        assertTrue(subRectRebuilt in 1..4)
+        assertEquals(1, sink.compositionUploads.size)
+        assertFalse(
+            "After a successful full upload, single patch edits must use partial sub-rect uploads",
+            sink.compositionUploads.single().fullUpload,
+        )
+        assertEquals(TerrainComposition.DirtyRect(3 * 16, 4 * 16, 16, 16), sink.compositionUploads.single().rect)
     }
 }

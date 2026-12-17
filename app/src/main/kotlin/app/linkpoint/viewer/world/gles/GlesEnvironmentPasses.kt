@@ -5,6 +5,7 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.Matrix
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.DynamicSH
@@ -197,6 +198,63 @@ internal object GlesTerrainGrid {
 }
 
 /**
+ * Per-[DeviceTier] capacity limits for GLES particle, sky-beacon, and precipitation effect buffers.
+ */
+internal data class GlesEffectBufferCapacities(
+    val maxParticles: Int,
+    val maxBeacons: Int,
+    val maxWeatherDrops: Int,
+) {
+    val maxParticleAndBeaconQuads: Int
+        get() = maxParticles + maxBeacons
+
+    val particleDirectBytes: Int
+        get() = maxParticleAndBeaconQuads * GlesParticleBatchPacker.BYTES_PER_QUAD
+
+    val particleVboBytes: Int
+        get() = particleDirectBytes
+
+    val particleIboBytes: Int
+        get() = maxParticleAndBeaconQuads * GlesParticleBatchPacker.INDICES_PER_QUAD * GlesParticleBatchPacker.INDEX_BYTES
+
+    val weatherVboBytes: Int
+        get() = maxWeatherDrops * 4 * WEATHER_VERTEX_STRIDE_BYTES
+
+    val weatherIboBytes: Int
+        get() = maxWeatherDrops * 6 * GlesParticleBatchPacker.INDEX_BYTES
+
+    val totalPeakBytes: Int
+        get() = particleDirectBytes + particleVboBytes + particleIboBytes + weatherVboBytes + weatherIboBytes
+
+    companion object {
+        const val WEATHER_VERTEX_STRIDE_BYTES: Int = 12 + 8 + 8
+    }
+}
+
+/**
+ * Resolves GLES particle, beacon (`1 + maxCategoryBeacons`), and weather drop capacities from the
+ * active [DeviceTier] without mutating user preferences.
+ */
+internal fun resolveGlesEffectBufferCapacities(deviceTier: DeviceTier): GlesEffectBufferCapacities {
+    val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
+    val renderPolicy = RenderTierPolicy.forTier(deviceTier)
+    val maxParticles = tierDefaults.maxParticles.coerceAtLeast(0)
+    val maxBeacons = (renderPolicy.maxCategoryBeacons + 1).coerceAtLeast(1)
+    val maxWeatherDrops = tierDefaults.maxWeatherDrops.coerceAtLeast(0)
+    require((maxParticles + maxBeacons) * GlesParticleBatchPacker.VERTICES_PER_QUAD <= GlesParticleBatchPacker.MAX_UNSIGNED_SHORT_VERTICES) {
+        "GLES particle + beacon vertex count ${(maxParticles + maxBeacons) * GlesParticleBatchPacker.VERTICES_PER_QUAD} exceeds 16-bit GL_UNSIGNED_SHORT limit"
+    }
+    require(maxWeatherDrops * GlesParticleBatchPacker.VERTICES_PER_QUAD <= GlesParticleBatchPacker.MAX_UNSIGNED_SHORT_VERTICES) {
+        "GLES weather vertex count ${maxWeatherDrops * GlesParticleBatchPacker.VERTICES_PER_QUAD} exceeds 16-bit GL_UNSIGNED_SHORT limit"
+    }
+    return GlesEffectBufferCapacities(
+        maxParticles = maxParticles,
+        maxBeacons = maxBeacons,
+        maxWeatherDrops = maxWeatherDrops,
+    )
+}
+
+/**
  * Sky dome, 256x256 terrain heightmap + 4-band splat composition, animated region/prim water,
  * camera-facing billboard particles + 3D sky beacon, and orthographic worn HUD pass for the
  * OpenGL ES 3.0/2.0 viewer engine.
@@ -204,6 +262,7 @@ internal object GlesTerrainGrid {
 internal class GlesEnvironmentPasses(
     private val textures: GlesTextureCache,
     private val isEs3: Boolean,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     // ---- Sky dome ----
     private var skyVbo = 0
@@ -286,21 +345,15 @@ internal class GlesEnvironmentPasses(
     private var waterIbo = 0
     private val waterModelMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
-    // ---- Particles + Sky Beacon ----
+    // ---- Particles + Sky Beacon (lazily allocated on first active draw) ----
+    private var effectCapacities = resolveGlesEffectBufferCapacities(deviceTier)
     private var particleVbo = 0
     private var particleIbo = 0
     private val particleStride = GlesParticleBatchPacker.VERTEX_STRIDE_BYTES
-    private val maxParticles = GlesParticleBatchPacker.DEFAULT_MAX_PARTICLES
-    private val particlePacker =
-        GlesParticleBatchPacker(
-            maxParticles = maxParticles,
-            maxBeacons = GlesParticleBatchPacker.MAX_BEACON_QUADS,
-        )
-    private val particleData =
-        ByteBuffer
-            .allocateDirect(
-                particlePacker.vertexBufferCapacityBytes,
-            ).order(ByteOrder.nativeOrder())
+    private var maxParticles = effectCapacities.maxParticles
+    private var maxBeacons = effectCapacities.maxBeacons
+    private var particlePacker: GlesParticleBatchPacker? = null
+    private var particleData: ByteBuffer? = null
     private var activeParticleTexFlipYLoc = -1
     private val particleDrawSink =
         object : GlesParticleDrawSink {
@@ -345,11 +398,19 @@ internal class GlesEnvironmentPasses(
             }
         }
 
-    // ---- World-Space Weather Precipitation Volume ----
+    // ---- World-Space Weather Precipitation Volume (lazily allocated on first active draw) ----
     private var weatherVbo = 0
     private var weatherIbo = 0
-    private val weatherDropCount = 1024
-    private val weatherStride = 12 + 8 + 8 // pos3f + uv2f + seed2f
+    private var weatherDropCount = effectCapacities.maxWeatherDrops
+    private val weatherStride = GlesEffectBufferCapacities.WEATHER_VERTEX_STRIDE_BYTES // pos3f + uv2f + seed2f
+
+    internal val particleCapacity: Int get() = maxParticles
+    internal val beaconCapacity: Int get() = maxBeacons
+    internal val weatherCapacity: Int get() = weatherDropCount
+    internal val isParticleBuffersAllocated: Boolean
+        get() = particleVbo != 0 || particleIbo != 0 || particleData != null || particlePacker != null
+    internal val isWeatherBuffersAllocated: Boolean
+        get() = weatherVbo != 0 || weatherIbo != 0
 
     // ---- Directional Sun/Moon Shadow Map (ES 3.0) ----
     private var shadowFbo = 0
@@ -389,8 +450,42 @@ internal class GlesEnvironmentPasses(
     fun initGpuResources() {
         buildSkyDome()
         buildWaterPlane()
-        buildParticleBuffers()
-        buildWeatherBuffers()
+    }
+
+    /**
+     * Recomputes tier-scaled particle, beacon, and weather capacities for [tier] and releases any
+     * resident effect buffers so the next active frame lazily allocates at the new tier's limits.
+     */
+    fun updateDeviceTier(tier: DeviceTier) {
+        val next = resolveGlesEffectBufferCapacities(tier)
+        effectCapacities = next
+        maxParticles = next.maxParticles
+        maxBeacons = next.maxBeacons
+        weatherDropCount = next.maxWeatherDrops
+        releaseParticleBuffers()
+        releaseWeatherBuffers()
+    }
+
+    /** Releases particle/beacon GPU VBO/IBO and direct native staging memory. Safe when unallocated. */
+    fun releaseParticleBuffers() {
+        val bufs = intArrayOf(particleVbo, particleIbo).filter { it != 0 }.toIntArray()
+        if (bufs.isNotEmpty()) {
+            GLES20.glDeleteBuffers(bufs.size, bufs, 0)
+        }
+        particleVbo = 0
+        particleIbo = 0
+        particleData = null
+        particlePacker = null
+    }
+
+    /** Releases weather precipitation GPU VBO/IBO buffers. Safe when unallocated. */
+    fun releaseWeatherBuffers() {
+        val bufs = intArrayOf(weatherVbo, weatherIbo).filter { it != 0 }.toIntArray()
+        if (bufs.isNotEmpty()) {
+            GLES20.glDeleteBuffers(bufs.size, bufs, 0)
+        }
+        weatherVbo = 0
+        weatherIbo = 0
     }
 
     fun updateEnvironment(
@@ -1281,7 +1376,7 @@ internal class GlesEnvironmentPasses(
         beaconHalfWidth: Float = 0.22f,
         frustumCuller: FrustumCuller? = null,
     ) {
-        if (program == null || particleVbo == 0 || particleIbo == 0) return
+        if (program == null) return
         val hasParticles = particleBatches.values.any { it.isNotEmpty() } && maxSpritesTotal > 0
         if (!hasParticles && beacon == null && categoryBeacons.isEmpty()) return
 
@@ -1326,9 +1421,13 @@ internal class GlesEnvironmentPasses(
             }
         }
 
+        if (!ensureParticleBuffers()) return
+        val packer = particlePacker ?: return
+        val data = particleData ?: return
+
         val totalQuads =
-            particlePacker.packFrame(
-                outBuffer = particleData,
+            packer.packFrame(
+                outBuffer = data,
                 particleBatches = particleBatches,
                 beacon = beacon,
                 categoryBeacons = categoryBeacons,
@@ -1377,7 +1476,7 @@ internal class GlesEnvironmentPasses(
             GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, particleStride, 28)
         }
 
-        particlePacker.dispatch(particleData, particleDrawSink)
+        packer.dispatch(data, particleDrawSink)
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
@@ -1522,20 +1621,54 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
 
-    private fun buildParticleBuffers() {
-        val idx =
-            ByteBuffer
-                .allocateDirect(particlePacker.indexBufferCapacityBytes)
-                .order(ByteOrder.nativeOrder())
-        particlePacker.fillQuadIndices(idx)
+    private fun ensureParticleBuffers(): Boolean {
+        if (particleVbo != 0 && particleIbo != 0 && particlePacker != null && particleData != null) {
+            return true
+        }
+        if (maxParticles + maxBeacons <= 0) return false
+        val packer = particlePacker ?: GlesParticleBatchPacker(
+            maxParticles = maxParticles,
+            maxBeacons = maxBeacons,
+        ).also { particlePacker = it }
+        if (particleData == null) {
+            particleData =
+                ByteBuffer
+                    .allocateDirect(packer.vertexBufferCapacityBytes)
+                    .order(ByteOrder.nativeOrder())
+        }
+        if (particleVbo == 0 || particleIbo == 0) {
+            buildParticleBuffers(packer)
+        }
+        return particleVbo != 0 && particleIbo != 0
+    }
+
+    private fun buildParticleBuffers(packer: GlesParticleBatchPacker) {
+        val existing = intArrayOf(particleVbo, particleIbo).filter { it != 0 }.toIntArray()
+        if (existing.isNotEmpty()) {
+            GLES20.glDeleteBuffers(existing.size, existing, 0)
+            particleVbo = 0
+            particleIbo = 0
+        }
         val ids = IntArray(2)
         GLES20.glGenBuffers(2, ids, 0)
+        if (ids[0] == 0 || ids[1] == 0) {
+            val allocated = ids.filter { it != 0 }.toIntArray()
+            if (allocated.isNotEmpty()) {
+                GLES20.glDeleteBuffers(allocated.size, allocated, 0)
+            }
+            return
+        }
+        val idx =
+            ByteBuffer
+                .allocateDirect(packer.indexBufferCapacityBytes)
+                .order(ByteOrder.nativeOrder())
+        packer.fillQuadIndices(idx)
         particleVbo = ids[0]
         particleIbo = ids[1]
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
         GLES20.glBufferData(
             GLES20.GL_ARRAY_BUFFER,
-            particlePacker.vertexBufferCapacityBytes,
+            packer.vertexBufferCapacityBytes,
             null,
             GLES20.GL_STREAM_DRAW,
         )
@@ -1545,7 +1678,29 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
 
+    private fun ensureWeatherBuffers(): Boolean {
+        if (weatherVbo != 0 && weatherIbo != 0) return true
+        if (weatherDropCount <= 0) return false
+        buildWeatherBuffers()
+        return weatherVbo != 0 && weatherIbo != 0
+    }
+
     private fun buildWeatherBuffers() {
+        val existing = intArrayOf(weatherVbo, weatherIbo).filter { it != 0 }.toIntArray()
+        if (existing.isNotEmpty()) {
+            GLES20.glDeleteBuffers(existing.size, existing, 0)
+            weatherVbo = 0
+            weatherIbo = 0
+        }
+        val ids = IntArray(2)
+        GLES20.glGenBuffers(2, ids, 0)
+        if (ids[0] == 0 || ids[1] == 0) {
+            val allocated = ids.filter { it != 0 }.toIntArray()
+            if (allocated.isNotEmpty()) {
+                GLES20.glDeleteBuffers(allocated.size, allocated, 0)
+            }
+            return
+        }
         val vertexCount = weatherDropCount * 4
         val indexCount = weatherDropCount * 6
         val vBuf = ByteBuffer.allocateDirect(vertexCount * weatherStride).order(ByteOrder.nativeOrder())
@@ -1584,8 +1739,6 @@ internal class GlesEnvironmentPasses(
         vBuf.position(0)
         iBuf.position(0)
 
-        val ids = IntArray(2)
-        GLES20.glGenBuffers(2, ids, 0)
         weatherVbo = ids[0]
         weatherIbo = ids[1]
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, weatherVbo)
@@ -1605,9 +1758,10 @@ internal class GlesEnvironmentPasses(
         maxDropCount: Int = weatherDropCount,
         linearOutput: Boolean = false,
     ) {
-        if (program == null || weatherVbo == 0 || weatherIbo == 0) return
+        if (program == null) return
         val activeDropCount = resolveActiveWeatherDropCount(maxDropCount, weatherDropCount)
         if (activeDropCount <= 0 || !frame.isPrecipitationVisible || frame.activeDensity <= 0.01f) return
+        if (!ensureWeatherBuffers()) return
 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthMask(false)
@@ -1719,6 +1873,12 @@ internal class GlesEnvironmentPasses(
         shadowDepthTex = 0
         shadowSize = 0
         shadowActiveThisFrame = false
+        particleVbo = 0
+        particleIbo = 0
+        particleData = null
+        particlePacker = null
+        weatherVbo = 0
+        weatherIbo = 0
         invalidateShadowCache()
     }
 
@@ -1744,8 +1904,10 @@ internal class GlesEnvironmentPasses(
         waterNormalId = null
         waterNormalGlId = 0
         waterNormalFlipY = false
+        releaseParticleBuffers()
+        releaseWeatherBuffers()
         val bufs =
-            intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo, weatherVbo, weatherIbo)
+            intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo)
                 .filter {
                     it !=
                         0
@@ -1755,10 +1917,6 @@ internal class GlesEnvironmentPasses(
         skyIbo = 0
         waterVbo = 0
         waterIbo = 0
-        particleVbo = 0
-        particleIbo = 0
-        weatherVbo = 0
-        weatherIbo = 0
     }
 
     private fun buildIcosphere(subdivisions: Int): Pair<FloatArray, IntArray> {

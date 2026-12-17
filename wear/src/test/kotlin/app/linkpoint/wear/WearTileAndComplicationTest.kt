@@ -90,6 +90,39 @@ class WearTileAndComplicationTest {
     }
 
     @Test
+    fun `cold-process offline update hydrates persisted connected state and dispatches refreshes`() {
+        // Persist a connected snapshot before simulated process death.
+        val connected = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 5,
+            unreadImCount = 2,
+        )
+        WearPresenceStore.tileUpdateDispatcher = {}
+        WearPresenceStore.complicationUpdateDispatcher = {}
+        WearPresenceStore.update(context, connected)
+
+        // Simulate cold process restart (in-memory state reset, SharedPreferences retained).
+        WearPresenceStore.resetForTesting()
+        var tileRefreshes = 0
+        var complicationRefreshes = 0
+        WearPresenceStore.tileUpdateDispatcher = { tileRefreshes++ }
+        WearPresenceStore.complicationUpdateDispatcher = { complicationRefreshes++ }
+
+        // Incoming DataEvent.TYPE_DELETED -> WearPresenceSnapshot.OFFLINE must hydrate before diffing
+        // and still refresh Tile and Complication to clear stale connected state.
+        WearPresenceStore.update(context, WearPresenceSnapshot.OFFLINE)
+        assertEquals(1, tileRefreshes)
+        assertEquals(1, complicationRefreshes)
+        assertEquals(WearPresenceSnapshot.OFFLINE, WearPresenceStore.read(context))
+
+        // Subsequent duplicate OFFLINE update should not trigger redundant refreshes.
+        WearPresenceStore.update(context, WearPresenceSnapshot.OFFLINE)
+        assertEquals(1, tileRefreshes)
+        assertEquals(1, complicationRefreshes)
+    }
+
+    @Test
     fun `tile model and layout build cleanly for connected, disconnected, and muted states on round and square viewports`() {
         val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
             .setScreenWidthDp(227)

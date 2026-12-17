@@ -423,6 +423,53 @@
     <string name="world_beacon_width_label">비콘 너비</string>
     <string name="world_beacons_highlights_section">비콘 및 강조 표시</string>
     <string name="world_beacons_highlights_subtitle">투명한 면을 강조 표시하고 스크립트, 물리, 사운드, 파티클, 미디어 오브젝트를 3D로 찾습니다</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">잠긴 링크셋 %1$d개 모두 건너뜀</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">선택한 링크셋이 이미 정렬되어 있습니다</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">이미 정렬됨 · 잠김 %1$d개 건너뜀</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">루트에 고정 (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">루트에 고정</string>
+    <string name="world_build_align_axis_section">월드 축</string>
+    <string name="world_build_align_distribute_action">균등 분배</string>
+    <string name="world_build_align_distribute_section">간격</string>
+    <string name="world_build_align_edge_center">중앙</string>
+    <string name="world_build_align_edge_max">최대</string>
+    <string name="world_build_align_edge_min">최소</string>
+    <string name="world_build_align_edge_section">정렬 기준</string>
+    <string name="world_build_align_edit_kind">정렬</string>
+    <string name="world_build_align_mode_distribute">분배</string>
+    <string name="world_build_align_mode_flush">맞춤</string>
+    <string name="world_build_align_mode_section">정렬 모드</string>
+    <string name="world_build_align_mode_stack">쌓기</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">정렬 다시 실행됨(%1$d개 업데이트)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">%1$d개를 %2$s에 분배함 · 실행 취소로 되돌리기</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">%1$d개를 %2$s에 분배함 · %3$d개 건너뜀</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">%1$d개를 %2$s에 정렬함 · 실행 취소로 되돌리기</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">%1$d개를 %2$s에 정렬함 · %3$d개 건너뜀</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">%1$d개를 %2$s에 쌓음 · 실행 취소로 되돌리기</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">%1$d개를 %2$s에 쌓음 · %3$d개 건너뜀</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">균등 분배하려면 링크셋을 3개 이상 선택하세요.</string>
+    <string name="world_build_align_select_two_hint">정렬하거나 쌓으려면 프림을 2개 이상 선택하세요.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">정렬 실행 취소됨(%1$d개 복원)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">%1$s을(를) %2$s만큼 감소</string>
     <string name="world_build_axis_increase_cd">%1$s을(를) %2$s만큼 증가</string>
     <string name="world_build_axis_step_group_cd">단계 크기</string>
@@ -731,6 +778,7 @@
     <string name="world_build_studio_size_x">크기 X</string>
     <string name="world_build_studio_size_y">크기 Y</string>
     <string name="world_build_studio_size_z">크기 Z</string>
+    <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_contents">의논하기</string>
     <string name="world_build_studio_tab_create">만들기</string>
     <string name="world_build_studio_tab_features">기능</string>
@@ -1265,6 +1313,7 @@
     <string name="world_phototools_studio_light_placement_key">키</string>
     <string name="world_phototools_studio_light_placement_overhead">오버헤드</string>
     <string name="world_phototools_studio_light_summary">클라이언트 전용 인물 조명 — 그리드에 전송되지 않음</string>
+    <string name="world_phototools_studio_light_thermal_cap">열 보호로 인해 스튜디오 조명이 %1$d cd로 제한됩니다.</string>
     <string name="world_phototools_studio_light_title">스튜디오 조명</string>
     <string name="world_phototools_studio_portrait_backdrop">스튜디오 인물 및 배경</string>
     <string name="world_phototools_sun_azimuth">썬 아지무스</string>
@@ -1366,6 +1415,7 @@
     <string name="world_quick_prefs_gyro_unavailable">이 기기에서는 회전 센서를 사용할 수 없습니다</string>
     <string name="world_quick_prefs_hover_text">호버 텍스트</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick 수평</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">개인정보 보호막이 활성화된 동안 숨겨짐(저장된 설정 유지)</string>
     <string name="world_quick_prefs_labels_section">라벨 및 이름표</string>
     <string name="world_quick_prefs_land_owners">토지 소유자</string>
     <string name="world_quick_prefs_parcel_section">토지 및 구획</string>
@@ -1396,6 +1446,24 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVa에 의해 차단됨</string>
     <string name="world_radial_pie_state_unavailable">사용 불가</string>
     <string name="world_rlva_locked_state">RLVa에 의해 잠김</string>
+    <string name="world_script_debug_action_clear_all_cd">모든 스크립트 디버그 로그 지우기</string>
+    <string name="world_script_debug_action_clear_tab">탭 지우기</string>
+    <string name="world_script_debug_action_copy">복사</string>
+    <string name="world_script_debug_action_inspect">검사</string>
+    <string name="world_script_debug_action_mute">음소거</string>
+    <string name="world_script_debug_all_tab">전체 (%1$d)</string>
+    <string name="world_script_debug_badge_cd">%1$s 스크립트 오류 (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">닫을 때 지우기</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">클립보드에 복사됨</string>
+    <string name="world_script_debug_copy_line_cd">오류 줄 복사</string>
+    <string name="world_script_debug_empty_body">LSL 런타임 오류 및 DEBUG_CHANNEL 경고가 로컬 채팅 대신 여기에 표시됩니다.</string>
+    <string name="world_script_debug_empty_title">스크립트 오류 없음</string>
+    <string name="world_script_debug_hud_chip">스크립트 디버그</string>
+    <string name="world_script_debug_hud_chip_cd">스크립트 디버그 (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">로컬 채팅에도 미러링</string>
+    <string name="world_script_debug_out_of_scene_hint">오브젝트가 활성 장면에 없습니다</string>
+    <string name="world_script_debug_title">스크립트 디버그</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d바이트</string>
     <string name="world_shared_media_action_details">제품 정보</string>
     <string name="world_shared_media_action_focus">주요 특징</string>
