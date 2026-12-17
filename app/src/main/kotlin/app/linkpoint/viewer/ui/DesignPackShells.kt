@@ -1131,6 +1131,7 @@ internal fun M3ExpressiveShell(
                     NavigationBar(
                         containerColor = cs.surfaceContainerHigh,
                         tonalElevation = chromeElevation,
+                        windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                         modifier = Modifier
                             .heightIn(min = dockBarHeight)
                             .testTag("shell_m3_expressive_dock"),

@@ -202,6 +202,7 @@ internal fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
     GraphicsCapabilityBadgeKey.FILAMENT_ONLY -> stringResource(R.string.settings_graphics_badge_filament_only)
     GraphicsCapabilityBadgeKey.BATTERY_SAVER -> stringResource(R.string.settings_graphics_badge_battery_saver)
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(R.string.settings_graphics_badge_constrained_tier)
+    GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2 -> stringResource(R.string.settings_graphics_badge_vulkan_below_1_2)
 }
 
 @Composable
@@ -290,6 +291,7 @@ internal fun GraphicsSettingsPanel(
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     val ssaoQuality by host.ssaoQuality.collectAsState()
     val ssrEnabled by host.ssrEnabled.collectAsState()
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsState()
     val bounceLightLevel by host.bounceLightLevel.collectAsState()
     val adaptiveExposure by host.adaptiveExposure.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
@@ -796,6 +798,31 @@ internal fun GraphicsSettingsPanel(
                         }
                     }
                 }
+                val pbrBadgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel()
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_graphics_pbr_materials_title),
+                    summary = when (controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled)) {
+                        PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> stringResource(
+                            R.string.settings_graphics_pbr_materials_summary_vulkan_below_1_2,
+                            renderBackendStatus.vulkanCapability.versionLabel,
+                        )
+
+                        PbrMaterialsSummaryKey.ENABLED -> stringResource(
+                            R.string.settings_graphics_pbr_materials_summary_on,
+                        )
+
+                        PbrMaterialsSummaryKey.DISABLED -> stringResource(
+                            R.string.settings_graphics_pbr_materials_summary_off,
+                        )
+                    },
+                    checked = controlCap.effectivePbrMaterialsChecked(pbrMaterialsEnabled),
+                    enabled = controlCap.pbrMaterialsControlEnabled,
+                    onCheckedChange = { host.setPbrMaterialsEnabled(it) },
+                    titleAccessory = pbrBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
+                    modifier = Modifier.testTag("settings_pbr_materials_toggle"),
+                )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedLabeledSlider(
                     label = "Draw Distance",

@@ -83,6 +83,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -153,137 +154,141 @@ internal fun OfflineCompanionHubScreen(
 
     var selectedTab by rememberSaveable { mutableStateOf(OfflineHubTab.CHAT_LOGS) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag("offline_hub_screen"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ResponsiveScreenContainer(
+        modifier = modifier.fillMaxSize(),
+        contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Filled.CloudOff,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.offline_hub_read_only_badge),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-        }
-
-        if (accountOptions.isEmpty() || selectedAccount == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("offline_hub_no_accounts"),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudOff,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
-                    text = stringResource(R.string.offline_hub_no_account_selected),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(R.string.offline_hub_read_only_badge),
+                    style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
             }
-            return
-        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.offline_hub_accounts_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
+            if (accountOptions.isEmpty() || selectedAccount == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("offline_hub_no_accounts"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.offline_hub_no_account_selected),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                return@ResponsiveScreenContainer
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.offline_hub_accounts_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                ThemedFlowActionRow(
+                    modifier = Modifier
+                        .selectableGroup()
+                        .testTag("offline_hub_account_selector"),
+                    horizontalSpacing = 8.dp,
+                ) {
+                    for (account in accountOptions) {
+                        ThemedHudChip(
+                            label = account.displayLabel,
+                            icon = Icons.Filled.SwitchAccount,
+                            selected = account.canonicalScope == selectedAccount.canonicalScope,
+                            role = Role.Tab,
+                            onClick = { selectedScope = account.canonicalScope },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                        )
+                    }
+                }
+            }
+
             ThemedFlowActionRow(
                 modifier = Modifier
                     .selectableGroup()
-                    .testTag("offline_hub_account_selector"),
+                    .testTag("offline_hub_tabs"),
                 horizontalSpacing = 8.dp,
             ) {
-                for (account in accountOptions) {
-                    ThemedHudChip(
-                        label = account.displayLabel,
-                        icon = Icons.Filled.SwitchAccount,
-                        selected = account.canonicalScope == selectedAccount.canonicalScope,
-                        role = Role.Tab,
-                        onClick = { selectedScope = account.canonicalScope },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                ThemedHudChip(
+                    label = stringResource(R.string.offline_hub_tab_chat_logs),
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    selected = selectedTab == OfflineHubTab.CHAT_LOGS,
+                    role = Role.Tab,
+                    onClick = { selectedTab = OfflineHubTab.CHAT_LOGS },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_tab_chat_logs"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.offline_hub_tab_landmarks),
+                    icon = Icons.Filled.Place,
+                    selected = selectedTab == OfflineHubTab.LANDMARKS,
+                    role = Role.Tab,
+                    onClick = { selectedTab = OfflineHubTab.LANDMARKS },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_tab_landmarks"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.offline_hub_tab_outfits),
+                    icon = Icons.Filled.Checkroom,
+                    selected = selectedTab == OfflineHubTab.OUTFITS,
+                    role = Role.Tab,
+                    onClick = { selectedTab = OfflineHubTab.OUTFITS },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_tab_outfits"),
+                )
+            }
+
+            HorizontalDivider(color = cs.outlineVariant)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                when (selectedTab) {
+                    OfflineHubTab.CHAT_LOGS -> OfflineChatLogsTab(
+                        host = host,
+                        account = selectedAccount,
+                    )
+
+                    OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
+                        host = host,
+                        account = selectedAccount,
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(selectedAccount, item)
+                        },
+                    )
+
+                    OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
+                        host = host,
+                        account = selectedAccount,
                     )
                 }
-            }
-        }
-
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .selectableGroup()
-                .testTag("offline_hub_tabs"),
-            horizontalSpacing = 8.dp,
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.offline_hub_tab_chat_logs),
-                icon = Icons.AutoMirrored.Filled.Chat,
-                selected = selectedTab == OfflineHubTab.CHAT_LOGS,
-                role = Role.Tab,
-                onClick = { selectedTab = OfflineHubTab.CHAT_LOGS },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_hub_tab_chat_logs"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.offline_hub_tab_landmarks),
-                icon = Icons.Filled.Place,
-                selected = selectedTab == OfflineHubTab.LANDMARKS,
-                role = Role.Tab,
-                onClick = { selectedTab = OfflineHubTab.LANDMARKS },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_hub_tab_landmarks"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.offline_hub_tab_outfits),
-                icon = Icons.Filled.Checkroom,
-                selected = selectedTab == OfflineHubTab.OUTFITS,
-                role = Role.Tab,
-                onClick = { selectedTab = OfflineHubTab.OUTFITS },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_hub_tab_outfits"),
-            )
-        }
-
-        HorizontalDivider(color = cs.outlineVariant)
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) {
-            when (selectedTab) {
-                OfflineHubTab.CHAT_LOGS -> OfflineChatLogsTab(
-                    host = host,
-                    account = selectedAccount,
-                )
-
-                OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
-                    host = host,
-                    account = selectedAccount,
-                    onConnectAndTeleport = { item ->
-                        onConnectAndTeleport(selectedAccount, item)
-                    },
-                )
-
-                OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
-                    host = host,
-                    account = selectedAccount,
-                )
             }
         }
     }

@@ -5,7 +5,13 @@
 # and enables native automatic head-branch deletion (delete_branch_on_merge=true).
 #
 # Usage:
-#   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--dry-run | --verify | --verify-effective]
+#   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--phase phase1|phase2] [--dry-run | --verify | --verify-effective]
+#
+# Rollout phases:
+#   --phase phase1  Enforce deletion, non_fast_forward, and pull_request on main
+#                   (omitting required_status_checks and merge_queue while CI stabilizes),
+#                   plus shared-branches, sync-branches, and delete_branch_on_merge=true.
+#   --phase phase2  Full declarative rulesets from .github/rulesets/ (default).
 #
 # Requires an authenticated GitHub CLI (`gh auth login`) with repository
 # administration permissions for apply and `--verify`.
@@ -28,6 +34,7 @@ RULESET_FILES=(
 
 REPO="Kaleaon/Linkpoint-Android"
 MODE="apply"
+PHASE="phase2"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -37,6 +44,14 @@ while [ "$#" -gt 0 ]; do
                 exit 2
             fi
             REPO="$2"
+            shift 2
+            ;;
+        --phase)
+            if [ "$#" -lt 2 ]; then
+                echo "apply_main_ruleset error: --phase requires an argument ('phase1' or 'phase2')." >&2
+                exit 2
+            fi
+            PHASE="$2"
             shift 2
             ;;
         --dry-run)
@@ -52,7 +67,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -62,12 +77,46 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
+case "$PHASE" in
+    phase1|phase2)
+        ;;
+    *)
+        echo "apply_main_ruleset error: invalid --phase '${PHASE}' (expected 'phase1' or 'phase2')." >&2
+        exit 2
+        ;;
+esac
+
 for ruleset_file in "${RULESET_FILES[@]}"; do
     if [ ! -f "$ruleset_file" ]; then
         echo "apply_main_ruleset error: ruleset file not found: $ruleset_file" >&2
         exit 1
     fi
 done
+
+EFFECTIVE_MAIN_RULESET_FILE="$MAIN_RULESET_FILE"
+PHASE1_TEMP_FILE=""
+cleanup_temp_files() {
+    if [ -n "$PHASE1_TEMP_FILE" ] && [ -f "$PHASE1_TEMP_FILE" ]; then
+        rm -f "$PHASE1_TEMP_FILE"
+    fi
+}
+trap cleanup_temp_files EXIT
+
+if [ "$PHASE" = "phase1" ]; then
+    PHASE1_TEMP_FILE="$(mktemp)"
+    ruby -rjson -e '
+        data = JSON.parse(File.read(ARGV[0]))
+        phase2_only = %w[required_status_checks merge_queue]
+        data["rules"] = (data["rules"] || []).reject { |r| r.is_a?(Hash) && phase2_only.include?(r["type"]) }
+        File.write(ARGV[1], JSON.pretty_generate(data) + "\n")
+    ' "$MAIN_RULESET_FILE" "$PHASE1_TEMP_FILE"
+    EFFECTIVE_MAIN_RULESET_FILE="$PHASE1_TEMP_FILE"
+    RULESET_FILES=(
+        "$EFFECTIVE_MAIN_RULESET_FILE"
+        "$SHARED_RULESET_FILE"
+        "$SYNC_RULESET_FILE"
+    )
+fi
 
 ruleset_name_for_file() {
     ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("name")' "$1"
@@ -77,10 +126,18 @@ if [ "$MODE" = "dry-run" ]; then
     "$SCRIPT_DIR/check_repo_guardrails.sh"
     for ruleset_file in "${RULESET_FILES[@]}"; do
         ruleset_name="$(ruleset_name_for_file "$ruleset_file")"
-        echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${ruleset_name}'):"
+        if [ "$PHASE" = "phase1" ]; then
+            echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (ruleset '${ruleset_name}'):"
+        else
+            echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${ruleset_name}'):"
+        fi
         cat "$ruleset_file"
     done
-    echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
+    if [ "$PHASE" = "phase1" ]; then
+        echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (repository setting: delete_branch_on_merge=true)"
+    else
+        echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
+    fi
     exit 0
 fi
 
@@ -141,7 +198,7 @@ verify_live_ruleset() {
             errors << "missing rule type #{req_type}" unless live_types.include?(req_type)
         end
 
-        %w[deletion pull_request non_fast_forward].each do |forbidden_type|
+        %w[deletion pull_request non_fast_forward required_status_checks merge_queue].each do |forbidden_type|
             if !exp_types.include?(forbidden_type) && live_types.include?(forbidden_type)
                 errors << "unexpected rule type #{forbidden_type} (must be excluded)"
             end
@@ -283,7 +340,7 @@ sync_branches_for_file() {
 verify_effective_branch_rules() {
     local ruleset_file="$1"
     local branch="$2"
-    local ruleset_rel="${ruleset_file#"$REPO_ROOT"/}"
+    local ruleset_rel="${3:-${ruleset_file#"$REPO_ROOT"/}}"
     local live_json
     if ! live_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rules/branches/${branch}")"; then
         echo "apply_main_ruleset verify-effective error (${branch}): failed to query GET /repos/${REPO}/rules/branches/${branch}." >&2
@@ -443,7 +500,7 @@ verify_effective_branch_rules() {
 verify_effective_rules() {
     local verify_failed=0
 
-    if ! verify_effective_branch_rules "$MAIN_RULESET_FILE" "main"; then
+    if ! verify_effective_branch_rules "$EFFECTIVE_MAIN_RULESET_FILE" "main" ".github/rulesets/main-protection.json"; then
         verify_failed=1
     fi
 
