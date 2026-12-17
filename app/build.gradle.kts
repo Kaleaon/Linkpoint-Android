@@ -1,9 +1,11 @@
+import com.sun.management.OperatingSystemMXBean
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
@@ -45,6 +47,30 @@ val hasFilamentMaterialSources =
     filamentMaterialsSourceDir.asFile.isDirectory &&
         compileMaterialsScript.asFile.isFile &&
         matcSha256Manifest.asFile.isFile
+
+// Keep Robolectric unit test workers inside an 8 GB container memory budget
+// alongside the Gradle (-Xmx3584m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
+// containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
+// alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
+// worker fork on memory-constrained hosts while allowing explicit override via
+// -Plinkpoint.appTestMaxParallelForks=<N>.
+val containerTotalMemoryBytes =
+    (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)
+        ?.totalMemorySize
+        ?: 0L
+val isMemoryConstrainedHost =
+    containerTotalMemoryBytes in 1L..(10L * 1024L * 1024L * 1024L)
+val appTestMaxParallelForks =
+    providers
+        .gradleProperty("linkpoint.appTestMaxParallelForks")
+        .map(String::toInt)
+        .orNull
+        ?.coerceAtLeast(1)
+        ?: if (isMemoryConstrainedHost) {
+            1
+        } else {
+            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        }
 
 @org.gradle.api.tasks.CacheableTask
 abstract class CompileFilamentMaterialsTask
@@ -475,16 +501,6 @@ android {
     }
 
     testOptions {
-        val defaultAppTestMaxParallelForks =
-            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-        val appTestMaxParallelForks =
-            providers
-                .gradleProperty("linkpoint.appTestMaxParallelForks")
-                .map(String::toInt)
-                .orNull
-                ?.coerceAtLeast(1)
-                ?: defaultAppTestMaxParallelForks
-
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
@@ -492,7 +508,12 @@ android {
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = "1536m"
             test.maxParallelForks = appTestMaxParallelForks
-            test.timeout.set(Duration.ofMinutes(5))
+            test.jvmArgs(
+                "-XX:MaxMetaspaceSize=512m",
+                "-XX:+UseG1GC",
+                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            )
+            test.timeout.set(Duration.ofMinutes(if (appTestMaxParallelForks == 1) 10 else 5))
             prepareRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
