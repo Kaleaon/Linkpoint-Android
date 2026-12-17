@@ -3847,7 +3847,9 @@ class WorldRenderer(
                 patchMovedDrawnTransforms(motionBatch.localIds, now)
             }
             patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
-            if (currentBudget.predictivePreloadsAllowed && now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+            if (!currentBudget.predictivePreloadsAllowed) {
+                predictivePreloadCoordinator.clearAll()
+            } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 schedulePredictiveTexturePreloadAsync(now)
             }
         }
@@ -4732,6 +4734,8 @@ class WorldRenderer(
         // Schedule off-thread predictive mipmap preloading and warm ready preview mipmaps on the UI thread.
         if (budget.predictivePreloadsAllowed) {
             runPredictiveTexturePreload(now)
+        } else {
+            predictivePreloadCoordinator.clearAll()
         }
 
         val hasPreviewMips = staticInstancePool.hasPreviewMips || drawn.values.any { d ->
@@ -10012,6 +10016,9 @@ class WorldRenderer(
         deviceTier = nextTier
         gpuTextures.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        if (!currentBudget.predictivePreloadsAllowed) {
+            predictivePreloadCoordinator.clearAll()
+        }
         materials.updateDeviceTier(nextTier)
         terrain.updateDeviceTier(nextTier, textureFetcherRef.maxDimension)
         val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
