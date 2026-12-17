@@ -5,8 +5,8 @@
 resulting tree stays within the 999-file import-build limit.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
-`core/src/testFixtures/`, and `test-vectors/`, plus a deterministic `SYNC_MANIFEST.json`
-recording the exact source `main` commit SHA.
+`core/src/testFixtures/`, `test-vectors/`, `tools/opensim/`, and `tools/j2k/`, plus a
+deterministic `SYNC_MANIFEST.json` recording the exact source `main` commit SHA.
 """
 
 from __future__ import annotations
@@ -60,6 +60,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/benchmarkTest/",
     "mockgrid/",
     "test-vectors/",
+    "tools/opensim/",
+    "tools/j2k/",
 )
 
 DEFAULT_AUTHOR_NAME = "github-actions[bot]"

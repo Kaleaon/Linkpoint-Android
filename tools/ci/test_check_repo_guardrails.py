@@ -1041,6 +1041,64 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_fails_when_second_workflow_publishes_sync_branches(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        extra_wf = fixture / ".github/workflows/duplicate-sync.yml"
+        extra_wf.write_text(
+            "name: Duplicate Sync\n"
+            "on:\n"
+            "  workflow_dispatch:\n"
+            "permissions:\n"
+            "  contents: write\n"
+            "jobs:\n"
+            "  dup:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - name: Push import-build\n"
+            "        run: git push origin HEAD:refs/heads/import-build\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: multiple workflows publish import-build/tests-only",
+            result.stderr,
+        )
+
+    def test_fails_when_workflow_force_pushes_sync_branches(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        sync_wf.write_text(
+            content + "\n      - name: Bad force push\n        run: git push --force origin HEAD:refs/heads/tests-only\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must not use git push --force on import-build or tests-only",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_workflow_disables_cancel_in_progress(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        self.assertIn("cancel-in-progress: true", content)
+        sync_wf.write_text(
+            content.replace("cancel-in-progress: true", "cancel-in-progress: false", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true",
+            result.stderr,
+        )
+
     def test_fails_when_coderabbit_disables_request_changes_workflow(self) -> None:
         fixture = self._create_repo_fixture()
         config_path = fixture / ".coderabbit.yaml"
