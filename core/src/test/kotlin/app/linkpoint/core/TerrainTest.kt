@@ -159,6 +159,11 @@ class TerrainTest {
         assertEquals(0.0, TerrainComposition.noise2(3.0, 4.0), 1e-9) // lattice points are zero
     }
 
+    @Test fun terrainCompositionToBytesHandlesNaNLikeMathRound() {
+        val bytes = TerrainComposition.toBytes(floatArrayOf(Float.NaN, 0f, 3f, Float.NaN))
+        assertArrayEquals(byteArrayOf(0, 0, (-1).toByte(), 0), bytes)
+    }
+
     @Test fun cachedCompositionIsBitIdenticalAcrossHeightsAndInvalidatesOnOriginOrSizeChange() {
         val size = 64
         val count = size * size

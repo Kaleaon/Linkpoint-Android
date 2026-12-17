@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.Prefs
@@ -76,14 +78,18 @@ class RlvaUiGatesTest {
         assertTrue("RlvaAuditSheet must surface canTempRun()", socialRlva.contains("canTempRun()"))
         assertTrue("RlvaAuditSheet must surface canSitGround()", socialRlva.contains("canSitGround()"))
         assertTrue("RlvaAuditSheet must surface maxSitDistanceMeters()", socialRlva.contains("maxSitDistanceMeters()"))
+        assertTrue("RlvaAuditSheet must surface canUnlockCamera()", "canUnlockCamera()" in socialRlva)
+        assertTrue("RlvaAuditSheet must display Camera locked summary", "\"Camera locked\"" in socialRlva)
         assertTrue("RlvaAuditSheet must always retain emergency clear chip", socialRlva.contains("rlva_emergency_clear"))
         assertTrue("RlvaAuditSheet must always retain disable RLVa chip", socialRlva.contains("rlva_disable_button"))
 
         val filamentRenderer = readAppSource("app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue("WorldRenderer must apply RLVa min/max distance limits", filamentRenderer.contains("applyDistanceLimits("))
+        assertTrue("WorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in filamentRenderer)
 
         val glesRenderer = readAppSource("app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue("GlesWorldRenderer must apply RLVa min/max distance limits", glesRenderer.contains("applyDistanceLimits("))
+        assertTrue("GlesWorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in glesRenderer)
     }
 
     @Test
@@ -162,18 +168,33 @@ class RlvaUiGatesTest {
         rlva.processCommand(
             objId,
             "Blindfold",
-            "@camdistmin:1.5=n,camdistmax:3.0=n,setsphere=n,setsphere_distmin:0.5=force,setsphere_distmax:3.0=force,setsphere_valuemax:0.9=force",
+            "@camdistmin:1.5=n,camdistmax:3.0=n,camunlock=n,setsphere=n,setsphere_distmin:0.5=force,setsphere_distmax:3.0=force,setsphere_valuemax:0.9=force",
         )
-        rig.applyDistanceLimits(rlva.minCameraDistanceMeters(), rlva.maxCameraDistanceMeters())
+        rig.focusOn(Vec3(10f, 10f, 20f))
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        rig.applyDistanceLimits(
+            minMeters = rlva.minCameraDistanceMeters(),
+            maxMeters = rlva.maxCameraDistanceMeters(),
+            allowCameraUnlock = rlva.canUnlockCamera(),
+        )
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertFalse(rlva.canUnlockCamera())
         assertEquals(3.0f, rig.distance, 1e-3f)
         assertTrue(rlva.visionSphereState().active)
         assertTrue(rlva.visionSphereState().computeOverlayAlpha(rig.distance) > 0.8f)
 
         rlva.clearAll()
-        rig.applyDistanceLimits(rlva.minCameraDistanceMeters(), rlva.maxCameraDistanceMeters())
+        rig.applyDistanceLimits(
+            minMeters = rlva.minCameraDistanceMeters(),
+            maxMeters = rlva.maxCameraDistanceMeters(),
+            allowCameraUnlock = rlva.canUnlockCamera(),
+        )
+        assertTrue(rlva.canUnlockCamera())
         assertFalse(rlva.visionSphereState().active)
         assertEquals(0f, rlva.visionSphereState().computeOverlayAlpha(rig.distance), 1e-3f)
         rig.zoom(5.0f)
         assertEquals(8.0f, rig.distance, 1e-3f)
+        rig.focusOn(Vec3(10f, 10f, 20f))
+        assertEquals(CameraMode.FOCUS, rig.mode)
     }
 }
