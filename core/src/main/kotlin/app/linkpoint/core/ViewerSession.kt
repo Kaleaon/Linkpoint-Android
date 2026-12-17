@@ -2408,7 +2408,12 @@ class ViewerSession(
      */
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null) {
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Environment changes are restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+                ),
+            )
             return
         }
         val fixed = RegionEnvironment.fixed(sky, water, sourceAssetId)
@@ -2421,7 +2426,12 @@ class ViewerSession(
     /** Drop the viewer-local fixed environment and return to the region/parcel environment (the viewer's `clearEnvironment(ENV_LOCAL)` + re-select). */
     fun clearFixedEnvironment() {
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Environment changes are restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+                ),
+            )
             return
         }
         localEnvironment = null
@@ -2735,6 +2745,8 @@ class ViewerSession(
         val dirty = scene.drainDirtyWaterObjects()
         if (dirty.isEmpty()) return
         val c = circuit
+        val selfId = agentIdBacking
+        val sid = sessionIdBacking
         var launched = 0
         for (obj in dirty) {
             val id = obj.fullId ?: continue
@@ -2743,13 +2755,13 @@ class ViewerSession(
             val attached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
             when (waterPrimTracker.note(id, isMarker, !attached && !obj.isAvatar)) {
                 is WaterPrimTracker.Event.Fetch -> {
-                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) {
+                    if (c == null || selfId == null || sid == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) {
                         scene.requeueDirtyWater(obj.localId)
                         continue
                     }
                     launched++
                     waterPrimTracker.markFetched(id)
-                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, id))
+                    c.send(Messages.requestObjectPropertiesFamily(selfId, sid, id))
                 }
 
                 is WaterPrimTracker.Event.Clear -> _waterPrims.update { it - id }
@@ -3961,7 +3973,12 @@ class ViewerSession(
                             "seedConsumed=$seedCapabilityConsumed",
                     )
                     failTeleportSession("The teleport timed out before the simulator responded", attemptId = attempt)
-                    _notices.tryEmit(ViewerNotice.Error("Teleport timed out"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Teleport timed out",
+                            typedReason = SessionNoticeReason.TeleportTimedOut,
+                        ),
+                    )
                     processPendingChildren()
                 }
             }
@@ -4393,7 +4410,11 @@ class ViewerSession(
         addCircuitJob(
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 fresh.messages.collect { rx ->
-                    if (_state.value == ConnectionState.RECONNECTING) {
+                    if (
+                        _state.value == ConnectionState.RECONNECTING &&
+                        circuit === fresh &&
+                        fresh.lastReceivedOnCurrentSocketAt != 0L
+                    ) {
                         _state.value = ConnectionState.CONNECTED
                         errorRecoveryManager?.clearActiveError()
                         syncAgentPauseOnConnected()
@@ -4412,7 +4433,12 @@ class ViewerSession(
                         _state.value != ConnectionState.RECONNECTING &&
                         lastRebindStartedAt == 0L
                     ) {
-                        _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+                        _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "The simulator did not answer the circuit request",
+                                typedReason = SessionNoticeReason.CircuitRequestUnanswered,
+                            ),
+                        )
                     }
                 }
             },
@@ -4619,7 +4645,11 @@ class ViewerSession(
             listOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     previous.messages.collect { rx ->
-                        if (_state.value == ConnectionState.RECONNECTING) {
+                        if (
+                            _state.value == ConnectionState.RECONNECTING &&
+                            circuit === previous &&
+                            previous.lastReceivedOnCurrentSocketAt != 0L
+                        ) {
                             _state.value = ConnectionState.CONNECTED
                             errorRecoveryManager?.clearActiveError()
                             syncAgentPauseOnConnected()
@@ -5261,7 +5291,8 @@ class ViewerSession(
                                 teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
-                                        "The region's event queue expired (HTTP 404)",
+                                        reason = "The region's event queue expired (HTTP 404)",
+                                        typedReason = DisconnectReason.EventQueueExpired,
                                     ),
                                 )
                                 return@launch
@@ -5294,7 +5325,8 @@ class ViewerSession(
                                 teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
-                                        "The region's capabilities expired and could not be restored",
+                                        reason = "The region's capabilities expired and could not be restored",
+                                        typedReason = DisconnectReason.CapabilitiesExpired,
                                     ),
                                 )
                                 return@launch
@@ -5320,7 +5352,8 @@ class ViewerSession(
                                                 teardown(preserveVoiceIntent = true)
                                                 _notices.tryEmit(
                                                     ViewerNotice.Disconnected(
-                                                        "The region's capabilities expired and could not be restored",
+                                                        reason = "The region's capabilities expired and could not be restored",
+                                                        typedReason = DisconnectReason.CapabilitiesExpired,
                                                     ),
                                                 )
                                             }
@@ -5399,11 +5432,17 @@ class ViewerSession(
                             teardown(preserveVoiceIntent = true)
                             _notices.tryEmit(
                                 ViewerNotice.Disconnected(
-                                    "The region's capabilities expired and could not be restored",
+                                    reason = "The region's capabilities expired and could not be restored",
+                                    typedReason = DisconnectReason.CapabilitiesExpired,
                                 ),
                             )
                         } else {
-                            _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "The event queue is gone (HTTP 404)",
+                                    typedReason = SessionNoticeReason.EventQueueGone,
+                                ),
+                            )
                         }
                         return@launch
                     }
@@ -5426,7 +5465,8 @@ class ViewerSession(
                         teardown(preserveVoiceIntent = true)
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
-                                "The region's capabilities expired and could not be restored",
+                                reason = "The region's capabilities expired and could not be restored",
+                                typedReason = DisconnectReason.CapabilitiesExpired,
                             ),
                         )
                         return@launch
@@ -5461,7 +5501,8 @@ class ViewerSession(
                         teardown(preserveVoiceIntent = true)
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
-                                "Could not reach the region's capabilities: ${e.message}",
+                                reason = "Could not reach the region's capabilities: ${e.message}",
+                                typedReason = DisconnectReason.CapabilitiesUnreachable(e.message),
                             ),
                         )
                         return@launch
@@ -5491,7 +5532,12 @@ class ViewerSession(
                             0L
                         }
                         if (seedTransientFailures == 1 && errorRecoveryManager == null) {
-                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "Could not reach the region's capabilities: ${e.message}",
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                                ),
+                            )
                         }
                         if (seedTransientFailures == 1 || seedTransientFailures % 5 == 0) {
                             errorRecoveryManager?.logTelemetry(
@@ -5508,7 +5554,12 @@ class ViewerSession(
                             )
                             val _ = appearanceBakeCoordinator.configureRegion(null)
                             _capabilitiesSettled.value = true
-                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = "Could not reach the region's capabilities: ${e.message}",
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                                ),
+                            )
                             return@launch
                         }
                         if (backoffMs > 0L) {
@@ -5524,7 +5575,12 @@ class ViewerSession(
                         continue
                     }
                     _capabilitiesSettled.value = true
-                    _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Could not reach the region's capabilities: ${e.message}",
+                            typedReason = SessionNoticeReason.CapabilitiesUnreachable(e.message),
+                        ),
+                    )
                     return@launch
                 }
             }
@@ -5655,7 +5711,12 @@ class ViewerSession(
                     if (!teleportCancelled && attempt != null) {
                         failTeleportSession(ex.message ?: "Teleport failed", attemptId = attempt)
                     }
-                    _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${ex.message}"))
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Teleport failed: ${ex.message}",
+                            typedReason = SessionNoticeReason.TeleportFailed(ex.message),
+                        ),
+                    )
                     processPendingChildren()
                 }
             }
@@ -6145,7 +6206,15 @@ class ViewerSession(
         _raw.tryEmit(rx)
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
-            for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
+            val missing = scene.process(rx)
+            val selfId = agentIdBacking
+            val sid = sessionIdBacking
+            val activeCircuit = circuit
+            if (missing.isNotEmpty() && selfId != null && sid != null && activeCircuit != null) {
+                for (chunk in missing.chunked(255)) {
+                    activeCircuit.send(Messages.requestMultipleObjects(selfId, sid, chunk))
+                }
+            }
             followOwnAvatar()
             val killed = scene.drainKilledFullIds()
             if (killed.isNotEmpty()) {
@@ -6168,8 +6237,9 @@ class ViewerSession(
                     if (senderMuted || ownerMuted) return
                 }
                 // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
+                val selfId = agentIdBacking
                 if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
-                    rlva.isRlvaCommand(m.message) && rlva.isAuthorizedOwner(m.ownerId, agentId)
+                    rlva.isRlvaCommand(m.message) && selfId != null && rlva.isAuthorizedOwner(m.ownerId, selfId)
                 ) {
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     var needsAgentUpdate = false
@@ -6338,12 +6408,19 @@ class ViewerSession(
             }
 
             is Incoming.RegionHandshake -> {
-                circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
-                val code = currentCircuitCode.takeIf { it != 0 } ?: login!!.circuitCode
-                circuit?.send(Messages.agentThrottle(agentId, sessionId, code, activeThrottleBps()))
-                val pendingMovement = movementDone
-                if (allowMovementRetry && pendingMovement != null && !pendingMovement.isCompleted) {
-                    circuit?.send(Messages.completeAgentMovement(agentId, sessionId, code))
+                val selfId = agentIdBacking
+                val sid = sessionIdBacking
+                val activeCircuit = circuit
+                val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode
+                if (activeCircuit != null && selfId != null && sid != null) {
+                    activeCircuit.send(Messages.regionHandshakeReply(selfId, sid))
+                    if (code != null) {
+                        activeCircuit.send(Messages.agentThrottle(selfId, sid, code, activeThrottleBps()))
+                        val pendingMovement = movementDone
+                        if (allowMovementRetry && pendingMovement != null && !pendingMovement.isCompleted) {
+                            activeCircuit.send(Messages.completeAgentMovement(selfId, sid, code))
+                        }
+                    }
                 }
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) {
@@ -6391,8 +6468,10 @@ class ViewerSession(
                     )
                 }
                 refreshSwimmingState()
-                circuit?.send(Messages.requestRegionInfo(agentId, sessionId))
-                circuit?.send(Messages.estateOwnerMessage(agentId, sessionId, "getinfo"))
+                if (activeCircuit != null && selfId != null && sid != null) {
+                    activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
+                    activeCircuit.send(Messages.estateOwnerMessage(selfId, sid, "getinfo"))
+                }
                 seedCurrentRegionMapBlock()
             }
 
@@ -6408,8 +6487,16 @@ class ViewerSession(
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
                 sendAgentUpdate()
-                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
-                    circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+                val selfId = agentIdBacking
+                val sid = sessionIdBacking
+                if (
+                    _state.value == ConnectionState.CONNECTED &&
+                    !wearablesSyncedFromServer &&
+                    selfId != null &&
+                    sid != null &&
+                    wearablesRequestSent.compareAndSet(false, true)
+                ) {
+                    circuit?.send(Messages.agentWearablesRequest(selfId, sid))
                 }
                 completeTeleportSession(_region.value?.name)
                 movementDone?.complete(Unit)
@@ -6644,6 +6731,7 @@ class ViewerSession(
                     ViewerNotice.Disconnected(
                         reason = reason,
                         kicked = true,
+                        typedReason = DisconnectReason.KickedByGrid(reason),
                     ),
                 )
                 scope.launch {
@@ -6757,7 +6845,7 @@ class ViewerSession(
 
             is Incoming.AvatarAnimation -> {
                 scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
-                if (m.avatarId == agentId) {
+                if (m.avatarId == agentIdBacking) {
                     val cleanSources = m.animationSources.filter { it != Messages.NULL_UUID }.distinct()
                     if (_selfAnimationSources.value != cleanSources) {
                         _selfAnimationSources.value = cleanSources
@@ -6778,7 +6866,7 @@ class ViewerSession(
             is Incoming.AvatarSitResponse -> onAvatarSitResponse(m)
 
             is Incoming.AgentWearablesUpdate -> {
-                if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
+                if (m.agentId == agentIdBacking || m.agentId == Messages.NULL_UUID) {
                     val existing = _wornWearables.value
                     val inv = _inventory.value
                     val updated = LinkedHashMap<WearableType, MutableList<WornWearable>>()
@@ -6832,7 +6920,7 @@ class ViewerSession(
             }
 
             is Incoming.AgentCachedTextureResponse -> {
-                if (m.agentId != agentId && m.agentId != Messages.NULL_UUID) return
+                if (m.agentId != agentIdBacking && m.agentId != Messages.NULL_UUID) return
                 val waiter = cachedTextureWaits.remove(m.serialNum) ?: return
                 val _ = waiter.complete(m)
             }
@@ -7102,8 +7190,10 @@ class ViewerSession(
             is Incoming.JoinGroupReply -> {
                 joinGroupWaits.remove(m.groupId)?.complete(m.success)
                 if (m.success) {
-                    if (_state.value == ConnectionState.CONNECTED) {
-                        circuit?.send(Messages.agentDataUpdateRequest(agentId, sessionId))
+                    val selfId = agentIdBacking
+                    val sid = sessionIdBacking
+                    if (_state.value == ConnectionState.CONNECTED && selfId != null && sid != null) {
+                        circuit?.send(Messages.agentDataUpdateRequest(selfId, sid))
                     }
                     val label = groupNames[m.groupId] ?: _groupProfiles.value[m.groupId]?.name ?: "group"
                     system("Joined $label")
@@ -7181,7 +7271,7 @@ class ViewerSession(
 
             is Incoming.UpdateCreateInventoryItem -> {
                 if (m.items.isNotEmpty()) {
-                    val newlyDeliveredIds = if (m.agentId == agentId) {
+                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
                         recordIncomingOfferDelivery(
                             folders = emptyList(),
                             items = m.items,
@@ -7203,7 +7293,7 @@ class ViewerSession(
 
             is Incoming.BulkUpdateInventory -> {
                 if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
-                    val newlyDeliveredIds = if (m.agentId == agentId) {
+                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
                         recordIncomingOfferDelivery(
                             folders = m.folders,
                             items = m.items,
@@ -7223,7 +7313,7 @@ class ViewerSession(
             }
 
             is Incoming.RemoveInventoryItem -> {
-                if (m.agentId == agentId && m.itemIds.isNotEmpty()) {
+                if (m.agentId == agentIdBacking && m.itemIds.isNotEmpty()) {
                     val removedSet = m.itemIds.toSet()
                     for (itemId in removedSet) {
                         pendingNoCopyRezzes.remove(itemId)?.reconcileJob?.cancel()
@@ -20289,7 +20379,8 @@ class ViewerSession(
     }
 
     private fun reconcileAttachmentLifecycle() {
-        val ownerLocalId = scene.findByFullId(agentId)?.localId ?: return
+        val selfId = agentIdBacking ?: return
+        val ownerLocalId = scene.findByFullId(selfId)?.localId ?: return
         val events = scene.drainAttachmentLifecycleEvents(ownerLocalId)
 
         var rlvaChanged = false
@@ -31387,10 +31478,19 @@ class ViewerSession(
         rlvaSharedEffectsChannel = null
         drainSessionJobs().forEach { it.cancel() }
         cancelActiveCapsJob()
-        drainCircuitJobs().forEach { it.cancel() }
+        val drainedCircuitJobs = drainCircuitJobs()
+        drainedCircuitJobs.forEach { it.cancel() }
         circuit?.close()
         circuit = null
         closeChildren()
+        val currentJob = currentCoroutineContext()[Job]
+        withContext(NonCancellable) {
+            for (job in drainedCircuitJobs) {
+                if (job !== currentJob) {
+                    job.join()
+                }
+            }
+        }
         resetSessionState()
         _nearby.value = emptyList()
         coarse = null
@@ -31662,11 +31762,21 @@ class ViewerSession(
      */
     fun setFlying(enabled: Boolean) {
         if (enabled && _isSeated.value) {
-            _notices.tryEmit(ViewerNotice.Error("Stand up before flying"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Stand up before flying",
+                    typedReason = SessionNoticeReason.StandUpBeforeFlying,
+                ),
+            )
             return
         }
         if (enabled && !rlva.canFly()) {
-            _notices.tryEmit(ViewerNotice.Error("Flying is restricted by RLVa"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Flying is restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaFlyingRestricted,
+                ),
+            )
             return
         }
         pendingFlyState = enabled
@@ -31773,7 +31883,12 @@ class ViewerSession(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
-                _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Crossing into the next region failed: ${ex.message}",
+                        typedReason = SessionNoticeReason.RegionCrossingFailed(ex.message),
+                    ),
+                )
             }
         }
     }
@@ -32233,6 +32348,7 @@ class ViewerSession(
 
     /** The simulator tells us where our avatar is through ordinary object updates; compose parent transforms when seated. */
     internal fun followOwnAvatar() {
+        val selfId = agentIdBacking ?: return
         val now = monotonicClock()
         val req = pendingSitRequest
         if (req != null && now >= req.deadlineMs) {
@@ -32240,9 +32356,9 @@ class ViewerSession(
         }
         var shouldStartGroundSit = false
         val me = synchronized(sitStateLock) {
-            val self = scene.findByFullId(agentId)
+            val self = scene.findByFullId(selfId)
             val parented = self != null && self.parentId != 0L
-            val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(agentId)?.animations.orEmpty())
+            val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(selfId)?.animations.orEmpty())
             val simSeated = parented || groundSitAnim
             val simGroundSitting = !parented && groundSitAnim
             val pending = pendingSitTarget
@@ -32839,7 +32955,8 @@ class ViewerSession(
             teardown(preserveVoiceIntent = true)
             _notices.tryEmit(
                 ViewerNotice.Disconnected(
-                    "The region's event queue stopped responding and could not be restored",
+                    reason = "The region's event queue stopped responding and could not be restored",
+                    typedReason = DisconnectReason.EventQueueUnresponsive,
                 ),
             )
             return

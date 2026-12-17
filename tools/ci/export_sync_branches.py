@@ -317,10 +317,30 @@ def _redact_secret(text: str, secret: str | None) -> str:
     return text.replace(secret, "***")
 
 
+_EXTERNAL_REPO_SLUG_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
+)
+
+
 def _resolve_external_repo_url(repo_spec: str) -> str:
+    """Resolve a strict GitHub `owner/repo` slug to its pinned HTTPS remote URL.
+
+    Cleartext HTTP, SSH, file://, local filesystem paths, arbitrary hosts, and
+    malformed specs are rejected so `TESTS_REPO_TOKEN` can never be sent to an
+    unintended host or protocol.
+    """
     cleaned = repo_spec.strip()
-    if cleaned.startswith(("https://", "http://", "file://", "ssh://", "git@", "/")):
-        return cleaned
+    if not cleaned:
+        raise ExportError("external tests repository must not be empty.")
+    if not _EXTERNAL_REPO_SLUG_RE.fullmatch(cleaned):
+        raise ExportError(
+            f"invalid external tests repository '{cleaned}': expected strict 'owner/repo' GitHub slug."
+        )
+    _, repo_name = cleaned.split("/", 1)
+    if repo_name in {".", ".."} or repo_name.endswith(".git"):
+        raise ExportError(
+            f"invalid external tests repository '{cleaned}': expected strict 'owner/repo' GitHub slug."
+        )
     return f"https://github.com/{cleaned}.git"
 
 
@@ -329,8 +349,8 @@ def _mirror_tests_only_to_external_repo(
     external_repo: str,
     token: str | None,
     source_sha: str,
-    author_name: str,
-    author_email: str,
+    author_name: str = DEFAULT_AUTHOR_NAME,
+    author_email: str = DEFAULT_AUTHOR_EMAIL,
     target_branch: str = "main",
 ) -> str | None:
     """Mirror staged `tests-only` tree to an external repository using an isolated non-shallow repo."""
@@ -413,7 +433,7 @@ def _mirror_tests_only_to_external_repo(
         new_sha = commit_proc.stdout.strip()
 
         push_proc = _run_git(
-            ["push", "external", f"{new_sha}:refs/heads/{target_branch}"],
+            ["push", "--force", remote_url, f"{new_sha}:refs/heads/{target_branch}"],
             cwd=mirror_repo,
             env=env,
         )
@@ -439,14 +459,11 @@ def publish_staged_branches(
 ) -> dict[str, str | None]:
     """Commit staged `import-build` and `tests-only` trees and push atomically.
 
-    When `external_tests_repo` and `external_tests_token` are both non-empty and
-    `dry_run` is False, mirrors the verified `tests-only` commit to the external
-    repository's `main` branch only after the atomic push to `remote` succeeds.
-
     Returns a mapping ``{branch: new_commit_sha_or_None_if_unchanged}``.
-    When ``external_tests_repo`` and ``external_tests_token`` are provided (and
-    ``dry_run`` is False), also mirrors ``tests-only`` to the external repository's
-    ``main`` branch after the atomic push to ``remote`` succeeds.
+    When ``external_tests_repo`` and ``external_tests_token`` are both non-empty
+    and ``dry_run`` is False, mirrors the verified ``tests-only`` tree to the
+    external repository's ``main`` branch only after the atomic push to
+    ``remote`` succeeds.
     """
     resolved_repo = repo_dir.resolve()
     resolved_staging = staging_dir.resolve()
@@ -609,14 +626,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="With --publish-from-staging, create commits locally without pushing to --remote.",
     )
     parser.add_argument(
-        "--external-tests-repo",
-        default=None,
-        help=(
-            "Optional external GitHub repo (owner/repo or URL) to mirror `tests-only` onto `main` "
-            "after atomic push to --remote succeeds (falls back to LINKPOINT_TESTS_REPO env var)."
-        ),
-    )
-    parser.add_argument(
         "--external-tests-token-env",
         default="TESTS_REPO_TOKEN",
         help="Environment variable holding the token for --external-tests-repo (default: TESTS_REPO_TOKEN).",
@@ -676,7 +685,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else:
                     print(f"[export_sync_branches] {action} {branch_name} -> {new_sha}")
             if external_repo and external_token and not args.dry_run:
-                print(f"[export_sync_branches] Mirrored {TESTS_ONLY_BRANCH} -> {external_repo} (main)")
+                print(f"[export_sync_branches] Mirrored {TESTS_ONLY_BRANCH} to external repo {external_repo} (main)")
             elif external_repo and not external_token:
                 print(
                     f"[export_sync_branches] External mirror to '{external_repo}' skipped "

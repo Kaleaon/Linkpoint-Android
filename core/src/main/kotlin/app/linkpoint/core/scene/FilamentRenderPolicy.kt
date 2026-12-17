@@ -580,10 +580,11 @@ object FilamentRenderPolicy {
     /**
      * Resolve Filament `View.FogOptions`.
      *
-     * Disabled by default for Z-up worlds (`filter.showFilamentViewFog == false`) and always
-     * disabled underwater (where dedicated Z-up water-fog shaders handle attenuation). When
-     * explicitly enabled via Diagnostics, enforces Z-up-safe parameters: `heightFalloff = 0f`,
-     * `fogColorFromIbl = false`, and `inScatteringSize = -1f`.
+     * Enabled by default above water when `auroraFrame.fogDensity > 0.0005f` using Z-up-safe
+     * flat distance fog (`height = 0f`, `heightFalloff = 0f`, `fogColorFromIbl = false`, and
+     * `inScatteringSize = -1f`). Always disabled underwater (where dedicated Z-up water-fog
+     * shaders handle attenuation), when `fogDensity <= 0.0005f`, or when explicitly disabled
+     * via Diagnostics (`filter.showFilamentViewFog == false`).
      */
     fun resolveViewFog(
         auroraFrame: AuroraAtmosphereFrame,
