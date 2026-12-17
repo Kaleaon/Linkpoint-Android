@@ -1454,7 +1454,8 @@ class GlesWorldRenderer(
             capturingCubemap = capturingCubemap,
             targetFps = decision.targetFps,
             gpuWaitNanos = swapWaitNanos,
-            presentationTimeNanos = presentationTimeNanos,
+            displayRefreshHz = decision.displayRefreshHz,
+            swapInterval = glContext.appliedSwapInterval.coerceAtLeast(1),
         )
         performanceHintController.reportActualWorkDuration(
             totalDurationNanos = frameResult.adpfTotalDurationNanos,
