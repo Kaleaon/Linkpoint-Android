@@ -916,7 +916,11 @@
     <string name="world_lsl_script_editor_find_toggle">Suchen und Ersetzen</string>
     <string name="world_lsl_script_editor_goto_action">Gehe zu</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Zeile Nr.</string>
+    <string name="world_lsl_script_editor_indent">Einrücken</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Zu Zeile %1$d, Spalte %2$d springen</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Ihr Live-Script auf dem Server ist unverändert.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator Asset Download fehlgeschlagen</string>
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>
@@ -926,9 +930,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">Die Skript-Asset-ID ist vom Simulator nicht verfügbar</string>
     <string name="world_lsl_script_editor_mono">Monomono</string>
+    <string name="world_lsl_script_editor_outdent">Ausrücken</string>
     <string name="world_lsl_script_editor_read_only_badge">Schreibgeschützt</string>
     <string name="world_lsl_script_editor_read_only_body">Dieses Skript gewährt keine Änderungsberechtigung. Der Quellcode kann nicht bearbeitet oder überschrieben werden, aber du kannst ihn weiterhin prüfen oder den Ausführungsstatus umschalten.</string>
     <string name="world_lsl_script_editor_read_only_title">Skript ist schreibgeschützt (kein Ändern)</string>
+    <string name="world_lsl_script_editor_redo">Wiederholen</string>
     <string name="world_lsl_script_editor_replace_action">Ersetzen</string>
     <string name="world_lsl_script_editor_replace_all_action">Alle</string>
     <string name="world_lsl_script_editor_replace_placeholder">Ersetzen durch…</string>
@@ -938,6 +944,9 @@
     <string name="world_lsl_script_editor_running">Laufen</string>
     <string name="world_lsl_script_editor_save_compile">Speichern und Kompilieren</string>
     <string name="world_lsl_script_editor_saving">Rettung…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua wird in dieser Region nicht unterstützt</string>
+    <string name="world_lsl_script_editor_snippets">Snippet einfügen</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Compile fehlgeschlagen (%1$d-Fehler)</item>
         <item quantity="other">Compile fehlgeschlagen (%1$d-Fehler)</item>
@@ -952,6 +961,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Speichern fehlgeschlagen</string>
     <string name="world_lsl_script_editor_status_stopped">Gestoppt · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Angehalten</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">%1$s einfügen</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Compiler-Ziel: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Rückgängig</string>
     <string name="world_lsl_script_editor_unsaved_changes">Nicht gespeicherte Änderungen</string>
     <string name="world_lsl_source_code_cd">LSL-Skript-Quellcode</string>
     <string name="world_map_action_pan_east">Pan nach Osten</string>

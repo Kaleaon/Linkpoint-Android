@@ -6957,8 +6957,22 @@ class ViewerSession(
             is Incoming.ReplyTaskInventory -> onReplyTaskInventory(m)
 
             is Incoming.ScriptRunningReply -> {
-                val status = ScriptRunStatus(m.objectId, m.itemId, m.running, m.mono)
-                _scriptRunningStates.update { it + ((m.objectId to m.itemId) to status) }
+                _scriptRunningStates.update { map ->
+                    val prev = map[m.objectId to m.itemId]
+                    val resolvedTarget = when {
+                        m.mono -> ScriptTarget.MONO
+                        prev?.target == ScriptTarget.SLUA -> ScriptTarget.SLUA
+                        else -> ScriptTarget.LSL2
+                    }
+                    val status = ScriptRunStatus(
+                        objectId = m.objectId,
+                        itemId = m.itemId,
+                        running = m.running,
+                        mono = m.mono,
+                        target = resolvedTarget,
+                    )
+                    map + ((m.objectId to m.itemId) to status)
+                }
             }
 
             is Incoming.AvatarNotesReply -> notesWaits.remove(m.targetId)?.complete(m.notes)
@@ -14409,6 +14423,8 @@ class ViewerSession(
         )
         val featuresCapUrl = caps["SimulatorFeatures"]
         if (inlineFeatures == null && !featuresCapUrl.isNullOrBlank()) {
+            val expectedGridKey = capabilitySeparator.activeGridKey()
+            val expectedCapGen = capabilitySeparator.activeGeneration()
             scope.launch {
                 val fetched = fetchSimulatorFeaturesMap(featuresCapUrl) ?: return@launch
                 appearanceBakeCoordinator.updateSimulatorFeatures(
@@ -14416,6 +14432,13 @@ class ViewerSession(
                     centralBakeVersion = (fetched["CentralBakeVersion"] as? Number)?.toInt(),
                     appearanceServiceUrl = fetched["AppearanceServiceURL"]?.toString(),
                 )
+                capabilitySeparator.updateSimulatorFeatures(
+                    expectedGridKey = expectedGridKey,
+                    expectedGeneration = expectedCapGen,
+                    simulatorFeatures = fetched,
+                )?.let { updatedProfile ->
+                    _gridCapabilityProfile.value = updatedProfile
+                }
             }
         }
     }
@@ -24376,25 +24399,27 @@ class ViewerSession(
     }
 
     /**
-     * Save and compile an LSL script inside an in-world object via the two-step `UpdateScriptTask` capability.
+     * Save and compile a script (LSL Mono, LSL2, or SLua) inside an in-world object via the
+     * two-step `UpdateScriptTask` capability.
      */
     suspend fun saveTaskScript(
         taskId: UUID,
         itemId: UUID,
         source: String,
-        isMono: Boolean = true,
+        target: ScriptTarget = ScriptTarget.MONO,
         running: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
         val expectedDirGen = assetDiskCache?.dirGeneration()
+        val targetWire = target.wireValueFor(_gridCapabilityProfile.value.sluaTargetWireValue)
         val reqBody = Llsd.toXml(
             mapOf(
                 "task_id" to taskId,
                 "item_id" to itemId,
                 "is_script_running" to if (running) 1 else 0,
-                "target" to if (isMono) "mono" else "lsl2",
+                "target" to targetWire,
             ),
         )
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
@@ -24426,7 +24451,15 @@ class ViewerSession(
         }
         val finalControlledRunning = compiled && running
         _scriptRunningStates.update { map ->
-            map + ((taskId to itemId) to ScriptRunStatus(taskId, itemId, running = finalControlledRunning, mono = isMono))
+            map + (
+                (taskId to itemId) to ScriptRunStatus(
+                    objectId = taskId,
+                    itemId = itemId,
+                    running = finalControlledRunning,
+                    mono = target.isMono,
+                    target = target,
+                )
+                )
         }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
@@ -24453,14 +24486,29 @@ class ViewerSession(
         )
     }
 
+    /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
+    suspend fun saveTaskScript(
+        taskId: UUID,
+        itemId: UUID,
+        source: String,
+        isMono: Boolean,
+        running: Boolean = true,
+    ): ScriptCompileResult = saveTaskScript(
+        taskId = taskId,
+        itemId = itemId,
+        source = source,
+        target = ScriptTarget.fromMonoFlag(isMono),
+        running = running,
+    )
+
     /**
-     * Save and compile an LSL script stored in the resident's Inventory via the two-step
-     * `UpdateScriptAgent` capability.
+     * Save and compile a script (LSL Mono, LSL2, or SLua) stored in the resident's Inventory via
+     * the two-step `UpdateScriptAgent` capability.
      */
     suspend fun saveAgentScript(
         itemId: UUID,
         source: String,
-        isMono: Boolean = true,
+        target: ScriptTarget = ScriptTarget.MONO,
     ): ScriptCompileResult {
         requireConnected()
         val resolvedItemId = _inventory.value.findItem(itemId)?.let { existing ->
@@ -24469,10 +24517,11 @@ class ViewerSession(
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
         val expectedDirGen = assetDiskCache?.dirGeneration()
+        val targetWire = target.wireValueFor(_gridCapabilityProfile.value.sluaTargetWireValue)
         val reqBody = Llsd.toXml(
             mapOf(
                 "item_id" to resolvedItemId,
-                "target" to if (isMono) "mono" else "lsl2",
+                "target" to targetWire,
             ),
         )
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
@@ -24523,6 +24572,17 @@ class ViewerSession(
             newAssetId = newAssetId,
         )
     }
+
+    /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
+    suspend fun saveAgentScript(
+        itemId: UUID,
+        source: String,
+        isMono: Boolean,
+    ): ScriptCompileResult = saveAgentScript(
+        itemId = itemId,
+        source = source,
+        target = ScriptTarget.fromMonoFlag(isMono),
+    )
 
     // ---- Outfits & Bakes on Mesh (Rebake & Save Outfit) ----------------------------------------
 

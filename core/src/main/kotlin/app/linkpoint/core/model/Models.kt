@@ -5366,12 +5366,55 @@ data class TaskInventoryItem(
         }
 }
 
-/** Runtime status of an LSL script inside an object (`ScriptRunningReply`). */
+/** High-level scripting language family supported by the mobile script studio. */
+enum class ScriptLanguage {
+    LSL,
+    SLUA,
+}
+
+/**
+ * Compiler/runtime target serialized in `UpdateScriptTask` and `UpdateScriptAgent` LLSD payloads.
+ *
+ * `SLUA` serializes as `"luau"` by default (or `"slua"` when explicitly advertised by the
+ * simulator's `SimulatorFeatures`), while `MONO` and `LSL2` preserve legacy `"mono"` and `"lsl2"`.
+ */
+enum class ScriptTarget(
+    val wireValue: String,
+    val language: ScriptLanguage,
+) {
+    MONO(wireValue = "mono", language = ScriptLanguage.LSL),
+    LSL2(wireValue = "lsl2", language = ScriptLanguage.LSL),
+    SLUA(wireValue = "luau", language = ScriptLanguage.SLUA),
+    ;
+
+    val isMono: Boolean get() = this == MONO
+    val isSlua: Boolean get() = this == SLUA
+
+    /** Resolve the exact `target` wire string for a region's advertised SLua target name. */
+    fun wireValueFor(sluaWireOverride: String? = null): String = when (this) {
+        MONO -> "mono"
+        LSL2 -> "lsl2"
+        SLUA -> sluaWireOverride?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: wireValue
+    }
+
+    companion object {
+        fun fromMonoFlag(isMono: Boolean): ScriptTarget = if (isMono) MONO else LSL2
+
+        fun fromWireValue(raw: String?): ScriptTarget = when (raw?.trim()?.lowercase()) {
+            "lsl2", "lso" -> LSL2
+            "luau", "slua" -> SLUA
+            else -> MONO
+        }
+    }
+}
+
+/** Runtime status of a script inside an object (`ScriptRunningReply` and `UpdateScriptTask`). */
 data class ScriptRunStatus(
     val objectId: UUID,
     val itemId: UUID,
     val running: Boolean,
     val mono: Boolean,
+    val target: ScriptTarget = ScriptTarget.fromMonoFlag(mono),
 )
 
 /** Outcome of compiling/saving an LSL script via `UpdateScriptTask` capability. */

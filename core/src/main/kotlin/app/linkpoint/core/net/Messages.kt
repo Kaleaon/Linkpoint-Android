@@ -5589,6 +5589,8 @@ object Messages {
                 success = r.bool(),
             )
 
+            // ScriptRunningReply (Low 245): fixed SL UDP wire layout (ObjectID, ItemID, Running, Mono).
+            // SLua scripts report Mono=false on the wire; ViewerSession preserves SLUA target state.
             Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
                 objectId = r.uuid(),
                 itemId = r.uuid(),
