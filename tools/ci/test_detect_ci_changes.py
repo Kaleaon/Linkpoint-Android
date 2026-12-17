@@ -385,7 +385,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": True,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
                 "opensim": False,
             },
         )
@@ -408,6 +408,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["app"], flags)
                 self.assertTrue(flags["filament_matc"], flags)
                 self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["import_build"], flags)
                 self.assertFalse(flags["app_instrumentation"], flags)
 
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
@@ -541,7 +542,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(matc_flags["filament_matc"])
         self.assertTrue(matc_flags["app_build"])
         self.assertFalse(matc_flags["app_instrumentation"])
-        self.assertFalse(matc_flags["import_build"])
+        self.assertTrue(matc_flags["import_build"])
         self.assertFalse(matc_flags["jvm_gradle"])
 
         gmd_flags = detector.classify_changed_files([".github/actions/setup-android-gmd/action.yml"])
@@ -555,6 +556,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
     def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
         for path in (
             "tools/ci/import_build_manifest.py",
+            "tools/ci/check_import_build_budget.py",
             "tools/ci/export_sync_branches.py",
             ".github/workflows/sync-branches.yml",
         ):
@@ -587,10 +589,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "gradle/libs.versions.toml",
             "gradlew",
             "gradle.properties",
+            "materials/prim_lit.mat",
+            "materials/include/common_lighting.glsl",
+            "tools/compile_materials.sh",
+            "tools/ci/setup_filament_matc.sh",
+            "tools/ci/filament_matc.sha256",
             "tools/ci/import_build_manifest.py",
+            "tools/ci/check_import_build_budget.py",
             "tools/ci/export_sync_branches.py",
             ".github/workflows/sync-branches.yml",
             ".github/actions/setup-android-sdk/action.yml",
+            ".github/actions/setup-filament-matc/action.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/detect_ci_changes.py",
@@ -616,9 +625,11 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         enabled_flags = detector.classify_changed_files(["tools/ci/import_build_manifest.py"])
         enabled_msg = detector.format_job_summary("import-build-compile", enabled_flags, "Detected 1 changed file(s).")
         self.assertIn("Exporting slim import-build tree", enabled_msg)
+        self.assertIn("Filament material compilation", enabled_msg)
 
         skipped_flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
         skipped_msg = detector.format_job_summary("import-build-compile", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("shader source, material tooling", skipped_msg)
         self.assertIn("skipping slim import-build compile check", skipped_msg)
 
 
