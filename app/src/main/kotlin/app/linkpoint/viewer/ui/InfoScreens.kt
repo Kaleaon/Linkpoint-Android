@@ -567,7 +567,9 @@ fun InventoryScreen(
                     selectionState.exitMultiSelect()
                 }
                 if (result.hasFailures) {
-                    bulkFailureDetails = result.errors.filter { it.isNotBlank() }.distinct()
+                    bulkFailureDetails = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
+                        .filter { it.isNotBlank() }
+                        .distinct()
                 }
                 val summary = InventoryActionLogic.formatBulkActionSummary(
                     actionPastTense = pastTense,
