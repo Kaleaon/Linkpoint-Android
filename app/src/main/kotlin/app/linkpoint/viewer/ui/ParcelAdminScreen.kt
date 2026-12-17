@@ -58,11 +58,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -107,6 +117,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -2048,7 +2059,9 @@ internal fun ParcelBoundsSelectorSection(
 
         // Interaction mode & zoom/reset controls (all >= 48dp touch targets)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2059,6 +2072,8 @@ internal fun ParcelBoundsSelectorSection(
                 } else {
                     ThemedButtonVariant.OUTLINED
                 },
+                selected = dragMode == ParcelGridDragMode.SELECT,
+                semanticsRole = Role.RadioButton,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -2073,6 +2088,8 @@ internal fun ParcelBoundsSelectorSection(
                 } else {
                     ThemedButtonVariant.OUTLINED
                 },
+                selected = dragMode == ParcelGridDragMode.PAN,
+                semanticsRole = Role.RadioButton,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -2162,11 +2179,95 @@ internal fun ParcelBoundsSelectorSection(
                 .aspectRatio(1f)
                 .clip(MaterialTheme.shapes.medium),
         ) {
+            val canvasLabel = stringResource(R.string.settings_parcel_bounds_title)
+            val canvasZoomState = stringResource(
+                R.string.settings_parcel_bounds_zoom_level,
+                LocaleFormatters.formatDecimal(zoom, decimals = 1),
+            )
+            val canvasZoomInLabel = stringResource(R.string.settings_parcel_bounds_zoom_in)
+            val canvasZoomOutLabel = stringResource(R.string.settings_parcel_bounds_zoom_out)
+            val canvasResetLabel = stringResource(R.string.settings_parcel_bounds_reset)
+            val keyPanStepMeters = 16f
             Box(Modifier.fillMaxSize()) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("parcel_grid_canvas")
+                        .linkpointFocusable(shape = MaterialTheme.shapes.medium)
+                        .onKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
+                            } else {
+                                when (event.key) {
+                                    Key.DirectionLeft -> {
+                                        centerX = (centerX - keyPanStepMeters)
+                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
+                                        true
+                                    }
+
+                                    Key.DirectionRight -> {
+                                        centerX = (centerX + keyPanStepMeters)
+                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
+                                        true
+                                    }
+
+                                    Key.DirectionUp -> {
+                                        centerY = (centerY + keyPanStepMeters)
+                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
+                                        true
+                                    }
+
+                                    Key.DirectionDown -> {
+                                        centerY = (centerY - keyPanStepMeters)
+                                            .coerceIn(halfSpan, ParcelSelectionBounds.REGION_SIZE_METERS - halfSpan)
+                                        true
+                                    }
+
+                                    Key.Equals, Key.Plus, Key.NumPadAdd -> {
+                                        zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM)
+                                        true
+                                    }
+
+                                    Key.Minus, Key.NumPadSubtract -> {
+                                        zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM)
+                                        true
+                                    }
+
+                                    Key.Zero, Key.R -> {
+                                        zoom = 1f
+                                        centerX = 128f
+                                        centerY = 128f
+                                        selectedBounds = null
+                                        dragMode = ParcelGridDragMode.SELECT
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            }
+                        }
+                        .semantics {
+                            contentDescription = canvasLabel
+                            stateDescription = canvasZoomState
+                            customActions = listOf(
+                                CustomAccessibilityAction(canvasZoomInLabel) {
+                                    zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM)
+                                    true
+                                },
+                                CustomAccessibilityAction(canvasZoomOutLabel) {
+                                    zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM)
+                                    true
+                                },
+                                CustomAccessibilityAction(canvasResetLabel) {
+                                    zoom = 1f
+                                    centerX = 128f
+                                    centerY = 128f
+                                    selectedBounds = null
+                                    dragMode = ParcelGridDragMode.SELECT
+                                    true
+                                },
+                            )
+                        }
                         .pointerInput(dragMode, zoom, clampedCenterX, clampedCenterY, isConnected) {
                             var anchorMeters: Pair<Float, Float>? = null
                             detectDragGestures(
