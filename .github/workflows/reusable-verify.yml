@@ -572,6 +572,7 @@ jobs:
         run: >-
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
+          -Plinkpoint.debugAbis=x86_64
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           --dependency-verification=strict
           --build-cache

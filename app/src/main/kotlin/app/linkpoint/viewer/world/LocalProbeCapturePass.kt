@@ -249,10 +249,12 @@ internal class LocalProbeCapturePass(
             FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
         )
         // Include world geometry, water, and non-shadow-casting effects/sky; exclude MIRROR_LAYER
-        // so probe captures never sample an unbound or stale planar mirror target.
+        // so probe captures never sample an unbound or stale planar mirror target, and exclude
+        // SCREEN_OVERLAY_LAYER so mono screen-space god rays never bake into cubemap faces.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
         view.isPostProcessingEnabled = false
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false

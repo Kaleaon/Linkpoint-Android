@@ -1494,7 +1494,7 @@ class SharedHudCoordinatorTest {
         assertEquals(listOf(1811L), controls.visibleHudIds)
         assertFalse(1812L in controls.visibleHudIds)
 
-        // Genuine detach of HUD B in destination region clears its manual-hide memory.
+        // Temporary detach of HUD B during an outfit swap retains its durable AttachItem manual-hide override.
         scene.clear()
         scene.putForTest(
             SimObject(
@@ -1509,7 +1509,7 @@ class SharedHudCoordinatorTest {
         controls.updateWornHuds(destAvatarId)
         assertEquals(listOf(1811L), controls.visibleHudIds)
 
-        // Re-wearing HUD B auto-shows it again.
+        // Re-wearing HUD B keeps its durable manual-hide state until the resident explicitly shows it again.
         scene.putForTest(
             SimObject(
                 localId = 1813L,
@@ -1521,6 +1521,8 @@ class SharedHudCoordinatorTest {
             ),
         )
         controls.updateWornHuds(destAvatarId)
+        assertEquals(listOf(1811L), controls.visibleHudIds)
+        controls.setHudVisible(1813L, true)
         assertEquals(listOf(1811L, 1813L), controls.visibleHudIds)
     }
 
@@ -2582,6 +2584,303 @@ class SharedHudCoordinatorTest {
         assertTrue(clickActions.isEmpty())
         assertEquals(1, touches.size)
         assertEquals(740L, touches[0].localId)
+    }
+
+    @Test
+    fun `SharedHudControlCoordinator enforces RLVa showhud and touchhud gates without clearing MultiHudState`() {
+        val scene = SceneStore()
+        val hudAlphaUuid = UUID.randomUUID()
+        val hudBetaUuid = UUID.randomUUID()
+        val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+        val hudTopRightPoint = AttachmentPoint.of(AttachmentPoint.HUD_TOP_RIGHT)!!
+        val hudAlpha = SimObject(
+            localId = 810L,
+            fullId = hudAlphaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            scale = Vec3(0.1f, 0.4f, 0.4f),
+            clickAction = ClickAction.PAY,
+            mediaEntries = listOf(
+                MediaEntry(
+                    currentUrl = "https://example.org/hud",
+                    homeUrl = "https://example.org/hud",
+                    firstClickInteract = true,
+                ),
+            ),
+        )
+        val hudBeta = SimObject(
+            localId = 820L,
+            fullId = hudBetaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            scale = Vec3(0.1f, 0.4f, 0.4f),
+            clickAction = ClickAction.TOUCH,
+        )
+        scene.putForTest(hudAlpha)
+        scene.putForTest(hudBeta)
+
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        val controller = UUID.randomUUID()
+        val multiHudState = MultiHudState()
+        val _ = multiHudState.showAll(listOf(810L, 820L))
+
+        val hitAlpha = HudPickHit(
+            hudRootId = 810L,
+            point = hudCenterPoint,
+            pick = HudPick(
+                localId = 810L,
+                faceIndex = 0,
+                position = Vec3.ZERO,
+                uv = Vec3(0.5f, 0.5f, 0f),
+                st = Vec3(0.5f, 0.5f, 0f),
+                depth = 1f,
+                normal = Vec3(-1f, 0f, 0f),
+                binormal = Vec3(0f, 1f, 0f),
+            ),
+            position = Vec3(0f, 0f, 0f),
+        )
+        val hitBeta = HudPickHit(
+            hudRootId = 820L,
+            point = hudTopRightPoint,
+            pick = HudPick(
+                localId = 820L,
+                faceIndex = 0,
+                position = Vec3.ZERO,
+                uv = Vec3(0.5f, 0.5f, 0f),
+                st = Vec3(0.5f, 0.5f, 0f),
+                depth = 1f,
+                normal = Vec3(-1f, 0f, 0f),
+                binormal = Vec3(0f, 1f, 0f),
+            ),
+            position = Vec3(0f, 0f, 0f),
+        )
+
+        var invalidations = 0
+        var tapCalls = 0
+        var virtualCalls = 0
+        var mediaPicks = 0
+        var clickActions = 0
+        var hudStateMutations = 0
+        val touches = mutableListOf<String>()
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = {
+                VirtualWorldNode(
+                    virtualId = WorldSurfaceView.hudVirtualId(810L),
+                    boundsInParent = Rect(0, 0, 100, 100),
+                    label = "Alpha",
+                    roleDescription = "HUD button",
+                    isHudPrim = true,
+                    localId = 810L,
+                    centerXPx = 50f,
+                    centerYPx = 50f,
+                )
+            },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, _, _, _ -> if (x < 500f) hitAlpha else hitBeta },
+            pickHud = { id, _, _, _, _ -> if (id == 810L) hitAlpha else hitBeta },
+            onTap = { _, _, _, _ ->
+                tapCalls++
+                true
+            },
+            activateVirtualPrim = { _, _, _, _, _ ->
+                virtualCalls++
+                true
+            },
+            beginTouchObject = { id, _, _, _, _, _, _ ->
+                touches += "begin:$id"
+                true
+            },
+            updateTouchObject = { id, _, _, _, _, _, _ -> touches += "update:$id" },
+            endTouchObject = { id, _, _, _, _, _, _ -> touches += "end:$id" },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+            onHudMediaPickProvider = { { mediaPicks++ } },
+            onHudClickActionProvider = { { _, _ -> clickActions++ } },
+            canShowHudProvider = rlva::canShowHud,
+            canTouchHudProvider = rlva::canTouchHud,
+            onHudStateMutated = { hudStateMutations++ },
+        )
+
+        // Baseline: both HUDs visible and interactive; start a grab on hudBeta
+        assertEquals(listOf(810L, 820L), controls.effectiveVisibleHudIds)
+        assertTrue(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertNotNull(controls.activeHudGrab)
+
+        // Activate @touchhud=n with exception for hudAlpha only -> sync cancels hudBeta grab & invalidates nodes
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=n,touchhud:$hudAlphaUuid=add")
+        val invBeforeSync = invalidations
+        assertTrue(controls.syncRlvaHudRestrictions())
+        assertNull(controls.activeHudGrab)
+        assertTrue(touches.contains("end:820"))
+        assertTrue(invalidations > invBeforeSync)
+
+        // hudBeta is locked: hitsVisibleHud, onHudGrabDown, dispatchHudTap all reject without sending touches
+        assertFalse(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertEquals(false, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(0, tapCalls)
+
+        // hudAlpha is excepted: hitsVisibleHud, media pick, and focused activation still work
+        assertTrue(controls.hitsVisibleHud(200f, 500f, 1000, 1000))
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
+        assertEquals(1, mediaPicks)
+        assertTrue(controls.activateFocusedHudPrim())
+        assertEquals(1, virtualCalls)
+
+        // Enter HUD edit mode, then activate @showhud=n -> effectiveVisibleHudIds becomes empty, MultiHudState & durable revision preserved
+        controls.startEditingHud(810L)
+        assertTrue(controls.hudEditLayoutMode)
+        val durableRevBeforeShowHud = multiHudState.durableStateRevision
+        val mutationsBeforeShowHud = hudStateMutations
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=n")
+        assertTrue(controls.effectiveVisibleHudIds.isEmpty())
+        assertEquals(listOf(810L, 820L), controls.visibleHudIds)
+        assertTrue(controls.syncRlvaHudRestrictions())
+        assertFalse(controls.hudEditLayoutMode)
+        assertFalse(controls.isHudEditActive())
+        assertFalse(controls.hitsVisibleHud(200f, 500f, 1000, 1000))
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
+        assertNull(controls.dispatchHudTap(null, 200f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertFalse(controls.activateFocusedHudPrim())
+        controls.setHudVisible(810L, false)
+        controls.toggleHudVisibility(820L)
+        controls.hideAllHuds()
+        controls.showAllHuds()
+        controls.startEditingHud(810L)
+        assertFalse(controls.hudEditLayoutMode)
+        assertEquals(listOf(810L, 820L), controls.visibleHudIds)
+        assertEquals(durableRevBeforeShowHud, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeShowHud, hudStateMutations)
+        assertEquals(1, mediaPicks)
+        assertEquals(0, clickActions)
+        assertEquals(1, virtualCalls)
+
+        // Lifting @showhud=y restores effectiveVisibleHudIds from preserved MultiHudState
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=y")
+        assertEquals(listOf(810L, 820L), controls.effectiveVisibleHudIds)
+        assertEquals(durableRevBeforeShowHud, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeShowHud, hudStateMutations)
+    }
+
+    @Test
+    fun `SharedHudPassCoordinator enforces RLVa showhud and touchhud gates across onTap, activateVirtualPrim, virtualNodes, and projectedHoverLabels`() {
+        val scene = SceneStore()
+        val hudAlphaUuid = UUID.randomUUID()
+        val hudBetaUuid = UUID.randomUUID()
+        val meshAlphaId = UUID.randomUUID()
+        val meshBetaId = UUID.randomUUID()
+        val hudAlpha = SimObject(
+            localId = 830L,
+            fullId = hudAlphaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            scale = Vec3(0.1f, 0.4f, 0.4f),
+            sculpt = SculptInfo(meshAlphaId, 5),
+            text = "Alpha Status",
+            textColor = 0xFFFFFFFF.toInt(),
+            clickAction = ClickAction.TOUCH,
+        )
+        val hudBeta = SimObject(
+            localId = 840L,
+            fullId = hudBetaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            scale = Vec3(0.1f, 0.4f, 0.4f),
+            sculpt = SculptInfo(meshBetaId, 5),
+            text = "Beta Status",
+            textColor = 0xFFFFFFFF.toInt(),
+            clickAction = ClickAction.PAY,
+        )
+        scene.putForTest(hudAlpha)
+        scene.putForTest(hudBeta)
+
+        val decodedAlpha = LlMesh.Decoded(lod = "high_lod", faces = listOf(quadMeshFace(0)), hasSkin = false, skin = null)
+        val decodedBeta = LlMesh.Decoded(lod = "high_lod", faces = listOf(quadMeshFace(0)), hasSkin = false, skin = null)
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        val controller = UUID.randomUUID()
+        val touches = mutableListOf<Long>()
+        val clickActions = mutableListOf<Long>()
+        val mediaPicks = mutableListOf<Long>()
+
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { if (it == hudAlphaUuid) "Alpha HUD" else "Beta HUD" },
+            touchObject = { localId, _, _, _, _, _, _ -> touches += localId },
+            requestMesh = {},
+            peekMesh = { id, _ ->
+                when (id) {
+                    meshAlphaId -> decodedAlpha
+                    meshBetaId -> decodedBeta
+                    else -> null
+                }
+            },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2f },
+            geometrySignature = { it.params.hashCode() },
+            onHudMediaPickProvider = { { hit -> mediaPicks += hit.obj.localId } },
+            onHudClickActionProvider = { { hit, _ -> clickActions += hit.obj.localId } },
+            canShowHudProvider = rlva::canShowHud,
+            canTouchHudProvider = rlva::canTouchHud,
+        )
+
+        val visibleIds = listOf(830L, 840L)
+
+        // Unrestricted: both HUDs emit virtual nodes and hover labels
+        val baselineNodes = coordinator.virtualNodes(visibleIds, { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(setOf(830L, 840L), baselineNodes.map { it.localId }.toSet())
+        val baselineLabels = coordinator.projectedHoverLabels(visibleIds, { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(setOf(830L, 840L), baselineLabels.map { it.localId }.toSet())
+
+        val alphaNode = baselineNodes.first { it.localId == 830L }
+        val betaNode = baselineNodes.first { it.localId == 840L }
+
+        // @touchhud=n with @touchhud:<alpha>=add: hover labels stay visible for both, virtualNodes & taps allow only alpha
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=n,touchhud:$hudAlphaUuid=add")
+        val restrictedNodes = coordinator.virtualNodes(visibleIds, { HudLayoutTransform() }, 1000, 1000)
+        assertEquals(listOf(830L), restrictedNodes.map { it.localId })
+        assertEquals(2, coordinator.projectedHoverLabels(visibleIds, { HudLayoutTransform() }, 1000, 1000).size)
+
+        assertFalse(coordinator.onTap(visibleIds, { HudLayoutTransform() }, betaNode.centerXPx, betaNode.centerYPx, 1000, 1000))
+        assertFalse(coordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 840L, betaNode.centerXPx, betaNode.centerYPx, 1000, 1000))
+        assertTrue(clickActions.isEmpty())
+        assertTrue(mediaPicks.isEmpty())
+
+        assertTrue(coordinator.onTap(visibleIds, { HudLayoutTransform() }, alphaNode.centerXPx, alphaNode.centerYPx, 1000, 1000))
+        assertTrue(coordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 830L, alphaNode.centerXPx, alphaNode.centerYPx, 1000, 1000))
+        assertEquals(listOf(830L, 830L), touches)
+
+        // @showhud=n hides virtualNodes, hover labels, onTap, and activateVirtualPrim for all HUDs (even excepted alpha)
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=n")
+        assertTrue(coordinator.virtualNodes(visibleIds, { HudLayoutTransform() }, 1000, 1000).isEmpty())
+        assertTrue(coordinator.projectedHoverLabels(visibleIds, { HudLayoutTransform() }, 1000, 1000).isEmpty())
+        assertFalse(coordinator.onTap(visibleIds, { HudLayoutTransform() }, alphaNode.centerXPx, alphaNode.centerYPx, 1000, 1000))
+        assertFalse(coordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 830L, alphaNode.centerXPx, alphaNode.centerYPx, 1000, 1000))
+        assertEquals(2, touches.size)
+
+        // Lifting @clear restores everything
+        val _ = rlva.processCommand(controller, "Blindfold", "@clear")
+        val _ = rlva.processCommand(controller, "Cuffs", "@clear")
+        assertEquals(2, coordinator.virtualNodes(visibleIds, { HudLayoutTransform() }, 1000, 1000).size)
+        assertEquals(2, coordinator.projectedHoverLabels(visibleIds, { HudLayoutTransform() }, 1000, 1000).size)
+        assertTrue(coordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 840L, betaNode.centerXPx, betaNode.centerYPx, 1000, 1000))
+        assertEquals(listOf(840L), clickActions)
     }
 
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {
