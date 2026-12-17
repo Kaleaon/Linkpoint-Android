@@ -491,7 +491,10 @@ internal fun BodyShapeStudioContent(
                             } else {
                                 null
                             },
-                            enabled = editorState.hydrated,
+                            enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                                hydrated = editorState.hydrated,
+                                isSyncInProgress = isSyncInProgress,
+                            ),
                             precisionStep = 0.01f,
                             defaultValue = spec.defaultNormalized,
                             allowDirectInput = true,
@@ -956,8 +959,10 @@ fun BodyShapeStudioSheet(
         // the resident taps close, even if a recomposition is pending.
         when {
             host.session.appearanceSyncState.value.isActive -> Unit
+
             host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) ->
                 showDiscardConfirm = true
+
             else -> onClose()
         }
     }
