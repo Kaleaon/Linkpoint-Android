@@ -73,6 +73,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -790,10 +791,10 @@ internal fun WorldRadialPieMenuContent(
                 }
             }
 
-            // Circular center hub showing target icon, resolved target name, and CANCEL
+            // Center hub showing target icon, resolved target name, and CANCEL
             ThemedClickableSurface(
                 onClick = onDismiss,
-                shape = CircleShape,
+                shape = LocalLinkpointLook.current.buttonShape,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
@@ -859,7 +860,7 @@ internal fun WorldRadialPieMenuContent(
 
         ThemedClickableSurface(
             onClick = onMoreActions,
-            shape = CircleShape,
+            shape = LocalLinkpointLook.current.buttonShape,
             color = cs.surfaceContainer.copy(alpha = 0.88f),
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),

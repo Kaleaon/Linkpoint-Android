@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -2816,6 +2815,7 @@ fun ThemedLabeledSlider(
         }
 
         if (onResetToBaseline != null) {
+            val resetButtonShape = LocalLinkpointLook.current.buttonShape
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
@@ -2827,8 +2827,8 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .border(BorderStroke(1.dp, cs.outlineVariant), CircleShape)
-                    .background(cs.surfaceContainerHigh, CircleShape)
+                    .border(BorderStroke(1.dp, cs.outlineVariant), resetButtonShape)
+                    .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
         } else if (numericInputConfig != null) {
