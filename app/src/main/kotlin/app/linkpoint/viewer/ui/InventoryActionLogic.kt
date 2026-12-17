@@ -604,7 +604,7 @@ object InventoryActionLogic {
         if (!isAttachableObject(state, item)) return false
         val targetId = state.linkTargetId(item)
         if (item.id in wornAttachmentIds || targetId in wornAttachmentIds) return true
-        val cofId = state.folders.values.firstOrNull { it.typeDefault == 46 }?.id ?: return false
+        val cofId = state.currentOutfitFolderId() ?: return false
         return state.items[cofId].orEmpty().any { cofItem ->
             cofItem.id == item.id ||
                 cofItem.id == targetId ||
