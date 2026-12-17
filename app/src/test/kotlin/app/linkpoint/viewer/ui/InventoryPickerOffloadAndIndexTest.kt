@@ -128,7 +128,7 @@ class InventoryPickerOffloadAndIndexTest {
         )
 
         val expectedAllTop80 = (personalObjects + scriptItem)
-            .sortedWith(Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) })
+            .sortedWith(InventoryActionLogic.itemNameComparator())
             .take(80)
         val actualAllTop80 = filterAddToTaskInventoryCandidates(state, "")
         assertEquals(80, actualAllTop80.size)
