@@ -490,7 +490,7 @@ object InventoryActionLogic {
     /**
      * Gate notecard saving:
      * - New notecards require a non-blank title.
-     * - Existing notecards require actual edits (`body != initialBody`).
+     * - Existing notecards require actual edits (`body != initialBody` or `attachmentsChanged`).
      * - Disabled while a save is already in progress.
      */
     fun canSaveNotecard(
@@ -499,7 +499,8 @@ object InventoryActionLogic {
         body: String,
         initialBody: String,
         saving: Boolean,
-    ): Boolean = !saving && if (isCreate) title.isNotBlank() else body != initialBody
+        attachmentsChanged: Boolean = false,
+    ): Boolean = !saving && if (isCreate) title.isNotBlank() else (body != initialBody || attachmentsChanged)
 
     /** Formats a Second Life permission bitmask as `Copy · Modify · Transfer` / `No ...`. */
     fun permissionMaskSummary(mask: Long): String {
@@ -514,6 +515,26 @@ object InventoryActionLogic {
 
     /** True when [item] can be offered to another resident via `Give to Resident`. */
     fun canGiveItem(item: InventoryItem): Boolean = !item.isLink && item.canTransfer
+
+    /**
+     * True when [item] (resolving `AT_LINK` targets when loaded) can be edited in place:
+     * - link must resolve to a concrete non-link item
+     * - neither [item] nor its resolved target may live in the read-only Library
+     * - neither [item] nor its resolved target may live in Trash
+     * - the resolved target must grant owner modify permission (`PERM_MODIFY`)
+     */
+    fun canEditInventoryItem(
+        state: InventoryState,
+        item: InventoryItem,
+    ): Boolean {
+        val resolved = state.resolveItem(item)
+        return !resolved.isLink &&
+            !state.isLibraryItem(item) &&
+            !state.isLibraryItem(resolved) &&
+            !state.isItemInTrash(item) &&
+            !state.isItemInTrash(resolved) &&
+            resolved.canOwnerModify
+    }
 
     /** True when an attachable [item] (or its link target) is tracked as currently attached or linked in Current Outfit. */
     fun isItemAttached(

@@ -686,7 +686,6 @@ internal fun InventoryMediaPreviewSheetContent(
                 onClick = onPlayLocally,
                 variant = ThemedButtonVariant.PRIMARY,
                 enabled = canPlayLocally,
-                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -716,7 +715,6 @@ internal fun InventoryMediaPreviewSheetContent(
                 onClick = onPlayInWorld,
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = canPlayInWorld,
-                shape = CircleShape,
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -749,7 +747,6 @@ internal fun InventoryMediaPreviewSheetContent(
             onClick = onStop,
             variant = ThemedButtonVariant.TONAL,
             enabled = canStop,
-            shape = CircleShape,
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
                 contentColor = MaterialTheme.colorScheme.error,

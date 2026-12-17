@@ -7,7 +7,6 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -174,11 +173,10 @@ class GestureAuthoringSessionTest {
             }
         }
 
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = http,
             scope = scope,
             assetDiskCache = diskCache,
-            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
@@ -307,7 +305,7 @@ class GestureAuthoringSessionTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(http = http, scope = scope)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {
