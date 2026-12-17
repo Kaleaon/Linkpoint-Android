@@ -792,6 +792,7 @@
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
     <string name="outfits_item_added">%1$s ajouté</string>
+    <string name="outfits_item_badge_in_trash">Dans la corbeille</string>
     <string name="outfits_item_detached">%1$s détaché</string>
     <string name="outfits_item_remove_from_outfit">Retirer de la tenue</string>
     <string name="outfits_item_remove_from_outfit_failed">Impossible de retirer %1$s de la tenue</string>

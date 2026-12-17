@@ -792,6 +792,7 @@
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
     <string name="outfits_item_added">Adicionado %1$s</string>
+    <string name="outfits_item_badge_in_trash">Na Lixeira</string>
     <string name="outfits_item_detached">Desanexado %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remover do traje</string>
     <string name="outfits_item_remove_from_outfit_failed">Não foi possível remover %1$s do traje</string>

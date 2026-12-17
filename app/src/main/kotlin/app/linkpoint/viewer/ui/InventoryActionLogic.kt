@@ -1595,7 +1595,7 @@ object InventoryActionLogic {
                     )
                 }
                 val inTrash = state.isItemInTrash(item)
-                val resolvedInTrash = state.isItemInTrash(state.resolveItem(item))
+                val inTrashOrTargetInTrash = state.isItemOrTargetInTrash(item)
                 val inCurrentOutfit = state.isItemInCurrentOutfit(item)
                 val transferable = !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
                 InventoryActionCapabilities(
@@ -1613,7 +1613,7 @@ object InventoryActionLogic {
                     canShare = transferable,
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                     canViewProperties = true,
-                    canUseItemActions = !inTrash && !resolvedInTrash,
+                    canUseItemActions = !inTrashOrTargetInTrash,
                     canFindOriginal = item.isLink,
                 )
             }
@@ -1830,8 +1830,7 @@ object InventoryActionLogic {
 
                 is InventoryTarget.Item -> {
                     val item = target.item
-                    val inTrash = state.isItemInTrash(item)
-                    if (inTrash || !isWearableOrAttachable(state, item)) {
+                    if (state.isItemOrTargetInTrash(item) || !isWearableOrAttachable(state, item)) {
                         canWearOrAdd = false
                     }
                     val worn = findWornWearable(state, item, wornWearables)
@@ -2103,6 +2102,7 @@ object InventoryActionLogic {
         wornAttachmentIds: Set<UUID>,
     ): SavedOutfitItemActionState {
         val resolved = state.resolveItem(item)
+        val isTargetInTrash = state.isItemOrTargetInTrash(item, resolved)
         val resolvedName = resolved.name.ifBlank { item.name }
         val typeLabel = resolveOutfitContentLabel(state, item)
         val wornWearable = findWornWearable(state, item, wornWearables)
@@ -2124,12 +2124,13 @@ object InventoryActionLogic {
             else -> false
         }
         val canTakeOffOrDetach = isWorn && !isMandatoryBodyPart && (isWearableItem || isAttachmentItem)
-        val canAdd = (isWearableItem || isAttachmentItem) && supportsLayering
-        val canWearReplace = (isWearableItem || isAttachmentItem) && (!isWorn || supportsLayering)
+        val canAdd = !isTargetInTrash && (isWearableItem || isAttachmentItem) && supportsLayering
+        val canWearReplace = !isTargetInTrash && (isWearableItem || isAttachmentItem) && (!isWorn || supportsLayering)
         val primaryAction = when {
             !isWearableItem && !isAttachmentItem -> SavedOutfitItemPrimaryAction.NONE
             isWorn && isAttachmentItem -> SavedOutfitItemPrimaryAction.DETACH
             isWorn -> SavedOutfitItemPrimaryAction.TAKE_OFF
+            isTargetInTrash -> SavedOutfitItemPrimaryAction.NONE
             supportsLayering -> SavedOutfitItemPrimaryAction.ADD
             else -> SavedOutfitItemPrimaryAction.WEAR
         }
@@ -2137,6 +2138,7 @@ object InventoryActionLogic {
             resolvedName = resolvedName,
             typeLabel = typeLabel,
             isWorn = isWorn,
+            isTargetInTrash = isTargetInTrash,
             isAttachment = isAttachmentItem,
             isWearable = isWearableItem,
             isMandatoryBodyPart = isMandatoryBodyPart,
@@ -2171,6 +2173,7 @@ data class SavedOutfitItemActionState(
     val canWearReplace: Boolean,
     val canTakeOffOrDetach: Boolean,
     val canRemoveFromOutfit: Boolean,
+    val isTargetInTrash: Boolean = false,
 ) {
     val hasOverflowActions: Boolean
         get() = canAdd || canWearReplace || isWorn || canRemoveFromOutfit

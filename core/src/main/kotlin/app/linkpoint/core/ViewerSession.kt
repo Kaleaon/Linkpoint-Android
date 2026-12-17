@@ -15823,7 +15823,7 @@ class ViewerSession(
                         if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
                         val updatedInv = _inventory.value
                         val resolvedTarget = updatedInv.resolveItem(item)
-                        if (updatedInv.isItemInTrash(resolvedTarget)) {
+                        if (updatedInv.isItemOrTargetInTrash(item, resolvedTarget)) {
                             val _ = _notices.tryEmit(ViewerNotice.Error("Restore \"${resolvedTarget.name}\" from Trash before wearing it."))
                         } else if (resolvedTarget.assetType != AT_LINK) {
                             val _ = wearResolvedItem(resolvedTarget, replace)
@@ -15841,7 +15841,7 @@ class ViewerSession(
             return OutfitActionResult.Failed(msg)
         }
         val resolved = resolveLinkedItem(item, inv)
-        if (inv.isItemInTrash(resolved)) {
+        if (inv.isItemOrTargetInTrash(item, resolved)) {
             val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
@@ -19727,7 +19727,7 @@ class ViewerSession(
         }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
-        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+        if (inv.isItemOrTargetInTrash(item, resolved)) {
             val msg = "Restore \"${item.name}\" from Trash before attaching it."
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)

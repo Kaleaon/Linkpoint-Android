@@ -852,6 +852,7 @@
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
     <string name="outfits_item_added">تمت إضافة %1$s</string>
+    <string name="outfits_item_badge_in_trash">في سلة المهملات</string>
     <string name="outfits_item_detached">تم فصل %1$s</string>
     <string name="outfits_item_remove_from_outfit">إزالة من الزي</string>
     <string name="outfits_item_remove_from_outfit_failed">تعذرت إزالة %1$s من الزي</string>

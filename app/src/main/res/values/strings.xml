@@ -775,6 +775,7 @@
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
     <string name="outfits_item_added">Added %1$s</string>
+    <string name="outfits_item_badge_in_trash">In Trash</string>
     <string name="outfits_item_detached">Detached %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remove from outfit</string>
     <string name="outfits_item_remove_from_outfit_failed">Could not remove %1$s from outfit</string>
