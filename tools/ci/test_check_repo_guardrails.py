@@ -32,6 +32,8 @@ SNAPSHOT_DIRS = (
 
 FIXTURE_FILES = (
     ".coderabbit.yaml",
+    ".gitattributes",
+    ".revyl/config.yaml",
     "AGENTS.md",
     "README.md",
     "app/build.gradle.kts",
@@ -197,6 +199,30 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("not alphabetically sorted", result.stderr)
         self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
+
+    def test_fails_when_gitattributes_omits_android_strings_merge_driver(self) -> None:
+        fixture = self._create_repo_fixture()
+        gitattributes = fixture / ".gitattributes"
+        original = gitattributes.read_text(encoding="utf-8")
+        updated = "\n".join(
+            line for line in original.splitlines() if "merge=android-strings" not in line
+        ) + "\n"
+        self.assertNotEqual(original, updated)
+        gitattributes.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("merge=android-strings", result.stderr)
+
+    def test_fails_when_merge_strings_xml_is_not_executable(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        driver = fixture / "tools/ci/merge_strings_xml.py"
+        driver.chmod(driver.stat().st_mode & ~0o111)
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("tools/ci/merge_strings_xml.py", result.stderr)
+        self.assertIn("not executable on disk", result.stderr)
 
     def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -1040,6 +1066,64 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     f'tools/ci/prune_merged_branches.py: BASE_PROTECTED_BRANCHES missing "{branch_name}"',
                     result.stderr,
                 )
+
+    def test_fails_when_second_workflow_publishes_sync_branches(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        extra_wf = fixture / ".github/workflows/duplicate-sync.yml"
+        extra_wf.write_text(
+            "name: Duplicate Sync\n"
+            "on:\n"
+            "  workflow_dispatch:\n"
+            "permissions:\n"
+            "  contents: write\n"
+            "jobs:\n"
+            "  dup:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - name: Push import-build\n"
+            "        run: git push origin HEAD:refs/heads/import-build\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: multiple workflows publish import-build/tests-only",
+            result.stderr,
+        )
+
+    def test_fails_when_workflow_force_pushes_sync_branches(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        sync_wf.write_text(
+            content + "\n      - name: Bad force push\n        run: git push --force origin HEAD:refs/heads/tests-only\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must not use git push --force on import-build or tests-only",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_workflow_disables_cancel_in_progress(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        self.assertIn("cancel-in-progress: true", content)
+        sync_wf.write_text(
+            content.replace("cancel-in-progress: true", "cancel-in-progress: false", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true",
+            result.stderr,
+        )
 
     def test_fails_when_coderabbit_disables_request_changes_workflow(self) -> None:
         fixture = self._create_repo_fixture()
@@ -2295,6 +2379,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ruleset-sync.yml: top-level permissions must be {contents: read}", result.stderr)
+
+    def test_fails_when_revyl_pr_review_contains_secret_placeholder(self) -> None:
+        fixture = self._create_repo_fixture()
+        revyl_cfg = fixture / ".revyl/config.yaml"
+        content = revyl_cfg.read_text(encoding="utf-8")
+        mutated = content + "            Use {{global.TEST_PASSWORD}} to sign in.\n"
+        revyl_cfg.write_text(mutated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_revyl_config error:", result.stderr)
+        self.assertIn("{{global.TEST_PASSWORD}}", result.stderr)
 
 
 class _SynchronizedTestResult:

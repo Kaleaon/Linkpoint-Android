@@ -123,7 +123,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
     }
 
     @Test
-    fun moreWorldAndSocialShowsSinglePlacesEntryAndRoutesLegacyTeleportAndDestinationsToPlacesDrawer() {
+    fun moreHubShowsPlacesTeleportAndDestinationsAndRoutesAllToPlacesDrawer() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.closePlacesDrawer()
@@ -147,8 +147,6 @@ class PlacesDrawerUnifiedTravelComposeTest {
             .onNodeWithTag("more_menu_list")
             .performScrollToNode(hasTestTag("more_item_places"))
         val _ = composeRule.onNodeWithTag("more_item_places").assertIsDisplayed()
-        composeRule.onNodeWithTag("more_item_teleport").assertDoesNotExist()
-        composeRule.onNodeWithTag("more_item_destinations").assertDoesNotExist()
 
         // Tapping consolidated Places opens PlacesDrawer on Favorites
         val _ = composeRule.onNodeWithTag("more_item_places").performClick()
@@ -158,6 +156,30 @@ class PlacesDrawerUnifiedTravelComposeTest {
         val _ = composeRule.onNodeWithTag("places_drawer").assertIsDisplayed()
 
         // Close drawer and verify clean return to More
+        val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.placesDrawerOpen.value)
+
+        // Tapping Teleport in World and Assets opens PlacesDrawer on Landmarks
+        val _ = composeRule
+            .onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_item_teleport"))
+        val _ = composeRule.onNodeWithTag("more_item_teleport").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
+        val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.placesDrawerOpen.value)
+
+        // Tapping Destinations in World and Assets opens PlacesDrawer on Destinations
+        val _ = composeRule
+            .onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_item_destinations"))
+        val _ = composeRule.onNodeWithTag("more_item_destinations").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.DESTINATIONS, host.placesDrawerTab.value)
         val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
         composeRule.waitForIdle()
         assertFalse(host.placesDrawerOpen.value)

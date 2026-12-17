@@ -90,7 +90,10 @@ class McpApprovalNotificationRobolectricTest {
     fun `builds high-priority notification with countdown, relay warning, queue badge, deep link, and immutable actions`() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nm = app.getSystemService(NotificationManager::class.java)!!
-        val bgPoster = AndroidBackgroundNotificationPoster(context = app)
+        val bgPoster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+        )
         bgPoster.ensureChannelsRegistered()
 
         val channel = nm.getNotificationChannel(BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(1))

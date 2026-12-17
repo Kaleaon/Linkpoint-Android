@@ -128,4 +128,42 @@ class UnlitSrgbTest {
                 water.contains("color *= cameraExposure;"),
         )
     }
+
+    @Test
+    fun unlitEnvironmentMaterialsDecodeSrgbUniformsAndApplyExposure() {
+        val envMats = listOf("aurora_sky.mat", "god_rays.mat", "weather_precip.mat").map { it to mat(it) }
+        for ((name, src) in envMats) {
+            assertTrue("$name: must define srgbToLinear", src.contains("vec3 srgbToLinear(vec3 c)"))
+            assertTrue(
+                "$name: srgbToLinear must clamp negative inputs before pow",
+                src.contains("max(c, vec3(0.0))"),
+            )
+            assertTrue(
+                "$name: must scale linear radiance by getExposure()",
+                src.contains("getExposure()"),
+            )
+        }
+
+        val aurora = mat("aurora_sky.mat")
+        assertTrue(
+            "aurora_sky.mat must decode mixed aurora color via srgbToLinear before exposure scaling",
+            aurora.contains("auroraCol = srgbToLinear(auroraCol);") &&
+                aurora.contains("material.baseColor = vec4(auroraCol * getExposure() * alpha, alpha);"),
+        )
+
+        val godRays = mat("god_rays.mat")
+        assertTrue(
+            "god_rays.mat must decode uRayColor via srgbToLinear before exposure scaling",
+            godRays.contains("vec3 rayCol = srgbToLinear(materialParams.uRayColor);") &&
+                godRays.contains("material.baseColor = vec4(rayCol * getExposure() * intensity, intensity);"),
+        )
+
+        val weatherPrecip = mat("weather_precip.mat")
+        assertTrue(
+            "weather_precip.mat must decode uTint via srgbToLinear before applying linear uLightningBoost",
+            weatherPrecip.contains("vec3 baseTint = srgbToLinear(materialParams.uTint);") &&
+                weatherPrecip.contains("vec3 litTint = baseTint * (1.0 + materialParams.uLightningBoost * 0.65);") &&
+                weatherPrecip.contains("material.baseColor = vec4(litTint * getExposure() * finalAlpha, finalAlpha);"),
+        )
+    }
 }

@@ -335,13 +335,13 @@ abstract class StampReleaseManifestTask : DefaultTask() {
         var manifest = mergedManifest.get().asFile.readText(Charsets.UTF_8)
         manifest =
             manifest.replace(
-                Regex("""android:versionCode="[^"]*""""),
-                """android:versionCode="$code"""",
+                Regex("android:versionCode=\"[^\"]*\""),
+                "android:versionCode=\"$code\"",
             )
         manifest =
             manifest.replace(
-                Regex("""android:versionName="[^"]*""""),
-                Regex.escapeReplacement("""android:versionName="$name""""),
+                Regex("android:versionName=\"[^\"]*\""),
+                Regex.escapeReplacement("android:versionName=\"$name\""),
             )
         val outFile = updatedManifest.get().asFile
         outFile.parentFile?.mkdirs()
@@ -387,6 +387,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -458,6 +460,7 @@ internal object DesignTokenCodegen {
             "surf2",
             "ink",
             "ink2",
+            "muted",
             "pri",
             "onpri",
             "priC",
@@ -470,12 +473,23 @@ internal object DesignTokenCodegen {
             "info",
             "outv",
             "ok",
+            "onok",
             "err",
+            "onerr",
             "warn",
+            "onwarn",
             "sky1",
             "sky2",
             "gnd",
             "gnd2",
+        )
+
+    private val navChromeAliases =
+        mapOf(
+            "POLISHED" to "BOTTOM_DOCK",
+            "ORBITAL" to "ORBITAL_HUD",
+            "STARGATE" to "STARGATE_COMMAND",
+            "WINAMP" to "WINAMP_CLASSIC",
         )
 
     private val surfaceTokenOrder =
@@ -561,11 +575,16 @@ internal object DesignTokenCodegen {
             val androidKey = escapeKotlinString(layout["androidKey"] as String)
             val name = escapeKotlinString(layout["name"] as String)
             val subtitle = escapeKotlinString(layout["subtitle"] as String)
-            val navChrome = layout["navChrome"] as String
+            val rawNavChrome = layout["navChrome"] as String
+            val navChrome = navChromeAliases[rawNavChrome] ?: rawNavChrome
             val cornerSmall = formatDp(layout["cornerSmallDp"] as Number)
             val cornerMedium = formatDp(layout["cornerMediumDp"] as Number)
             val cornerLarge = formatDp(layout["cornerLargeDp"] as Number)
-            val navr = formatDp(layout["navrDp"] as Number)
+            val navRadius = layout["navIndicatorRadiusDp"] as Map<String, Any?>
+            val navTopStart = formatDp(navRadius["topStart"] as Number)
+            val navTopEnd = formatDp(navRadius["topEnd"] as Number)
+            val navBottomEnd = formatDp(navRadius["bottomEnd"] as Number)
+            val navBottomStart = formatDp(navRadius["bottomStart"] as Number)
             val borderWidth = formatDp(layout["borderWidthDp"] as Number)
             val useVoidBackground = layout["useVoidBackground"] as Boolean
             val uppercaseHeaders = layout["uppercaseHeaders"] as Boolean
@@ -593,7 +612,12 @@ internal object DesignTokenCodegen {
             appendLine("        cornerSmall = $cornerSmall,")
             appendLine("        cornerMedium = $cornerMedium,")
             appendLine("        cornerLarge = $cornerLarge,")
-            appendLine("        navr = $navr,")
+            appendLine("        navIndicatorRadius = NavIndicatorRadius(")
+            appendLine("            topStart = $navTopStart,")
+            appendLine("            topEnd = $navTopEnd,")
+            appendLine("            bottomEnd = $navBottomEnd,")
+            appendLine("            bottomStart = $navBottomStart,")
+            appendLine("        ),")
             appendLine("        borderWidth = $borderWidth,")
             appendLine("        useVoidBackground = $useVoidBackground,")
             appendLine("        uppercaseHeaders = $uppercaseHeaders,")

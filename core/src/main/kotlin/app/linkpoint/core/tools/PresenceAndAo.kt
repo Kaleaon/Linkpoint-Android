@@ -43,6 +43,8 @@ data class PresenceConfig(
 ) {
     fun normalizedAutoAwayTimeoutSeconds(): Int = autoAwayTimeoutSeconds.coerceIn(0, MAX_AUTO_AWAY_TIMEOUT_SECONDS)
 
+    fun hasActiveOnlineAutoResponse(): Boolean = autoResponseEnabled || autoResponseNonFriendsEnabled || autoResponseMutedEnabled
+
     fun activeAutoReplyText(): String? = when (status) {
         PresenceStatus.ONLINE -> if (autoResponseEnabled) {
             autoResponseMessage.trim().ifBlank { DEFAULT_AUTO_RESPONSE_MESSAGE }

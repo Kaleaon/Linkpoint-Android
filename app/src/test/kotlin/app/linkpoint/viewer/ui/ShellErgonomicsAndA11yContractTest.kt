@@ -13,8 +13,8 @@ import java.util.UUID
 
 /**
  * Behavioral and structural contract tests verifying the shared shell chrome primitives,
- * live chat unread badge tracking, scrollable wide-screen rails, top-bar recovery banner
- * placement, heading semantics, and localized tab labels across all 17 Linkpoint shells.
+ * layout/look token propagation, live chat unread badge tracking, scrollable wide-screen rails,
+ * top-bar recovery banner placement, heading semantics, and localized tab labels across all 21 Linkpoint shells.
  */
 class ShellErgonomicsAndA11yContractTest {
     private fun repoRoot(): File {
@@ -189,22 +189,33 @@ class ShellErgonomicsAndA11yContractTest {
         val primitivesSrc = uiFile("ShellChromePrimitives.kt")
         val stringsShellXml = File(repoRoot(), "app/src/main/res/values/strings_shell.xml").readText()
 
-        assertTrue(primitivesSrc.contains("internal data class ShellChromeState"))
-        assertTrue(primitivesSrc.contains("val destinationBadges: Map<NavDestination, Int> = emptyMap()"))
-        assertTrue(primitivesSrc.contains("internal fun ShellTabBadge("))
-        assertTrue(primitivesSrc.contains("MaterialTheme.colorScheme"))
-        assertTrue(primitivesSrc.contains("pluralStringResource(R.plurals.shell_tab_unread_count"))
-        assertTrue(primitivesSrc.contains("internal fun ScrollableShellRail("))
-        assertTrue(primitivesSrc.contains(".verticalScroll(rememberScrollState())"))
-        assertTrue(primitivesSrc.contains(".selectableGroup()"))
-        assertTrue(primitivesSrc.contains("internal fun ShellTopBarFrame("))
-        assertTrue(primitivesSrc.contains("ErrorRecoveryBanner(host)"))
-        assertTrue(primitivesSrc.contains("internal fun ShellTitleHeading("))
+        val requiredPrimitivesTokens =
+            listOf(
+                "internal data class ShellChromeState",
+                "val layout: LayoutPack",
+                "val look: ResolvedLook",
+                "val destinationBadges: Map<NavDestination, Int> = emptyMap()",
+                "internal fun ShellTabBadge(",
+                "MaterialTheme.colorScheme",
+                "pluralStringResource(R.plurals.shell_tab_unread_count",
+                "internal fun ScrollableShellRail(",
+                ".verticalScroll(rememberScrollState())",
+                ".selectableGroup()",
+                "internal fun ShellTopBarFrame(",
+                "ErrorRecoveryBanner(host)",
+                "internal fun ShellTitleHeading(",
+                "stringResource(if (useRailLabel) destination.railLabelRes else destination.labelRes)",
+                "LocalLinkpointLayout.current.spacingUnit",
+                "LocalLinkpointLook.current.listSpacing",
+                "LocalLinkpointLook.current.navIndicatorShape",
+            )
+        for (token in requiredPrimitivesTokens) {
+            assertTrue("ShellChromePrimitives.kt must contain $token", primitivesSrc.contains(token))
+        }
         assertTrue(
             primitivesSrc.contains("Modifier.semantics { heading() }") ||
                 primitivesSrc.contains("modifier.semantics { heading() }"),
         )
-        assertTrue(primitivesSrc.contains("stringResource(if (useRailLabel) destination.railLabelRes else destination.labelRes)"))
 
         assertFalse(
             "ShellChromePrimitives.kt must not contain hardcoded Color(0x...) literals",
@@ -221,13 +232,22 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     @Test
-    fun allSeventeenShells_shareStateContractTopBarBannerHeadingsScrollableRailsBadgesAndLocalizedLabels() {
+    fun allTwentyOneShells_shareStateContractTokensTopBarBannerHeadingsScrollableRailsBadgesAndLocalizedLabels() {
         val rootSrc = uiFile("Root.kt")
+        val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
         val designPackSrc = uiFile("DesignPackShells.kt")
         val classicSrc = uiFile("ClassicAppShells.kt")
 
-        // Main derives live chat unread counts and passes ShellChromeState to all 17 shells.
-        assertTrue(rootSrc.contains("rememberChatUnreadCount(session = session, selectedDestination = destination)"))
+        // Main derives live chat unread counts and passes ShellChromeState with layout & look tokens to all 21 shells.
+        val requiredRootWiring =
+            listOf(
+                "rememberChatUnreadCount(session = session, selectedDestination = destination)",
+                "layout = LocalLinkpointLayout.current",
+                "look = LocalLinkpointLook.current",
+            )
+        for (token in requiredRootWiring) {
+            assertTrue("Root.kt must contain $token", rootSrc.contains(token))
+        }
         assertTrue(Regex("""val chromeState\s*=\s*ShellChromeState\(""").containsMatchIn(rootSrc))
 
         val rootShellNames =
@@ -240,6 +260,13 @@ class ShellErgonomicsAndA11yContractTest {
                 "private fun PressEditorialShell(",
                 "private fun OrbitalHudShell(",
                 "private fun CompactDockShell(",
+            )
+        val canonicalPackShellNames =
+            listOf(
+                "internal fun SwissGridShell(",
+                "internal fun BrutalistShell(",
+                "internal fun SkeuomorphShell(",
+                "internal fun CyberpunkShell(",
             )
         val designPackShellNames =
             listOf(
@@ -260,14 +287,18 @@ class ShellErgonomicsAndA11yContractTest {
         val allShellBodies =
             buildList {
                 rootShellNames.forEach { add(it to sliceFunction(rootSrc, it)) }
+                canonicalPackShellNames.forEach { add(it to sliceFunction(canonicalPackSrc, it)) }
                 designPackShellNames.forEach { add(it to sliceFunction(designPackSrc, it)) }
                 classicShellNames.forEach { add(it to sliceFunction(classicSrc, it)) }
             }
-        assertEquals("Expected all 17 layout-pack shells", 17, allShellBodies.size)
+        assertEquals("Expected all 21 layout-pack shells", 21, allShellBodies.size)
 
         val hardcodedLabelRegex = Regex("""\b(t|tab|selectedTab)\.label\b""")
+        val requiredShellTokens = listOf("state: ShellChromeState", "navIndicatorShape", "spacingUnit", "listSpacing")
         for ((sig, body) in allShellBodies) {
-            assertTrue("$sig must accept ShellChromeState", body.contains("state: ShellChromeState"))
+            for (token in requiredShellTokens) {
+                assertTrue("$sig must reference $token", body.contains(token))
+            }
             assertTrue(
                 "$sig must mount ShellTopBarFrame(host = state.host",
                 Regex("""ShellTopBarFrame\(\s*host\s*=\s*state\.host""").containsMatchIn(body),
@@ -320,8 +351,14 @@ class ShellErgonomicsAndA11yContractTest {
             )
         }
 
-        // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in DesignPackShells & ClassicAppShells.
-        for ((name, src) in listOf("DesignPackShells.kt" to designPackSrc, "ClassicAppShells.kt" to classicSrc)) {
+        // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in CanonicalPackShells, DesignPackShells & ClassicAppShells.
+        val shellFiles =
+            listOf(
+                "CanonicalPackShells.kt" to canonicalPackSrc,
+                "DesignPackShells.kt" to designPackSrc,
+                "ClassicAppShells.kt" to classicSrc,
+            )
+        for ((name, src) in shellFiles) {
             assertFalse(
                 "$name must not contain hardcoded Color(0x...) literals",
                 Regex("""Color\(\s*0x""").containsMatchIn(src),

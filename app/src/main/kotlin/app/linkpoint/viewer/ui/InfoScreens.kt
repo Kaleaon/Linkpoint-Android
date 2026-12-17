@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -207,7 +208,9 @@ fun InventoryScreen(host: ViewerHost) {
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = isOutfitMutationBusy
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1575,7 +1578,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
-                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                                         when {
                                             libraryDetail != null -> libraryDetail
@@ -1600,7 +1603,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
-                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                                         when {
                                             libraryDetail != null -> libraryDetail
@@ -1630,7 +1633,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 uiScope.launch {
                                     outfitNotice = try {
                                         val result = host.session.removeOutfitFolderResult(outfitFolderId)
-                                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                        InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                             ok.detail?.takeIf { it.isNotBlank() }
                                                 ?: ctx.resources.getQuantityString(
                                                     R.plurals.social_info_remove_folder_success_fallback,
@@ -1842,6 +1845,7 @@ fun InventoryScreen(host: ViewerHost) {
                     InventoryBulkActionBar(
                         capabilities = bulkCaps,
                         busy = mutationBusy,
+                        outfitMutationBusy = isOutfitMutationBusy,
                         progress = bulkProgress,
                         progressVerb = bulkActionVerb,
                         onMove = {
@@ -1861,12 +1865,14 @@ fun InventoryScreen(host: ViewerHost) {
                         },
                         onDeletePermanently = { confirmBulkPermanentDelete = true },
                         onWearOrAdd = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val wearItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbWearing, bulkPastWorn) { onProgress ->
                                 host.session.wearOrAddItemsBulkAsync(wearItems, onProgress = onProgress)
                             }
                         },
                         onDetach = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val detachItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbDetaching, bulkPastDetached) { onProgress ->
                                 host.session.detachItemsBulkAsync(detachItems, onProgress = onProgress)
@@ -1968,7 +1974,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val isLibraryFolder = inv.isLibraryFolder(folder.id)
                 uiScope.launch {
                     val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
-                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                         if (libraryDetail != null) {
                             libraryDetail
@@ -1989,7 +1995,7 @@ fun InventoryScreen(host: ViewerHost) {
                 uiScope.launch {
                     outfitNotice = try {
                         val result = host.session.removeOutfitFolderResult(folder.id)
-                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                        InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() }
                                 ?: ctx.resources.getQuantityString(
                                     R.plurals.social_info_remove_folder_success_fallback,
@@ -2021,7 +2027,7 @@ fun InventoryScreen(host: ViewerHost) {
             onRezItem = { item ->
                 activeSheetTarget = null
                 val result = host.session.rezInventoryItemResult(item)
-                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                     ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
                 }
             },
@@ -2235,7 +2241,11 @@ fun InventoryScreen(host: ViewerHost) {
             subtreeLoadInProgress || (shareCaps.hasUnloadedShareSubtree && subtreeLoadError == null)
         val shareBlockedMessage = when {
             subtreeLoadError != null -> subtreeLoadError
-            !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target) ?: shareFailedMsg
+
+            !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target)
+                ?.let { ctx.getString(it.messageResId) }
+                ?: shareFailedMsg
+
             else -> null
         }
 
@@ -2813,7 +2823,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
                 val verb = if (add) "Added" else "Attached"
-                val message = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                     ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
                 }
                 if (result.isSuccess) {
@@ -2965,7 +2975,11 @@ fun InventoryScreen(host: ViewerHost) {
             bulkSubtreeLoadInProgress || (bulkCaps.hasUnloadedShareSubtree && bulkSubtreeLoadError == null)
         val bulkShareBlockedMessage = when {
             bulkSubtreeLoadError != null -> bulkSubtreeLoadError
-            !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets) ?: shareFailedMsg
+
+            !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets)
+                ?.let { ctx.getString(it.messageResId) }
+                ?: shareFailedMsg
+
             else -> null
         }
 
@@ -3000,6 +3014,7 @@ fun InventoryScreen(host: ViewerHost) {
 private fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
     onMove: () -> Unit,
@@ -3121,7 +3136,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canWearOrAdd) {
                         ThemedButton(
                             onClick = onWearOrAdd,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3139,7 +3154,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canDetach) {
                         ThemedButton(
                             onClick = onDetach,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3710,7 +3725,8 @@ internal fun InventoryActionBottomSheet(
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitSwapBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -3757,6 +3773,7 @@ internal fun InventoryActionBottomSheet(
         }
     }
 
+    val sheetCtx = LocalContext.current
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -4012,7 +4029,7 @@ internal fun InventoryActionBottomSheet(
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                 ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
                                             }
                                             if (res.isSuccess) {
@@ -4033,7 +4050,7 @@ internal fun InventoryActionBottomSheet(
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                 ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Attached ${item.name}."
                                             }
                                             if (res.isSuccess) {
@@ -4091,7 +4108,7 @@ internal fun InventoryActionBottomSheet(
                                             val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
                                             val res = host.session.detachInventoryItemResult(targetId, pointName)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Detached ${item.name}." },
                                             )
                                         }
                                         .testTag("inventory_sheet_detach_item"),
@@ -4148,7 +4165,7 @@ internal fun InventoryActionBottomSheet(
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.wearItemResult(item, replace = true)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                     ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Wearing ${item.name}."
                                                 },
                                             )
@@ -4169,7 +4186,7 @@ internal fun InventoryActionBottomSheet(
                                                 val isLibraryItem = inv.isLibraryItem(resolved)
                                                 val res = host.session.wearItemResult(item, replace = false)
                                                 onOutfitNotice(
-                                                    InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                    InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
                                                     },
                                                 )
@@ -4204,7 +4221,7 @@ internal fun InventoryActionBottomSheet(
                                         .clickable(enabled = !isMandatory, role = Role.Button) {
                                             onDismiss()
                                             val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." }
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
                                             } else {
@@ -4303,13 +4320,13 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_GESTURE -> {
                             if (caps.canUseItemActions) {
                                 SafeListItem(
-                                    headlineContent = { Text("Edit Gesture") },
+                                    headlineContent = { Text(stringResource(R.string.social_info_edit_gesture)) },
                                     supportingContent = {
                                         Text(
                                             if (inv.isLibraryItem(resolved) || !resolved.canModify) {
-                                                "View trigger and steps (read-only)"
+                                                stringResource(R.string.social_info_edit_gesture_readonly_desc)
                                             } else {
-                                                "Edit trigger, replacement, and steps"
+                                                stringResource(R.string.social_info_edit_gesture_desc)
                                             },
                                         )
                                     },
@@ -4872,12 +4889,15 @@ fun GroupsScreen(host: ViewerHost) {
             ?: current
             ?: groups.firstOrNull { it.id == activeGroupId }
             ?: groups.firstOrNull()
-        val rolesPickerGroups = remember(groups, activeGroupId) {
+        val rolesLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val rolesDefaultLocale = Locale.getDefault()
+        val rolesPickerGroups = remember(groups, activeGroupId, rolesLocaleTags, rolesDefaultLocale) {
             GroupListSortFilter.filterAndSort(
                 groups = groups,
                 sortMode = GroupListSortMode.ALPHABETICAL,
                 activeGroupId = activeGroupId,
                 pinActiveGroup = true,
+                locale = rolesDefaultLocale,
             )
         }
         LaunchedEffect(roleGroup?.id) {
@@ -5127,6 +5147,32 @@ fun GroupsScreen(host: ViewerHost) {
         var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
         var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
         var visibleMemberLimit by remember(current.id) { mutableIntStateOf(20) }
+        var noticeSearch by remember(current.id) { mutableStateOf("") }
+        var noticeAttachmentsOnly by remember(current.id) { mutableStateOf(false) }
+        var noticeSortMode by remember(current.id) { mutableStateOf(GroupNoticeSortMode.DATE_DESC) }
+        var noticeSortMenuExpanded by remember(current.id) { mutableStateOf(false) }
+        var expandedNoticeId by remember(current.id) { mutableStateOf<UUID?>(null) }
+        var loadingNoticeId by remember(current.id) { mutableStateOf<UUID?>(null) }
+        var noticesRefreshing by remember(current.id) { mutableStateOf(false) }
+        var noticeRefreshNonce by remember(current.id) { mutableIntStateOf(0) }
+        val liveNoticesById = remember(groupLiveNotices) { groupLiveNotices.associateBy { it.id } }
+        val topLiveNotices = remember(groupLiveNotices, expandedNoticeId) {
+            val expanded = expandedNoticeId
+            if (expanded == null) groupLiveNotices else groupLiveNotices.filterNot { it.id == expanded }
+        }
+        val filteredArchivedNotices = remember(
+            archivedNotices,
+            noticeSearch,
+            noticeAttachmentsOnly,
+            noticeSortMode,
+        ) {
+            GroupNoticeSortFilter.filterAndSort(
+                notices = archivedNotices,
+                query = noticeSearch,
+                attachmentsOnly = noticeAttachmentsOnly,
+                sortMode = noticeSortMode,
+            )
+        }
         val filteredMembers = remember(membersState.members, knownNames, memberSearch, selectedRoleFilter) {
             val query = memberSearch.trim().lowercase()
             membersState.members.filter { member ->
@@ -5171,6 +5217,28 @@ fun GroupsScreen(host: ViewerHost) {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupTitles(current.id)
                 host.session.requestGroupNotices(current.id)
+            }
+        }
+
+        LaunchedEffect(loadingNoticeId, liveNoticesById) {
+            val target = loadingNoticeId
+            if (target != null && liveNoticesById.containsKey(target)) {
+                loadingNoticeId = null
+            }
+        }
+
+        LaunchedEffect(current.id, noticeRefreshNonce) {
+            if (noticeRefreshNonce > 0) {
+                noticesRefreshing = true
+                try {
+                    host.session.requestGroupNotices(current.id)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    // Disconnected or failed request; clear refresh indicator after brief feedback.
+                }
+                delay(600L)
+                noticesRefreshing = false
             }
         }
 
@@ -5494,18 +5562,172 @@ fun GroupsScreen(host: ViewerHost) {
                                 }
                             }
 
-                            if (groupLiveNotices.isNotEmpty()) {
+                            if (topLiveNotices.isNotEmpty()) {
                                 item(key = "grp_live_notice_cards_hdr") {
-                                    ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
+                                    ThemedSectionTitle("Received Notices (${topLiveNotices.size})")
                                 }
-                                items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
+                                items(topLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
                                     GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
                                 }
                             }
 
                             item(key = "grp_notices_hdr") {
-                                ThemedSectionTitle("Group Notices (${archivedNotices.size})")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    ThemedSectionTitle(
+                                        title = stringResource(
+                                            R.string.social_info_group_notices_count,
+                                            filteredArchivedNotices.size,
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ThemedIconButton(
+                                        onClick = { noticeRefreshNonce += 1 },
+                                        enabled = !noticesRefreshing,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("group_notices_refresh_button"),
+                                    ) {
+                                        if (noticesRefreshing) {
+                                            CrystalLoader(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .testTag("group_notices_refresh_progress"),
+                                                variant = CrystalLoaderVariant.Inline,
+                                                contentDescription = null,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = stringResource(R.string.group_notices_refresh_cd),
+                                            )
+                                        }
+                                    }
+                                }
                             }
+
+                            item(key = "grp_notices_controls") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedTextField(
+                                        value = noticeSearch,
+                                        onValueChange = { noticeSearch = it },
+                                        placeholder = {
+                                            Text(stringResource(R.string.group_notices_search_placeholder))
+                                        },
+                                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                        trailingIcon = if (noticeSearch.isNotEmpty()) {
+                                            {
+                                                ThemedIconButton(
+                                                    onClick = { noticeSearch = "" },
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("group_notices_search_clear"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Clear,
+                                                        contentDescription = stringResource(
+                                                            R.string.group_notices_search_clear_cd,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("group_notices_search_input"),
+                                    )
+                                    ThemedFlowActionRow {
+                                        ThemedChip(
+                                            selected = noticeAttachmentsOnly,
+                                            onClick = { noticeAttachmentsOnly = !noticeAttachmentsOnly },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.AttachFile,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                            label = {
+                                                Text(stringResource(R.string.group_notices_filter_attachments))
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("group_notices_attachments_filter_chip"),
+                                        )
+                                        Box {
+                                            val sortLabelRes = when (noticeSortMode) {
+                                                GroupNoticeSortMode.DATE_DESC -> R.string.group_notices_sort_date_desc
+                                                GroupNoticeSortMode.DATE_ASC -> R.string.group_notices_sort_date_asc
+                                                GroupNoticeSortMode.SUBJECT_ASC -> R.string.group_notices_sort_subject_asc
+                                                GroupNoticeSortMode.SENDER_ASC -> R.string.group_notices_sort_sender_asc
+                                            }
+                                            ThemedChip(
+                                                selected = noticeSortMode != GroupNoticeSortMode.DATE_DESC,
+                                                onClick = { noticeSortMenuExpanded = true },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.SortByAlpha,
+                                                        contentDescription = stringResource(
+                                                            R.string.group_notices_sort_cd,
+                                                        ),
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                },
+                                                label = { Text(stringResource(sortLabelRes)) },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("group_notices_sort_button"),
+                                            )
+                                            DropdownMenu(
+                                                expanded = noticeSortMenuExpanded,
+                                                onDismissRequest = { noticeSortMenuExpanded = false },
+                                            ) {
+                                                GroupNoticeSortMode.entries.forEach { mode ->
+                                                    val modeLabelRes = when (mode) {
+                                                        GroupNoticeSortMode.DATE_DESC ->
+                                                            R.string.group_notices_sort_date_desc
+
+                                                        GroupNoticeSortMode.DATE_ASC ->
+                                                            R.string.group_notices_sort_date_asc
+
+                                                        GroupNoticeSortMode.SUBJECT_ASC ->
+                                                            R.string.group_notices_sort_subject_asc
+
+                                                        GroupNoticeSortMode.SENDER_ASC ->
+                                                            R.string.group_notices_sort_sender_asc
+                                                    }
+                                                    ThemedDropdownMenuItem(
+                                                        text = { Text(stringResource(modeLabelRes)) },
+                                                        trailingIcon = if (noticeSortMode == mode) {
+                                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onClick = {
+                                                            noticeSortMode = mode
+                                                            noticeSortMenuExpanded = false
+                                                        },
+                                                        modifier = Modifier.testTag(
+                                                            "group_notices_sort_option_${mode.name.lowercase(Locale.ROOT)}",
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             if (archivedNotices.isEmpty()) {
                                 item(key = "grp_no_notices") {
                                     Text(
@@ -5514,33 +5736,201 @@ fun GroupsScreen(host: ViewerHost) {
                                         color = cs.onSurfaceVariant,
                                     )
                                 }
-                            } else {
-                                items(archivedNotices, key = { it.noticeId }) { n ->
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = cs.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                            } else if (filteredArchivedNotices.isEmpty()) {
+                                item(key = "grp_no_filtered_notices") {
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) },
+                                            .padding(vertical = 16.dp)
+                                            .testTag("group_notices_empty_filter_state"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        Text(
+                                            text = stringResource(R.string.group_notices_empty_filter),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                        ThemedButton(
+                                            onClick = {
+                                                noticeSearch = ""
+                                                noticeAttachmentsOnly = false
+                                            },
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("group_notices_filter_reset_button"),
                                         ) {
-                                            Icon(Icons.Filled.Campaign, contentDescription = null, tint = cs.primary)
-                                            Column(Modifier.weight(1f)) {
-                                                Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
-                                                Text(
-                                                    stringResource(R.string.social_info_by_sender, n.fromName) +
-                                                        if (n.hasAttachment) stringResource(R.string.social_info_has_attachment_suffix) else "",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = cs.onSurfaceVariant,
+                                            Text(stringResource(R.string.group_notices_filter_reset))
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(filteredArchivedNotices, key = { it.noticeId }) { n ->
+                                    val isExpanded = expandedNoticeId == n.noticeId
+                                    val isLoading = loadingNoticeId == n.noticeId
+                                    val loadedNotice = liveNoticesById[n.noticeId]
+                                    val formattedDate = remember(n.timestamp) {
+                                        GroupNoticeSortFilter.formatTimestamp(n.timestamp)
+                                    }
+                                    val attachmentLabel = if (n.hasAttachment) {
+                                        n.attachmentTypeLabel
+                                            ?: stringResource(R.string.group_notice_attachment_generic)
+                                    } else {
+                                        null
+                                    }
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.small,
+                                            color = cs.surfaceContainerLow,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isExpanded) {
+                                                    cs.primary.copy(alpha = 0.65f)
+                                                } else {
+                                                    cs.outlineVariant.copy(alpha = 0.45f)
+                                                },
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("group_notice_row_${n.noticeId}")
+                                                .clickable(role = Role.Button) {
+                                                    if (isExpanded) {
+                                                        expandedNoticeId = null
+                                                        if (loadingNoticeId == n.noticeId) {
+                                                            loadingNoticeId = null
+                                                        }
+                                                    } else {
+                                                        expandedNoticeId = n.noticeId
+                                                        if (loadedNotice == null) {
+                                                            loadingNoticeId = n.noticeId
+                                                            val _ = runCatching {
+                                                                host.session.requestGroupNoticeBody(n.noticeId)
+                                                            }
+                                                        } else {
+                                                            loadingNoticeId = null
+                                                        }
+                                                    }
+                                                },
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Campaign,
+                                                    contentDescription = null,
+                                                    tint = cs.primary,
                                                 )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = n.subject.ifBlank {
+                                                            stringResource(R.string.group_notice_no_subject)
+                                                        },
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                    val senderText = stringResource(
+                                                        R.string.social_info_by_sender,
+                                                        n.fromName.ifBlank { "—" },
+                                                    )
+                                                    val metaText = if (formattedDate != null) {
+                                                        "$senderText · $formattedDate"
+                                                    } else {
+                                                        senderText
+                                                    }
+                                                    Text(
+                                                        text = metaText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = cs.onSurfaceVariant,
+                                                        modifier = Modifier.testTag("group_notice_meta_${n.noticeId}"),
+                                                    )
+                                                    if (attachmentLabel != null) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.AttachFile,
+                                                                contentDescription = null,
+                                                                tint = cs.secondary,
+                                                                modifier = Modifier.size(14.dp),
+                                                            )
+                                                            Text(
+                                                                text = attachmentLabel,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = cs.secondary,
+                                                                modifier = Modifier.testTag(
+                                                                    "group_notice_attachment_${n.noticeId}",
+                                                                ),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                if (isLoading) {
+                                                    CrystalLoader(
+                                                        modifier = Modifier.size(16.dp),
+                                                        variant = CrystalLoaderVariant.Inline,
+                                                        contentDescription = null,
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = stringResource(
+                                                            if (isExpanded) {
+                                                                R.string.group_notice_hide
+                                                            } else {
+                                                                R.string.social_info_read
+                                                            },
+                                                        ),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = cs.primary,
+                                                    )
+                                                }
                                             }
-                                            Text(stringResource(R.string.social_info_read), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                                        }
+                                        if (isExpanded) {
+                                            if (loadedNotice != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("group_notice_inline_body_${n.noticeId}"),
+                                                ) {
+                                                    GroupNoticeCard(
+                                                        notice = loadedNotice,
+                                                        host = host,
+                                                        exportScope = uiScope,
+                                                        showGroupName = false,
+                                                    )
+                                                }
+                                            } else if (isLoading) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                                        .testTag("group_notice_loading_${n.noticeId}"),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    CrystalLoader(
+                                                        modifier = Modifier.size(16.dp),
+                                                        variant = CrystalLoaderVariant.Inline,
+                                                        contentDescription = null,
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.group_notice_loading),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = cs.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -5917,6 +6307,8 @@ fun GroupsScreen(host: ViewerHost) {
             liveNotices,
             chatUnread.groupCounts,
             unreadGroupNotices,
+            LocalConfiguration.current.locales.toLanguageTags(),
+            Locale.getDefault(),
         ) {
             GroupListSortFilter.filterAndSort(
                 groups = groups,
@@ -5929,6 +6321,7 @@ fun GroupsScreen(host: ViewerHost) {
                 groupNotices = liveNotices,
                 unreadChatCounts = chatUnread.groupCounts,
                 unreadNoticeCounts = unreadGroupNotices,
+                locale = Locale.getDefault(),
             )
         }
         LazyColumn(
@@ -7140,11 +7533,17 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
-            var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
-            var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
-            var showExactAlarmSettingsAction by remember(notice.id) { mutableStateOf(false) }
-            val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
+            val activeGridScope by host.activeGridCacheKey.collectAsState()
+            val reminders by remember(ctx, activeGridScope) {
+                EventReminderStore.observe(ctx, gridScope = activeGridScope)
+            }.collectAsState()
+            var noticeReminderDraft by remember(notice.id, activeGridScope) { mutableStateOf<CalendarEventDraft?>(null) }
+            var noticeReminderFeedback by remember(notice.id, activeGridScope) { mutableStateOf<String?>(null) }
+            var showExactAlarmSettingsAction by remember(notice.id, activeGridScope) { mutableStateOf(false) }
+            val expectedNoticeReminderId = EventCalendarIntents.groupNoticeReminderId(notice.id, activeGridScope)
+            val existingNoticeReminder = reminders.firstOrNull {
+                it.id == expectedNoticeReminderId || it.id == "notice_${notice.id}"
+            }
             val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
             val reminderApproximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
             val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
@@ -7207,7 +7606,11 @@ internal fun GroupNoticeCard(
                 if (isEventLike) {
                     ThemedButton(
                         onClick = {
-                            val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                            val draft = EventCalendarIntents.fromGroupNotice(
+                                notice = notice,
+                                defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
+                            )
                             exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
@@ -7226,6 +7629,7 @@ internal fun GroupNoticeCard(
                             noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
                                 notice = notice,
                                 defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
                             )
                         },
                         modifier = Modifier

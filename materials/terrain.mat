@@ -15,12 +15,13 @@
 material {
     name : terrain,
     shadingModel : lit,
+    reflections : screenspace,
     blending : opaque,
     postLightingBlending : transparent,
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
-    variantFilter : [ skinning, vsm, stereo ],
+    variantFilter : [ skinning, vsm, stereo, motionVectors ],
     parameters : [
         { type : sampler2d, name : uComposition, precision : high },
         { type : sampler2d, name : uDetail0 },
