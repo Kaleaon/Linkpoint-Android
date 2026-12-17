@@ -140,9 +140,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
     <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
     <string name="settings_background_battery_opt_badge_optimized">优化</string>
+    <string name="settings_background_battery_opt_badge_restricted">受限</string>
     <string name="settings_background_battery_opt_badge_unrestricted">无限制</string>
-    <string name="settings_background_battery_opt_restricted">已优化 — Android 可能会限制或暂停后台会话。点击打开系统电池设置。</string>
+    <string name="settings_background_battery_opt_optimized">已优化 — Android 可能会限制或暂停后台会话。点击打开系统电池设置。</string>
+    <string name="settings_background_battery_opt_restricted">受限 — Android 会阻止后台会话和服务重启。点击打开电池设置，并选择“优化”或“无限制”。</string>
     <string name="settings_background_battery_opt_title">Android 电池优化</string>
+    <string name="settings_background_battery_opt_unavailable">无法自动打开系统电池设置。请打开 Android 设置，进入“应用”，选择 Linkpoint，然后选择“电池”。</string>
     <string name="settings_background_battery_opt_unrestricted">无限制 — Android 不会在后台暂停 Linkpoint。点击查看系统设置。</string>
     <string name="settings_background_keep_wifi_on_summary_off">关闭——当闲置时让Android去睡Wi-Fi去保存电池</string>
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
@@ -250,6 +253,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">连接背景( B)</string>
     <string name="settings_connection_subtitle_battery_optimized">电池优化</string>
+    <string name="settings_connection_subtitle_battery_restricted">电池受限</string>
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>

@@ -380,7 +380,7 @@ object J2kEncoder {
     ): Int {
         if (n <= 1) return 0
         val period = 2 * (n - 1)
-        var m = Math.floorMod(i, period)
+        var m = i.mod(period)
         if (m >= n) m = period - m
         return m
     }

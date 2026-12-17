@@ -53,6 +53,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
+import kotlin.math.PI
 
 /** Maximum bytes accepted for a single `ParcelOverlay` chunk payload (clamps malformed/varregion packets). */
 private const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
@@ -838,11 +839,11 @@ object Messages {
 
     /** Wrap an angle to [-pi, pi] so the quaternion's implied w (cos of half the angle) is never negative. */
     fun wrapAngle(a: Float): Float {
-        val twoPi = (2.0 * Math.PI).toFloat()
+        val twoPi = (2.0 * PI).toFloat()
         var x = a % twoPi
-        if (x > Math.PI) {
+        if (x > PI) {
             x -= twoPi
-        } else if (x < -Math.PI) {
+        } else if (x < -PI) {
             x += twoPi
         }
         return x

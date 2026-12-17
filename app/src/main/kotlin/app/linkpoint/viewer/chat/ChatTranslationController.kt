@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.chat
 
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.LanguagePackDownloadState
@@ -62,7 +64,13 @@ class ChatTranslationController(
     private val wifiOnlyProvider: () -> Boolean,
     private val isMeteredNetworkProvider: () -> Boolean,
     private val governance: TranslationModelGovernance? = null,
+    private val maxMessageStates: Int = DEFAULT_MAX_MESSAGE_STATES,
+    private val maxConversationDetectedLanguages: Int = DEFAULT_MAX_CONVERSATION_DETECTED_LANGUAGES,
 ) {
+    init {
+        require(maxMessageStates > 0) { "maxMessageStates must be positive" }
+        require(maxConversationDetectedLanguages > 0) { "maxConversationDetectedLanguages must be positive" }
+    }
     private val _messageStates = MutableStateFlow<Map<Long, MessageTranslationState>>(emptyMap())
     val messageStates: StateFlow<Map<Long, MessageTranslationState>> = _messageStates.asStateFlow()
 
@@ -82,17 +90,38 @@ class ChatTranslationController(
     val sessionEpoch: StateFlow<Long> = _sessionEpoch.asStateFlow()
 
     private val inFlightJobs = HashMap<Long, Job>()
-    private val autoTranslatedIds = HashSet<Long>()
+    private val autoTranslatedIds = LinkedHashSet<Long>()
     private val stateLock = Any()
+
+    internal fun autoTranslatedIdCount(): Int = synchronized(stateLock) { autoTranslatedIds.size }
 
     private fun isSessionEpochCurrent(expectedEpoch: Long): Boolean = synchronized(stateLock) {
         _sessionEpoch.value == expectedEpoch
     }
 
     /**
+     * Releases in-memory translation caches and idle native translators according to [tier]
+     * without deleting downloaded offline language packs. Under aggressive memory pressure,
+     * cached per-message translation states are also pruned.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (tier.isAggressive) {
+            synchronized(stateLock) {
+                val current = _messageStates.value
+                if (current.isNotEmpty()) {
+                    val retained = current.filterValues { it is MessageTranslationState.Loading }
+                    _messageStates.value = retained
+                    val _ = autoTranslatedIds.retainAll(retained.keys)
+                }
+            }
+        }
+        engine.trimMemory(tier.isAggressive)
+    }
+
+    /**
      * Clears all transient per-session and per-grid translation state, cancels active translation
-     * jobs, and empties the engine's in-memory cache while preserving downloaded offline language
-     * packs.
+     * jobs, empties the engine's in-memory cache, and closes cached native translators while
+     * preserving downloaded offline language packs.
      */
     fun resetSessionState() {
         val jobsToCancel = synchronized(stateLock) {
@@ -109,6 +138,7 @@ class ChatTranslationController(
             job.cancel()
         }
         engine.clearCache()
+        engine.releaseTranslators()
     }
 
     /**
@@ -138,7 +168,7 @@ class ChatTranslationController(
         synchronized(stateLock) {
             val capturedEpoch = _sessionEpoch.value
             inFlightJobs[messageId]?.cancel()
-            _messageStates.update { it + (messageId to MessageTranslationState.Loading) }
+            putBoundedMessageStateLocked(messageId, MessageTranslationState.Loading)
             val job = scope.launch {
                 val currentJob = coroutineContext[Job]
                 try {
@@ -193,9 +223,10 @@ class ChatTranslationController(
                 } catch (e: Exception) {
                     synchronized(stateLock) {
                         if (_sessionEpoch.value == capturedEpoch) {
-                            _messageStates.update {
-                                it + (messageId to MessageTranslationState.Error(e.message ?: "Translation failed"))
-                            }
+                            putBoundedMessageStateLocked(
+                                messageId,
+                                MessageTranslationState.Error(e.message ?: "Translation failed"),
+                            )
                         }
                     }
                 } finally {
@@ -232,7 +263,7 @@ class ChatTranslationController(
             if (messageId in autoTranslatedIds || _messageStates.value.containsKey(messageId)) {
                 return
             }
-            val _ = autoTranslatedIds.add(messageId)
+            recordAutoTranslatedIdLocked(messageId)
             val capturedEpoch = _sessionEpoch.value
             val job = scope.launch {
                 val currentJob = coroutineContext[Job]
@@ -275,17 +306,16 @@ class ChatTranslationController(
                         when (result) {
                             is TranslationResult.Translated -> {
                                 governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
-                                _messageStates.update {
-                                    it + (
-                                        messageId to MessageTranslationState.Translated(
-                                            translatedText = result.translatedText,
-                                            sourceLanguage = result.sourceLanguage,
-                                            targetLanguage = result.targetLanguage,
-                                            showingOriginal = false,
-                                        )
-                                        )
-                                }
-                                _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
+                                putBoundedConversationLanguageLocked(conversationId, result.sourceLanguage)
+                                putBoundedMessageStateLocked(
+                                    messageId,
+                                    MessageTranslationState.Translated(
+                                        translatedText = result.translatedText,
+                                        sourceLanguage = result.sourceLanguage,
+                                        targetLanguage = result.targetLanguage,
+                                        showingOriginal = false,
+                                    ),
+                                )
                                 shouldRefreshModels = true
                             }
 
@@ -334,9 +364,9 @@ class ChatTranslationController(
 
     /** Toggles an already-translated message between translated text and original text. */
     fun toggleShowOriginal(messageId: Long) {
-        _messageStates.update { current ->
-            val existing = current[messageId] as? MessageTranslationState.Translated ?: return@update current
-            current + (messageId to existing.copy(showingOriginal = !existing.showingOriginal))
+        synchronized(stateLock) {
+            val existing = _messageStates.value[messageId] as? MessageTranslationState.Translated ?: return
+            putBoundedMessageStateLocked(messageId, existing.copy(showingOriginal = !existing.showingOriginal))
         }
     }
 
@@ -345,8 +375,8 @@ class ChatTranslationController(
         synchronized(stateLock) {
             inFlightJobs.remove(messageId)?.cancel()
             val _ = autoTranslatedIds.remove(messageId)
+            _messageStates.update { it - messageId }
         }
-        _messageStates.update { it - messageId }
     }
 
     /**
@@ -635,19 +665,18 @@ class ChatTranslationController(
             when (result) {
                 is TranslationResult.Translated -> {
                     governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
-                    _messageStates.update {
-                        it + (
-                            messageId to MessageTranslationState.Translated(
-                                translatedText = result.translatedText,
-                                sourceLanguage = result.sourceLanguage,
-                                targetLanguage = result.targetLanguage,
-                                showingOriginal = false,
-                            )
-                            )
-                    }
                     if (conversationId != null) {
-                        _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
+                        putBoundedConversationLanguageLocked(conversationId, result.sourceLanguage)
                     }
+                    putBoundedMessageStateLocked(
+                        messageId,
+                        MessageTranslationState.Translated(
+                            translatedText = result.translatedText,
+                            sourceLanguage = result.sourceLanguage,
+                            targetLanguage = result.targetLanguage,
+                            showingOriginal = false,
+                        ),
+                    )
                     shouldRefreshModels = true
                 }
 
@@ -656,15 +685,17 @@ class ChatTranslationController(
                 }
 
                 is TranslationResult.ModelDownloadRequired -> {
-                    _messageStates.update {
-                        it + (messageId to MessageTranslationState.Error("Offline language pack required"))
-                    }
+                    putBoundedMessageStateLocked(
+                        messageId,
+                        MessageTranslationState.Error("Offline language pack required"),
+                    )
                 }
 
                 is TranslationResult.Error -> {
-                    _messageStates.update {
-                        it + (messageId to MessageTranslationState.Error(result.message))
-                    }
+                    putBoundedMessageStateLocked(
+                        messageId,
+                        MessageTranslationState.Error(result.message),
+                    )
                 }
             }
         }
@@ -710,8 +741,56 @@ class ChatTranslationController(
         }
     }
 
+    private fun putBoundedMessageStateLocked(
+        messageId: Long,
+        state: MessageTranslationState,
+    ) {
+        val current = _messageStates.value
+        val updated = LinkedHashMap<Long, MessageTranslationState>(
+            minOf(current.size + 1, maxMessageStates + 1),
+        )
+        updated.putAll(current)
+        val _ = updated.remove(messageId)
+        updated[messageId] = state
+        while (updated.size > maxMessageStates) {
+            val oldestKey = updated.entries.iterator().next().key
+            val _ = updated.remove(oldestKey)
+        }
+        _messageStates.value = updated
+    }
+
+    private fun recordAutoTranslatedIdLocked(messageId: Long) {
+        val _ = autoTranslatedIds.remove(messageId)
+        val _ = autoTranslatedIds.add(messageId)
+        val iterator = autoTranslatedIds.iterator()
+        while (autoTranslatedIds.size > maxMessageStates && iterator.hasNext()) {
+            val _ = iterator.next()
+            iterator.remove()
+        }
+    }
+
+    private fun putBoundedConversationLanguageLocked(
+        conversationId: String,
+        languageCode: String,
+    ) {
+        val current = _conversationDetectedLanguages.value
+        val updated = LinkedHashMap<String, String>(
+            minOf(current.size + 1, maxConversationDetectedLanguages + 1),
+        )
+        updated.putAll(current)
+        val _ = updated.remove(conversationId)
+        updated[conversationId] = languageCode
+        while (updated.size > maxConversationDetectedLanguages) {
+            val oldestKey = updated.entries.iterator().next().key
+            val _ = updated.remove(oldestKey)
+        }
+        _conversationDetectedLanguages.value = updated
+    }
+
     companion object {
         const val LOCAL_CONVERSATION_ID = "local"
+        const val DEFAULT_MAX_MESSAGE_STATES = DeviceTierDefaults.DEFAULT_MAX_TRANSLATION_MESSAGE_STATES
+        const val DEFAULT_MAX_CONVERSATION_DETECTED_LANGUAGES = 64
         private const val RECLAIM_TIMEOUT_MS = 5_000L
         fun imConversationId(peerId: String): String = "im:$peerId"
         fun groupConversationId(groupId: String): String = "group:$groupId"
