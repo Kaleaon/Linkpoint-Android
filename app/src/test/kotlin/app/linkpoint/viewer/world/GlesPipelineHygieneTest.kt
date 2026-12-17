@@ -483,6 +483,55 @@ class GlesPipelineHygieneTest {
     }
 
     @Test
+    fun godRaysUsesAdditiveOneBlendWithPremultipliedShaderAndRestoresState() {
+        val postLines =
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt")
+                .lines()
+        val drawGodRaysLines =
+            postLines
+                .dropWhile { "fun drawGodRays(" !in it }
+                .takeWhile { "fun finishAndComposite(" !in it }
+        assertTrue("Expected drawGodRays method in GlesPostBloomPass.kt", drawGodRaysLines.isNotEmpty())
+
+        val setBlendLine =
+            drawGodRaysLines.indexOfFirst { "GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)" in it }
+        val drawQuadLine =
+            drawGodRaysLines.indexOfFirst { "drawQuad(program)" in it }
+        val restoreBlendLine =
+            drawGodRaysLines.indexOfFirst {
+                "GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)" in it
+            }
+
+        assertTrue(
+            "drawGodRays must use GL_ONE, GL_ONE additive blending for premultiplied shader output",
+            setBlendLine >= 0,
+        )
+        assertTrue(
+            "drawGodRays must not multiply premultiplied RGB by GL_SRC_ALPHA a second time",
+            drawGodRaysLines.none { "GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)" in it },
+        )
+        assertTrue(
+            "drawGodRays must configure GL_ONE, GL_ONE before drawQuad(program)",
+            drawQuadLine > setBlendLine,
+        )
+        assertTrue(
+            "drawGodRays must restore GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA after drawQuad(program)",
+            restoreBlendLine > drawQuadLine,
+        )
+
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val expectedAssign = if (useEs3) "fragColor" else "gl_FragColor"
+            val godRaysFs =
+                GlesShaderCatalog.shaderPair(GlesShaderProgramId.GOD_RAYS, useEs3 = useEs3).fragmentSource
+            assertTrue(
+                "$label GOD_RAYS must output premultiplied vec4(rayCol * intensity, intensity)",
+                "$expectedAssign = vec4(rayCol * intensity, intensity);" in godRaysFs,
+            )
+        }
+    }
+
+    @Test
     fun thermalAndOsBatterySaverUpdatesAtConstantRefreshTriggerVsyncDownscaling() {
         val coordinator = SharedFramePacingCoordinator()
         val normalTelemetry = DisplayPowerTelemetry(

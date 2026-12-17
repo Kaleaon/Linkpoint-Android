@@ -470,11 +470,14 @@ fun SnapshotPreviewSheet(
                             onRetake()
                         },
                         modifier = Modifier
-                            .height(48.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("snapshot_preview_retake"),
                         variant = ThemedButtonVariant.TONAL,
                         enabled = !retaking && !isUploadingOrQuoting && !savingToDevice,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = 14.dp,
+                            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+                        ),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,

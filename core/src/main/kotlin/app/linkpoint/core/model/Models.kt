@@ -895,6 +895,26 @@ sealed interface OutfitActionResult {
     data class Failed(
         val reason: String,
     ) : OutfitActionResult
+
+    /** Formats this outcome into a readable user-facing message while keeping [toString] structured for logs. */
+    fun toUserMessage(): String = when (this) {
+        is Success -> detail?.takeIf { it.isNotBlank() } ?: "Outfit action succeeded."
+
+        NotConnected -> "Not connected to Second Life. Connect first to make outfit changes."
+
+        is BlockedByRlva -> reason?.takeIf { it.isNotBlank() } ?: "Action is restricted by RLVa."
+
+        is MandatoryBodyPart -> wearableType?.let {
+            "Cannot remove required ${it.label} without a replacement."
+        } ?: "Cannot remove required body part without a replacement."
+
+        is UnsupportedItem -> detail?.takeIf { it.isNotBlank() }
+            ?: "This item type cannot be worn, attached, or rezzed."
+
+        is NotWorn -> detail?.takeIf { it.isNotBlank() } ?: "Item is not currently worn."
+
+        is Failed -> reason.takeIf { it.isNotBlank() } ?: "Outfit action failed."
+    }
 }
 
 /** Typed outcome for saving the current outfit into a new outfit folder. */
@@ -1426,6 +1446,26 @@ data class InventoryState(
             cur = next
         }
         return cur.id
+    }
+
+    /**
+     * Return the validated target item UUID for [item], or `null` when an `AT_LINK` has a null or
+     * zero (`00000000-0000-0000-0000-000000000000`) target UUID, forms a cycle, or when a direct
+     * item has a zero UUID.
+     */
+    fun validatedLinkTargetId(item: InventoryItem): UUID? {
+        val zeroUuid = UUID(0L, 0L)
+        if (item.assetType != 24) return item.id.takeUnless { it == zeroUuid }
+        var cur = item
+        val visited = HashSet<UUID>()
+        while (cur.assetType == 24) {
+            if (!visited.add(cur.id)) return null
+            val targetId = cur.assetId ?: return null
+            if (targetId == zeroUuid || targetId in visited) return null
+            val next = findItem(targetId) ?: return targetId
+            cur = next
+        }
+        return cur.id.takeUnless { it == zeroUuid }
     }
 
     /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
@@ -2252,6 +2292,7 @@ data class BulkInventoryResult(
     val failed: Int,
     val failedIds: Set<UUID> = emptySet(),
     val errors: List<String> = emptyList(),
+    val outfitFailures: List<OutfitActionResult> = emptyList(),
 ) {
     val total: Int get() = succeeded + failed
     val allSucceeded: Boolean get() = failed == 0 && succeeded > 0

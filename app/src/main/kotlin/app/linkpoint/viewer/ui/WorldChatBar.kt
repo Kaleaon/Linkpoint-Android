@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +69,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -1365,6 +1367,7 @@ fun WorldChatBar(
     compactLayout: Boolean = false,
     feedExpanded: Boolean? = null,
     onFeedExpandedChange: ((Boolean) -> Unit)? = null,
+    onInputBarHeightChanged: ((Int) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1877,7 +1880,13 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) 4.dp else 0.dp,
-            modifier = chatBarModifier,
+            modifier = chatBarModifier.then(
+                if (onInputBarHeightChanged != null) {
+                    Modifier.onSizeChanged { onInputBarHeightChanged(it.height) }
+                } else {
+                    Modifier
+                },
+            ),
         ) {
             Row(
                 modifier = Modifier
@@ -2302,6 +2311,8 @@ private fun NearbyChatOverlayStrip(
                 border = pillBorder,
                 modifier = Modifier
                     .padding(end = 24.dp)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
                     .then(pillChromeModifier)
                     .clip(shape)
                     .clickable(
@@ -2323,14 +2334,18 @@ private fun NearbyChatOverlayStrip(
                     }
                     append(body)
                 }
-                Text(
-                    text = formattedLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                Box(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                )
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = formattedLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

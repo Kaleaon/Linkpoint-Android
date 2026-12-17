@@ -1174,7 +1174,14 @@ class GlesEngineTest {
         )
         assertTrue(
             "GlesWorldRenderer must keep monotonic elapsedSeconds for flexi-prim deformation",
-            rendererSrc.contains("flex.deformFace(baseFlex[i], elapsedSeconds)"),
+            rendererSrc.contains(
+                "flex.deformFace(\n" +
+                    "                                    baseFlex[i],\n" +
+                    "                                    elapsedSeconds,\n" +
+                    "                                    windDir = windDir,\n" +
+                    "                                    worldRot = d.worldCenterRot,\n" +
+                    "                                )",
+            ),
         )
         assertTrue(
             "GlesWorldRenderer must wrap elapsedSeconds for shader time uploads",
