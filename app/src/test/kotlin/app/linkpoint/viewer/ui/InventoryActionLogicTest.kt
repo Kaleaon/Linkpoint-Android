@@ -9,6 +9,7 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -468,37 +469,82 @@ class InventoryActionLogicTest {
         assertEquals(2, InventoryActionLogic.encodeAttachmentPoint(2, add = false))
 
         assertEquals(
-            "Done",
-            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Success()) { "Done" },
+            OutfitActionFeedback.Text("Done"),
+            InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.Success()) {
+                OutfitActionFeedback.Text("Done")
+            },
         )
-        assertTrue(
-            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.NotConnected) { "ok" }
-                .contains("Not connected", ignoreCase = true),
+        assertEquals(
+            OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+            InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.NotConnected) {
+                OutfitActionFeedback.Text("ok")
+            },
         )
-        assertTrue(
-            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.BlockedByRlva("Locked by RLVa")) { "ok" }
-                .contains("RLVa"),
+        assertEquals(
+            OutfitActionFeedback.Text("Locked by RLVa"),
+            InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.BlockedByRlva("Locked by RLVa")) {
+                OutfitActionFeedback.Text("ok")
+            },
         )
-        val mandatoryMsg = InventoryActionLogic.formatOutfitActionResult(
-            OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE),
-        ) { "ok" }
-        assertTrue(mandatoryMsg.contains("Shape", ignoreCase = true))
-        assertFalse(mandatoryMsg.contains("RLVa", ignoreCase = true))
-
-        val unsupportedMsg = InventoryActionLogic.formatOutfitActionResult(
-            OutfitActionResult.UnsupportedItem(7, "Notecards cannot be worn."),
-        ) { "ok" }
-        assertEquals("Notecards cannot be worn.", unsupportedMsg)
-        assertFalse(unsupportedMsg.contains("RLVa", ignoreCase = true))
-
-        val notWornMsg = InventoryActionLogic.formatOutfitActionResult(
-            OutfitActionResult.NotWorn("Shirt is not currently worn."),
-        ) { "ok" }
-        assertEquals("Shirt is not currently worn.", notWornMsg)
+        assertEquals(
+            OutfitActionFeedback.Resource(R.string.outfits_action_blocked_by_rlva),
+            InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.BlockedByRlva("   ")) {
+                OutfitActionFeedback.Text("ok")
+            },
+        )
+        assertEquals(
+            OutfitActionFeedback.Resource(
+                R.string.outfits_action_mandatory_body_part,
+                listOf(WearableType.SHAPE.label),
+            ),
+            InventoryActionLogic.resolveOutfitActionResult(
+                OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE),
+            ) { OutfitActionFeedback.Text("ok") },
+        )
+        assertEquals(
+            OutfitActionFeedback.Resource(R.string.outfits_action_mandatory_body_part_generic),
+            InventoryActionLogic.resolveOutfitActionResult(
+                OutfitActionResult.MandatoryBodyPart(null),
+            ) { OutfitActionFeedback.Text("ok") },
+        )
 
         assertEquals(
-            "Network timeout",
-            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Failed("Network timeout")) { "ok" },
+            OutfitActionFeedback.Text("Notecards cannot be worn."),
+            InventoryActionLogic.resolveOutfitActionResult(
+                OutfitActionResult.UnsupportedItem(7, "Notecards cannot be worn."),
+            ) { OutfitActionFeedback.Text("ok") },
+        )
+        assertEquals(
+            OutfitActionFeedback.Resource(R.string.outfits_action_unsupported_item),
+            InventoryActionLogic.resolveOutfitActionResult(
+                OutfitActionResult.UnsupportedItem(7, ""),
+            ) { OutfitActionFeedback.Text("ok") },
+        )
+
+        assertEquals(
+            OutfitActionFeedback.Text("Shirt is not currently worn."),
+            InventoryActionLogic.resolveOutfitActionResult(
+                OutfitActionResult.NotWorn("Shirt is not currently worn."),
+            ) { OutfitActionFeedback.Text("ok") },
+        )
+        assertEquals(
+            OutfitActionFeedback.Resource(R.string.outfits_action_not_worn),
+            InventoryActionLogic.resolveOutfitActionResult(
+                OutfitActionResult.NotWorn(" "),
+            ) { OutfitActionFeedback.Text("ok") },
+        )
+
+        assertEquals(
+            OutfitActionFeedback.Text("Network timeout"),
+            InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.Failed("Network timeout")) {
+                OutfitActionFeedback.Text("ok")
+            },
+        )
+        assertEquals(
+            OutfitActionFeedback.Resource(R.string.outfits_action_failed),
+            InventoryActionLogic.resolveOutfitActionResult(OutfitActionResult.Failed("")) {
+                OutfitActionFeedback.Text("ok")
+            },
         )
     }
 
@@ -2569,7 +2615,7 @@ class InventoryActionLogicTest {
         assertFalse(linkCaps.canShare)
         assertFalse(linkCaps.hasUnloadedShareSubtree)
         assertEquals(
-            "Folders containing inventory links cannot be shared directly.",
+            InventoryShareBlockedReason.FOLDER_CONTAINS_LINKS,
             InventoryActionLogic.shareValidationError(loadedLinkState, InventoryTarget.Folder(customFolder)),
         )
 
@@ -2587,7 +2633,7 @@ class InventoryActionLogicTest {
         assertFalse(noTransferBulkCaps.canShare)
         assertFalse(noTransferBulkCaps.hasUnloadedShareSubtree)
         assertEquals(
-            "Folders containing non-transferable items cannot be shared.",
+            InventoryShareBlockedReason.FOLDER_CONTAINS_NON_TRANSFERABLE,
             InventoryActionLogic.bulkShareValidationError(
                 loadedNoTransferState,
                 listOf(InventoryTarget.Folder(customFolder)),
@@ -3493,7 +3539,7 @@ class InventoryActionLogicTest {
         // Protocol share validation error for links outside Current Outfit/Trash remains unchanged.
         val regularLink = cofLink.copy(id = UUID.fromString("30000000-0000-4000-8000-000000000004"), parentId = customFolderId)
         assertEquals(
-            "Inventory links cannot be shared directly.",
+            InventoryShareBlockedReason.LINK_ITEM,
             InventoryActionLogic.shareValidationError(state, InventoryTarget.Item(regularLink)),
         )
     }
@@ -3880,6 +3926,65 @@ class InventoryActionLogicTest {
         )
         assertFalse(libCtx.isLostAndFoundRoot)
         assertFalse(libCtx.canEmptyLostAndFound)
+    }
+
+    @Test
+    fun isItemAttachedIgnoresLibraryCurrentOutfitFolder() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libCofId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val personalCofId = UUID.fromString("00000000-0000-4000-8000-000000000246")
+        val attachmentId = UUID.fromString("10000000-0000-4000-8000-000000000906")
+        val attachment = InventoryItem(
+            id = attachmentId,
+            parentId = rootId,
+            name = "Mesh Hair",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000906"),
+        )
+        val cofLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000999"),
+            parentId = personalCofId,
+            name = "Mesh Hair",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = attachmentId,
+        )
+
+        // Library COF appears BEFORE personal COF; item is linked only in personal COF -> must be attached.
+        val stateWithBoth = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = linkedMapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libCofId to InventoryFolder(libCofId, libRootId, "Library COF", 46, 1),
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                personalCofId to InventoryFolder(personalCofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(attachment),
+                personalCofId to listOf(cofLink),
+            ),
+        )
+        assertTrue(InventoryActionLogic.isItemAttached(attachment, stateWithBoth, emptySet()))
+
+        // Personal COF omitted; item link appears in Library COF -> must NOT be considered attached.
+        val stateLibraryOnly = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = linkedMapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libCofId to InventoryFolder(libCofId, libRootId, "Library COF", 46, 1),
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(attachment),
+                libCofId to listOf(cofLink.copy(parentId = libCofId)),
+            ),
+        )
+        assertFalse(InventoryActionLogic.isItemAttached(attachment, stateLibraryOnly, emptySet()))
     }
 
     @Test

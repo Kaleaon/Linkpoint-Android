@@ -102,6 +102,14 @@ data class GridCapabilityProfile(
     val supportsFetchInventory2: Boolean
         get() = hasCapability("FetchInventoryDescendents2") || hasCapability("FetchInventory2")
 
+    /**
+     * Legacy UDP `FetchInventoryDescendents` folder fetch fallback support.
+     * Second Life simulators no longer answer UDP folder fetches, whereas OpenSimulator,
+     * LocalGrid, and untagged test profiles still support UDP fallback.
+     */
+    val supportsUdpInventoryFolderFetch: Boolean
+        get() = platform != GridPlatform.SECOND_LIFE
+
     /** Unified `ViewerAsset` capability (textures/materials/sounds/animations). */
     val supportsViewerAsset: Boolean get() = hasCapability("ViewerAsset")
 

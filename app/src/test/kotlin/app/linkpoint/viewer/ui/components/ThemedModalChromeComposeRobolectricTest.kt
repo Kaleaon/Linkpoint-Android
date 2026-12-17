@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -426,5 +430,151 @@ class ThemedModalChromeComposeRobolectricTest {
         } finally {
             RuntimeEnvironment.setFontScale(1.0f)
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedAlertDialogSetsOverlayPaneFocusesHeadingHandlesEscapeAndRestoresFocus() {
+        var showDialog by mutableStateOf(true)
+        var dismissCount = 0
+        val triggerFocusRequester = FocusRequester()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.ALL.first()) {
+                ThemedButton(
+                    onClick = { showDialog = true },
+                    modifier = Modifier
+                        .focusRequester(triggerFocusRequester)
+                        .testTag("alert_trigger"),
+                ) {
+                    Text("Open Alert")
+                }
+                if (showDialog) {
+                    ThemedAlertDialog(
+                        onDismissRequest = {
+                            dismissCount++
+                            showDialog = false
+                        },
+                        paneTitleText = "Delete Routine",
+                        title = { Text("Delete Routine") },
+                        text = { Text("Are you sure you want to delete this routine?") },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = { showDialog = false },
+                                modifier = Modifier.testTag("alert_confirm"),
+                            ) {
+                                Text("Delete")
+                            }
+                        },
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = { showDialog = false },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier.testTag("alert_cancel"),
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        restoreFocusRequester = triggerFocusRequester,
+                        playTransitionSound = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val paneMatcher = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Delete Routine") and
+            SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true)
+        val _ = composeRule.onNode(paneMatcher).assertExists()
+
+        val headingNode = composeRule.onNode(isHeading() and isFocusable())
+        val _ = headingNode.assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("alert_confirm").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("alert_cancel").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        val _ = headingNode.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, dismissCount)
+        val _ = composeRule.onNodeWithTag("alert_trigger").assertIsFocused()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedAlertDialogIgnoresEscapeWhenNonDismissible() {
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                ThemedAlertDialog(
+                    onDismissRequest = { dismissCount++ },
+                    canDismiss = false,
+                    properties = DialogProperties(
+                        dismissOnBackPress = false,
+                        dismissOnClickOutside = false,
+                        usePlatformDefaultWidth = false,
+                    ),
+                    title = { Text("Downloading Update") },
+                    text = { Text("Please wait while the update downloads.") },
+                    confirmButton = {},
+                    playTransitionSound = false,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val headingNode = composeRule.onNode(isHeading() and isFocusable())
+        val _ = headingNode.assertIsFocused()
+        val _ = headingNode.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, dismissCount)
+    }
+
+    @Test
+    fun themedAlertDialogSupportsScrollableBodyAndCustomScrollOptOut() {
+        var optOutScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                ThemedAlertDialog(
+                    onDismissRequest = {},
+                    scrollableBody = !optOutScroll,
+                    title = { Text("Spend Guardrails") },
+                    text = {
+                        if (optOutScroll) {
+                            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                                repeat(12) { idx ->
+                                    Text("Custom scroll item $idx")
+                                }
+                            }
+                        } else {
+                            Column {
+                                repeat(12) { idx ->
+                                    Text("Default scroll item $idx")
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        ThemedButton(onClick = {}) { Text("Save") }
+                    },
+                    playTransitionSound = false,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Default scroll item 0").assertIsDisplayed()
+
+        composeRule.runOnUiThread { optOutScroll = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Custom scroll item 0").assertIsDisplayed()
     }
 }

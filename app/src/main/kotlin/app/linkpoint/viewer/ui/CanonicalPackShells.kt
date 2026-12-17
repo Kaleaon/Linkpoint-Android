@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
@@ -35,9 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 
 /**
@@ -50,6 +46,9 @@ internal fun SwissGridShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -64,6 +63,8 @@ internal fun SwissGridShell(
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
                     .testTag("shell_swiss_rail"),
+                contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 6.dp)),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.125f).coerceIn(0.dp, 2.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -72,17 +73,18 @@ internal fun SwissGridShell(
                         .height(4.dp)
                         .background(cs.primary),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height((spacingUnit * 0.75f).coerceIn(6.dp, 12.dp)))
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 56.dp)
+                            .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surfaceContainerLow)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = RectangleShape,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .padding(vertical = 8.dp, horizontal = 4.dp)
@@ -137,24 +139,26 @@ internal fun SwissGridShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLow)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_swiss_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
+                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.125f).coerceIn(0.dp, 4.dp)),
                         horizontalArrangement = Arrangement.Start,
-                        scrollHorizontalArrangement = Arrangement.Start,
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         Column(
                             modifier = itemModifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                .clip(navShape)
                                 .background(if (active) cs.surfaceContainerHigh else cs.surfaceContainerLow)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RectangleShape,
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .semantics { selected = active }
@@ -211,6 +215,9 @@ internal fun BrutalistShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -225,12 +232,14 @@ internal fun BrutalistShell(
                     .fillMaxHeight()
                     .background(cs.surface)
                     .testTag("shell_brutalist_rail"),
+                contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
             ) {
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
-                        shape = RectangleShape,
+                        shape = navShape,
                         color = if (active) cs.primary else cs.surface,
                         contentColor = if (active) cs.onPrimary else cs.onSurface,
                         border = BorderStroke(1.dp, cs.outline),
@@ -294,10 +303,11 @@ internal fun BrutalistShell(
                     modifier = Modifier
                         .background(cs.surface)
                         .border(BorderStroke(1.dp, cs.outline), RectangleShape)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_brutalist_bar"),
+                    contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
                     horizontalArrangement = Arrangement.Start,
-                    scrollHorizontalArrangement = Arrangement.Start,
+                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                 ) {
                     val scrollableBar = isScrollable
                     NavDestination.COMPACT_ITEMS.forEach { dest ->
@@ -305,7 +315,7 @@ internal fun BrutalistShell(
                         val itemModifier = Modifier.adaptiveItemModifier(selected = active)
                         ShellTabSurface(
                             selected = active,
-                            shape = RectangleShape,
+                            shape = navShape,
                             color = if (active) cs.primary else cs.surface,
                             contentColor = if (active) cs.onPrimary else cs.onSurface,
                             border = BorderStroke(1.dp, cs.outline),
@@ -358,7 +368,10 @@ internal fun SkeuomorphShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val pack = LocalLinkpointLayout.current
+    val pack = state.layout
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -368,7 +381,7 @@ internal fun SkeuomorphShell(
     ) {
         if (state.isWide) {
             Surface(
-                shape = LocalLinkpointLook.current.panelShape,
+                shape = state.look.panelShape,
                 color = cs.surfaceContainerHigh,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 tonalElevation = 3.dp,
@@ -379,15 +392,14 @@ internal fun SkeuomorphShell(
             ) {
                 ScrollableShellRail(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
+                    verticalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
-                        val tabShape = MaterialTheme.shapes.small
                         ShellTabSurface(
                             selected = active,
-                            shape = tabShape,
+                            shape = navShape,
                             color = if (active) cs.primary else cs.surfaceContainer,
                             contentColor = if (active) cs.onPrimary else cs.onSurface,
                             border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant),
@@ -457,19 +469,21 @@ internal fun SkeuomorphShell(
                         .testTag("shell_skeuomorph_dock"),
                 ) {
                     AdaptiveCompactNavBar(
-                        modifier = Modifier.navigationBarsPadding(),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.safeBottomBarPadding(),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 8.dp),
+                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                     ) {
                         val scrollableBar = isScrollable
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest
                             val itemModifier = Modifier.adaptiveItemModifier(selected = active)
-                            val tabShape = MaterialTheme.shapes.small
                             ShellTabSurface(
                                 selected = active,
-                                shape = tabShape,
+                                shape = navShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
                                 contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
                                 border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant),
@@ -523,7 +537,9 @@ internal fun CyberpunkShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val chamfer = ChamferedCornerShape(6.dp)
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier = Modifier
@@ -538,8 +554,11 @@ internal fun CyberpunkShell(
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLowest)
                     .testTag("shell_cyberpunk_rail"),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(
+                    horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
+                ),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.75f).coerceIn(4.dp, 8.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -552,7 +571,7 @@ internal fun CyberpunkShell(
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
-                        shape = chamfer,
+                        shape = navShape,
                         color = if (active) cs.primaryContainer else cs.surfaceContainer,
                         contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         border = BorderStroke(
@@ -619,21 +638,24 @@ internal fun CyberpunkShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerLowest)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_cyberpunk_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         ShellTabSurface(
                             selected = active,
-                            shape = chamfer,
+                            shape = navShape,
                             color = if (active) cs.primaryContainer else cs.surfaceContainer,
                             contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             border = BorderStroke(

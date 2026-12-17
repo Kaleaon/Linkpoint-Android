@@ -52,10 +52,14 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
 
 ## Git hooks
 
-The `:installGitHooks` task runs automatically on local Gradle builds (`:core:compileKotlin`, `:mockgrid:compileKotlin`, `:app:preBuild`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` (all `.githooks/*`) are executable. You can also run it manually:
+The `:installGitHooks` task runs automatically on local Gradle builds (`:core:compileKotlin`, `:mockgrid:compileKotlin`, `:app:preBuild`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks`, registers the key-level XML merge driver (`merge.android-strings.name` and `merge.android-strings.driver` wired in `.gitattributes` for `app/src/main/res/values*/strings*.xml`), and ensures `gradlew`, `.githooks/*`, and `tools/ci/merge_strings_xml.py` are executable. You can also run it or configure Git manually:
 
 ```sh
-./gradlew installGitHooks   # or: git config core.hooksPath .githooks
+./gradlew installGitHooks
+# or manually:
+git config core.hooksPath .githooks
+git config merge.android-strings.name "Android string XML key-level merge driver"
+git config merge.android-strings.driver "python3 tools/ci/merge_strings_xml.py %O %A %B %L"
 ```
 
 - `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixture blobs for UTF-8 replacement corruption via `python3`, skips Python and Gradle checks on docs-only commits, runs `python3 -m unittest discover -s tools/ci` and `python3 -m unittest discover -s tools/opensim`, runs Filament `matc` shader freshness checks when shader sources (`materials/`), compiled `.filamat` bundles (`app/src/main/assets/materials/`), or the `filament` version entry in `gradle/libs.versions.toml` are staged, and runs `spotlessCheck` alongside `:core:compileBenchmarkTestKotlin`, `:core:compileLiveTestKotlin`, the design token parity, native texcomp (`:app:testNativeTexcomp`), native J2K (`:app:testNativeJ2k`), unit test, `:app:compileDebugAndroidTestKotlin`, AAR metadata, Android Lint, and MockGrid OAR guardrails. Run it directly at any time: `./.githooks/pre-commit`

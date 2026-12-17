@@ -70,6 +70,7 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -674,6 +675,7 @@ internal fun ContactSetsManagerContent(
                     ) {
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
+                            val swatchColor = Color(argb)
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
@@ -690,7 +692,7 @@ internal fun ContactSetsManagerContent(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
-                                        .background(Color(argb))
+                                        .background(swatchColor)
                                         .then(
                                             if (isPicked) {
                                                 Modifier.border(2.5.dp, cs.onSurface, CircleShape)
@@ -704,7 +706,7 @@ internal fun ContactSetsManagerContent(
                                         Icon(
                                             imageVector = Icons.Filled.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface),
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -955,3 +957,18 @@ internal fun FriendAliasAndSetsSection(
         }
     }
 }
+
+/**
+ * Computes a WCAG AA contrast-verified checkmark tint for a selected Contact Set swatch
+ * using semantic theme foreground tokens.
+ */
+internal fun contactSetSwatchCheckTint(
+    swatchColor: Color,
+    preferred: Color,
+    alternate: Color,
+): Color = ColorContrast.bestOnColor(
+    container = swatchColor,
+    preferred = preferred,
+    alternate = alternate,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
