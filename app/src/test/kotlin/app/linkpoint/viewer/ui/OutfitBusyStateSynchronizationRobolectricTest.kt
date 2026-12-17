@@ -129,8 +129,10 @@ class OutfitBusyStateSynchronizationRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitAId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitAId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitAId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitBId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitBId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitBId").assertIsEnabled()
             composeRule.onNodeWithTag("lookbook_outfit_busy_$outfitAId", useUnmergedTree = true).assertDoesNotExist()
 
             composeRule.runOnUiThread {
@@ -140,8 +142,10 @@ class OutfitBusyStateSynchronizationRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitAId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitAId").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitAId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitBId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitBId").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitBId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_busy_$outfitAId", useUnmergedTree = true).assertExists()
             composeRule.onNodeWithTag("lookbook_outfit_busy_$outfitBId", useUnmergedTree = true).assertDoesNotExist()
 
@@ -152,8 +156,10 @@ class OutfitBusyStateSynchronizationRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitAId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitAId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitAId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_wear_$outfitBId").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("lookbook_outfit_add_$outfitBId").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_remove_$outfitBId").assertIsEnabled()
             composeRule.onNodeWithTag("lookbook_outfit_busy_$outfitAId", useUnmergedTree = true).assertDoesNotExist()
         } finally {
             setActiveOutfitOperation(host.session, null)
@@ -320,10 +326,14 @@ class OutfitBusyStateSynchronizationRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("outfit_wear_$outfitAId").assertIsNotEnabled()
-            val _ = composeRule.onNodeWithTag("outfit_add_$outfitAId").assertIsNotEnabled()
-            val _ = composeRule.onNodeWithTag("outfit_remove_$outfitAId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("outfit_wear_$outfitBId").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("outfit_busy_loader_$outfitAId", useUnmergedTree = true).assertExists()
+
+            // In 2-column grid mode, Add and Remove live inside the card overflow menu and stay disabled while busy.
+            val _ = composeRule.onNodeWithTag("outfit_more_$outfitAId").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfit_add_$outfitAId").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("outfit_remove_$outfitAId").assertIsNotEnabled()
 
             composeRule.runOnUiThread {
                 setActiveOutfitOperation(host.session, null)

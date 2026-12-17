@@ -12,8 +12,11 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.tools.PresenceAutoReplyDecision
 import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceNoticeFormatter
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.PresenceTransitionReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -282,6 +285,84 @@ class PresenceInactivityAndAutoResponseSessionTest {
                 val _ = sim.awaitState(what = "muted inventory decline") {
                     sim.imsSent.any { it.first == ImDialog.INVENTORY_DECLINED && it.second == mutedId }
                 }
+
+                session.logout()
+            } finally {
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `presence transition notices and auto-reply local echo delegate to PresenceNoticeFormatter`() = runBlocking {
+        FakeSim().use { sim ->
+            val monoMs = AtomicLong(10_000L)
+            val wallMs = AtomicLong(1_700_000_000_000L)
+            val sc = testScope()
+            val customFormatter = object : PresenceNoticeFormatter {
+                override fun formatStatusTransition(
+                    status: PresenceStatus,
+                    reason: PresenceTransitionReason,
+                ): String = "L10N:${reason.name}:${status.name}"
+
+                override fun formatAutoReplyEcho(decision: PresenceAutoReplyDecision): String = "L10N:ECHO:${decision.mode.name}:${decision.message}"
+
+                override fun fallbackSelfSenderName(): String = "L10N:SELF"
+            }
+            val session = createTestViewerSession(
+                http = noHttp,
+                scope = sc,
+                clock = { wallMs.get() },
+                monotonicClock = { monoMs.get() },
+                presenceNoticeFormatter = customFormatter,
+            )
+            try {
+                session.connect(loginResult(sim))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                session.updatePresenceConfig(
+                    session.presenceConfig.value.copy(
+                        autoAwayTimeoutSeconds = 60,
+                        autoAwayOnBackground = true,
+                        awayMessage = "Abwesend",
+                    ),
+                )
+
+                // 1. Inactivity auto-away
+                monoMs.addAndGet(61_000L)
+                assertTrue(session.checkPresenceInactivityNow())
+                assertTrue(
+                    "Expected formatted inactivity auto-away notice",
+                    session.chat.value.any { it.text == "L10N:AUTO_AWAY_INACTIVITY:AWAY" },
+                )
+
+                // 2. Auto-reply local echo uses custom formatter
+                val senderId = UUID.randomUUID()
+                injectAgentIm(sim, senderId, "Alice Resident", "Hallo?")
+                val _ = session.chat.awaitState(what = "formatted auto-reply echo") {
+                    it.any { c -> c.fromId == senderId && c.text == "L10N:ECHO:AWAY:Abwesend" }
+                }
+
+                // 3. Auto-restore Online on activity
+                session.recordUserActivity()
+                assertTrue(
+                    "Expected formatted auto-restore notice",
+                    session.chat.value.any { it.text == "L10N:AUTO_RESTORE_ONLINE:ONLINE" },
+                )
+
+                // 4. Background auto-away
+                session.setForeground(false)
+                assertTrue(
+                    "Expected formatted background auto-away notice",
+                    session.chat.value.any { it.text == "L10N:AUTO_AWAY_BACKGROUND:AWAY" },
+                )
+
+                // 5. Manual status transition
+                session.setPresence(PresenceStatus.BUSY)
+                assertTrue(
+                    "Expected formatted manual status notice",
+                    session.chat.value.any { it.text == "L10N:MANUAL:BUSY" },
+                )
 
                 session.logout()
             } finally {

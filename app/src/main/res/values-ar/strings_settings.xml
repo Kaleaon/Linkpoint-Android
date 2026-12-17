@@ -818,9 +818,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">إرجاع المحدد</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">يُعيد جميع الكائنات على هذه القطعة المملوكة للمقيمين أو المجموعات المحددة (المحدد: %1$d) إلى مخازنهم. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">إرجاع كائنات المالكين المحددين؟</string>
+    <string name="settings_parcel_admin_conflict_notice">حدّث المحاكي هذه القطعة بينما لديك تعديلات غير محفوظة.</string>
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
+    <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
+    <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
+    <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
     <string name="settings_parcel_admin_landing_anywhere">أي مكان</string>
     <string name="settings_parcel_admin_landing_apply">تطبيق الهبوط</string>
     <string name="settings_parcel_admin_landing_blocked">محظور</string>
@@ -843,6 +847,7 @@
     <string name="settings_parcel_admin_parcel_media_url">رابط وسائط القطعة</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">رابط بث موسيقى القطعة</string>
     <string name="settings_parcel_admin_parcel_name">اسم بارسيل</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">انتقلت إلى قطعة أخرى (%1$s) بينما لديك تعديلات غير محفوظة.</string>
     <string name="settings_parcel_admin_pass_apply">تطبيق إعدادات التصاريح</string>
     <string name="settings_parcel_admin_pass_confirmed">تم تحديث إعدادات تصاريح قطعة الأرض (مؤكد من المحاكي).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة موجبة بالساعات (مثلاً 1 أو 2.5).</string>
@@ -855,6 +860,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
     <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>
+    <string name="settings_parcel_admin_reload_server_values">إعادة تحميل قيم الخادم</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">UUID (مضاف)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">البحث عن الاسم المقيم أو المعكرة UUID</string>
     <string name="settings_parcel_admin_return_group">مجموعة العودة</string>
