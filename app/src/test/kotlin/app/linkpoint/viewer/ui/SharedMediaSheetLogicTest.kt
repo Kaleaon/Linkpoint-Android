@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
@@ -336,5 +340,59 @@ class SharedMediaSheetLogicTest {
             "SharedMediaSheet must be gated on !zenMode outside the bottom-center container",
             zenGatedMediaBlock.contains("sharedMediaTarget?.let") && zenGatedMediaBlock.contains("SharedMediaSheet("),
         )
+    }
+
+    @Test
+    fun buildHudMenuMediaPickHitComputesTransformedCenterUvFromTextureEntry() {
+        val identityFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+        )
+        val transformedFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 2.5f,
+            repeatV = 0.5f,
+            glow = 0f,
+            offsetU = 0.25f,
+            offsetV = -0.15f,
+            rotation = 0.7f,
+        )
+        val noTextureObj = SimObject(localId = 100L, fullId = UUID(5, 100))
+        val identityObj = SimObject(
+            localId = 101L,
+            fullId = UUID(5, 101),
+            textures = TextureEntry(default = identityFace, faces = emptyMap()),
+        )
+        val transformedObj = SimObject(
+            localId = 102L,
+            fullId = UUID(5, 102),
+            textures = TextureEntry(default = identityFace, faces = mapOf(2 to transformedFace)),
+        )
+
+        val noTexHit = SharedMediaLogic.buildHudMenuMediaPickHit(noTextureObj, faceIndex = 0)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), noTexHit.st)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), noTexHit.uv)
+
+        val identityHit = SharedMediaLogic.buildHudMenuMediaPickHit(identityObj, faceIndex = 1)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), identityHit.st)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), identityHit.uv)
+
+        val transformedHit = SharedMediaLogic.buildHudMenuMediaPickHit(transformedObj, faceIndex = 2)
+        val expectedUv = HudLayout.stCoords(0.5f, 0.5f, transformedFace)
+        assertEquals(2, transformedHit.faceIndex)
+        assertEquals(transformedObj.fullId, transformedHit.fullId)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), transformedHit.st)
+        assertEquals(expectedUv.x, transformedHit.uv.x, 1e-6f)
+        assertEquals(expectedUv.y, transformedHit.uv.y, 1e-6f)
+        assertEquals(expectedUv.z, transformedHit.uv.z, 1e-6f)
+        assertEquals(0.75f, transformedHit.uv.x, 1e-6f)
+        assertEquals(0.35f, transformedHit.uv.y, 1e-6f)
     }
 }

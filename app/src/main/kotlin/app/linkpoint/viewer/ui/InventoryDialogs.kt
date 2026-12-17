@@ -738,10 +738,17 @@ internal fun InventoryPropertiesSheet(
             }
         }
 
+    val dismissAction = InventoryPropertiesEditorLogic.dismissAction(saving = saving, isDirty = isDirty)
     ThemedBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = item.name,
+        canDismiss = dismissAction == InventoryPropertiesDismissAction.DISMISS,
+        onDismissBlocked = if (dismissAction == InventoryPropertiesDismissAction.CONFIRM_DISCARD) {
+            { showDiscardConfirm = true }
+        } else {
+            null
+        },
         modifier = Modifier.testTag("inventory_properties_sheet"),
     ) {
         Column(

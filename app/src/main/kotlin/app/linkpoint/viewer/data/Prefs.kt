@@ -13,6 +13,7 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -41,6 +42,7 @@ class Prefs(
     },
     defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
     internal val secrets: SecretStore = SecretStore(sp),
+    internal val localeSp: SharedPreferences = sp,
 ) {
     @Volatile
     var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
@@ -78,10 +80,11 @@ class Prefs(
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
     ) : this(
-        sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE),
+        sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
         deviceTierDefaults = deviceTierDefaults,
         hardwareTier = hardwareTier,
         defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
+        localeSp = context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE),
     )
 
     private val defaultUiEffectsEnabled: Boolean
@@ -113,12 +116,22 @@ class Prefs(
             if (v.isBlank()) remove(KEY_CUSTOM_THEME_JSON) else putString(KEY_CUSTOM_THEME_JSON, v)
         }
 
-    /** Persisted BCP-47 language tag, or empty string for System default. */
+    /**
+     * Persisted BCP-47 language tag, or empty string for System default.
+     * Stored in the dedicated non-sensitive [LOCALE_PREFS_NAME] SharedPreferences file so
+     * Android Auto Backup and Device Transfer can restore language choice without backing up
+     * [PREFS_NAME].
+     */
     var appLanguageTag: String
-        get() = sp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
-        set(v) = sp.edit {
-            putString(KEY_APP_LANGUAGE_TAG, v)
-            remove(KEY_APP_LOCALE_TAGS)
+        get() = readAndMigrateLocaleTag(localeSp, sp)
+        set(v) {
+            localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, v) }
+            sp.edit {
+                if (localeSp !== sp) {
+                    remove(KEY_APP_LANGUAGE_TAG)
+                }
+                remove(KEY_APP_LOCALE_TAGS)
+            }
         }
 
     /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
@@ -437,6 +450,21 @@ class Prefs(
         get() = sp.getBoolean("show_avatar_nameplates", true)
         set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
 
+    /** Render 3D and minimap parcel property boundary lines (`ParcelOverlay` west/south flags). */
+    var showPropertyLines: Boolean
+        get() = sp.getBoolean("show_property_lines", false)
+        set(v) = sp.edit { putBoolean("show_property_lines", v) }
+
+    /** Tint 3D terrain and minimap parcels by land ownership category. */
+    var showLandOwners: Boolean
+        get() = sp.getBoolean("show_land_owners", false)
+        set(v) = sp.edit { putBoolean("show_land_owners", v) }
+
+    /** Visibility mode for 40m 3D parcel ban-line fences (`hide`, `collision`, `proximity`). */
+    var banLineMode: BanLineMode
+        get() = BanLineMode.byKey(sp.getString("ban_line_mode", BanLineMode.HIDE.key))
+        set(v) = sp.edit { putString("ban_line_mode", v.key) }
+
     /** Persisted manual toggle for the unified Privacy Shield (recording auto-activation is never persisted). */
     var privacyShieldManualEnabled: Boolean
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
@@ -599,6 +627,8 @@ class Prefs(
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
+        const val PREFS_NAME = "linkpoint"
+        const val LOCALE_PREFS_NAME = "locale_prefs"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
@@ -608,8 +638,12 @@ class Prefs(
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
-        const val KEY_AUTOMATION_CUSTOM_ROUTINES = "automation_custom_routines_v1"
-        const val KEY_AUTOMATION_RULES = "automation_rules_v1"
+        internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"
+        const val KEY_AUTOMATION_CUSTOM_ROUTINES = KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY
+        const val KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX = "automation_custom_routines_v2_"
+        internal const val KEY_AUTOMATION_RULES_LEGACY = "automation_rules_v1"
+        const val KEY_AUTOMATION_RULES = KEY_AUTOMATION_RULES_LEGACY
+        const val KEY_AUTOMATION_RULES_V2_PREFIX = "automation_rules_v2_"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
@@ -695,14 +729,37 @@ class Prefs(
             }
         }
 
-        fun readAppLanguageTag(context: Context): String {
-            val sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
-            val canonical = sp.getString(KEY_APP_LANGUAGE_TAG, "").orEmpty()
-            if (canonical.isNotBlank()) {
-                return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonical)
+        internal fun readAndMigrateLocaleTag(
+            localeSp: SharedPreferences,
+            legacySp: SharedPreferences,
+        ): String {
+            if (localeSp.contains(KEY_APP_LANGUAGE_TAG)) {
+                return localeSp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
             }
-            val legacy = sp.getString(KEY_APP_LOCALE_TAGS, "").orEmpty()
-            return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacy)
+            if (localeSp === legacySp) {
+                return ""
+            }
+            val legacyCanonical = legacySp.getString(KEY_APP_LANGUAGE_TAG, "").orEmpty()
+            val legacyRaw = legacyCanonical.ifBlank {
+                legacySp.getString(KEY_APP_LOCALE_TAGS, "").orEmpty()
+            }
+            if (legacyRaw.isNotBlank()) {
+                val migrated = app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacyRaw)
+                localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, migrated) }
+                legacySp.edit {
+                    remove(KEY_APP_LANGUAGE_TAG)
+                    remove(KEY_APP_LOCALE_TAGS)
+                }
+                return migrated
+            }
+            return ""
+        }
+
+        fun readAppLanguageTag(context: Context): String {
+            val localeSp = context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
+            val legacySp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val tag = readAndMigrateLocaleTag(localeSp, legacySp)
+            return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(tag)
         }
     }
 
@@ -794,7 +851,9 @@ class Prefs(
                         storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
-                        storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
+                        storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_AUTOMATION_RULES_V2_PREFIX}$scope"
                 }
         }
         val currentSavedAccounts = loadSavedAccounts()
@@ -2636,17 +2695,37 @@ class Prefs(
 
     fun saveMcpToolPermissions(perms: Map<String, String>) = writeMcpToolPermissions(perms)
 
-    fun loadCustomRoutines(): List<app.linkpoint.core.mcp.QuickRoutine> = app.linkpoint.core.mcp.AutomationStorageCodec.decodeCustomRoutines(readAutomationCustomRoutinesJson())
+    fun loadCustomRoutines(gridScope: String = activeGridCacheKey): List<app.linkpoint.core.mcp.QuickRoutine> = app.linkpoint.core.mcp.AutomationStorageCodec.decodeCustomRoutines(readAutomationCustomRoutinesJson(gridScope))
 
-    fun saveCustomRoutines(routines: List<app.linkpoint.core.mcp.QuickRoutine>) = writeAutomationCustomRoutinesJson(
-        app.linkpoint.core.mcp.AutomationStorageCodec.encodeCustomRoutines(routines),
+    fun saveCustomRoutines(
+        routines: List<app.linkpoint.core.mcp.QuickRoutine>,
+        gridScope: String = activeGridCacheKey,
+    ) = writeAutomationCustomRoutinesJson(
+        encoded = app.linkpoint.core.mcp.AutomationStorageCodec.encodeCustomRoutines(routines),
+        gridScope = gridScope,
     )
 
-    fun loadAutomationRules(): List<app.linkpoint.core.mcp.AutomationRule>? = app.linkpoint.core.mcp.AutomationStorageCodec.decodeRules(readAutomationRulesJson())
+    fun loadAutomationRules(gridScope: String = activeGridCacheKey): List<app.linkpoint.core.mcp.AutomationRule>? {
+        val scope = resolveGridScope(gridScope)
+        val decoded = app.linkpoint.core.mcp.AutomationStorageCodec.decodeRules(readAutomationRulesJson(scope)) ?: return null
+        return decoded.map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = scope) else rule
+        }
+    }
 
-    fun saveAutomationRules(rules: List<app.linkpoint.core.mcp.AutomationRule>) = writeAutomationRulesJson(
-        app.linkpoint.core.mcp.AutomationStorageCodec.encodeRules(rules),
-    )
+    fun saveAutomationRules(
+        rules: List<app.linkpoint.core.mcp.AutomationRule>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val scopedRules = rules.map { rule ->
+            if (rule.gridScope.isBlank()) rule.copy(gridScope = scope) else rule
+        }
+        writeAutomationRulesJson(
+            encoded = app.linkpoint.core.mcp.AutomationStorageCodec.encodeRules(scopedRules),
+            gridScope = scope,
+        )
+    }
 
     var weatherPresetKey: String
         get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
@@ -2781,6 +2860,10 @@ class Prefs(
             val typed = TypedPrefValue.fromRaw(rawValue, resolved.valueType) ?: continue
             result[resolved.category]?.set(key, typed)
         }
+        if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in categories && localeSp.contains(KEY_APP_LANGUAGE_TAG)) {
+            val tag = localeSp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
+            result[SettingsCategory.APPEARANCE_UI]?.set(KEY_APP_LANGUAGE_TAG, TypedPrefValue.StringVal(tag))
+        }
         return result
     }
 
@@ -2862,10 +2945,22 @@ class Prefs(
             }
             validatedEntries["mouselook_self_visibility"] = TypedPrefValue.StringVal(mappedMode.storageKey)
         }
-        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey) {
+        val appliedEntryCount = validatedEntries.size
+        val importedLocaleEntry = if (localeSp !== sp) {
+            validatedEntries.remove(KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
+        } else {
+            null
+        }
+        if (importedLocaleEntry != null) {
+            localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
+        }
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null) {
             sp.edit {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
+                }
+                if (importedLocaleEntry != null) {
+                    remove(KEY_APP_LANGUAGE_TAG)
                 }
                 if (clearLegacyLocaleKey) {
                     remove(KEY_APP_LOCALE_TAGS)
@@ -2874,7 +2969,7 @@ class Prefs(
         }
         return SettingsImportResult(
             appliedCategories = appliedCategories,
-            appliedEntryCount = validatedEntries.size,
+            appliedEntryCount = appliedEntryCount,
             rollbackSnapshot = rollback,
         )
     }
@@ -2912,6 +3007,9 @@ class Prefs(
                 }
             }
         }
+        if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in categories) {
+            localeSp.edit { remove(KEY_APP_LANGUAGE_TAG) }
+        }
         return rollback
     }
 
@@ -2940,10 +3038,22 @@ class Prefs(
             for ((cat, entries) in snapshot.previousValues) {
                 if (cat !in snapshot.categories) continue
                 for ((key, typed) in entries) {
+                    if (localeSp !== sp && key == KEY_APP_LANGUAGE_TAG) continue
                     val resolved = PrefsKeyRegistry.resolve(key) ?: continue
                     if (resolved.category == cat && resolved.valueType == typed.type) {
                         writeTypedPref(key, typed)
                     }
+                }
+            }
+        }
+        if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in snapshot.categories) {
+            val previousLocale = snapshot.previousValues[SettingsCategory.APPEARANCE_UI]
+                ?.get(KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
+            localeSp.edit {
+                if (previousLocale != null) {
+                    putString(KEY_APP_LANGUAGE_TAG, previousLocale.value)
+                } else {
+                    remove(KEY_APP_LANGUAGE_TAG)
                 }
             }
         }

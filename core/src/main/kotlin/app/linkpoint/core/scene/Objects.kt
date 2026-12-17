@@ -172,6 +172,7 @@ data class SimObject(
     val updateFlags: Long = 0,
     val sound: ObjectSound? = null,
     val physicsData: ObjectPhysicsData? = null,
+    val costData: ObjectCostData? = null,
 ) {
     val isAvatar get() = pcode == PCode.AVATAR
 
