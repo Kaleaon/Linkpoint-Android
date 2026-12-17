@@ -691,4 +691,161 @@ class PlanarMirrorAndLocalProbeTest {
         assertFalse(state.hasBoundMirror)
         assertFalse(state.isActiveFor(103L))
     }
+
+    @Test
+    fun localProbeSchedulerAmortizesSixCaptureFramesAndSevenPrefilterFramesWithLruEviction() {
+        val scheduler = LocalProbeCaptureScheduler<String>(
+            maxCachedStaticProbes = 2,
+            prefilterMipLevels = 7,
+        )
+
+        fun captureAndPrefilter(localId: Long, structuralVersion: Long = 1L, expectedPrevReady: String? = null): String {
+            val token = "prefiltered_${localId}_v$structuralVersion"
+            for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+                val action = scheduler.step(
+                    probeLocalId = localId,
+                    isDynamic = false,
+                    structuralVersion = structuralVersion,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                assertTrue("Expected CaptureFace for face $face", action is LocalProbeCaptureScheduler.StepAction.CaptureFace)
+                val cap = action as LocalProbeCaptureScheduler.StepAction.CaptureFace
+                assertEquals(localId, cap.probeLocalId)
+                assertEquals(face, cap.faceIndex)
+                assertEquals(face == 0, cap.isFirstFace)
+                assertSame(expectedPrevReady, cap.currentReadyTexture)
+                assertFalse(scheduler.onFaceRendered(localId, face, promotedTexture = null))
+            }
+            assertEquals(LocalProbeCaptureScheduler.StagingPhase.PREFILTERING, scheduler.stagingPhase)
+            assertEquals(localId, scheduler.stagingProbeLocalId)
+            assertEquals(0, scheduler.nextPrefilterMipLevel)
+
+            for (mip in 0 until LocalProbeCaptureScheduler.PREFILTER_MIP_LEVELS) {
+                val action = scheduler.step(
+                    probeLocalId = localId,
+                    isDynamic = false,
+                    structuralVersion = structuralVersion,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                assertTrue("Expected PrefilterMip for mip $mip", action is LocalProbeCaptureScheduler.StepAction.PrefilterMip)
+                val pre = action as LocalProbeCaptureScheduler.StepAction.PrefilterMip
+                assertEquals(localId, pre.probeLocalId)
+                assertEquals(mip, pre.mipLevel)
+                assertEquals(mip == 0, pre.isFirstMip)
+                assertEquals(mip == 6, pre.isLastMip)
+                assertSame(expectedPrevReady, pre.currentReadyTexture)
+                val promoted = scheduler.onPrefilterMipRendered(
+                    probeLocalId = localId,
+                    mipLevel = mip,
+                    promotedTexture = if (pre.isLastMip) token else null,
+                )
+                assertEquals(pre.isLastMip, promoted)
+            }
+            assertEquals(LocalProbeCaptureScheduler.StagingPhase.IDLE, scheduler.stagingPhase)
+            assertNull(scheduler.stagingProbeLocalId)
+            return token
+        }
+
+        // Probe 1 completes in 6 capture + 7 prefilter frames.
+        val p1 = captureAndPrefilter(1L, structuralVersion = 1L)
+        assertSame(p1, scheduler.readyTextureFor(1L))
+        assertEquals(1, scheduler.cachedCount)
+
+        // Structural bump recaptures and prefilters while keeping p1 active until mip 6 promotes p1v2.
+        val p1v2 = captureAndPrefilter(1L, structuralVersion = 2L, expectedPrevReady = p1)
+        assertSame(p1v2, scheduler.readyTextureFor(1L))
+        assertEquals(listOf(p1), scheduler.drainRetired())
+
+        // Fill LRU cache (cap = 2) with probe 2, then probe 3 evicts probe 1.
+        val p2 = captureAndPrefilter(2L, structuralVersion = 1L)
+        assertEquals(2, scheduler.cachedCount)
+        assertTrue(scheduler.drainRetired().isEmpty())
+
+        val p3 = captureAndPrefilter(3L, structuralVersion = 1L)
+        assertEquals(2, scheduler.cachedCount)
+        assertNull(scheduler.readyTextureFor(1L))
+        assertSame(p2, scheduler.readyTextureFor(2L))
+        assertSame(p3, scheduler.readyTextureFor(3L))
+        assertEquals(listOf(p1v2), scheduler.drainRetired())
+    }
+
+    @Test
+    fun localProbeSchedulerHandlesMidPrefilterSwitchCancellationAndFallback() {
+        val scheduler = LocalProbeCaptureScheduler<String>(
+            maxCachedStaticProbes = 4,
+            prefilterMipLevels = 7,
+        )
+
+        fun advanceToPrefilterMip(localId: Long, targetMip: Int) {
+            for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+                val _ = scheduler.step(localId, isDynamic = false, structuralVersion = 1L, moderateLoad = false, allowCapture = true, allowDynamicRecapture = true)
+                val _ = scheduler.onFaceRendered(localId, face, promotedTexture = null)
+            }
+            for (mip in 0 until targetMip) {
+                val action = scheduler.step(localId, isDynamic = false, structuralVersion = 1L, moderateLoad = false, allowCapture = true, allowDynamicRecapture = true)
+                assertTrue(action is LocalProbeCaptureScheduler.StepAction.PrefilterMip)
+                assertFalse(scheduler.onPrefilterMipRendered(localId, mip, promotedTexture = null))
+            }
+        }
+
+        // 1. Mid-prefilter probe switch cancels probe 10 at mip 3 and restarts capture at face 0 for probe 20.
+        advanceToPrefilterMip(localId = 10L, targetMip = 3)
+        assertEquals(LocalProbeCaptureScheduler.StagingPhase.PREFILTERING, scheduler.stagingPhase)
+        assertEquals(3, scheduler.nextPrefilterMipLevel)
+
+        val switchAction = scheduler.step(
+            probeLocalId = 20L,
+            isDynamic = false,
+            structuralVersion = 1L,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = true,
+        )
+        assertTrue(switchAction is LocalProbeCaptureScheduler.StepAction.CaptureFace)
+        val switchCap = switchAction as LocalProbeCaptureScheduler.StepAction.CaptureFace
+        assertEquals(20L, switchCap.probeLocalId)
+        assertEquals(0, switchCap.faceIndex)
+        assertTrue(switchCap.isFirstFace)
+        assertEquals(LocalProbeCaptureScheduler.StagingPhase.CAPTURING, scheduler.stagingPhase)
+        assertNull(scheduler.readyTextureFor(10L))
+
+        // 2. Mid-prefilter cancellation when leaving probe (probeLocalId == null) or allowCapture == false.
+        val _ = scheduler.clearAll()
+        advanceToPrefilterMip(localId = 30L, targetMip = 2)
+        val leftProbe = scheduler.step(
+            probeLocalId = null,
+            isDynamic = false,
+            structuralVersion = 1L,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = true,
+        )
+        assertTrue(leftProbe is LocalProbeCaptureScheduler.StepAction.Idle)
+        assertNull((leftProbe as LocalProbeCaptureScheduler.StepAction.Idle).readyTexture)
+        assertEquals(LocalProbeCaptureScheduler.StagingPhase.IDLE, scheduler.stagingPhase)
+        assertNull(scheduler.stagingProbeLocalId)
+
+        advanceToPrefilterMip(localId = 31L, targetMip = 4)
+        val disabled = scheduler.step(
+            probeLocalId = 31L,
+            isDynamic = false,
+            structuralVersion = 1L,
+            moderateLoad = false,
+            allowCapture = false,
+            allowDynamicRecapture = true,
+        )
+        assertTrue(disabled is LocalProbeCaptureScheduler.StepAction.Idle)
+        assertEquals(LocalProbeCaptureScheduler.StagingPhase.IDLE, scheduler.stagingPhase)
+        assertNull(scheduler.stagingProbeLocalId)
+
+        // 3. Mid-prefilter failure falls back cleanly to promoting hardware-mipped source cubemap.
+        advanceToPrefilterMip(localId = 40L, targetMip = 2)
+        assertTrue(scheduler.onPrefilterFallback(probeLocalId = 40L, fallbackTexture = "source_40"))
+        assertEquals(LocalProbeCaptureScheduler.StagingPhase.IDLE, scheduler.stagingPhase)
+        assertEquals("source_40", scheduler.readyTextureFor(40L))
+    }
 }

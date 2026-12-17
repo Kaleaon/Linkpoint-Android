@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +71,7 @@ import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -78,7 +79,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -1125,12 +1128,7 @@ private fun RoutineBuilderSheet(
             )
 
             ThemedSectionTitle(stringResource(R.string.automation_icon_section_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            ThemedFlowActionRow {
                 for (icon in QuickRoutineIcon.entries) {
                     ThemedChip(
                         selected = selectedIcon == icon,
@@ -1153,11 +1151,8 @@ private fun RoutineBuilderSheet(
                     stringResource(R.string.automation_edit_step_section_title, idx + 1)
                 } ?: stringResource(R.string.automation_add_step_section_title),
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (kind in builderKinds) {
                     ThemedChip(
@@ -1178,11 +1173,8 @@ private fun RoutineBuilderSheet(
             when (selectedStepKind) {
                 AutomationStepKind.OUTFIT -> {
                     if (availableOutfits.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
                         ) {
                             for (outfit in availableOutfits) {
                                 val isSelected = if (selectedOutfitFolderUuid != null && outfit.folderUuid != null) {
@@ -1223,11 +1215,8 @@ private fun RoutineBuilderSheet(
 
                 AutomationStepKind.AO_SET -> {
                     if (availableAoSetNames.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
                         ) {
                             for (setName in availableAoSetNames) {
                                 ThemedChip(
@@ -1252,11 +1241,8 @@ private fun RoutineBuilderSheet(
 
                 AutomationStepKind.EEP_ENVIRONMENT -> {
                     val eepOptions = listOf("Region", "Sunrise", "Midday", "Sunset", "Midnight")
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (opt in eepOptions) {
                             ThemedChip(
@@ -1270,11 +1256,8 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.LANDMARK -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
                     ) {
                         ThemedChip(
                             selected = isHomeTeleportSelected,
@@ -1342,11 +1325,8 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.CAMERA -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (opt in listOf("behind", "shoulder", "front", "overhead", "reset")) {
                             ThemedChip(
@@ -1360,11 +1340,8 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.WEATHER -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (opt in listOf("clear", "light_rain", "thunderstorm", "gentle_snow", "misty_fog", "northern_lights")) {
                             ThemedChip(
@@ -1378,11 +1355,8 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.GRAPHICS -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (opt in listOf("low", "medium", "high", "ultra")) {
                             ThemedChip(
@@ -1393,11 +1367,8 @@ private fun RoutineBuilderSheet(
                             )
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (dist in listOf(64, 96, 128, 256)) {
                             ThemedChip(
@@ -1423,6 +1394,7 @@ private fun RoutineBuilderSheet(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus()
                         .testTag("routine_step_validation_hint"),
                 )
             }
@@ -1685,6 +1657,7 @@ private fun RoutineBuilderSheet(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus()
                         .testTag("routine_builder_save_hint"),
                 )
             }
@@ -1803,11 +1776,8 @@ private fun AutomationRuleEditorSheet(
             )
 
             ThemedSectionTitle(stringResource(R.string.automation_trigger_section_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (type in AutomationTriggerType.entries) {
                     ThemedChip(
@@ -1849,11 +1819,8 @@ private fun AutomationRuleEditorSheet(
             }
 
             ThemedSectionTitle(stringResource(R.string.automation_target_routine_section_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (routine in allRoutines) {
                     ThemedChip(
@@ -1868,29 +1835,17 @@ private fun AutomationRuleEditorSheet(
             }
 
             if (blockedByLoopGuard) {
-                Surface(
-                    color = cs.errorContainer.copy(alpha = 0.45f),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("rule_teleport_loop_warning"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.automation_teleport_loop_guard_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.automation_teleport_loop_guard_warning),
+                    tone = StatusBadgeTone.ERROR,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("rule_teleport_loop_warning"),
+                )
             }
 
             ThemedSectionTitle(stringResource(R.string.automation_debounce_section_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (sec in DEBOUNCE_PRESET_SECONDS) {
                     val ms = sec * 1_000L
@@ -1966,11 +1921,8 @@ private fun AutomationRuleEditorSheet(
             }
 
             ThemedSectionTitle(stringResource(R.string.automation_cooldown_section_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
             ) {
                 for (sec in COOLDOWN_PRESET_SECONDS) {
                     val ms = sec * 1_000L
@@ -2107,6 +2059,7 @@ private fun AutomationRuleEditorSheet(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus()
                         .testTag("rule_editor_save_hint"),
                 )
             }

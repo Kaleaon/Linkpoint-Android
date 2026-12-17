@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -84,8 +83,7 @@ internal fun isMicrophonePermissionPermanentlyDenied(
     shouldShowRationale = shouldShowRationale,
 ) == MicrophonePermissionAction.SHOW_SETTINGS_RECOVERY
 
-internal fun hasRecordAudioPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(
-    context,
+internal fun hasRecordAudioPermission(context: Context): Boolean = context.checkSelfPermission(
     Manifest.permission.RECORD_AUDIO,
 ) == PackageManager.PERMISSION_GRANTED
 
