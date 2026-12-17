@@ -3290,8 +3290,13 @@ class ViewerHost(
         }
         scope.launch {
             session.appearanceSyncState.collect { syncState ->
-                val currentShapeItemId = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-                appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
+                val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                appearanceDraft.onSyncStateChanged(
+                    syncState = syncState,
+                    shapeItemId = wornShape?.itemId,
+                    shapeName = wornShape?.name,
+                    ownerId = session.selfId,
+                )
             }
         }
         scope.launch {
