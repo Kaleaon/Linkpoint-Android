@@ -302,14 +302,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     title = stringResource(R.string.world_quick_prefs_double_tap_land_section),
                     subtitle = stringResource(R.string.world_quick_prefs_double_tap_land_summary),
                 ) {
-                    Row(
-                        modifier =
-                        Modifier
+                    ThemedFlowActionRow(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         for (action in DoubleTapLandAction.entries) {
                             ThemedChip(
