@@ -22924,13 +22924,13 @@ class ViewerSession(
     }
 
     private fun requireCanModifyTaskObject(
-        localId: Long,
+        localId: Long? = null,
         objectId: UUID? = null,
         message: String = "You do not have modify permission for this object.",
     ) {
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val resolvedObjectId = objectId ?: localId?.let { scene.get(it)?.fullId }
         val properties = resolvedObjectId?.let { objectPropertiesBacking[it] ?: _objectProperties.value[it] }
-        if (!ObjectPermissionsLogic.canModifyObject(properties, selfId, _activeGroupId.value)) {
+        if (!ObjectPermissionsLogic.canControlTaskScripts(properties, selfId, _activeGroupId.value)) {
             _notices.tryEmit(ViewerNotice.Error(message))
             throw IllegalArgumentException(message)
         }
@@ -23014,16 +23014,24 @@ class ViewerSession(
 
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) {
         requireConnected()
+        requireCanModifyTaskObject(objectId = objectId)
         circuit!!.send(Messages.setScriptRunning(agentId, sessionId, objectId, itemId, running))
         _scriptRunningStates.update { map ->
             val cur = map[objectId to itemId]
             val next = cur?.copy(running = running) ?: ScriptRunStatus(objectId, itemId, running = running, mono = true)
             map + ((objectId to itemId) to next)
         }
+        scope.launch {
+            delay(150L)
+            if (_state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+            }
+        }
     }
 
     fun resetScript(objectId: UUID, itemId: UUID) {
         requireConnected()
+        requireCanModifyTaskObject(objectId = objectId)
         circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
         system("Reset script")
     }
@@ -23265,6 +23273,17 @@ class ViewerSession(
         running: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
+        requireCanModifyTaskObject(objectId = taskId)
+        val loadedItem = (taskInventoriesBacking[taskId] ?: _taskInventories.value[taskId])
+            ?.firstOrNull { it.itemId == itemId }
+        if (loadedItem != null) {
+            val properties = objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId]
+            if (!ObjectPermissionsLogic.canModifyTaskItem(properties, loadedItem, selfId, _activeGroupId.value)) {
+                val message = "You do not have modify permission for this script."
+                _notices.tryEmit(ViewerNotice.Error(message))
+                throw IllegalArgumentException(message)
+            }
+        }
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
         val expectedDirGen = assetDiskCache?.dirGeneration()
