@@ -535,13 +535,14 @@ class SceneStore(
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
         var applied = false
         avatarStates.compute(avatarId) { _, prev ->
-            if (enforceMonotonicCofVersion && prev != null && cofVersion < prev.cofVersion) {
+            if (enforceMonotonicCofVersion && prev != null && prev.authoritativeAppearanceReceived && cofVersion < prev.cofVersion) {
                 applied = false
                 return@compute prev
             }
             applied = true
             val nextRev = (prev?.revision ?: 0L) + 1L
             val prevAuthoritativeTextures = prev?.authoritativeTexturesReceived == true
+            val prevAuthoritativeAppearance = prev?.authoritativeAppearanceReceived == true
             val keepPrevAuthoritative = !authoritative && prevAuthoritativeTextures
             val mergedTe = if (keepPrevAuthoritative) {
                 prev.textures
@@ -554,17 +555,20 @@ class SceneStore(
             }
             val hasServerParams = (prev?.serverVisualParamsReceived == true) || (authoritative && visualParams.isNotEmpty())
             val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
+            val hasAuthAppearance = prevAuthoritativeAppearance || authoritative
+            val nextCofVersion = if (!authoritative && prevAuthoritativeAppearance) prev.cofVersion else cofVersion
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
                 textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
                 visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
                 appearanceVersion = appearanceVersion,
-                cofVersion = cofVersion,
+                cofVersion = nextCofVersion,
                 hoverHeight = hoverHeight,
                 attachments = attachments?.toList() ?: (prev?.attachments ?: emptyList()),
                 revision = nextRev,
                 serverVisualParamsReceived = hasServerParams,
                 authoritativeTexturesReceived = hasAuthTextures,
+                authoritativeAppearanceReceived = hasAuthAppearance,
             )
         }
         if (applied) {
