@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -334,7 +336,8 @@ fun AdaptiveSplitCockpitPane(
                             Column(
                                 modifier = Modifier
                                     .width(IntrinsicSize.Max)
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 4.dp)
+                                    .selectableGroup(),
                             ) {
                                 for (pane in COCKPIT_ONLY_TOOLS) {
                                     val isSelected = selected == pane
@@ -356,8 +359,9 @@ fun AdaptiveSplitCockpitPane(
                                                     Color.Transparent
                                                 },
                                             )
-                                            .clickable(
-                                                role = Role.Button,
+                                            .selectable(
+                                                selected = isSelected,
+                                                role = Role.Tab,
                                                 onClick = {
                                                     toolsMenuExpanded = false
                                                     if (!isSelected) {
