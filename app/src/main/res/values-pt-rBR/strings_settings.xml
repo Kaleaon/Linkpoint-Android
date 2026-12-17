@@ -653,6 +653,14 @@
     <string name="settings_maturity_synced">Classificação da conta sincronizada para %1$s.</string>
     <string name="settings_maturity_syncing">Sincronizando a classificação da conta com o grid…</string>
     <string name="settings_maturity_title">Classificação da conta</string>
+    <string name="settings_mcp_appfunctions_disabled_summary">Desativado · 0 de %1$d ferramentas seguras expostas aos agentes do Android 17.</string>
+    <string name="settings_mcp_appfunctions_enabled_summary">%1$d de %2$d ferramentas seguras sincronizadas com agentes no dispositivo (sem necessidade de servidor HTTP em primeiro plano).</string>
+    <string name="settings_mcp_appfunctions_kill_switch_summary">Pausado pelo botão de emergência · 0 de %1$d ferramentas ativadas.</string>
+    <string name="settings_mcp_appfunctions_master_switch_summary">Expõe ferramentas MCP não destrutivas e rotinas rápidas ao Gemini e aos agentes do sistema Android 17 usando as permissões por ferramenta abaixo.</string>
+    <string name="settings_mcp_appfunctions_master_switch_title">Ativar AppFunctions no dispositivo</string>
+    <string name="settings_mcp_appfunctions_requires_api36">O Android 16+ (API 36+) é necessário para a descoberta por agentes do sistema; as permissões permanecem sincronizadas e prontas.</string>
+    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d ferramentas sincronizadas</string>
+    <string name="settings_mcp_appfunctions_title">Agentes de IA no dispositivo (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Controle do app e navegação</string>
     <string name="settings_mcp_category_creative">Clima e fotografia</string>
     <string name="settings_mcp_category_navigation">Navegação e câmera</string>
@@ -870,6 +878,21 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de retorno automático atualizado (confirmado pelo simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Insira 0 ou um número positivo de minutos.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de retorno automático (0 = desativado)</string>
+    <string name="settings_parcel_admin_ban_duration_always">Sempre</string>
+    <string name="settings_parcel_admin_ban_duration_always_summary">Banimento permanente até remoção manual</string>
+    <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
+    <string name="settings_parcel_admin_ban_duration_hours_invalid">Digite um número inteiro de horas de 1 a 8766.</string>
+    <string name="settings_parcel_admin_ban_duration_hours_label">Horas (1–8766)</string>
+    <string name="settings_parcel_admin_ban_duration_preset_1h">1 h</string>
+    <string name="settings_parcel_admin_ban_duration_preset_24h">24 h</string>
+    <string name="settings_parcel_admin_ban_duration_preset_7d">7 d</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours">%1$d h restantes</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours_minutes">%1$d h %2$d min restantes</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_minutes">%1$d min restantes</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_seconds">%1$d s restantes</string>
+    <string name="settings_parcel_admin_ban_duration_subtitle">Banir %1$s deste terreno</string>
+    <string name="settings_parcel_admin_ban_duration_temporary">Temporário</string>
+    <string name="settings_parcel_admin_ban_duration_title">Duração do banimento</string>
     <string name="settings_parcel_admin_ban_resident">Ban Residente.</string>
     <string name="settings_parcel_admin_banned">Banido (%1$s)</string>
     <string name="settings_parcel_admin_brush_size">Tamanho do pincel: %1$s</string>

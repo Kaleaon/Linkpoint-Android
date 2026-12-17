@@ -456,7 +456,7 @@ object ObjectDecoder {
         fun byteAt(i: Int): Int = d[i].toInt() and 0xFF
         fun u16(): Int = u8() or (u8() shl 8)
         fun u32(): Long = u16().toLong() or (u16().toLong() shl 16)
-        fun f32(): Float = java.lang.Float.intBitsToFloat(u32().toInt())
+        fun f32(): Float = Float.fromBits(u32().toInt())
         fun skip(n: Int) {
             if (n < 0 || pos + n > d.size) throw IndexOutOfBoundsException()
             pos += n

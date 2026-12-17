@@ -1260,7 +1260,7 @@ fun PhototoolsDrawer(
                                                 ),
                                             )
                                         },
-                                        label = { Text(placement.label) },
+                                        label = { Text(stringResource(studioLightPlacementLabelRes(placement))) },
                                         modifier = Modifier.testTag(
                                             "phototools_studio_light_${placement.name.lowercase()}",
                                         ),
@@ -1931,3 +1931,12 @@ internal suspend fun runPhototools2dSnapshot(
         onCapturingChanged(false)
     }
 }
+
+/** Localized chip label for a studio light placement preset. */
+private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int =
+    when (placement) {
+        StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
+        StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
+        StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
+        StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
+    }

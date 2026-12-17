@@ -65,6 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -245,8 +246,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -357,6 +356,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
+    ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
 
@@ -941,7 +941,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, sitCamera) {
         val cfg = sitCamera
         if (cfg != null) {
-            renderer.cameraRig.applySitCamera(cfg.cameraEyeOffset, cfg.cameraAtOffset, cfg.forceMouselook)
+            renderer.cameraRig.applySitCamera(
+                eyeOffset = cfg.cameraEyeOffset,
+                atOffset = cfg.cameraAtOffset,
+                forceMouselook = cfg.forceMouselook,
+                targetId = cfg.targetId,
+            )
         } else {
             renderer.cameraRig.clearSitCamera()
         }
@@ -3221,6 +3226,7 @@ fun WorldScreen(
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
+                            ActiveWorldTool.ANIMATION_EXPLORER,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -5187,6 +5193,15 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.ANIMATION_EXPLORER -> AnimationExplorerPanel(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
                                                 host = host,
                                                 cameraRig = renderer.cameraRig,
@@ -5772,6 +5787,7 @@ fun WorldScreen(
                                             },
                                             onClose = { activeTool = ActiveWorldTool.NONE },
                                             embeddedInSheet = true,
+                                            onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
@@ -7201,113 +7217,6 @@ internal fun WorldQuickTouchBanner(
     }
 }
 
-@Composable
-internal fun WorldHudMenuDropdown(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    scene: SceneStore,
-    wornHuds: List<HudOption>,
-    visibleHudIds: Collection<Long>,
-    onShowAll: () -> Unit,
-    onHideAll: () -> Unit,
-    onOpenLayoutSettings: () -> Unit,
-    onToggleHud: (HudOption) -> Unit,
-    onOpenHudMedia: (mediaObj: SimObject, faceIndex: Int, hit: PickHit) -> Unit,
-    onAdjustHud: (HudOption) -> Unit,
-    onDetachHud: (HudOption) -> Unit,
-) {
-    ThemedDropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
-        val sceneStructuralRevision by scene.structuralRevision.collectAsState()
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_show_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_show_all"),
-            onClick = onShowAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_hide_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_hide_all"),
-            onClick = onHideAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
-            leadingIcon = {
-                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_open_layout_settings"),
-            onClick = onOpenLayoutSettings,
-        )
-        HorizontalDivider()
-        for (option in wornHuds) {
-            val isShown = option.localId in visibleHudIds
-            val statusLabel = stringResource(
-                if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
-            )
-            ThemedDropdownMenuItem(
-                text = { Text("${option.label} · $statusLabel") },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_hud_toggle_${option.localId}"),
-                onClick = { onToggleHud(option) },
-            )
-            val hudMediaMatch = remember(scene, option.localId, sceneStructuralRevision) {
-                SharedMediaLogic.findFirstLinksetMediaFace(
-                    scene = scene,
-                    rootLocalId = option.localId,
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (hudMediaMatch != null) {
-                    ThemedButton(
-                        onClick = {
-                            val (mediaObj, faceIndex) = hudMediaMatch
-                            onOpenHudMedia(
-                                mediaObj,
-                                faceIndex,
-                                SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("world_hud_media_${option.localId}"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(stringResource(R.string.world_shared_media_chip_label))
-                    }
-                }
-                ThemedButton(
-                    onClick = { onAdjustHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_adjust_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_adjust))
-                }
-                ThemedButton(
-                    onClick = { onDetachHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_detach_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_detach))
-                }
-            }
-        }
-    }
-}
-
 internal fun resolveVideoRecordingErrorReason(
     ctx: Context,
     snapshot: VideoRecordingSnapshot,
@@ -7506,9 +7415,14 @@ private class WorldDragAndStylusState {
             )
             scope.launch {
                 val (hit, terrainPoint) = withContext(Dispatchers.Default) {
+                    val eye = renderer.currentEyePosition()
                     val picked = renderer.pickAtScreen(dropX, dropY)
-                    val terrain = if (picked == null) renderer.pickTerrainAtScreen(dropX, dropY) else null
-                    picked to terrain
+                    val terrain = renderer.pickTerrainAtScreen(dropX, dropY)
+                    CockpitDropRouter.resolveOccludedWorldDropTarget(
+                        picked = picked,
+                        terrainPoint = terrain,
+                        eyePosition = eye,
+                    )
                 }
                 val inv = host.session.inventory.value
                 val droppedItem = inv.findItem(payload.itemId)
@@ -7976,6 +7890,15 @@ private fun WorldToolsMenuSheetContent(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("world_avatar_health_chip"),
+                    )
+                    WorldToolGridChip(
+                        label = stringResource(R.string.world_tools_animation_explorer),
+                        icon = Icons.Filled.Animation,
+                        selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
+                        onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_animation_explorer_chip"),
                     )
                     if (developerMode) {
                         WorldToolGridChip(

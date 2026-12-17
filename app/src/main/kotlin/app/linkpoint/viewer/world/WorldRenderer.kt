@@ -81,7 +81,6 @@ import com.google.android.filament.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -707,7 +706,7 @@ internal class StaticInstanceDirtyBatchCoordinator<B : StaticInstanceDirtyBatch>
         }
         if (!changed) return false
         val newR = StaticInstancingPolicy.computeBoundRadius(scaleX, scaleY, scaleZ, batch.localHalfExtents)
-        System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
+        scratchTx.copyInto(batch.transforms, destinationOffset = base, startIndex = 0, endIndex = 16)
         batch.memberBoundRadii[memberIndex] = newR
         markDirty(batch)
         return true
@@ -1081,8 +1080,6 @@ class WorldRenderer(
         var appliedPoseRevision: Long = -1L
         var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         var appliedJellyDoll: Boolean = false
-        var boneBuffer: ByteBuffer? = null
-        var boneScratch: FloatArray? = null
         val applied = arrayOfNulls<UUID>(faces.size)
         val appliedHidden = BooleanArray(faces.size)
         val appliedHighlightTransparent = BooleanArray(faces.size)
@@ -1126,6 +1123,9 @@ class WorldRenderer(
 
         /** Lit-blend policy state active when face material instances were last applied. */
         val appliedLitBlendAllowed = BooleanArray(faces.size) { true }
+
+        /** Two-pass double-sided blend policy state active when face material instances were last applied. */
+        val appliedTwoPassBlendAllowed = BooleanArray(faces.size) { true }
 
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
@@ -2492,7 +2492,7 @@ class WorldRenderer(
         if (scratchTx.contentEquals(d.tx)) {
             return false
         }
-        System.arraycopy(scratchTx, 0, d.tx, 0, 16)
+        scratchTx.copyInto(d.tx, destinationOffset = 0, startIndex = 0, endIndex = 16)
         d.appliedAttachmentTransformSignature = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         d.worldCenterPos = Vec3(px, py, pz)
         d.worldCenterRot = Quat(qx, qy, qz, qw)
@@ -3865,10 +3865,11 @@ class WorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
             allowCameraUnlock = session.rlva.canUnlockCamera(),
         )
-        val seatTransform = own?.takeIf { it.parentId != 0L }
-            ?.let { session.scene.get(it.parentId) }
-            ?.let { session.scene.interpolatedWorldTransform(it, now) }
-        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
+        val seatTransform = cameraRig.updateSitFrame(
+            scene = session.scene,
+            fallbackParentLocalId = own?.parentId ?: 0L,
+            nowNanos = now,
+        )
         cameraRig.updateFocusTargetPosition(session.scene, now)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
@@ -4008,7 +4009,9 @@ class WorldRenderer(
                 patchMovedDrawnTransforms(motionBatch.localIds, now)
             }
             patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
-            if (currentBudget.predictivePreloadsAllowed && now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+            if (!currentBudget.predictivePreloadsAllowed) {
+                predictivePreloadCoordinator.clearAll()
+            } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 schedulePredictiveTexturePreloadAsync(now)
             }
         }
@@ -4947,6 +4950,8 @@ class WorldRenderer(
         // Schedule off-thread predictive mipmap preloading and warm ready preview mipmaps on the UI thread.
         if (budget.predictivePreloadsAllowed) {
             runPredictiveTexturePreload(now)
+        } else {
+            predictivePreloadCoordinator.clearAll()
         }
 
         val hasPreviewMips = staticInstancePool.hasPreviewMips || drawn.values.any { d ->
@@ -6645,13 +6650,20 @@ class WorldRenderer(
 
     /**
      * Battery Saver / Low-tier override: fall back to unlit `prim_blend` when fragment overdraw
-     * budget is constrained (Battery Saver enabled or adaptive governor in `CONSERVE` tier).
+     * budget is constrained (Battery Saver enabled, adaptive governor in `CONSERVE` tier, or
+     * constrained [RenderTierPolicy]).
      */
-    private fun isLitBlendAllowed(): Boolean = !effectiveBatterySaver && currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
+    private fun isLitBlendAllowed(): Boolean = WorldRenderOptimization.isLitBlendAllowed(
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+    )
 
     private fun isTwoPassBlendAllowed(): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
     )
 
     private fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
@@ -6795,13 +6807,20 @@ class WorldRenderer(
                 tm.setTransform(tm.getInstance(ent), d.tx)
             },
             syncSkinningBones = { ent ->
-                val buf = d.boneBuffer
-                if (d.isGpuSkinned && d.boneCount > 0 && buf != null) {
-                    val ri = rm.getInstance(ent)
-                    if (ri != 0) {
-                        buf.rewind()
-                        rm.setBonesAsMatrices(ri, buf, d.boneCount, 0)
+                if (d.isGpuSkinned && d.boneCount > 0) {
+                    val fallbackScaleZ = if (o.isAvatar) {
+                        o.scale.z
+                    } else {
+                        d.ownerAvatarLocalId?.let { session.scene.get(it)?.scale?.z } ?: AvatarRig.REST_HEIGHT
                     }
+                    avatarRenderer.uploadBonesToEntity(
+                        entity = ent,
+                        drawn = d,
+                        isSystemAvatar = o.isAvatar,
+                        objectLocalId = o.localId,
+                        fallbackScaleZ = fallbackScaleZ,
+                        rm = rm,
+                    )
                 }
             },
         )
@@ -7675,12 +7694,12 @@ class WorldRenderer(
                                 }
                             }
                         }
-                        System.arraycopy(scratchTx, 0, scratchTransforms, base, 16)
+                        scratchTx.copyInto(scratchTransforms, destinationOffset = base, startIndex = 0, endIndex = 16)
                         existing.memberBoundRadii[idx] = newR
                     }
                     val transformsChanged = StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)
                     if (transformsChanged || existing.transformsDirty) {
-                        System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
+                        scratchTransforms.copyInto(existing.transforms, destinationOffset = 0, startIndex = 0, endIndex = neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
                         existing.blendInstanceBuffer?.setLocalTransforms(existing.transforms, 0, count)
                         existing.transformsDirty = false
@@ -7724,7 +7743,7 @@ class WorldRenderer(
                         val sy = abs(o.scale.y)
                         val sz = abs(o.scale.z)
                         Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
-                        System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
+                        scratchTx.copyInto(transforms, destinationOffset = idx * 16, startIndex = 0, endIndex = 16)
                         StaticInstancingPolicy.writeTransformInputs(
                             out = memberTransformInputs,
                             index = idx,
@@ -8203,6 +8222,7 @@ class WorldRenderer(
             d.blendFaceIndices = splitPlan.blendFaceIndices
             d.localBoundingBox = localBoundingBox
             val initialLitBlendAllowed = isLitBlendAllowed()
+            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed()
             for (i in faces.indices) {
                 d.faceMaterials[i] = initialMaterials[i]
                 d.appliedShaderPath[i] = initialShaderPaths[i]
@@ -8210,6 +8230,7 @@ class WorldRenderer(
                 d.appliedInvisibleTex[i] = initialInvisibleTex[i]
                 d.appliedFaceAlpha[i] = initialFaceAlpha[i]
                 d.appliedLitBlendAllowed[i] = initialLitBlendAllowed
+                d.appliedTwoPassBlendAllowed[i] = initialTwoPassBlendAllowed
             }
         }
     }
@@ -8265,6 +8286,7 @@ class WorldRenderer(
             renderDebugFilter.isolatedLocalId != o.localId &&
             avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
         val allowLitBlend = isLitBlendAllowed()
+        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val budgetSnapshot = currentBudget
         val splitDirty = BooleanArray(1)
@@ -8357,6 +8379,8 @@ class WorldRenderer(
                 appliedHighlightTransparent = d.appliedHighlightTransparent[i],
                 appliedLitBlendAllowed = d.appliedLitBlendAllowed[i],
                 allowLitBlend = allowLitBlend,
+                appliedTwoPassBlendAllowed = d.appliedTwoPassBlendAllowed[i],
+                allowTwoPassBlend = allowTwoPassBlend,
             )
             val gateStateChanged = isRiggedDisplayGated != (d.appliedShaderPath[i] == "hidden_avatar_reveal_gate")
             if (!gateStateChanged &&
@@ -8369,6 +8393,7 @@ class WorldRenderer(
                 !earlyGuard.blendTierChanged
             ) {
                 d.appliedLitBlendAllowed[i] = allowLitBlend
+                d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
                 d.desiredBase[i] = null
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
@@ -8589,6 +8614,8 @@ class WorldRenderer(
                 appliedLitBlendAllowed = d.appliedLitBlendAllowed[i],
                 allowLitBlend = allowLitBlend,
                 appliedShaderPath = d.appliedShaderPath[i],
+                appliedTwoPassBlendAllowed = d.appliedTwoPassBlendAllowed[i],
+                allowTwoPassBlend = allowTwoPassBlend,
             )
             val isMirror = o.reflectionProbe?.isMirror == true
             val wantHighlightForFace = WorldRenderOptimization.shouldHighlightTransparentFace(
@@ -8618,6 +8645,7 @@ class WorldRenderer(
                 !blendTierChanged
             ) {
                 d.appliedLitBlendAllowed[i] = allowLitBlend
+                d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
                 d.desiredBase[i] = null
                 d.desiredNormal[i] = if (normalId != null && normalTex == null) normalId else null
                 d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
@@ -8793,6 +8821,7 @@ class WorldRenderer(
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
             d.appliedLitBlendAllowed[i] = allowLitBlend
+            d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
         }
         if (splitDirty[0]) {
             syncDrawnSplitRenderables(d, o, hud)
@@ -10006,8 +10035,9 @@ class WorldRenderer(
 
     /**
      * Synchronize Filament texture-sampler hardware anisotropic filtering (`0f..8f`) from the
-     * active [GraphicsPreset], Battery Saver toggle, and thermal headroom tier, rebinding terrain
-     * detail slots and water normal maps whenever the anisotropy level changes.
+     * active [GraphicsPreset], [deviceTier], Battery Saver toggle, conserve/GPU-overload load
+     * policy, and thermal headroom tier, rebinding terrain detail slots and water normal maps
+     * whenever the anisotropy level changes.
      */
     private fun syncAnisotropy() {
         val powerPolicy = currentPowerLoadPolicy()
@@ -10017,6 +10047,9 @@ class WorldRenderer(
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalTier = appliedThermalTier,
             thermalThrottling = powerPolicy.thermalThrottling,
+            deviceTier = deviceTier,
+            conserveMode = powerPolicy.conserveMode,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
         )
         if (materials.setAnisotropy(targetAnisotropy)) {
             terrain.rebindDetailSamplers()
@@ -10512,6 +10545,7 @@ class WorldRenderer(
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
+            avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
             runAggressiveOffscreenPassTeardown(
                 unbindAndReleaseProjectorShadow = {
@@ -10566,6 +10600,9 @@ class WorldRenderer(
         deviceTier = nextTier
         gpuTextures.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        if (!currentBudget.predictivePreloadsAllowed) {
+            predictivePreloadCoordinator.clearAll()
+        }
         materials.updateDeviceTier(nextTier)
         terrain.updateDeviceTier(nextTier, textureFetcherRef.maxDimension)
         val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)

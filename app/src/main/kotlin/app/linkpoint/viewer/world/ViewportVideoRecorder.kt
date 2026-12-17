@@ -1636,12 +1636,11 @@ class ViewportVideoRecorder internal constructor(
                 )
                 val leftoverFrames = framesToWrite - countFrames
                 if (leftoverFrames > 0) {
-                    System.arraycopy(
+                    scratch.copyInto(
                         scratch,
-                        sampleCount,
-                        scratch,
-                        0,
-                        leftoverFrames * channelCount,
+                        destinationOffset = 0,
+                        startIndex = sampleCount,
+                        endIndex = sampleCount + leftoverFrames * channelCount,
                     )
                     resources.pendingAudioFrames = leftoverFrames
                     resources.pendingAudioPtsUs += (countFrames.toLong() * 1_000_000L) / pacer.sampleRateHz.toLong()

@@ -625,6 +625,14 @@
     <string name="settings_maturity_synced">账号分级已同步为 %1$s。</string>
     <string name="settings_maturity_syncing">正在与网格同步账号分级…</string>
     <string name="settings_maturity_title">账号分级</string>
+    <string name="settings_mcp_appfunctions_disabled_summary">已停用 · 向 Android 17 代理公开了 0 / %1$d 个安全工具。</string>
+    <string name="settings_mcp_appfunctions_enabled_summary">已向设备端代理同步 %1$d / %2$d 个安全工具（无需前台 HTTP 服务器）。</string>
+    <string name="settings_mcp_appfunctions_kill_switch_summary">已由紧急停止开关暂停 · 已启用 0 / %1$d 个工具。</string>
+    <string name="settings_mcp_appfunctions_master_switch_summary">按下方各工具权限向 Gemini 和 Android 17 系统代理公开非破坏性 MCP 工具与快捷例程。</string>
+    <string name="settings_mcp_appfunctions_master_switch_title">启用设备端 AppFunctions</string>
+    <string name="settings_mcp_appfunctions_requires_api36">系统代理发现需要 Android 16+（API 36+）；权限将保持同步就绪。</string>
+    <string name="settings_mcp_appfunctions_synced_badge">已同步 %1$d / %2$d 个工具</string>
+    <string name="settings_mcp_appfunctions_title">设备端 AI 代理（AppFunctions）</string>
     <string name="settings_mcp_category_app_control">应用控制与导航</string>
     <string name="settings_mcp_category_creative">天气与摄影</string>
     <string name="settings_mcp_category_navigation">导航与相机</string>
@@ -834,6 +842,21 @@
     <string name="settings_parcel_admin_auto_return_confirmed">已更新地块自动退回计时器（模拟器已确认）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">请输入 0 或正整数分钟。</string>
     <string name="settings_parcel_admin_auto_return_label">自动退回分钟数（0 = 关闭）</string>
+    <string name="settings_parcel_admin_ban_duration_always">永久</string>
+    <string name="settings_parcel_admin_ban_duration_always_summary">永久封禁，直至手动解除</string>
+    <string name="settings_parcel_admin_ban_duration_expired">已过期</string>
+    <string name="settings_parcel_admin_ban_duration_hours_invalid">请输入 1 到 8766 之间的整数小时数。</string>
+    <string name="settings_parcel_admin_ban_duration_hours_label">小时 (1–8766)</string>
+    <string name="settings_parcel_admin_ban_duration_preset_1h">1小时</string>
+    <string name="settings_parcel_admin_ban_duration_preset_24h">24小时</string>
+    <string name="settings_parcel_admin_ban_duration_preset_7d">7天</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours">剩余 %1$d 小时</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours_minutes">剩余 %1$d 小时 %2$d 分钟</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_minutes">剩余 %1$d 分钟</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_seconds">剩余 %1$d 秒</string>
+    <string name="settings_parcel_admin_ban_duration_subtitle">将 %1$s 封禁出此地块</string>
+    <string name="settings_parcel_admin_ban_duration_temporary">临时</string>
+    <string name="settings_parcel_admin_ban_duration_title">封禁时长</string>
     <string name="settings_parcel_admin_ban_resident">禁止居住</string>
     <string name="settings_parcel_admin_banned">被禁(%1$s)</string>
     <string name="settings_parcel_admin_brush_size">刷子大小: %1$s</string>

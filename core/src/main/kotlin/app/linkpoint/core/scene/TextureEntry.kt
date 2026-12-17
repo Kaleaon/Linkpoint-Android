@@ -120,7 +120,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
             for (s in 56 downTo 0 step 8) out.write(((u.leastSignificantBits ushr s) and 0xFF).toInt())
         }
         fun writeFloat(v: Float) {
-            val bits = java.lang.Float.floatToIntBits(v)
+            val bits = v.toBits()
             out.write(bits and 0xFF)
             out.write((bits ushr 8) and 0xFF)
             out.write((bits ushr 16) and 0xFF)
@@ -254,7 +254,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
                 for (i in 8 until 16) lsb = (lsb shl 8) or (data[p + i].toLong() and 0xFF)
                 return UUID(msb, lsb)
             }
-            fun floatAt(p: Int) = java.lang.Float.intBitsToFloat(
+            fun floatAt(p: Int) = Float.fromBits(
                 (data[p].toInt() and 0xFF) or ((data[p + 1].toInt() and 0xFF) shl 8) or ((data[p + 2].toInt() and 0xFF) shl 16) or ((data[p + 3].toInt() and 0xFF) shl 24),
             )
 

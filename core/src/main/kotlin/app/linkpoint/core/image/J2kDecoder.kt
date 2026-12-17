@@ -921,7 +921,7 @@ private class Codestream(
         return b.bits(7) + 37
     }
 
-    private fun floorLog2(n: Int): Int = 31 - Integer.numberOfLeadingZeros(n)
+    private fun floorLog2(n: Int): Int = 31 - n.countLeadingZeroBits()
 
     private fun newSegment(cod: Cod, index: Int, previous: Segment?): Segment {
         if (cod.termAll) return Segment(1)
@@ -1045,7 +1045,7 @@ private class Codestream(
                 for (i in 0 until chunks.size) {
                     val ch = chunks[i]
                     val clen = ch[1] - ch[0]
-                    System.arraycopy(body, ch[0], segBuf, o, clen)
+                    body.copyInto(segBuf, destinationOffset = o, startIndex = ch[0], endIndex = ch[0] + clen)
                     o += clen
                 }
                 if (isRaw) dec.initRaw(segBuf, 0, len) else dec.initMq(segBuf, 0, len)
@@ -1115,7 +1115,7 @@ private class Codestream(
             var o = 0
             for (p in tile.parts) {
                 val partLen = p[1] - p[0]
-                System.arraycopy(data, p[0], body, o, partLen)
+                data.copyInto(body, destinationOffset = o, startIndex = p[0], endIndex = p[0] + partLen)
                 o += partLen
             }
             try {
@@ -1219,9 +1219,9 @@ private class Codestream(
         val rowBuf = ensureDwtBuf(w + 16)
         for (y in 0 until h) {
             val rowOff = y * w
-            System.arraycopy(a, rowOff, rowBuf, 8, w)
+            a.copyInto(rowBuf, destinationOffset = 8, startIndex = rowOff, endIndex = rowOff + w)
             filter1d(rowBuf, 8, w, u0, reversible)
-            System.arraycopy(rowBuf, 8, a, rowOff, w)
+            rowBuf.copyInto(a, destinationOffset = rowOff, startIndex = 8, endIndex = 8 + w)
         }
         val strip = 16
         val colStride = h + 16

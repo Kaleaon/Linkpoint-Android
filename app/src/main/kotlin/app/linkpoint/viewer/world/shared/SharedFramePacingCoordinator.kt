@@ -72,6 +72,7 @@ class SharedFramePacingCoordinator(
         mode = VSyncMode.DEFAULT,
         displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
         power = DevicePowerState(),
+        deviceTier = deviceTier,
     )
         private set
 
@@ -196,6 +197,7 @@ class SharedFramePacingCoordinator(
             displayRefreshHz = telemetry.refreshRateHz,
             power = telemetry.powerState,
             userFrameRateCap = frameRateCap,
+            deviceTier = currentDeviceTier,
         )
         val previousDecision = currentVSyncDecision
         val decisionChanged = decision != previousDecision || forceSync

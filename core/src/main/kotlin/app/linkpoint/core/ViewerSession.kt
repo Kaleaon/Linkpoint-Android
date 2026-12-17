@@ -340,7 +340,7 @@ internal class SynchronizedLruSet<E>(
 
     val size: Int get() = synchronized(lock) { map.size }
 
-    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, true) == null }
 
     fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
 
@@ -1332,6 +1332,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
+    internal val wearablesSynced: StateFlow<Boolean> = _wearablesSynced.asStateFlow()
     private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val pendingLayerOrderMutations: MutableSet<Any> = ConcurrentHashMap.newKeySet()
@@ -12930,15 +12931,22 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            renameInventoryFolderAsync(folderId, newName)
-            OutfitActionResult.Success(detail = "Renamed folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not rename folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                renameInventoryFolderAsync(folderId, newName)
+                OutfitActionResult.Success(detail = "Renamed folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -12948,22 +12956,62 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
-            purgeInventoryFolderAsync(folderId)
-            removeInventoryFolderAsync(folderId)
-            if (currentOutfitFolderId() != null) {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
-                }
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
-            OutfitActionResult.Success(detail = "Deleted folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not delete folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+            try {
+                val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
+                purgeInventoryFolderAsync(folderId)
+                removeInventoryFolderAsync(folderId)
+                if (currentOutfitFolderId() != null) {
+                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
+                    }
+                }
+                OutfitActionResult.Success(detail = "Deleted folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
+        }
+    }
+
+    /**
+     * Remove a single item link from a saved outfit folder while holding [outfitMutationMutex],
+     * serializing the deletion with outfit wears, renames, and folder deletions without blocking
+     * concurrent bulk non-outfit deletes in [removeInventoryItemAsync].
+     */
+    suspend fun removeOutfitItemLinkResult(
+        itemId: UUID,
+        folderId: UUID? = null,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        val source = _inventory.value.findItem(itemId)
+        return withOutfitMutationLock(folderId = folderId ?: source?.parentId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                removeInventoryItemAsync(itemId)
+                OutfitActionResult.Success(itemCount = 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove item from outfit"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -20862,6 +20910,69 @@ class ViewerSession(
     fun stopAnimationsAndRevokePermissions(
         permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
     ): AvatarHealthActionResult = avatarHealthCoordinator.stopAnimationsAndRevokePermissions(permissionsMask)
+
+    /** Stop a single active animation on the self avatar via `AgentAnimation` without touching unrelated animations. */
+    fun stopSingleAnimation(animationId: UUID): AvatarHealthActionResult = avatarHealthCoordinator.stopSingleAnimation(animationId)
+
+    /** Stop a single animation and send `RevokePermissions` only for its paired [sourceObjectId]. */
+    fun stopAndRevokeAnimationSource(
+        animationId: UUID,
+        sourceObjectId: UUID?,
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult = avatarHealthCoordinator.stopAndRevokeAnimationSource(
+        animationId = animationId,
+        sourceObjectId = sourceObjectId,
+        permissionsMask = permissionsMask,
+    )
+
+    /** Bounded recent animation history (up to 100 entries, newest-first) for the self avatar. */
+    fun recentSelfAnimations(): List<SceneStore.RecentAnimationEntry> {
+        val id = agentIdBacking ?: return emptyList()
+        return if (id != Messages.NULL_UUID) scene.recentAvatarAnimations(id) else emptyList()
+    }
+
+    /**
+     * Request object properties and avatar names for animation source UUIDs that do not yet have
+     * cached human-readable names. Safe to call while offline (no-op).
+     */
+    fun requestAnimationSourceMetadata(sourceIds: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED || sourceIds.isEmpty()) return
+        val c = circuit ?: return
+        val avatarNameIds = ArrayList<UUID>()
+        for (sourceId in sourceIds) {
+            if (sourceId == Messages.NULL_UUID) continue
+            val sceneObj = scene.findByFullId(sourceId)
+            if (sceneObj != null) {
+                if (sceneObj.isAvatar) {
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    if (objectPropertiesBacking[sourceId]?.name.isNullOrBlank()) {
+                        requestObjectProperties(sceneObj.localId, sourceId)
+                    }
+                    sceneObj.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            } else {
+                val cachedProps = objectPropertiesBacking[sourceId]
+                if (cachedProps == null) {
+                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, sourceId))
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    cachedProps.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            }
+        }
+        if (avatarNameIds.isNotEmpty()) {
+            requestAvatarNames(avatarNameIds)
+        }
+    }
 
     /** Request fresh object updates for all worn attachments on the self avatar. */
     fun refreshWornAttachments(): AvatarHealthActionResult = avatarHealthCoordinator.refreshAttachments()
