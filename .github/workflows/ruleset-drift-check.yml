@@ -54,16 +54,16 @@ jobs:
             {
               echo "### Ruleset Drift Check Passed"
               echo ""
-              echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`, \`import-build\`, \`tests-only\`) are aligned with \`.github/rulesets/main-protection.json\` and \`.github/rulesets/sync-branches-protection.json\`."
+              echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`, \`import-build\`, and \`tests-only\`) are aligned with \`.github/rulesets/main-protection.json\` and \`.github/rulesets/sync-branches-protection.json\`."
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
 
-          echo "::error title=Branch ruleset drift detected::Effective branch rules on ${GITHUB_REPOSITORY} (main, import-build, tests-only) do not match .github/rulesets/main-protection.json and .github/rulesets/sync-branches-protection.json (or one or more branches have zero active rulesets). Dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or run ./tools/ci/apply_main_ruleset.sh with repository admin credentials to restore enforcement."
+          echo "::error title=Branch ruleset drift detected::Effective branch rules on ${GITHUB_REPOSITORY} (main, import-build, or tests-only) do not match .github/rulesets/main-protection.json and .github/rulesets/sync-branches-protection.json (or one or more branches have zero active rulesets). Dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or run ./tools/ci/apply_main_ruleset.sh with repository admin credentials to restore enforcement."
           {
             echo "### Ruleset Drift Check Failed"
             echo ""
-            echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`, \`import-build\`, \`tests-only\`) are missing or out of sync with \`.github/rulesets/main-protection.json\` and \`.github/rulesets/sync-branches-protection.json\`."
+            echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`, \`import-build\`, or \`tests-only\`) are missing or out of sync with \`.github/rulesets/main-protection.json\` and \`.github/rulesets/sync-branches-protection.json\`."
             echo ""
             echo "#### Verification output"
             echo '```text'

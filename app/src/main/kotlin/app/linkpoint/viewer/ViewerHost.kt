@@ -3290,8 +3290,13 @@ class ViewerHost(
         }
         scope.launch {
             session.appearanceSyncState.collect { syncState ->
-                val currentShapeItemId = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-                appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
+                val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                appearanceDraft.onSyncStateChanged(
+                    syncState = syncState,
+                    shapeItemId = wornShape?.itemId,
+                    shapeName = wornShape?.name,
+                    ownerId = session.selfId,
+                )
             }
         }
         scope.launch {
@@ -3832,6 +3837,9 @@ class ViewerHost(
                         bugReporter.recordBreadcrumb("region", "Entered region $name")
                         if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
                             syncForegroundService()
+                        }
+                        if (session.state.value == ConnectionState.CONNECTED) {
+                            val _ = flushOutboundChatQueueOnConnect()
                         }
                     }
                 }
@@ -6333,7 +6341,11 @@ class ViewerHost(
             currentAccountId = currentAccountId,
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
             isItemReady = { queued ->
-                queued.target !is OutboundChatTarget.GroupChat || session.capabilitiesSettled.value
+                when (val target = queued.target) {
+                    is OutboundChatTarget.GroupChat -> session.capabilitiesSettled.value
+                    is OutboundChatTarget.LocalChat -> target.regionName.isNullOrBlank() || currentRegionName != null
+                    is OutboundChatTarget.PrivateIm -> true
+                }
             },
         ) { queued ->
             when (val target = queued.target) {

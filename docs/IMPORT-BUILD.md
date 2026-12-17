@@ -14,14 +14,14 @@ Both branches use linear parent commit history (appending a fast-forward commit 
 Point any <1,000-file workspace importer at the **`import-build`** branch of `Kaleaon/Linkpoint-Android`.
 
 ### What is included vs. excluded
-`tools/ci/export_sync_branches.py` exports tracked files via explicit allowlists:
+`tools/ci/export_sync_branches.py` is the single allowlist-based exporter defining both trees:
 
 - **`import-build` allowlist (strictly <= 999 files):**
   - Directories: `app/src/main/`, `app/src/debug/`, `core/src/main/`, `gradle/`.
   - Root and module files: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`.
 - **`tests-only` allowlist (plus generated `SYNC_MANIFEST.json`):**
-  - Directories: `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`.
-- **Excluded from both:** repository docs, `.github/`, `.githooks/`, `tools/`, `materials/`, and untracked/build files.
+  - Directories: `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `tools/opensim/`, `tools/j2k/`.
+- **Excluded from `import-build`:** all test suites, `mockgrid/`, `test-vectors/`, `public/`, `docs/`, `materials/`, `.github/`, `.githooks/`, `tools/`, and untracked/build files.
 
 ### Building `import-build`
 Gradle automatically detects absent test directories and `:mockgrid`, so normal build tasks work out of the box on `import-build`:
@@ -37,7 +37,6 @@ You can also simulate an import-only build from a full `main` checkout by passin
 ```
 
 ### Reproducing the export locally
-
 Export both `import-build/` and `tests-only/` staging trees (including `SYNC_MANIFEST.json` and the 999-file budget check):
 
 ```sh
@@ -47,7 +46,7 @@ python3 tools/ci/export_sync_branches.py \
   --max-import-files 999
 ```
 
-The script prints per-directory file counts for both `import-build` and `tests-only`, writes `/tmp/linkpoint-sync-staging/tests-only/SYNC_MANIFEST.json` with the source `main` SHA, and fails if `import-build` exceeds 999 files.
+This writes both `/tmp/linkpoint-sync-staging/import-build/` and `/tmp/linkpoint-sync-staging/tests-only/` (including `SYNC_MANIFEST.json` with the source `main` SHA), prints per-directory file-count breakdowns, and fails if `import-build` exceeds 999 files.
 
 To verify commit generation locally without pushing to any remote, run a dry-run publish against the staging directory:
 
@@ -74,11 +73,16 @@ cd /path/to/import-build
 ./gradlew :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest --dependency-verification=strict
 ```
 
-### Automated sync & optional external test repository mirroring
-`.github/workflows/sync-branches.yml` runs on every push to `main` (and manual `workflow_dispatch`, with an optional `dry_run` input). It cancels superseded in-progress runs (`cancel-in-progress: true`), exports both trees via `tools/ci/export_sync_branches.py`, verifies `:app:assembleDebug` and `:app:assembleRelease` with `--dependency-verification=strict`, and publishes `import-build` and `tests-only` atomically with linear history (`git push --atomic`).
+### Automated sync workflow & optional external test repository mirror
+`.github/workflows/sync-branches.yml` is the sole workflow publishing `import-build` and `tests-only` (enforced by `tools/ci/check_repo_guardrails.sh`). It triggers on every push to `main` (with `cancel-in-progress: true` so burst merges cleanly supersede older runs) and supports manual `workflow_dispatch` with `dry_run: true` for verification without pushing.
+
+For each run, `.github/workflows/sync-branches.yml`:
+1. Exports `import-build` and `tests-only` (plus `SYNC_MANIFEST.json`) via `tools/ci/export_sync_branches.py --max-import-files 999`.
+2. Verifies the exported `import-build` tree compiles `:app:assembleDebug` and `:app:assembleRelease` with `--dependency-verification=strict`.
+3. Publishes linear fast-forward commits to both `import-build` and `tests-only` together via non-force `git push --atomic` (skipping unchanged trees).
 
 To also mirror the verified `tests-only` commit to a separate GitHub repository's `main` branch (e.g. `Kaleaon/Linkpoint-Android-Tests`):
 1. Set repository variable **`LINKPOINT_TESTS_REPO`** to `owner/repo`.
 2. Set repository secret **`TESTS_REPO_TOKEN`** to a token with `contents: write` access on that repository.
 
-External mirroring runs only after the atomic push to `origin` succeeds and authenticates via a temporary `GIT_ASKPASS` helper so `TESTS_REPO_TOKEN` is never exposed in remote URLs, command arguments, or logs. When either value is unset or `dry_run` is enabled, external mirroring is skipped cleanly.
+External mirroring runs only after the atomic push to `origin` succeeds and authenticates via a temporary `GIT_ASKPASS` helper so `TESTS_REPO_TOKEN` is never exposed in remote URLs, command arguments, or logs. When either value is unset (or `dry_run: true`), external repo mirroring is skipped gracefully and only the `import-build` and `tests-only` branches are updated.
