@@ -1692,6 +1692,9 @@ class ViewerSession(
     private val presenceInactivityLock = Any()
     private val presenceInactivityTracker = PresenceInactivityTracker(initialActivityMs = monotonicClock())
     private var presenceInactivityJob: Job? = null
+    private val presenceInactivityWake = Channel<Unit>(Channel.CONFLATED)
+    private val _presenceInactivityMonitorWakeCount = MutableStateFlow(0L)
+    internal val presenceInactivityMonitorWakeCount: StateFlow<Long> = _presenceInactivityMonitorWakeCount
     private val _autoAwayActive = MutableStateFlow(false)
 
     /** True when the current [PresenceStatus.AWAY] state was entered automatically due to inactivity. */
@@ -2401,10 +2404,15 @@ class ViewerSession(
         profileWaits.clear()
     }
 
+    private fun drainPresenceInactivityWake() {
+        while (presenceInactivityWake.tryReceive().isSuccess) { /* drain stale wakes */ }
+    }
+
     private fun resetPresenceState() {
         synchronized(presenceInactivityLock) {
             presenceInactivityJob?.cancel()
             presenceInactivityJob = null
+            drainPresenceInactivityWake()
             presenceInactivityTracker.reset(monotonicClock(), inForeground = _inForeground.value)
             _autoAwayActive.value = false
         }
@@ -20559,10 +20567,14 @@ class ViewerSession(
             if (!shouldMonitor) {
                 presenceInactivityJob?.cancel()
                 presenceInactivityJob = null
+                drainPresenceInactivityWake()
                 return
             }
             if (presenceInactivityJob?.isActive != true) {
+                drainPresenceInactivityWake()
                 presenceInactivityJob = launchPresenceInactivityMonitor()
+            } else {
+                val _ = presenceInactivityWake.trySend(Unit)
             }
         }
     }
@@ -20589,7 +20601,10 @@ class ViewerSession(
                 return@launch
             }
             if (remainingMs == null) return@launch
-            delay(remainingMs.coerceIn(25L, 1_000L))
+            val _ = withTimeoutOrNull(remainingMs.coerceAtLeast(1L)) {
+                presenceInactivityWake.receive()
+            }
+            _presenceInactivityMonitorWakeCount.update { it + 1L }
         }
     }
 
@@ -31892,6 +31907,7 @@ class ViewerSession(
             synchronized(presenceInactivityLock) {
                 presenceInactivityJob?.cancel()
                 presenceInactivityJob = null
+                drainPresenceInactivityWake()
             }
         }
     }
