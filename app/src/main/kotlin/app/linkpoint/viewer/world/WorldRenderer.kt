@@ -945,10 +945,14 @@ class WorldRenderer(
      */
     private var refractionPassLeft: RefractionPass? = null
     private var refractionPassRight: RefractionPass? = null
-    private var appliedRefractionGuardBandEnabled: Boolean = false
+    private val refractionGuardBandSync = RefractionGuardBandSync()
 
     private fun syncRefractionGuardBand(enabled: Boolean) {
-        appliedRefractionGuardBandEnabled = enabled
+        if (refractionGuardBandSync.update(enabled)) {
+            monoRefractionTargetValid = false
+            leftRefractionTargetValid = false
+            rightRefractionTargetValid = false
+        }
         refractionPass.setGuardBandEnabled(enabled)
         refractionPassLeft?.setGuardBandEnabled(enabled)
         refractionPassRight?.setGuardBandEnabled(enabled)
@@ -960,14 +964,14 @@ class WorldRenderer(
             scene,
             camera,
             textureDestroyer = textureDestroyer,
-            guardBandEnabled = appliedRefractionGuardBandEnabled,
+            guardBandEnabled = refractionGuardBandSync.enabled,
         ).also { refractionPassLeft = it }
         val right = refractionPassRight ?: RefractionPass(
             engine,
             scene,
             camera,
             textureDestroyer = textureDestroyer,
-            guardBandEnabled = appliedRefractionGuardBandEnabled,
+            guardBandEnabled = refractionGuardBandSync.enabled,
         ).also { refractionPassRight = it }
         return left to right
     }
