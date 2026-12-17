@@ -80,6 +80,8 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.login.SlurlParser
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -1012,6 +1014,12 @@ fun TransactionsScreen(
 }
 
 /**
+ * Projects playable inventory landmarks for [TeleportScreen] using [InventoryState.extractAllLandmarks]
+ * (backed by the incremental `InventoryLandmarkIndex` without initializing `itemById`).
+ */
+internal fun projectTeleportLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks().filter { it.assetId != null }
+
+/**
  * Unified resident-facing Teleport screen combining SLURL/coordinate input, recent teleport
  * history (`host.recentTeleportLocations`), teleport back/forward, and inventory landmarks.
  */
@@ -1039,13 +1047,8 @@ fun TeleportScreen(
         }
     }
 
-    val landmarks = remember(inv.items) {
-        inv.items.values
-            .asSequence()
-            .flatten()
-            .filter { it.assetType == InventoryActionLogic.ASSET_LANDMARK && it.assetId != null }
-            .sortedBy { it.name.lowercase() }
-            .toList()
+    val landmarks = remember(inv) {
+        projectTeleportLandmarks(inv)
     }
 
     Box(
