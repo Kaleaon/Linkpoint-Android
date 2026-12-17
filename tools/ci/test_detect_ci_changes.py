@@ -1720,6 +1720,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
         self.assertIn(
+            "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+            ci_text,
+        )
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            ci_text,
+        )
+        self.assertNotIn("cancel-in-progress: true", ci_text)
+        self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
             ci_text,
         )
